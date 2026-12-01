@@ -1,4 +1,4 @@
-export const SITE_ORIGIN = 'https://alexforshaw.github.io/homebook-prototype';
+export const SITE_ORIGIN = 'https://4lex-4shaw.github.io/homebook-prototype';
 
 export const TICKET_DECISIONS = [
   'approved',

@@ -105,6 +105,17 @@ export function travelProblem(
   return null;
 }
 
+/** Same-home visits have no fake map clients, so only overlapping times are a problem. */
+export function overlapProblem(visits: Visit[], startIso: string, endIso: string, ignoreId?: string): string | null {
+  const start = +new Date(startIso);
+  const end = +new Date(endIso);
+  const hit = activeVisits(visits).find(
+    (visit) => visit.id !== ignoreId && overlaps(start, end, +new Date(visit.start), +new Date(visit.end)),
+  );
+  if (!hit) return null;
+  return `That overlaps another visit (${formatRange(hit.start, hit.end)}).`;
+}
+
 export type SlotState = 'open' | 'booked' | 'conflict' | 'past';
 
 export function describeSlot(

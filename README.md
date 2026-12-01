@@ -4,9 +4,9 @@ Homebook is a portable knowledge base for people who pay high-trust service prov
 
 Service providers get a day of jobs on a map, travel time between stops, scheduling that can be low-touch or negotiated in a thread, and a way to request payment.
 
-This repository is a clickable front-end prototype. There is no backend. Mock data lives in [`src/data/seed.json`](src/data/seed.json). Anything you change is stored in `localStorage` in this browser.
+This repository is the Homebook app. A new visitor starts an empty household — name or address, then their own providers, notes, visits, and calendar events — or tries the labeled demo of Alex’s apartment. The household file is cached in this browser and backed up to the free Supabase project `homebook-feedback`. There is no account. A recovery link opens the same home on another phone. The demo stays in its own browser storage and is not backed up.
 
-The hosted demo is [https://alexforshaw.github.io/homebook-prototype/](https://alexforshaw.github.io/homebook-prototype/). Routing is hash-based (`/#/knowledge`, `/#/packet/dog_walker`) so deep links work on GitHub Pages.
+The live app is [https://4lex-4shaw.github.io/homebook-prototype/](https://4lex-4shaw.github.io/homebook-prototype/). Routing is hash-based (`/#/knowledge`, `/#/calendar`) so deep links work on GitHub Pages.
 
 ## Run it
 
@@ -24,7 +24,7 @@ npm run preview
 
 The production preview is [http://localhost:4173/homebook-prototype/](http://localhost:4173/homebook-prototype/).
 
-**Switch persona** (Alex the customer, or Maria, Jordan, Sam, or Lena) and **Reset demo data** are in the header on every screen. Reset restores the seeded apartment and clears notes, messages, bookings, and photos you added.
+**Switch persona** (Alex the customer, or Maria, Jordan, Sam, or Lena) and **Reset demo data** are in the header only while you are in the demo. Reset restores the seeded apartment and clears notes, messages, bookings, and photos you added there. It does not touch a real home. Voice clips stay on the phone. Typed notes are what the backup keeps.
 
 ## What’s in the demo
 

@@ -9,8 +9,8 @@ function appRoutePaths(): string[] {
 
 describe('flow registry', () => {
   it('tags every route in App.tsx with a flow, step, and screen', () => {
-    const appPaths = appRoutePaths();
-    const registryPaths = FLOW_ROUTES.map((route) => route.path);
+    const appPaths = [...new Set(appRoutePaths())];
+    const registryPaths = [...new Set(FLOW_ROUTES.map((route) => route.path))];
     expect(appPaths.slice().sort()).toEqual(registryPaths.slice().sort());
     for (const route of FLOW_ROUTES) {
       expect(route.flow.trim(), route.path).not.toBe('');

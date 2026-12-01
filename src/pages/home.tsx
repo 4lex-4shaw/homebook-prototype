@@ -1,9 +1,11 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { countPhotos, splitPacket, themesFor } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
+import { PrivacyNote } from './onboarding';
 
 export function HomeSwitch() {
   const { state } = useStore();
@@ -12,6 +14,86 @@ export function HomeSwitch() {
 }
 
 export function CustomerHome() {
+  const { demo } = useHousehold();
+  if (!demo) return <OwnHome />;
+  return <DemoHome />;
+}
+
+function OwnHome() {
+  const { state } = useStore();
+  const { name, address, syncLabel, syncWarning } = useHousehold();
+  const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
+  const upcomingVisits = state.visits
+    .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
+    .sort((a, b) => +new Date(a.start) - +new Date(b.start))
+    .slice(0, 3);
+  return (
+    <div className="stack-lg" data-testid="own-home">
+      <section className="card hero">
+        <p className="kicker" style={{ color: '#d7ecdf' }}>
+          {greeting()}
+        </p>
+        <h1 className="page-title">{name || 'Your home'}</h1>
+        <p className="lede">{address || 'Add a provider, a note, or a visit whenever you’re ready.'}</p>
+        <p data-testid="sync-status">{syncLabel}</p>
+        {syncWarning ? <p className="notice">{syncWarning}</p> : null}
+        <div className="cluster" style={{ marginTop: 14 }}>
+          <Link to="/providers/new" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
+            Add a provider
+          </Link>
+          <Link to="/knowledge/new" className="btn btn-ghost">
+            Add a note
+          </Link>
+        </div>
+      </section>
+      {empty ? (
+        <section className="card stack" data-testid="empty-home">
+          <h2 style={{ margin: 0 }}>Nothing here yet</h2>
+          <p className="muted">This home starts empty. The sample apartment, its providers, and its notes are not loaded.</p>
+          <div className="cluster">
+            <Link className="btn" to="/providers/new">Add a provider</Link>
+            <Link className="btn btn-soft" to="/knowledge/new">Add a note</Link>
+            <Link className="btn btn-ghost" to="/calendar">Add a calendar event</Link>
+            <Link className="btn btn-ghost" to="/visits">Log a visit</Link>
+          </div>
+        </section>
+      ) : (
+        <section className="grid-2">
+          <div className="stack">
+            <h2 style={{ margin: 0 }}>People</h2>
+            {state.providers.length === 0 ? <p className="muted">No providers yet.</p> : null}
+            {state.providers.slice(0, 4).map((provider) => (
+              <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link">
+                <strong>{provider.name}</strong>
+                <div className="muted">{provider.service}</div>
+              </Link>
+            ))}
+          </div>
+          <div className="stack">
+            <h2 style={{ margin: 0 }}>Coming up</h2>
+            {upcomingVisits.length === 0 && state.appointments.length === 0 ? <p className="muted">Nothing scheduled.</p> : null}
+            {upcomingVisits.map((visit) => (
+              <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
+                <strong>{formatRange(visit.start, visit.end)}</strong>
+                <div className="muted">{providerById(visit.spId)?.name}</div>
+              </Link>
+            ))}
+            {state.appointments.slice(0, 3).map((appointment) => (
+              <Link key={appointment.id} to="/calendar" className="card card-link">
+                <strong>{appointment.title}</strong>
+                <div className="muted">{appointment.date} · {appointment.startTime}</div>
+              </Link>
+            ))}
+            <p className="muted">{state.items.length === 1 ? '1 note' : `${state.items.length} notes`}</p>
+          </div>
+        </section>
+      )}
+      <PrivacyNote />
+    </div>
+  );
+}
+
+function DemoHome() {
   const { state, setPersona } = useStore();
   const navigate = useNavigate();
   const upcoming = state.visits

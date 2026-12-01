@@ -8,10 +8,18 @@ import '@fontsource/outfit/600.css';
 import 'leaflet/dist/leaflet.css';
 import App from './App';
 import { selfCheck } from './lib/selfcheck';
+import { watchKeyboard } from './lib/keyboard';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import './styles.css';
 
 void completeAuthRedirect();
+watchKeyboard();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => undefined);
+  });
+}
 
 const root = document.getElementById('root');
 const problem = selfCheck();

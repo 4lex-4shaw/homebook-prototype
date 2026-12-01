@@ -18,6 +18,7 @@ import {
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
 import { formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 
@@ -25,6 +26,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const { state, saveAppointment, deleteAppointment } = useStore();
+  const { demo } = useHousehold();
   const toast = useToast();
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
   const [mode, setMode] = useState<'month' | 'week' | 'agenda'>('month');
@@ -61,7 +63,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     <div className="stack-lg">
       <PageHeader
         kicker="Calendar"
-        title={providerId ? `${names(providerId) || 'Provider'}’s calendar` : 'Apartment calendar'}
+        title={providerId ? `${names(providerId) || 'Provider'}’s calendar` : demo ? 'Apartment calendar' : 'Home calendar'}
         lede="Visits already on the books show up here. Add anything else — a repair, a filter change, a one-off — and download it to your own calendar."
       >
         <div className="cluster">
@@ -234,13 +236,14 @@ function AppointmentForm({
   onDelete: (id: string) => void;
 }) {
   const { state } = useStore();
+  const { demo, address } = useHousehold();
   const existing = id ? state.appointments.find((row) => row.id === id) : undefined;
   const [title, setTitle] = useState(existing?.title ?? '');
   const [day, setDay] = useState(existing?.date ?? date);
   const [startTime, setStartTime] = useState(existing?.startTime ?? '09:00');
   const [endTime, setEndTime] = useState(existing?.endTime ?? '10:00');
   const [person, setPerson] = useState(existing?.providerId ?? providerId);
-  const [location, setLocation] = useState(existing?.location ?? '412 West 22nd Street, Apt 4B');
+  const [location, setLocation] = useState(existing?.location ?? (demo ? '412 West 22nd Street, Apt 4B' : address));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(existing?.recurrence ?? 'none');
   return (

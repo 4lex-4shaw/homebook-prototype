@@ -95,6 +95,7 @@ export interface Provider {
   serviceArea?: string;
   preferredContact?: PreferredContact;
   notes?: string;
+  updatedAt?: string;
 }
 
 export type AppointmentRecurrence = 'none' | 'weekly' | 'biweekly' | 'monthly';
@@ -110,6 +111,7 @@ export interface Appointment {
   notes: string;
   recurrence: AppointmentRecurrence;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface KbImage {
@@ -140,6 +142,7 @@ export interface KbItem {
   createdAt: string;
   source?: KbSource;
   contributedBy?: KbContribution;
+  updatedAt?: string;
 }
 
 export type KbProposalStatus = 'pending' | 'changes_requested' | 'declined' | 'approved';
@@ -216,6 +219,7 @@ export interface Visit {
   paymentStatus: PaymentStatus;
   amount: number;
   feedback?: Feedback;
+  updatedAt?: string;
 }
 
 export interface AppNotification {

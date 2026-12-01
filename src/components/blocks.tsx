@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clients, providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { fileToStoredImage, previewObjectUrl } from '../lib/images';
 import { detectInstruction } from '../lib/instructions';
@@ -746,8 +747,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
 }
 
 export function VisitSummary({ visit }: { visit: Visit }) {
+  const { demo, name, address } = useHousehold();
   const provider = providerById(visit.spId);
-  const client = clients.find((row) => row.id === visit.clientId);
+  const seeded = clients.find((row) => row.id === visit.clientId);
+  const client = seeded ?? (demo ? undefined : { shortName: name || 'Home', neighborhood: address || 'Your home' });
   if (!provider || !client) return null;
   return (
     <Link to={`/visits/${visit.id}`} className="card card-link">

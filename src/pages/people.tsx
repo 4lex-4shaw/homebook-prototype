@@ -5,6 +5,7 @@ import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Avatar, PageHeader, Stars, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
 import { googleCalendarUrl } from '../lib/links';
 import { averageRating } from '../lib/packet';
@@ -15,17 +16,19 @@ import { kindLabel } from '../lib/types';
 
 export function ProvidersPage() {
   const { state } = useStore();
+  const { demo } = useHousehold();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title="Who comes to the apartment" lede="The people who already work here, plus anyone you add.">
+      <PageHeader kicker="People" title={demo ? 'Who comes to the apartment' : 'People for this home'} lede={demo ? 'The people who already work here, plus anyone you add.' : 'Add the people who work in your home. The list starts empty.'}>
         {state.persona === 'customer' ? (
           <Link className="btn" to="/providers/new">Add a provider</Link>
         ) : null}
       </PageHeader>
+      {state.providers.length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
       {state.providers.map((provider) => {
         const rating = averageRating(state.visits, provider.id);
         const next = state.visits
-          .filter((visit) => visit.spId === provider.id && visit.clientId === ALEX_ID && visit.status === 'scheduled')
+          .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
           .sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
         return (
           <article key={provider.id} className="card stack">
@@ -47,7 +50,7 @@ export function ProvidersPage() {
               </div>
             </div>
             <p style={{ margin: 0 }}>{provider.bio}</p>
-            {next ? <div className="muted">Next with Alex: {formatRange(next.start, next.end)}</div> : null}
+            {next ? <div className="muted">{demo ? 'Next with Alex' : 'Next visit'}: {formatRange(next.start, next.end)}</div> : null}
             <div className="cluster">
               <Link className="btn" to={`/providers/${provider.id}`}>
                 Profile and feedback
@@ -58,8 +61,8 @@ export function ProvidersPage() {
                 </Link>
               ) : null}
               {provider.bookable ? (
-                <Link className="btn btn-soft" to={`/book/${provider.id}`}>
-                  Book a visit
+                <Link className="btn btn-soft" to={demo ? `/book/${provider.id}` : '/visits'}>
+                  {demo ? 'Book a visit' : 'Log a visit'}
                 </Link>
               ) : (
                 <Link className="btn btn-soft" to={`/packet/${provider.kind}`}>
@@ -77,10 +80,11 @@ export function ProvidersPage() {
 export function ProviderPage() {
   const { spId = '' } = useParams();
   const { state } = useStore();
+  const { demo } = useHousehold();
   const provider = state.providers.find((person) => person.id === spId);
-  if (!provider) return <PageHeader title="That provider isn’t in the demo" />;
+  if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   const visits = state.visits
-    .filter((visit) => visit.spId === provider.id && visit.clientId === ALEX_ID)
+    .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true))
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
   const rating = averageRating(state.visits, provider.id);
   return (
@@ -140,7 +144,7 @@ export function ProviderPage() {
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.spId === provider.id)} />
       </section>
       <section className="stack">
-        <h2 style={{ margin: 0 }}>Visits with Alex</h2>
+        <h2 style={{ margin: 0 }}>{demo ? 'Visits with Alex' : 'Visits'}</h2>
         {visits.map((visit) => (
           <VisitSummary key={visit.id} visit={visit} />
         ))}
@@ -155,13 +159,14 @@ export function BookPage() {
   const { state, requestTime } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
+  const { demo, address } = useHousehold();
   const [picked, setPicked] = useState<{ start: string; end: string } | null>(null);
   useOverlayStep(picked ? 'book-confirm' : null);
   const [requestDate, setRequestDate] = useState(() => localDateInput(upcomingDays(2)[1]));
   const [requestTimeValue, setRequestTimeValue] = useState('09:00');
   const [requestNote, setRequestNote] = useState('Could we find a time outside the usual grid?');
   const [bookedId, setBookedId] = useState<string | null>(null);
-  if (!provider) return <PageHeader title="That provider isn’t in the demo" />;
+  if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   if (!provider.bookable) {
     return (
       <div className="stack">
@@ -186,10 +191,12 @@ export function BookPage() {
       <PageHeader
         kicker="Low touch"
         title={`Book ${provider.name}`}
-        lede={`${provider.service} · ${money(provider.rate)} · ${provider.durationMin} minutes at ${alex.address}. Open slots book immediately. A tight slot can be requested in the thread instead.`}
+        lede={demo
+          ? `${provider.service} · ${money(provider.rate)} · ${provider.durationMin} minutes at ${alex.address}. Open slots book immediately. A tight slot can be requested in the thread instead.`
+          : `${provider.service} at ${address || 'your home'}. Pick an open time, or log the visit from the visits page.`}
         back={{ to: `/providers/${provider.id}`, label: provider.name }}
       />
-      {provider.kind === 'piano_teacher' ? <p className="notice">Lena’s hours in this demo are Thursdays.</p> : null}
+      {demo && provider.kind === 'piano_teacher' ? <p className="notice">Lena’s hours in this demo are Thursdays.</p> : null}
       <div className="week">
         {days.map((day) => (
           <section key={day.toISOString()} className="day-col">
@@ -243,7 +250,7 @@ export function BookPage() {
                 start: booked.start,
                 end: booked.end,
                 details: 'Booked in Homebook.',
-                location: `${alex.address}, ${alex.cityLine}`,
+                location: demo ? `${alex.address}, ${alex.cityLine}` : address,
               })}
             >
               Add to Google Calendar
@@ -315,6 +322,7 @@ function SlotSheet({
   onBooked: (visitId: string) => void;
 }) {
   const provider = providerById(providerId)!;
+  const { demo, address } = useHousehold();
   const { state, bookVisit, requestTime } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
@@ -329,7 +337,7 @@ function SlotSheet({
         </button>
       </div>
       <p style={{ margin: 0 }}>
-        {provider.service} with {provider.name} · {money(provider.rate)} · {alex.address}
+        {provider.service} with {provider.name}{provider.rate ? ` · ${money(provider.rate)}` : ''} · {demo ? alex.address : address || 'your home'}
       </p>
       {described.state === 'open' ? (
         <button

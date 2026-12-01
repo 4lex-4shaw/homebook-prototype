@@ -11,13 +11,15 @@ import { googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { dayLegs } from '../lib/schedule';
 import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
 import { addDays, formatRange, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { GOOGLE_DISTANCE_MATRIX, URBAN_KMH } from '../lib/travel';
 import { kindLabel } from '../lib/types';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
-  if (state.persona !== 'provider') return <Navigate to="/" replace />;
+  const { demo } = useHousehold();
+  if (!demo || state.persona !== 'provider') return <Navigate to="/" replace />;
   return children;
 }
 

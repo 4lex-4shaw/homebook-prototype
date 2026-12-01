@@ -9,12 +9,14 @@ import { providerById } from '../data/load';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
 import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
 
 export function KnowledgeList() {
   const { state } = useStore();
+  const { demo } = useHousehold();
   const [params, setParams] = useSearchParams();
   const category = params.get('category') ?? '';
   const kind = params.get('kind') ?? '';
@@ -39,8 +41,8 @@ export function KnowledgeList() {
     <div className="stack-lg">
       <PageHeader
         kicker="Knowledge base"
-        title="Everything the apartment knows"
-        lede="Notes are tagged for the kind of provider who needs them. Apartment access stays with everyone. Laundry stays with the cleaner."
+        title={demo ? 'Everything the apartment knows' : 'Notes for this home'}
+        lede={demo ? 'Notes are tagged for the kind of provider who needs them. Apartment access stays with everyone. Laundry stays with the cleaner.' : 'Typed notes are backed up. Photos stay on this phone.'}
       >
         <Link to="/knowledge/new" className="btn">
           Add a note
@@ -95,7 +97,7 @@ export function KnowledgeList() {
         {items.map((item) => (
           <KbCard key={item.id} item={item} />
         ))}
-        {items.length === 0 ? <p className="empty">No notes match. Clear a filter or add one.</p> : null}
+        {items.length === 0 ? <p className="empty">{demo ? 'No notes match. Clear a filter or add one.' : 'No notes yet. Add the first one — a door code, a plant, where the tools are.'}</p> : null}
       </div>
     </div>
   );
@@ -116,6 +118,7 @@ export function KnowledgeItem() {
   const { id } = useParams();
   const isNew = !id || id === 'new';
   const { state, saveItem, deleteItem } = useStore();
+  const { demo } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
@@ -244,7 +247,7 @@ export function KnowledgeItem() {
       {confirmDelete ? (
         <Modal title="Delete note" onClose={() => setConfirmDelete(false)}>
           <h2>Delete this note?</h2>
-          <p className="muted">You can also restore the whole demo with Reset demo data.</p>
+          <p className="muted">{demo ? 'You can also restore the whole demo with Reset demo data.' : 'Deleting removes it from this phone and from the backup.'}</p>
           <div className="cluster">
             <button
               type="button"

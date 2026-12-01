@@ -95,6 +95,8 @@ interface SeedFile {
 const seed = seedJson as SeedFile;
 
 export const STORAGE_KEY = 'homebook.v1';
+export const HOME_STORAGE_KEY = 'homebook.home.v1';
+export const HOME_CLIENT_ID = 'self';
 export const STATE_VERSION = 1;
 export const ALEX_ID = seed.customerId;
 
@@ -233,6 +235,25 @@ function buildPackets(): SentPacket[] {
     itemIds: [...raw.itemIds],
     createdAt: stamp(raw.dayOffset, raw.time),
   }));
+}
+
+export function emptyHomeState(): State {
+  return {
+    version: STATE_VERSION,
+    persona: 'customer',
+    activeSpId: '',
+    items: [],
+    threads: [],
+    messages: [],
+    visits: [],
+    notifications: [],
+    sentPackets: [],
+    dismissedOffers: [],
+    voiceNotes: [],
+    kbProposals: [],
+    providers: [],
+    appointments: [],
+  };
 }
 
 export function freshState(): State {

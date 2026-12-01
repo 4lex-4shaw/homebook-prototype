@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import type { Persona } from '../lib/types';
@@ -36,6 +37,7 @@ export function Shell() {
 
 function ShellFrame() {
   const { state, setPersona, reset } = useStore();
+  const { demo, name, address, syncLabel, leaveDemo } = useHousehold();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -49,6 +51,11 @@ function ShellFrame() {
   const provider = providerById(state.activeSpId);
   const nav = state.persona === 'provider' ? PROVIDER_NAV : CUSTOMER_NAV;
   const home = state.persona === 'provider' ? '/sp' : '/';
+  const subtitle = !demo
+    ? address || name || 'Your home'
+    : state.persona === 'provider'
+      ? provider?.name
+      : `${alex.neighborhood} · Apt 4B`;
 
   const choose = (persona: Persona, spId?: string) => {
     setPersona(persona, spId);
@@ -59,14 +66,26 @@ function ShellFrame() {
   return (
     <div className={state.persona === 'provider' ? 'app app-provider' : 'app app-customer'}>
       {__PREVIEW_ID__ ? <div className="preview-banner">PREVIEW – ticket {__PREVIEW_ID__}</div> : null}
+      {demo ? (
+        <div className="demo-banner">
+          Demo household — Alex’s sample apartment, separate from your home.{' '}
+          <button
+            type="button"
+            onClick={() => {
+              leaveDemo();
+              navigate('/');
+            }}
+          >
+            {name ? 'Back to my home' : 'Leave the demo'}
+          </button>
+        </div>
+      ) : null}
       <aside className="sidebar">
         <Link to={home} className="brand">
           <Logo />
           <span>
             <span className="brand-name">Homebook</span>
-            <span className="brand-sub">
-              {state.persona === 'provider' ? provider?.name : `${alex.neighborhood} · Apt 4B`}
-            </span>
+            <span className="brand-sub">{subtitle}</span>
           </span>
         </Link>
         <nav className="side-scroll" aria-label="Primary">
@@ -78,22 +97,29 @@ function ShellFrame() {
           ))}
           {state.persona === 'customer' ? (
             <>
-              <div className="side-label">House file</div>
+              <div className="side-label">{demo ? 'House file' : 'Your home'}</div>
+              <NavLink to="/backup" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Back up
+              </NavLink>
               <NavLink to="/share" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Share with new provider
               </NavLink>
               <NavLink to="/export" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Export / print
               </NavLink>
-              <NavLink to="/packet/dog_walker" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Dog walker packet
-              </NavLink>
-              <NavLink to="/packet/cleaner" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Cleaner packet
-              </NavLink>
-              <NavLink to="/packet/piano_teacher" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Piano packet
-              </NavLink>
+              {demo ? (
+                <>
+                  <NavLink to="/packet/dog_walker" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                    Dog walker packet
+                  </NavLink>
+                  <NavLink to="/packet/cleaner" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                    Cleaner packet
+                  </NavLink>
+                  <NavLink to="/packet/piano_teacher" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                    Piano packet
+                  </NavLink>
+                </>
+              ) : null}
               <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 App feedback
               </NavLink>
@@ -134,15 +160,28 @@ function ShellFrame() {
               <span aria-hidden>🔔</span>
               {unread > 0 ? <span className="badge">{unread}</span> : null}
             </Link>
-            <button type="button" className="btn btn-small" onClick={() => setPersonaOpen(true)}>
-              Switch persona
-            </button>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => setResetOpen(true)}>
-              Reset demo data
-            </button>
-            <span className="persona-pill">
-              {state.persona === 'customer' ? 'Alex · Customer' : `${provider?.name.split(' ')[0]} · ${provider ? kindLabel(provider.kind) : 'Provider'}`}
-            </span>
+            <Link to="/backup" className="btn btn-small">
+              Back up
+            </Link>
+            {demo ? (
+              <button type="button" className="btn btn-small" onClick={() => setPersonaOpen(true)}>
+                Switch persona
+              </button>
+            ) : (
+              <span className="persona-pill" data-testid="sync-pill">
+                {syncLabel}
+              </span>
+            )}
+            {demo ? (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setResetOpen(true)}>
+                Reset demo data
+              </button>
+            ) : null}
+            {demo ? (
+              <span className="persona-pill">
+                {state.persona === 'customer' ? 'Alex · Customer' : `${provider?.name.split(' ')[0]} · ${provider ? kindLabel(provider.kind) : 'Provider'}`}
+              </span>
+            ) : null}
           </div>
         </header>
         <main className="main">
@@ -160,7 +199,7 @@ function ShellFrame() {
           </NavLink>
         ))}
       </nav>
-      {personaOpen ? (
+      {demo && personaOpen ? (
         <Modal title="Switch persona" onClose={() => setPersonaOpen(false)}>
           <p className="kicker">Switch persona</p>
           <h2>Who are you viewing as?</h2>
@@ -191,7 +230,7 @@ function ShellFrame() {
           </div>
         </Modal>
       ) : null}
-      {resetOpen ? (
+      {demo && resetOpen ? (
         <Modal title="Reset demo data" onClose={() => setResetOpen(false)}>
           <h2>Reset demo data?</h2>
           <p className="muted">

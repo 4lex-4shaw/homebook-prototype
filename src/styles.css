@@ -97,7 +97,7 @@ img { max-width: 100%; }
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px;
   border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600;
 }
-.main { width: min(1120px, 100%); margin: 0 auto; padding: 18px 16px calc(var(--nav-h) + 28px); }
+.main { width: min(1120px, 100%); margin: 0 auto; padding: 18px 16px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px) + 28px); }
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
@@ -366,13 +366,36 @@ mark { background: #f3dd9a; color: inherit; padding: 0 2px; border-radius: 4px; 
 .voice-note audio, .card audio { width: min(100%, 420px); }
 
 @media print {
-  .sidebar, .topbar, .bottom-nav, .no-print, .toast-wrap, .app-feedback, .preview-banner { display: none !important; }
+  .sidebar, .topbar, .bottom-nav, .no-print, .toast-wrap, .app-feedback, .preview-banner, .demo-banner { display: none !important; }
   .app { display: block; background: white; }
   .main { max-width: none; padding: 0; }
   .card { box-shadow: none; break-inside: avoid; }
   body { background: white; }
 }
 
+input, textarea, select {
+  font-size: 16px;
+  scroll-margin-top: 80px;
+  scroll-margin-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px) + 24px);
+}
+.onboard {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px));
+}
+.onboard-card { width: min(560px, 100%); }
+.demo-banner {
+  position: sticky; top: 0; z-index: 70; background: #1c3d66; color: white;
+  text-align: center; font-weight: 600; padding: 8px 12px;
+}
+.demo-banner button {
+  background: transparent; border: 0; color: white; text-decoration: underline; font-weight: 700; min-height: 44px;
+}
+.recovery-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 18px; letter-spacing: 0.04em; word-break: break-all; margin: 0;
+}
 .preview-banner {
   position: sticky; top: 0; z-index: 80; background: #8a5a12; color: white;
   text-align: center; font-weight: 700; letter-spacing: 0.04em; padding: 8px 12px;

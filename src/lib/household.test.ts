@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { emptyHomeState } from '../data/load';
+import {
+  collectTombstones,
+  generateHouseholdKey,
+  keyOk,
+  mergeHousehold,
+  recordsFromState,
+  stampState,
+} from './household';
+import { overlapProblem } from './schedule';
+import type { KbItem, Provider } from './types';
+
+describe('household keys and sync', () => {
+  it('generates a 128-bit recovery key', () => {
+    const key = generateHouseholdKey();
+    expect(keyOk(key)).toBe(true);
+    expect(key.length).toBe(22);
+    expect(generateHouseholdKey()).not.toBe(key);
+  });
+
+  it('keeps the newer record and preserves a photo that never leaves the phone', () => {
+    const local = emptyHomeState();
+    const note: KbItem = {
+      id: 'kb-door',
+      title: 'Old title',
+      body: 'Old',
+      category: 'general',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [{ id: 'img-1', src: 'data:image/jpeg;base64,local', caption: 'Lock' }],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+    };
+    local.items = [note];
+    const remoteNewer = mergeHousehold(local, [
+      {
+        kind: 'note',
+        id: 'kb-door',
+        updated_at: '2026-02-01T00:00:00.000Z',
+        deleted_at: null,
+        payload: { ...note, title: 'New title', body: 'New', images: [{ id: 'img-1', src: '', caption: 'Lock' }] },
+      },
+    ]);
+    expect(remoteNewer.items[0]?.title).toBe('New title');
+    expect(remoteNewer.items[0]?.images[0]?.src).toBe('data:image/jpeg;base64,local');
+
+    const localNewer = mergeHousehold(
+      { ...local, items: [{ ...note, title: 'Phone title', updatedAt: '2026-03-01T00:00:00.000Z' }] },
+      [
+        {
+          kind: 'note',
+          id: 'kb-door',
+          updated_at: '2026-02-01T00:00:00.000Z',
+          deleted_at: null,
+          payload: { ...note, title: 'Server title' },
+        },
+      ],
+    );
+    expect(localNewer.items[0]?.title).toBe('Phone title');
+  });
+
+  it('does not let another household’s record appear, and a newer delete wins', () => {
+    const local = emptyHomeState();
+    local.providers = [provider('sp-mine', 'Mine', '2026-01-01T00:00:00.000Z')];
+    const merged = mergeHousehold(local, [
+      {
+        kind: 'provider',
+        id: 'sp-other',
+        updated_at: '2026-01-02T00:00:00.000Z',
+        deleted_at: null,
+        payload: { ...provider('sp-other', 'Other', '2026-01-02T00:00:00.000Z') },
+      },
+      {
+        kind: 'provider',
+        id: 'sp-mine',
+        updated_at: '2026-02-01T00:00:00.000Z',
+        deleted_at: '2026-02-01T00:00:00.000Z',
+        payload: {},
+      },
+    ]);
+    expect(merged.providers.map((row) => row.id)).toEqual(['sp-other']);
+  });
+
+  it('stamps an edit and records a delete for the backup', () => {
+    const prev = emptyHomeState();
+    prev.providers = [provider('sp-a', 'Ada', '2026-01-01T00:00:00.000Z')];
+    const next = emptyHomeState();
+    next.providers = [{ ...prev.providers[0], name: 'Ada Stone' }];
+    const stamped = stampState(prev, next, '2026-04-01T00:00:00.000Z');
+    expect(stamped.providers[0]?.updatedAt).toBe('2026-04-01T00:00:00.000Z');
+    const removed = stampState(stamped, { ...stamped, providers: [] }, '2026-04-02T00:00:00.000Z');
+    expect(collectTombstones(stamped, removed, '2026-04-02T00:00:00.000Z')).toEqual([
+      { kind: 'provider', id: 'sp-a', updatedAt: '2026-04-02T00:00:00.000Z' },
+    ]);
+    const packed = recordsFromState(stamped, [], '2026-04-01T00:00:00.000Z');
+    expect(packed.records[0]?.payload).toMatchObject({ name: 'Ada Stone' });
+    expect(packed.skippedLarge).toBe(false);
+  });
+
+  it('flags only overlapping times when there is no demo map', () => {
+    expect(overlapProblem([], '2026-05-01T09:00:00.000Z', '2026-05-01T10:00:00.000Z')).toBeNull();
+    expect(
+      overlapProblem(
+        [
+          {
+            id: 'visit-1',
+            spId: 'sp-a',
+            clientId: 'self',
+            start: '2026-05-01T09:00:00.000Z',
+            end: '2026-05-01T10:00:00.000Z',
+            status: 'scheduled',
+            paymentStatus: 'unpaid',
+            amount: 0,
+          },
+        ],
+        '2026-05-01T09:30:00.000Z',
+        '2026-05-01T11:00:00.000Z',
+      ),
+    ).toMatch(/overlaps/);
+  });
+});
+
+function provider(id: string, name: string, updatedAt: string): Provider {
+  return {
+    id,
+    name,
+    kind: 'cleaner',
+    service: 'Cleaner',
+    bio: '',
+    rate: 0,
+    durationMin: 60,
+    venmo: '',
+    zelle: '',
+    phone: '',
+    active: true,
+    bookable: true,
+    color: '#1f4d3c',
+    slotTemplates: [],
+    updatedAt,
+  };
+}

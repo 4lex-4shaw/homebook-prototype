@@ -1,0 +1,43 @@
+import { friendlyHomeError, type HomeProfile, type RemoteRecord } from './household';
+import { supabase } from './supabaseClient';
+
+export interface HomePull {
+  home: HomeProfile;
+  records: RemoteRecord[];
+}
+
+function unwrap<T>(data: T | null, error: { message: string } | null, allowMissing = false): T | null {
+  if (error) {
+    if (allowMissing && /home not found/i.test(error.message)) return null;
+    throw new Error(friendlyHomeError(error.message));
+  }
+  return data;
+}
+
+export async function homeCreate(key: string, name: string, address: string): Promise<HomeProfile> {
+  const { data, error } = await supabase.rpc('home_create', { p_key: key, p_name: name, p_address: address });
+  const row = unwrap(data as HomeProfile | null, error);
+  if (!row?.id) throw new Error(friendlyHomeError('empty'));
+  return row;
+}
+
+export async function homePull(key: string): Promise<HomePull> {
+  const { data, error } = await supabase.rpc('home_pull', { p_key: key });
+  const row = unwrap(data as HomePull | null, error);
+  if (!row?.home?.id || !Array.isArray(row.records)) throw new Error(friendlyHomeError('empty'));
+  return row;
+}
+
+export async function homePush(
+  key: string,
+  records: RemoteRecord[],
+  profile: { name: string; address: string; updated_at: string } | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('home_push', { p_key: key, p_records: records, p_profile: profile });
+  unwrap(true, error);
+}
+
+export async function homeDelete(key: string): Promise<void> {
+  const { error } = await supabase.rpc('home_delete', { p_key: key });
+  unwrap(true, error, true);
+}

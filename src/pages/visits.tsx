@@ -5,7 +5,8 @@ import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
-import { ALEX_ID, alex, clientById, providerById } from '../data/load';
+import { ALEX_ID, HOME_CLIENT_ID, alex, clientById, providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
@@ -14,9 +15,15 @@ import { kindLabel } from '../lib/types';
 import { KbCard } from '../components/blocks';
 
 export function VisitsPage() {
-  const { state } = useStore();
+  const { state, saveVisit } = useStore();
+  const { demo, address } = useHousehold();
+  const toast = useToast();
+  const [spId, setSpId] = useState(state.providers[0]?.id ?? '');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('10:00');
   const visits = state.visits
-    .filter((visit) => (state.persona === 'customer' ? visit.clientId === ALEX_ID : visit.spId === state.activeSpId))
+    .filter((visit) => (demo ? (state.persona === 'customer' ? visit.clientId === ALEX_ID : visit.spId === state.activeSpId) : true))
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
   const upcoming = visits.filter((visit) => visit.status === 'scheduled');
   const done = visits.filter((visit) => visit.status !== 'scheduled');
@@ -25,8 +32,54 @@ export function VisitsPage() {
       <PageHeader
         kicker="Calendar"
         title={state.persona === 'customer' ? 'Visits' : 'All jobs'}
-        lede={state.persona === 'customer' ? 'Upcoming work in the apartment, and the notes you left afterward.' : 'Every stop on your demo calendar.'}
+        lede={demo ? (state.persona === 'customer' ? 'Upcoming work in the apartment, and the notes you left afterward.' : 'Every stop on your demo calendar.') : 'Log the visits at your home. This list starts empty.'}
       />
+      {!demo && state.persona === 'customer' ? (
+        <form
+          className="card stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const result = saveVisit({
+              spId,
+              start: new Date(`${date}T${startTime}`).toISOString(),
+              end: new Date(`${date}T${endTime}`).toISOString(),
+            });
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            toast('Visit added');
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Log a visit</h2>
+          {state.providers.length === 0 ? <p className="muted">Add a provider first, then come back to log their visit.</p> : null}
+          <label className="field">
+            <span className="field-label">Provider</span>
+            <select value={spId} onChange={(event) => setSpId(event.target.value)}>
+              <option value="">Choose</option>
+              {state.providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>{provider.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Date</span>
+            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          </label>
+          <div className="cluster">
+            <label className="field">
+              <span className="field-label">Start</span>
+              <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">End</span>
+              <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+            </label>
+          </div>
+          <button className="btn" type="submit">Add visit</button>
+          <p className="faint">At {address || 'your home'}.</p>
+        </form>
+      ) : null}
       <section className="stack">
         <h2 style={{ margin: 0 }}>Scheduled</h2>
         {upcoming.map((visit) => (
@@ -49,6 +102,7 @@ export function VisitPage() {
   const { state, requestReschedule, cancelVisit, markCompleted } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
+  const { demo, name, address } = useHousehold();
   const visit = state.visits.find((row) => row.id === id);
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
@@ -56,7 +110,21 @@ export function VisitPage() {
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
   const provider = providerById(visit.spId);
-  const client = clientById(visit.clientId);
+  const client = clientById(visit.clientId) ?? (!demo && (visit.clientId === HOME_CLIENT_ID || visit.clientId)
+    ? {
+        id: visit.clientId,
+        name: name || 'Home',
+        shortName: name || 'Home',
+        address: address || 'Your home',
+        neighborhood: '',
+        cityLine: '',
+        lat: 0,
+        lng: 0,
+        phone: '',
+        accessNote: '',
+        fullKnowledgeBase: true,
+      }
+    : undefined);
   if (!provider || !client) return <PageHeader title="That visit isn’t on the calendar" />;
   const thread = state.threads.find((row) => row.spId === visit.spId);
   const proposalMessage = state.messages.find(
@@ -88,9 +156,11 @@ export function VisitPage() {
           <a className="btn" href={calendar} target="_blank" rel="noreferrer">
             Add to Google Calendar
           </a>
-          <a className="btn btn-ghost" href={map} target="_blank" rel="noreferrer">
-            Open in Google Maps
-          </a>
+          {client.lat ? (
+            <a className="btn btn-ghost" href={map} target="_blank" rel="noreferrer">
+              Open in Google Maps
+            </a>
+          ) : null}
           {thread ? (
             <Link className="btn btn-ghost" to={`/messages/${thread.id}`}>
               Message

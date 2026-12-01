@@ -1,0 +1,97 @@
+import { HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
+import type { Tombstone } from './household';
+import type { State } from './types';
+
+export const MODE_KEY = 'homebook.mode';
+export const META_KEY = 'homebook.home.meta.v1';
+
+export type HouseholdMode = 'choose' | 'demo' | 'home';
+
+export interface HomeMeta {
+  key: string;
+  homeId: string | null;
+  name: string;
+  address: string;
+  profileUpdatedAt: string;
+  tombstones: Tombstone[];
+}
+
+export function readMode(): HouseholdMode {
+  try {
+    const mode = localStorage.getItem(MODE_KEY);
+    if (mode === 'demo') return 'demo';
+    if (mode === 'home' && readMeta()?.key) return 'home';
+  } catch {
+    /* private mode can throw */
+  }
+  return 'choose';
+}
+
+export function writeMode(mode: HouseholdMode) {
+  if (mode === 'choose') localStorage.removeItem(MODE_KEY);
+  else localStorage.setItem(MODE_KEY, mode);
+}
+
+export function readMeta(): HomeMeta | null {
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as HomeMeta;
+    if (!parsed?.key || !Array.isArray(parsed.tombstones)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeMeta(meta: HomeMeta) {
+  localStorage.setItem(META_KEY, JSON.stringify(meta));
+}
+
+export function clearHomeCache() {
+  localStorage.removeItem(META_KEY);
+  localStorage.removeItem(HOME_STORAGE_KEY);
+  localStorage.removeItem(MODE_KEY);
+}
+
+export function rememberTombstones(rows: Tombstone[]) {
+  const meta = readMeta();
+  if (!meta || !rows.length) return;
+  const map = new Map(meta.tombstones.map((row) => [`${row.kind}:${row.id}`, row]));
+  for (const row of rows) {
+    const key = `${row.kind}:${row.id}`;
+    const prev = map.get(key);
+    if (!prev || Date.parse(row.updatedAt) >= Date.parse(prev.updatedAt)) map.set(key, row);
+  }
+  writeMeta({ ...meta, tombstones: [...map.values()] });
+}
+
+export function forgetTombstones(rows: Tombstone[]) {
+  const meta = readMeta();
+  if (!meta || !rows.length) return;
+  const drop = new Set(rows.map((row) => `${row.kind}:${row.id}:${row.updatedAt}`));
+  writeMeta({ ...meta, tombstones: meta.tombstones.filter((row) => !drop.has(`${row.kind}:${row.id}:${row.updatedAt}`)) });
+}
+
+export function loadHomeState(): State {
+  try {
+    const raw = localStorage.getItem(HOME_STORAGE_KEY);
+    if (!raw) return emptyHomeState();
+    const parsed = JSON.parse(raw) as State;
+    if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return emptyHomeState();
+    parsed.persona = 'customer';
+    if (!Array.isArray(parsed.providers)) parsed.providers = [];
+    if (!Array.isArray(parsed.visits)) parsed.visits = [];
+    if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
+    if (!Array.isArray(parsed.messages)) parsed.messages = [];
+    if (!Array.isArray(parsed.threads)) parsed.threads = [];
+    if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
+    if (!Array.isArray(parsed.sentPackets)) parsed.sentPackets = [];
+    if (!Array.isArray(parsed.dismissedOffers)) parsed.dismissedOffers = [];
+    if (!Array.isArray(parsed.voiceNotes)) parsed.voiceNotes = [];
+    if (!Array.isArray(parsed.kbProposals)) parsed.kbProposals = [];
+    return parsed;
+  } catch {
+    return emptyHomeState();
+  }
+}

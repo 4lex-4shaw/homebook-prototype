@@ -4,7 +4,8 @@ import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
-import { travelProblem } from './schedule';
+import { residentLabelNow, stampState } from './household';
+import { overlapProblem, travelProblem } from './schedule';
 import { formatRange, uid } from './time';
 import type {
   AppNotification,
@@ -67,6 +68,16 @@ export interface StoreApi {
   saveProvider: (draft: ProviderDraft) => { ok: true; id: string } | { ok: false; reason: string };
   saveAppointment: (input: Omit<Appointment, 'id' | 'createdAt'> & { id?: string }) => { ok: true; id: string } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
+  saveVisit: (input: { spId: string; start: string; end: string }) => { ok: true; id: string } | { ok: false; reason: string };
+  replaceState: (next: State) => void;
+}
+
+export interface StoreBoot {
+  initial?: State;
+  storageKey?: string;
+  fresh?: () => State;
+  trackUpdates?: boolean;
+  clientId?: string;
 }
 
 const StoreContext = createContext<StoreApi | null>(null);
@@ -91,32 +102,49 @@ export function notificationsFor(state: State): AppNotification[] {
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 }
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(() => loadState());
+export function StoreProvider({ children, boot }: { children: ReactNode; boot?: StoreBoot }) {
+  const bootRef = useRef(boot);
+  bootRef.current = boot;
+  const [state, setState] = useState<State>(() => boot?.initial ?? loadState());
   const ref = useRef(state);
   ref.current = state;
 
   useEffect(() => {
+    const key = bootRef.current?.storageKey ?? STORAGE_KEY;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(key, JSON.stringify(state));
     } catch {
-      /* A very large photo can miss the quota. The in-memory demo still works. */
+      /* A very large photo can miss the quota. The in-memory copy still works. */
     }
   }, [state]);
 
   const api = useMemo<Omit<StoreApi, 'state'>>(() => {
     const update = (fn: Updater) => {
-      const next = fn(ref.current);
+      const prev = ref.current;
+      const drafted = fn(prev);
+      const next = bootRef.current?.trackUpdates ? stampState(prev, drafted) : drafted;
       ref.current = next;
       setState(next);
       return next;
     };
+    const clientId = () => bootRef.current?.clientId ?? ALEX_ID;
+    const scheduleProblem = (visits: State['visits'], start: string, end: string, ignoreId?: string) => {
+      const id = clientId();
+      const known = clients.some((client) => client.id === id);
+      if (!known) return overlapProblem(visits, start, end, ignoreId);
+      return travelProblem(visits, clients, { start, end, clientId: id }, ignoreId);
+    };
 
     return {
       reset: () => {
-        localStorage.removeItem(STORAGE_KEY);
+        const key = bootRef.current?.storageKey ?? STORAGE_KEY;
+        localStorage.removeItem(key);
         void clearClips().catch(() => undefined);
-        const next = freshState();
+        const next = bootRef.current?.fresh ? bootRef.current.fresh() : freshState();
+        ref.current = next;
+        setState(next);
+      },
+      replaceState: (next) => {
         ref.current = next;
         setState(next);
       },
@@ -215,7 +243,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? {
                   persona: 'provider' as const,
                   spId,
-                  title: 'New message from Alex',
+                  title: `New message from ${residentLabelNow()}`,
                   body: clip(text),
                   href: `/messages/${threadId}`,
                 }
@@ -265,16 +293,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           reason: 'That time isn’t open.',
         };
         update((current) => {
-          const problem = travelProblem(
+          const problem = scheduleProblem(
             current.visits.filter((visit) => visit.spId === input.spId),
-            clients,
-            { ...input, clientId: ALEX_ID },
+            input.start,
+            input.end,
           );
           if (problem) {
             result = { ok: false, reason: problem };
             return current;
           }
-          const visit = makeVisit(input.spId, input.start, input.end, provider.rate);
+          const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId());
           result = { ok: true, visitId: visit.id };
           return {
             ...current,
@@ -282,7 +310,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             notifications: pushNote(current, {
               persona: 'provider',
               spId: input.spId,
-              title: 'Alex booked a visit',
+              title: `${residentLabelNow()} booked a visit`,
               body: formatRange(input.start, input.end),
               href: `/visits/${visit.id}`,
             }),
@@ -311,7 +339,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           notifications: pushNote(current, {
             persona: 'provider',
             spId: input.spId,
-            title: 'Alex requested a time',
+            title: `${residentLabelNow()} requested a time`,
             body: formatRange(input.start, input.end),
             href: `/messages/${thread.id}`,
           }),
@@ -347,7 +375,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           notifications: pushNote(current, {
             persona: 'provider',
             spId: visit.spId,
-            title: 'Alex asked to reschedule',
+            title: `${residentLabelNow()} asked to reschedule`,
             body: formatRange(visit.start, visit.end),
             href: `/messages/${thread.id}`,
           }),
@@ -393,10 +421,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const provider = providerById(thread.spId);
           if (!provider) return current;
           const ignoreId = message.proposal.kind === 'reschedule' ? message.proposal.visitId : undefined;
-          const problem = travelProblem(
+          const problem = scheduleProblem(
             current.visits.filter((visit) => visit.spId === thread.spId),
-            clients,
-            { start: slot.start, end: slot.end, clientId: ALEX_ID },
+            slot.start,
+            slot.end,
             ignoreId,
           );
           if (problem) {
@@ -411,9 +439,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               visit.id === visitId ? { ...visit, start: slot.start, end: slot.end, status: 'scheduled' } : visit,
             );
           } else {
-            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, visitId)];
+            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, clientId(), visitId)];
           }
-          const actor = current.persona === 'customer' ? 'Alex' : provider.name.split(' ')[0];
+          const actor = current.persona === 'customer' ? residentLabelNow() : provider.name.split(' ')[0];
           const note =
             current.persona === 'customer'
               ? {
@@ -454,7 +482,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? {
                   persona: 'provider' as const,
                   spId: thread?.spId,
-                  title: 'Alex declined the proposed times',
+                  title: `${residentLabelNow()} declined the proposed times`,
                   body: clip(message.body),
                   href: `/messages/${message.threadId}`,
                 }
@@ -483,7 +511,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? {
                   persona: 'provider' as const,
                   spId: visit.spId,
-                  title: 'Alex cancelled a visit',
+                  title: `${residentLabelNow()} cancelled a visit`,
                   body: formatRange(visit.start, visit.end),
                   href: `/visits/${visitId}`,
                 }
@@ -526,7 +554,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             notifications: pushNote(current, {
               persona: 'provider',
               spId: visit.spId,
-              title: 'Alex left feedback',
+              title: `${residentLabelNow()} left feedback`,
               body: feedback.comment ? clip(feedback.comment) : `${feedback.rating} stars`,
               href: `/visits/${visitId}`,
             }),
@@ -621,7 +649,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             notifications: pushNote(current, {
               persona: 'provider',
               spId: note.spId,
-              title: 'Alex left a voice note',
+              title: `${residentLabelNow()} left a voice note`,
               body: `${provider?.name ?? 'A provider'} · ${clip(note.transcript)}`,
               href: `/providers/${note.spId}`,
             }),
@@ -686,7 +714,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             notifications: pushNote(state, {
               persona: 'provider',
               spId: current.spId,
-              title: 'Alex published your note',
+              title: `${residentLabelNow()} published your note`,
               body: built.item.title,
               href: `/knowledge/${built.item.id}`,
             }),
@@ -701,7 +729,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           notifications: pushNote(state, {
             persona: 'provider',
             spId: current.spId,
-            title: action === 'declined' ? 'Alex declined a note' : 'Alex asked for a change',
+            title: action === 'declined' ? `${residentLabelNow()} declined a note` : `${residentLabelNow()} asked for a change`,
             body: edit.note.trim() || built.proposal.title,
             href: `/sp/clients/${current.clientId}`,
           }),
@@ -753,6 +781,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteAppointment: (id) => {
         update((current) => ({ ...current, appointments: current.appointments.filter((row) => row.id !== id) }));
       },
+      saveVisit: (input) => {
+        if (!input.spId || !ref.current.providers.some((provider) => provider.id === input.spId)) {
+          return { ok: false, reason: 'Choose a provider.' };
+        }
+        const start = +new Date(input.start);
+        const end = +new Date(input.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+          return { ok: false, reason: 'The end needs to be after the start.' };
+        }
+        const problem = scheduleProblem(
+          ref.current.visits.filter((visit) => visit.spId === input.spId),
+          input.start,
+          input.end,
+        );
+        if (problem) return { ok: false, reason: problem };
+        const provider = providerById(input.spId);
+        const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId());
+        update((current) => ({ ...current, visits: [...current.visits, visit] }));
+        return { ok: true, id: visit.id };
+      },
     };
   }, []);
 
@@ -767,11 +815,11 @@ function normalizeAudience(audience: Audience[]): Audience[] {
   return [...new Set(cleaned)];
 }
 
-function makeVisit(spId: string, start: string, end: string, amount: number, id = uid('visit')): Visit {
+function makeVisit(spId: string, start: string, end: string, amount: number, clientId: string, id = uid('visit')): Visit {
   return {
     id,
     spId,
-    clientId: ALEX_ID,
+    clientId,
     start,
     end,
     status: 'scheduled',
