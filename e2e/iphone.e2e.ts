@@ -26,7 +26,10 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   expect(await worker.text()).toContain('homebook-shell');
 
   await page.getByLabel('Home name').fill('PW Riverside');
-  await page.getByLabel('Address').fill('Playwright 100 Test Street');
+  await page.getByLabel('Address Line 1').fill('Playwright 100 Test Street');
+  await page.getByLabel('City').fill('New York');
+  await page.getByLabel('State').selectOption('New York');
+  await page.getByLabel('Zip').fill('10011');
   await page.getByRole('button', { name: 'Start my home' }).click();
   await expect(page.getByTestId('empty-home')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'PW Riverside' })).toBeVisible();

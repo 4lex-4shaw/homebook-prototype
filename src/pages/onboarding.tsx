@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
+import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 
 export function PrivacyNote() {
   return (
@@ -15,7 +16,7 @@ export function Onboarding() {
   const { startHome, tryDemo, openKey } = useHousehold();
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
+  const [postal, setPostal] = useState<PostalAddress>(emptyPostalAddress);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,12 @@ export function Onboarding() {
           className="card stack"
           onSubmit={(event) => {
             event.preventDefault();
+            const problem = postalAddressError(postal);
+            if (problem) {
+              setError(problem);
+              return;
+            }
+            const address = formatPostalAddress(postal);
             try {
               startHome({ name, address });
               navigate('/');
@@ -47,9 +54,56 @@ export function Onboarding() {
             <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Riverside" autoComplete="organization" />
           </label>
           <label className="field">
-            <span className="field-label">Address</span>
-            <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Street and apartment" autoComplete="street-address" />
+            <span className="field-label">Address Line 1</span>
+            <input
+              value={postal.line1}
+              onChange={(event) => setPostal({ ...postal, line1: event.target.value })}
+              placeholder="412 West 22nd Street"
+              autoComplete="address-line1"
+            />
           </label>
+          <label className="field">
+            <span className="field-label">Address Line 2</span>
+            <input
+              value={postal.line2}
+              onChange={(event) => setPostal({ ...postal, line2: event.target.value })}
+              placeholder="Apt, suite, unit"
+              autoComplete="address-line2"
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">City</span>
+            <input
+              value={postal.city}
+              onChange={(event) => setPostal({ ...postal, city: event.target.value })}
+              placeholder="New York"
+              autoComplete="address-level2"
+            />
+          </label>
+          <div className="field-pair">
+            <label className="field">
+              <span className="field-label">State</span>
+              <select value={postal.state} onChange={(event) => setPostal({ ...postal, state: event.target.value })} autoComplete="address-level1">
+                <option value="">Choose</option>
+                {US_STATES.map((state) => (
+                  <option key={state.code} value={state.code}>
+                    {state.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Zip</span>
+              <input
+                value={postal.zip}
+                onChange={(event) => setPostal({ ...postal, zip: event.target.value })}
+                placeholder="10011"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={10}
+              />
+            </label>
+          </div>
           {error ? <p className="notice">{error}</p> : null}
           <button className="btn" type="submit">
             Start my home
