@@ -80,26 +80,39 @@ export function ConfirmYesPage() {
   };
 
   return (
-    <div className="onboard">
-      <div className="onboard-card card stack">
+    <div className="confirm-screen">
+      <section className="confirm-card">
         <p className="kicker">Homebook</p>
-        <h1 className="page-title">{confirmed ? 'Booked' : 'Confirm this visit'}</h1>
-        {summary ? <p>{summary}</p> : null}
-        {missing && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
+        <div className={`confirm-mark${confirmed ? ' is-booked' : ''}`} aria-hidden>
+          {confirmed ? (
+            <svg viewBox="0 0 24 24" width="30" height="30">
+              <path d="M5 12.5 9.2 17 19 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="28" height="28">
+              <rect x="4" y="5" width="16" height="15" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M8 3.5v3M16 3.5v3M4 9.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          )}
+        </div>
+        <h1>{confirmed ? 'Booked' : 'Confirm this appointment'}</h1>
+        {summary ? <p className="confirm-summary">{summary}</p> : null}
+        {!summary && !missing ? <p className="muted">Opening the appointment…</p> : null}
+        {missing && !summary ? <p className="notice notice-bad">This confirmation link isn’t valid.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
-        {confirmed && !profile ? <p className="muted">This visit is booked.</p> : null}
+        {confirmed && !profile ? <p className="muted">This appointment is on the calendar.</p> : null}
         {!confirmed && summary ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
-            {busy ? 'Saving…' : 'Confirm'}
+          <button type="button" className="btn confirm-go" disabled={busy} onClick={() => void yes()}>
+            {busy ? 'Saving…' : 'Confirm appointment'}
           </button>
         ) : null}
         {confirmed && profile && mode === 'choose' ? (
           <ProfilePrompt profile={profile} onChange={setDraft} onSave={saveProfile} />
         ) : null}
         {confirmed && profile && mode !== 'choose' ? (
-          <p className="muted">This visit is booked. {profile.invitedBy} already started {profile.name}’s profile.</p>
+          <p className="muted">This appointment is booked. {profile.invitedBy} already started {profile.name}’s profile.</p>
         ) : null}
-      </div>
+      </section>
     </div>
   );
 }
