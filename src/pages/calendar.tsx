@@ -18,7 +18,7 @@ import {
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
-import { textProvider } from '../lib/sms';
+import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
@@ -162,11 +162,6 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           onClose={() => setEditing(null)}
           onSave={(input) => {
             const previous = state.appointments.find((row) => row.id === input.id);
-            const result = saveAppointment(input);
-            if (!result.ok) {
-              toast(result.reason);
-              return;
-            }
             const timeChanged =
               !previous ||
               previous.date !== input.date ||
@@ -177,14 +172,29 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               const provider = state.providers.find((person) => person.id === input.providerId);
               const start = new Date(`${input.date}T${input.startTime}`);
               const end = new Date(`${input.date}T${input.endTime}`);
-              const text = textProvider({
+              const ask = askForYes({
                 provider,
                 appointment: input.title,
                 when: `${formatLongDay(start)} · ${formatTime(start)}–${formatTime(end)}`,
                 place: input.location,
               });
-              toast(text.ok ? 'Opening a text to confirm' : input.id ? `Event updated. ${text.reason}` : `Event added. ${text.reason}`);
+              if (!ask.ok) {
+                toast(ask.reason);
+                return;
+              }
+              const result = saveAppointment({ ...input, confirmToken: ask.token, confirmSummary: ask.summary });
+              if (!result.ok) {
+                toast(result.reason);
+                return;
+              }
+              deliverYesRequest(ask.href);
+              toast('Waiting for YES. The visit is booked when they reply.');
             } else {
+              const result = saveAppointment(input);
+              if (!result.ok) {
+                toast(result.reason);
+                return;
+              }
               toast(input.id ? 'Event updated' : 'Event added');
             }
             setEditing(null);
@@ -215,7 +225,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{event.waiting ? 'Waiting for YES' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}

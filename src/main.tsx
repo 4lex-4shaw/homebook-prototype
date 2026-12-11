@@ -10,6 +10,7 @@ import App from './App';
 import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
 import { watchTaps } from './lib/tap';
+import { watchAppUpdate } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import './styles.css';
@@ -21,7 +22,27 @@ watchInstall();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => undefined);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    void navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+      .then((registration) => {
+        watchAppUpdate({
+          hadController,
+          update: () => registration.update(),
+          reload: () => window.location.reload(),
+          listenController: (onChange) => navigator.serviceWorker.addEventListener('controllerchange', onChange),
+          listenVisible: (onVisible) => {
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') onVisible();
+            });
+            window.addEventListener('focus', onVisible);
+          },
+          interval: (onTick, ms) => {
+            window.setInterval(onTick, ms);
+          },
+        });
+      })
+      .catch(() => undefined);
   });
 }
 

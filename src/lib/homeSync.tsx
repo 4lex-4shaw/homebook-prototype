@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState } from './household';
 import { useHousehold } from './householdContext';
+import { settleConfirmations } from './confirmVisit';
 import { homeCreate, homePull, homePush } from './householdRemote';
 import { useStore } from './store';
 import type { State } from './types';
@@ -30,6 +31,12 @@ export function HomeSync() {
         again.current = false;
         const meta = readMeta();
         if (!meta?.key) return;
+        const settled = await settleConfirmations(meta.key, stateRef.current);
+        if (settled !== stateRef.current) {
+          stateRef.current = settled;
+          skip.current = true;
+          replaceState(settled);
+        }
         const created = await homeCreate(meta.key, meta.name, meta.address);
         const now = new Date().toISOString();
         const tombs = readMeta()?.tombstones ?? [];

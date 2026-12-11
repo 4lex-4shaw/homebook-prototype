@@ -43,7 +43,7 @@ export const CATEGORIES = [
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
 export type Persona = 'customer' | 'provider';
-export type VisitStatus = 'scheduled' | 'completed' | 'cancelled';
+export type VisitStatus = 'awaiting' | 'scheduled' | 'completed' | 'cancelled';
 export type PaymentStatus = 'unpaid' | 'requested' | 'paid';
 export type ProposalKind = 'booking' | 'reschedule';
 export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined';
@@ -111,6 +111,9 @@ export interface Appointment {
   notes: string;
   recurrence: AppointmentRecurrence;
   createdAt: string;
+  confirmToken?: string;
+  confirmSummary?: string;
+  confirmStatus?: 'awaiting' | 'yes';
   updatedAt?: string;
 }
 
@@ -219,6 +222,8 @@ export interface Visit {
   paymentStatus: PaymentStatus;
   amount: number;
   feedback?: Feedback;
+  confirmToken?: string;
+  confirmSummary?: string;
   updatedAt?: string;
 }
 

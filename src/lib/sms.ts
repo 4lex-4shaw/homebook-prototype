@@ -12,11 +12,12 @@ export function indefiniteArticle(phrase: string): 'a' | 'an' {
   return /^[aeiou]/i.test(word) ? 'an' : 'a';
 }
 
-export function confirmationText(input: { name: string; appointment: string; when: string; place?: string }): string {
+export function confirmationText(input: { name: string; appointment: string; when: string; place?: string; yesUrl?: string }): string {
   const who = input.name.trim() || 'there';
   const appointment = input.appointment.trim() || 'service';
   const place = input.place?.trim() || 'your home';
-  return `Hi ${who}, please confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}. Reply YES to confirm.`;
+  const sentence = `Hi ${who}, please confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}. Reply YES to confirm.`;
+  return input.yesUrl ? `${sentence}\n${input.yesUrl}` : sentence;
 }
 
 export function smsHref(phone: string, body: string, ios = false): string {

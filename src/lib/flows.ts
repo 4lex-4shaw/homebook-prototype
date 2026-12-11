@@ -57,6 +57,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/sp/clients/:clientId', flow: 'provider-clients', step: 'client', screen: 'SpClient' },
   { path: '/sp/payments', flow: 'payments', step: 'list', screen: 'SpPayments' },
   { path: '/review', flow: 'app-feedback', step: 'review-queue', screen: 'ReviewPage' },
+  { path: '/yes/:token', flow: 'booking', step: 'provider-yes', screen: 'ConfirmYes' },
   { path: '*', flow: 'system', step: 'not-found', screen: 'NotFound' },
 ];
 

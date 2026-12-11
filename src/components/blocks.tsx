@@ -11,7 +11,7 @@ import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
 import { formatRange, money, uid, upcomingDays } from '../lib/time';
-import { textProvider } from '../lib/sms';
+import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import {
   CATEGORIES,
   SP_KINDS,
@@ -531,16 +531,20 @@ export function ProposalCard({ message }: { message: Message }) {
                     type="button"
                     className="btn btn-small"
                     onClick={() => {
-                      const result = acceptSlot(message.id, index);
+                      const place = demo ? clients.find((client) => client.id === ALEX_ID)?.address : address;
+                      const ask = state.persona === 'customer' && provider
+                        ? askForYes({ provider, when: formatRange(slot.start, slot.end), place })
+                        : null;
+                      if (ask && !ask.ok) {
+                        toast(ask.reason);
+                        return;
+                      }
+                      const result = acceptSlot(message.id, index, ask && ask.ok ? { token: ask.token, summary: ask.summary } : undefined);
                       if (!result.ok) toast(result.reason);
                       else {
-                        if (state.persona === 'customer' && provider) {
-                          const text = textProvider({
-                            provider,
-                            when: formatRange(slot.start, slot.end),
-                            place: demo ? clients.find((client) => client.id === ALEX_ID)?.address : address,
-                          });
-                          toast(text.ok ? 'Opening a text to confirm' : `Time accepted. ${text.reason}`);
+                        if (ask && ask.ok) {
+                          deliverYesRequest(ask.href);
+                          toast('Waiting for YES. The visit is booked when they reply.');
                         } else toast('Time accepted');
                         navigate(`/visits/${result.visitId}`);
                       }
@@ -765,7 +769,7 @@ export function VisitSummary({ visit }: { visit: Visit }) {
     <Link to={`/visits/${visit.id}`} className="card card-link">
       <div className="split">
         <strong>{formatRange(visit.start, visit.end)}</strong>
-        <span className="chip">{visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
+        <span className="chip">{visit.status === 'awaiting' ? 'Waiting for YES' : visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
       </div>
       <div className="person" style={{ marginTop: 8 }}>
         <Avatar name={provider.name} color={provider.color} />

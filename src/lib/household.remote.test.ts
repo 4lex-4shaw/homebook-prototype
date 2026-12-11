@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { confirmationCreate, confirmationPreview, confirmationStatus, confirmationYes } from './confirmVisit';
 import { generateHouseholdKey } from './household';
 import { homeCreate, homeDelete, homePull, homePush } from './householdRemote';
 
@@ -53,6 +54,30 @@ describe('household isolation', () => {
       const second = await homeCreate(keyA, 'Changed name', 'Changed address');
       expect(second.id).toBe(homeA.id);
       expect(second.name).toBe('Iso A');
+    } finally {
+      await homeDelete(keyA).catch(() => undefined);
+      await homeDelete(keyB).catch(() => undefined);
+    }
+  }, 30_000);
+
+  it('books a visit only after the provider token is answered YES', async () => {
+    const keyA = generateHouseholdKey();
+    const keyB = generateHouseholdKey();
+    const token = generateHouseholdKey();
+    try {
+      await homeCreate(keyA, 'Yes A', '1 Yes St');
+      await homeCreate(keyB, 'Yes B', '2 Yes St');
+      await confirmationCreate(keyA, token, 'visit-yes', 'Hi Jordan Hale, please confirm a Cleaner appointment for Thu at 12 Oak. Reply YES to confirm.');
+      expect(await confirmationStatus(keyB, token)).toBe('missing');
+      expect(await confirmationStatus(keyA, token)).toBe('pending');
+      const preview = await confirmationPreview(token);
+      expect(preview?.status).toBe('pending');
+      expect(preview?.summary).toContain('Reply YES');
+      expect(await confirmationPreview(generateHouseholdKey())).toBeNull();
+      const answered = await confirmationYes(token);
+      expect(answered?.status).toBe('yes');
+      expect(await confirmationStatus(keyA, token)).toBe('yes');
+      expect(await confirmationStatus(keyB, token)).toBe('missing');
     } finally {
       await homeDelete(keyA).catch(() => undefined);
       await homeDelete(keyB).catch(() => undefined);

@@ -1,0 +1,118 @@
+import { generateHouseholdKey } from './household';
+import { confirmationText, isIos, smsHref } from './sms';
+import { supabase } from './supabaseClient';
+import { kindLabel, type Provider, type State } from './types';
+
+export interface YesRequest {
+  token: string;
+  summary: string;
+  href: string;
+}
+
+export function yesLink(token: string, pageUrl: string): string {
+  const base = pageUrl.endsWith('/') ? pageUrl : `${pageUrl}/`;
+  return `${base}#/yes/${token}`;
+}
+
+/** Prepare the provider text. The visit stays unbooked until they open the link and tap YES. */
+export function askForYes(input: {
+  provider?: Provider;
+  appointment?: string;
+  when: string;
+  place?: string;
+  pageUrl?: string;
+}): { ok: true } & YesRequest | { ok: false; reason: string } {
+  const phone = input.provider?.phone?.trim() ?? '';
+  if (!phone) return { ok: false, reason: 'Add their phone number to text them.' };
+  const appointment =
+    input.appointment?.trim() || input.provider?.service?.trim() || (input.provider ? kindLabel(input.provider.kind) : 'service');
+  const token = generateHouseholdKey();
+  const page =
+    input.pageUrl ||
+    (typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${import.meta.env.BASE_URL || '/'}`);
+  const link = yesLink(token, page);
+  const summary = confirmationText({ name: input.provider?.name ?? '', appointment, when: input.when, place: input.place });
+  const href = smsHref(phone, `${summary}\n${link}`, isIos());
+  if (!href) return { ok: false, reason: 'That phone number can’t take a text.' };
+  return { ok: true, token, summary, href };
+}
+
+export function deliverYesRequest(href: string) {
+  if (typeof window !== 'undefined') window.location.href = href;
+}
+
+export function applyYes(state: State, token: string, at = new Date().toISOString()): State {
+  let changed = false;
+  const visits = state.visits.map((visit) => {
+    if (visit.confirmToken !== token || visit.status !== 'awaiting') return visit;
+    changed = true;
+    return { ...visit, status: 'scheduled' as const, updatedAt: at };
+  });
+  const appointments = state.appointments.map((row) => {
+    if (row.confirmToken !== token || row.confirmStatus !== 'awaiting') return row;
+    changed = true;
+    return { ...row, confirmStatus: 'yes' as const, updatedAt: at };
+  });
+  return changed ? { ...state, visits, appointments } : state;
+}
+
+export interface ConfirmationPreview {
+  status: 'pending' | 'yes' | 'no';
+  summary: string;
+}
+
+export async function confirmationCreate(key: string, token: string, visitId: string, summary: string): Promise<void> {
+  const { error } = await supabase.rpc('confirmation_create', {
+    p_key: key,
+    p_token: token,
+    p_visit_id: visitId,
+    p_summary: summary,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function confirmationPreview(token: string): Promise<ConfirmationPreview | null> {
+  const { data, error } = await supabase.rpc('confirmation_preview', { p_token: token });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== 'object') return null;
+  const row = data as ConfirmationPreview;
+  if (!row.status || !row.summary) return null;
+  return row;
+}
+
+export async function confirmationYes(token: string): Promise<ConfirmationPreview | null> {
+  const { data, error } = await supabase.rpc('confirmation_yes', { p_token: token });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== 'object') return null;
+  return data as ConfirmationPreview;
+}
+
+export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'missing'> {
+  const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
+  if (error) throw new Error(error.message);
+  if (data === 'yes' || data === 'no' || data === 'pending' || data === 'missing') return data;
+  return 'missing';
+}
+
+export async function settleConfirmations(key: string, state: State): Promise<State> {
+  const waiting = [
+    ...state.visits.filter((visit) => visit.status === 'awaiting' && visit.confirmToken && visit.confirmSummary),
+    ...state.appointments.filter((row) => row.confirmStatus === 'awaiting' && row.confirmToken && row.confirmSummary),
+  ];
+  let next = state;
+  for (const item of waiting) {
+    const token = item.confirmToken!;
+    const summary = item.confirmSummary!;
+    try {
+      let status = await confirmationStatus(key, token);
+      if (status === 'missing') {
+        await confirmationCreate(key, token, item.id, summary);
+        status = 'pending';
+      }
+      if (status === 'yes') next = applyYes(next, token);
+    } catch {
+      /* The backup still runs. The YES is checked again on the next sync. */
+    }
+  }
+  return next;
+}

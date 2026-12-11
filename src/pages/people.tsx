@@ -7,7 +7,8 @@ import { Avatar, PageHeader, Stars, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
-import { smsHref, textProvider } from '../lib/sms';
+import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { smsHref } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
@@ -351,20 +352,26 @@ function SlotSheet({
           type="button"
           className="btn"
           onClick={() => {
-            const result = bookVisit({ spId: providerId, start, end });
-            if (!result.ok) toast(result.reason);
-            else {
-              const text = textProvider({
-                provider,
-                when: formatRange(start, end),
-                place: demo ? alex.address : address,
-              });
-              toast(text.ok ? 'Opening a text to confirm' : `Booked. ${text.reason}`);
-              onBooked(result.visitId);
+            const ask = askForYes({
+              provider,
+              when: formatRange(start, end),
+              place: demo ? alex.address : address,
+            });
+            if (!ask.ok) {
+              toast(ask.reason);
+              return;
             }
+            const result = bookVisit({ spId: providerId, start, end, confirmToken: ask.token, confirmSummary: ask.summary });
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            deliverYesRequest(ask.href);
+            toast('Waiting for YES. The visit is booked when they reply.');
+            onBooked(result.visitId);
           }}
         >
-          Confirm booking
+          Ask them to confirm
         </button>
       ) : (
         <div className="stack">

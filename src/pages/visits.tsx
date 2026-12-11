@@ -10,7 +10,7 @@ import { useHousehold } from '../lib/householdContext';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
-import { textProvider } from '../lib/sms';
+import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { KbCard } from '../components/blocks';
@@ -26,8 +26,9 @@ export function VisitsPage() {
   const visits = state.visits
     .filter((visit) => (demo ? (state.persona === 'customer' ? visit.clientId === ALEX_ID : visit.spId === state.activeSpId) : true))
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
+  const waiting = visits.filter((visit) => visit.status === 'awaiting');
   const upcoming = visits.filter((visit) => visit.status === 'scheduled');
-  const done = visits.filter((visit) => visit.status !== 'scheduled');
+  const done = visits.filter((visit) => visit.status === 'completed' || visit.status === 'cancelled');
   return (
     <div className="stack-lg">
       <PageHeader
@@ -40,22 +41,26 @@ export function VisitsPage() {
           className="card stack"
           onSubmit={(event) => {
             event.preventDefault();
+            const provider = state.providers.find((person) => person.id === spId);
+            const when = formatRange(new Date(`${date}T${startTime}`).toISOString(), new Date(`${date}T${endTime}`).toISOString());
+            const ask = askForYes({ provider, when, place: address });
+            if (!ask.ok) {
+              toast(ask.reason);
+              return;
+            }
             const result = saveVisit({
               spId,
               start: new Date(`${date}T${startTime}`).toISOString(),
               end: new Date(`${date}T${endTime}`).toISOString(),
+              confirmToken: ask.token,
+              confirmSummary: ask.summary,
             });
             if (!result.ok) {
               toast(result.reason);
               return;
             }
-            const provider = state.providers.find((person) => person.id === spId);
-            const text = textProvider({
-              provider,
-              when: formatRange(new Date(`${date}T${startTime}`).toISOString(), new Date(`${date}T${endTime}`).toISOString()),
-              place: address,
-            });
-            toast(text.ok ? 'Opening a text to confirm' : `Visit added. ${text.reason}`);
+            deliverYesRequest(ask.href);
+            toast('Waiting for YES. The visit is booked when they reply.');
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
@@ -86,6 +91,15 @@ export function VisitsPage() {
           <button className="btn" type="submit">Add visit</button>
           <p className="faint">At {address || 'your home'}.</p>
         </form>
+      ) : null}
+      {waiting.length ? (
+        <section className="stack">
+          <h2 style={{ margin: 0 }}>Waiting for YES</h2>
+          <p className="muted">These are not booked yet.</p>
+          {waiting.map((visit) => (
+            <VisitSummary key={visit.id} visit={visit} />
+          ))}
+        </section>
       ) : null}
       <section className="stack">
         <h2 style={{ margin: 0 }}>Scheduled</h2>
@@ -152,7 +166,11 @@ export function VisitPage() {
       <PageHeader
         kicker={provider.service}
         title={`${client.shortName} · ${formatRange(visit.start, visit.end)}`}
-        lede={`${provider.name} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`}
+        lede={
+          visit.status === 'awaiting'
+            ? `${provider.name} · Waiting for YES. It is booked when they reply.`
+            : `${provider.name} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
+        }
         back={{ to: state.persona === 'provider' ? '/sp' : '/visits', label: state.persona === 'provider' ? 'Today' : 'Visits' }}
       />
       <div className="card stack">
@@ -174,6 +192,7 @@ export function VisitPage() {
             </Link>
           ) : null}
         </div>
+        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. It is added to the calendar when they reply YES.</p> : null}
         {visit.status === 'scheduled' ? (
           <div className="cluster">
             <button type="button" className="btn btn-soft" onClick={() => markCompleted(visit.id)}>
