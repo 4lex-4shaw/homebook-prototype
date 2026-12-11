@@ -12,6 +12,7 @@ import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
 import { formatRange, money, uid, upcomingDays } from '../lib/time';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { firstContactProfile } from '../lib/inviteProfile';
 import {
   CATEGORIES,
   SP_KINDS,
@@ -459,8 +460,8 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
 }
 
 export function ProposalCard({ message }: { message: Message }) {
-  const { state, acceptSlot, declineProposal, proposeSlots } = useStore();
-  const { demo, address } = useHousehold();
+  const { state, acceptSlot, declineProposal, proposeSlots, markInvited } = useStore();
+  const { demo, name, address } = useHousehold();
   const toast = useToast();
   const navigate = useNavigate();
   const proposal = message.proposal;
@@ -532,6 +533,9 @@ export function ProposalCard({ message }: { message: Message }) {
                     className="btn btn-small"
                     onClick={() => {
                       const place = demo ? clients.find((client) => client.id === ALEX_ID)?.address : address;
+                      const profile = state.persona === 'customer' && provider
+                        ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: place || '' })
+                        : undefined;
                       const ask = state.persona === 'customer' && provider
                         ? askForYes({ provider, when: formatRange(slot.start, slot.end), place })
                         : null;
@@ -539,10 +543,15 @@ export function ProposalCard({ message }: { message: Message }) {
                         toast(ask.reason);
                         return;
                       }
-                      const result = acceptSlot(message.id, index, ask && ask.ok ? { token: ask.token, summary: ask.summary } : undefined);
+                      const result = acceptSlot(
+                        message.id,
+                        index,
+                        ask && ask.ok ? { token: ask.token, summary: ask.summary, profile } : undefined,
+                      );
                       if (!result.ok) toast(result.reason);
                       else {
                         if (ask && ask.ok) {
+                          if (profile && provider) markInvited(provider.id);
                           deliverYesRequest(ask.href);
                           toast('Text opened. The visit is booked when they tap the link.');
                         } else toast('Time accepted');

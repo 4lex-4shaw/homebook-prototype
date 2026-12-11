@@ -11,6 +11,7 @@ import type {
   AppNotification,
   Appointment,
   Audience,
+  InviteProfile,
   CategoryId,
   KbImage,
   KbItem,
@@ -43,14 +44,21 @@ export interface StoreApi {
   removeImage: (itemId: string, imageId: string) => void;
   sendMessage: (threadId: string, body: string) => string | null;
   saveInstructionFromMessage: (messageId: string, draft: { title: string; category: CategoryId }) => string | null;
-  bookVisit: (input: { spId: string; start: string; end: string; confirmToken?: string; confirmSummary?: string }) => { ok: true; visitId: string } | { ok: false; reason: string };
+  bookVisit: (input: {
+    spId: string;
+    start: string;
+    end: string;
+    confirmToken?: string;
+    confirmSummary?: string;
+    confirmProfile?: InviteProfile;
+  }) => { ok: true; visitId: string } | { ok: false; reason: string };
   requestTime: (input: { spId: string; start: string; end: string; note: string }) => string | null;
   requestReschedule: (visitId: string, note: string) => string | null;
   proposeSlots: (messageId: string, slots: { start: string; end: string }[]) => boolean;
   acceptSlot: (
     messageId: string,
     index: number,
-    confirm?: { token: string; summary: string },
+    confirm?: { token: string; summary: string; profile?: InviteProfile },
   ) => { ok: true; visitId: string } | { ok: false; reason: string };
   declineProposal: (messageId: string) => void;
   cancelVisit: (visitId: string) => void;
@@ -72,7 +80,15 @@ export interface StoreApi {
   saveProvider: (draft: ProviderDraft) => { ok: true; id: string } | { ok: false; reason: string };
   saveAppointment: (input: Omit<Appointment, 'id' | 'createdAt'> & { id?: string }) => { ok: true; id: string } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
-  saveVisit: (input: { spId: string; start: string; end: string; confirmToken?: string; confirmSummary?: string }) => { ok: true; id: string } | { ok: false; reason: string };
+  saveVisit: (input: {
+    spId: string;
+    start: string;
+    end: string;
+    confirmToken?: string;
+    confirmSummary?: string;
+    confirmProfile?: InviteProfile;
+  }) => { ok: true; id: string } | { ok: false; reason: string };
+  markInvited: (spId: string) => void;
   replaceState: (next: State) => void;
 }
 
@@ -306,7 +322,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             result = { ok: false, reason: problem };
             return current;
           }
-          const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary);
+          const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
           result = { ok: true, visitId: visit.id };
           return {
             ...current,
@@ -448,11 +464,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                     status: confirm?.token ? 'awaiting' : 'scheduled',
                     confirmToken: confirm?.token,
                     confirmSummary: confirm?.summary,
+                    confirmProfile: confirm?.profile,
                   }
                 : visit,
             );
           } else {
-            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, clientId(), visitId, confirm?.token, confirm?.summary)];
+            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
           }
           const actor = current.persona === 'customer' ? residentLabelNow() : provider.name.split(' ')[0];
           const note =
@@ -789,6 +806,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             createdAt: previous?.createdAt ?? new Date().toISOString(),
             confirmToken: input.confirmToken ?? previous?.confirmToken,
             confirmSummary: input.confirmSummary ?? previous?.confirmSummary,
+            confirmProfile: input.confirmProfile ?? previous?.confirmProfile,
             confirmStatus: input.confirmToken ? 'awaiting' : previous?.confirmStatus,
           };
           return {
@@ -800,6 +818,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       deleteAppointment: (id) => {
         update((current) => ({ ...current, appointments: current.appointments.filter((row) => row.id !== id) }));
+      },
+      markInvited: (spId) => {
+        const at = new Date().toISOString();
+        update((current) => ({
+          ...current,
+          providers: current.providers.map((provider) => (provider.id === spId && !provider.invitedAt ? { ...provider, invitedAt: at } : provider)),
+        }));
       },
       saveVisit: (input) => {
         if (!input.spId || !ref.current.providers.some((provider) => provider.id === input.spId)) {
@@ -817,7 +842,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         );
         if (problem) return { ok: false, reason: problem };
         const provider = providerById(input.spId);
-        const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary);
+        const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
         update((current) => ({ ...current, visits: [...current.visits, visit] }));
         return { ok: true, id: visit.id };
       },
@@ -844,6 +869,7 @@ function makeVisit(
   id = uid('visit'),
   confirmToken?: string,
   confirmSummary?: string,
+  confirmProfile?: InviteProfile,
 ): Visit {
   return {
     id,
@@ -856,6 +882,7 @@ function makeVisit(
     amount,
     confirmToken,
     confirmSummary,
+    confirmProfile,
   };
 }
 

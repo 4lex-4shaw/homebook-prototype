@@ -11,13 +11,14 @@ import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { firstContactProfile } from '../lib/inviteProfile';
 import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { KbCard } from '../components/blocks';
 
 export function VisitsPage() {
-  const { state, saveVisit } = useStore();
-  const { demo, address } = useHousehold();
+  const { state, saveVisit, markInvited } = useStore();
+  const { demo, name, address } = useHousehold();
   const toast = useToast();
   const [spId, setSpId] = useState(state.providers[0]?.id ?? '');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -43,6 +44,7 @@ export function VisitsPage() {
             event.preventDefault();
             const provider = state.providers.find((person) => person.id === spId);
             const when = formatRange(new Date(`${date}T${startTime}`).toISOString(), new Date(`${date}T${endTime}`).toISOString());
+            const profile = provider ? firstContactProfile(provider, { name, address }) : undefined;
             const ask = askForYes({ provider, when, place: address });
             if (!ask.ok) {
               toast(ask.reason);
@@ -54,11 +56,13 @@ export function VisitsPage() {
               end: new Date(`${date}T${endTime}`).toISOString(),
               confirmToken: ask.token,
               confirmSummary: ask.summary,
+              confirmProfile: profile,
             });
             if (!result.ok) {
               toast(result.reason);
               return;
             }
+            if (profile && provider) markInvited(provider.id);
             deliverYesRequest(ask.href);
             toast('Text opened. The visit is booked when they tap the link.');
           }}

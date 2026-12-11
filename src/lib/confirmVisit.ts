@@ -1,6 +1,7 @@
 import { generateHouseholdKey } from './household';
 import { confirmationText, isIos, smsHref } from './sms';
 import { supabase } from './supabaseClient';
+import { parseInviteProfile, type InviteProfile } from './inviteProfile';
 import { kindLabel, type Provider, type State } from './types';
 
 export interface YesRequest {
@@ -65,14 +66,22 @@ export function applyYes(state: State, token: string, at = new Date().toISOStrin
 export interface ConfirmationPreview {
   status: 'pending' | 'yes' | 'no';
   summary: string;
+  profile: InviteProfile | null;
 }
 
-export async function confirmationCreate(key: string, token: string, visitId: string, summary: string): Promise<void> {
+export async function confirmationCreate(
+  key: string,
+  token: string,
+  visitId: string,
+  summary: string,
+  profile?: InviteProfile,
+): Promise<void> {
   const { error } = await supabase.rpc('confirmation_create', {
     p_key: key,
     p_token: token,
     p_visit_id: visitId,
     p_summary: summary,
+    p_profile: profile ?? null,
   });
   if (error) throw new Error(error.message);
 }
@@ -80,17 +89,21 @@ export async function confirmationCreate(key: string, token: string, visitId: st
 export async function confirmationPreview(token: string): Promise<ConfirmationPreview | null> {
   const { data, error } = await supabase.rpc('confirmation_preview', { p_token: token });
   if (error) throw new Error(error.message);
+  return readConfirmation(data);
+}
+
+function readConfirmation(data: unknown): ConfirmationPreview | null {
   if (!data || typeof data !== 'object') return null;
-  const row = data as ConfirmationPreview;
-  if (!row.status || !row.summary) return null;
-  return row;
+  const row = data as { status?: string; summary?: string; profile?: unknown };
+  if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no') return null;
+  if (!row.summary) return null;
+  return { status: row.status, summary: row.summary, profile: parseInviteProfile(row.profile) };
 }
 
 export async function confirmationYes(token: string): Promise<ConfirmationPreview | null> {
   const { data, error } = await supabase.rpc('confirmation_yes', { p_token: token });
   if (error) throw new Error(error.message);
-  if (!data || typeof data !== 'object') return null;
-  return data as ConfirmationPreview;
+  return readConfirmation(data);
 }
 
 export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'missing'> {
@@ -112,7 +125,7 @@ export async function settleConfirmations(key: string, state: State): Promise<St
     try {
       let status = await confirmationStatus(key, token);
       if (status === 'missing') {
-        await confirmationCreate(key, token, item.id, summary);
+        await confirmationCreate(key, token, item.id, summary, item.confirmProfile);
         status = 'pending';
       }
       if (status === 'yes') next = applyYes(next, token);

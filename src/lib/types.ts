@@ -95,7 +95,26 @@ export interface Provider {
   serviceArea?: string;
   preferredContact?: PreferredContact;
   notes?: string;
+  invitedAt?: string;
   updatedAt?: string;
+}
+
+export type InviteRole = 'cleaner' | 'customer';
+
+export interface InviteProfile {
+  role: InviteRole;
+  name: string;
+  company: string;
+  trade: string;
+  phone: string;
+  email: string;
+  website: string;
+  serviceArea: string;
+  preferredContact: PreferredContact;
+  notes: string;
+  homeName: string;
+  address: string;
+  invitedBy: string;
 }
 
 export type AppointmentRecurrence = 'none' | 'weekly' | 'biweekly' | 'monthly';
@@ -113,6 +132,7 @@ export interface Appointment {
   createdAt: string;
   confirmToken?: string;
   confirmSummary?: string;
+  confirmProfile?: InviteProfile;
   confirmStatus?: 'awaiting' | 'yes';
   updatedAt?: string;
 }
@@ -224,6 +244,7 @@ export interface Visit {
   feedback?: Feedback;
   confirmToken?: string;
   confirmSummary?: string;
+  confirmProfile?: InviteProfile;
   updatedAt?: string;
 }
 
