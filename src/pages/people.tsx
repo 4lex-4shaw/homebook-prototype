@@ -8,6 +8,7 @@ import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { firstContactProfile } from '../lib/inviteProfile';
 import { smsHref } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
 import { averageRating } from '../lib/packet';
@@ -330,8 +331,8 @@ function SlotSheet({
   onBooked: (visitId: string) => void;
 }) {
   const provider = providerById(providerId)!;
-  const { demo, address } = useHousehold();
-  const { state, bookVisit, requestTime } = useStore();
+  const { demo, name, address } = useHousehold();
+  const { state, bookVisit, requestTime, markInvited } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
   const visits = state.visits.filter((visit) => visit.spId === providerId);
@@ -352,6 +353,7 @@ function SlotSheet({
           type="button"
           className="btn"
           onClick={() => {
+            const profile = firstContactProfile(provider, { name: demo ? alex.name : name, address: demo ? alex.address : address });
             const ask = askForYes({
               provider,
               when: formatRange(start, end),
@@ -361,11 +363,19 @@ function SlotSheet({
               toast(ask.reason);
               return;
             }
-            const result = bookVisit({ spId: providerId, start, end, confirmToken: ask.token, confirmSummary: ask.summary });
+            const result = bookVisit({
+              spId: providerId,
+              start,
+              end,
+              confirmToken: ask.token,
+              confirmSummary: ask.summary,
+              confirmProfile: profile,
+            });
             if (!result.ok) {
               toast(result.reason);
               return;
             }
+            if (profile) markInvited(provider.id);
             deliverYesRequest(ask.href);
             toast('Text opened. The visit is booked when they tap the link.');
             onBooked(result.visitId);

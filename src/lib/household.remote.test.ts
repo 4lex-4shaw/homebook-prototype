@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { confirmationCreate, confirmationPreview, confirmationStatus, confirmationYes } from './confirmVisit';
+import { customerInvite } from './inviteProfile';
 import { generateHouseholdKey } from './household';
 import { homeCreate, homeDelete, homePull, homePush } from './householdRemote';
 
@@ -67,15 +68,25 @@ describe('household isolation', () => {
     try {
       await homeCreate(keyA, 'Yes A', '1 Yes St');
       await homeCreate(keyB, 'Yes B', '2 Yes St');
-      await confirmationCreate(keyA, token, 'visit-yes', 'Hi Jordan Hale, please confirm a Cleaner appointment for Thu at 12 Oak. Reply YES to confirm.');
+      const profile = customerInvite({
+        name: 'Alex Chen',
+        homeName: 'Riverside',
+        address: '12 Oak',
+        phone: '212-555-0101',
+        invitedBy: 'Jordan Hale',
+      });
+      await confirmationCreate(keyA, token, 'visit-yes', 'Tap the link below to confirm a Cleaner appointment.', profile);
       expect(await confirmationStatus(keyB, token)).toBe('missing');
       expect(await confirmationStatus(keyA, token)).toBe('pending');
       const preview = await confirmationPreview(token);
       expect(preview?.status).toBe('pending');
-      expect(preview?.summary).toContain('Reply YES');
+      expect(preview?.profile).toBeNull();
       expect(await confirmationPreview(generateHouseholdKey())).toBeNull();
       const answered = await confirmationYes(token);
       expect(answered?.status).toBe('yes');
+      expect(answered?.profile?.name).toBe('Alex Chen');
+      expect(answered?.profile?.address).toBe('12 Oak');
+      expect(answered?.profile?.role).toBe('customer');
       expect(await confirmationStatus(keyA, token)).toBe('yes');
       expect(await confirmationStatus(keyB, token)).toBe('missing');
     } finally {
