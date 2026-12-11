@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest';
+import { serviceWorkerSource, shellCacheName } from './serviceWorkerSource';
+
+describe('service worker updates', () => {
+  it('changes the cache name when the build changes and drops older caches', () => {
+    expect(shellCacheName('abc123')).toBe('homebook-shell-abc123');
+    expect(shellCacheName('local')).not.toBe(shellCacheName('def456'));
+    const source = serviceWorkerSource('/homebook-prototype/', 'abc123');
+    expect(source).toContain('homebook-shell-abc123');
+    expect(source).toContain("cache: 'reload'");
+    expect(source).toContain('self.skipWaiting()');
+    expect(source).toContain('self.clients.claim()');
+    expect(source).toContain('keys.filter((key) => key !== CACHE)');
+    expect(source).not.toContain('caches.match(event.request).then((cached) => cached || fetch');
+  });
+});

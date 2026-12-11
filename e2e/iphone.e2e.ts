@@ -24,6 +24,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   const worker = await page.request.get('/homebook-prototype/sw.js');
   expect(worker.ok()).toBeTruthy();
   expect(await worker.text()).toContain('homebook-shell');
+  expect(await worker.text()).toContain("cache: 'reload'");
 
   await page.getByLabel('Home name').fill('PW Riverside');
   await page.getByLabel('Address Line 1').fill('Playwright 100 Test Street');
@@ -66,7 +67,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   const eventForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add event' }) });
   await eventForm.getByLabel('Title').fill('Filter change');
   await eventForm.getByRole('button', { name: 'Add event' }).click();
-  await expect(page.getByText('Filter change').first()).toBeVisible();
+  await expect(page.locator('article').getByText('Filter change', { exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Add to my calendar' }).first().click();
   const download = await downloadPromise;
@@ -79,7 +80,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
 
   await page.goto('/homebook-prototype/#/');
   await expect(page.getByText('Rin Cleaner')).toBeVisible();
-  await expect(page.getByText('Filter change').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /Filter change/ })).toBeVisible();
   await expect(page.getByText('Provider added')).toHaveCount(0);
   await expect(page.getByText('Note saved')).toHaveCount(0);
   await expect(page.getByText('Event added')).toHaveCount(0);
@@ -104,7 +105,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
     await other.goto('/homebook-prototype/#/knowledge');
     await expect(other.getByText('Boiler closet')).toBeVisible();
     await other.goto('/homebook-prototype/#/calendar');
-    await expect(other.getByText('Filter change').first()).toBeVisible();
+    await expect(other.locator('article').getByText('Filter change', { exact: true })).toBeVisible();
   } finally {
     await second.close();
   }

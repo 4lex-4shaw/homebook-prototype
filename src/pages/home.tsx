@@ -27,6 +27,9 @@ function OwnHome() {
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
     .sort((a, b) => +new Date(a.start) - +new Date(b.start))
     .slice(0, 3);
+  const waitingVisits = state.visits.filter((visit) => visit.status === 'awaiting');
+  const bookedAppointments = state.appointments.filter((appointment) => appointment.confirmStatus !== 'awaiting');
+  const waitingAppointments = state.appointments.filter((appointment) => appointment.confirmStatus === 'awaiting');
   return (
     <div className="stack-lg" data-testid="own-home">
       <section className="card hero">
@@ -71,14 +74,26 @@ function OwnHome() {
           </div>
           <div className="stack">
             <h2 style={{ margin: 0 }}>Coming up</h2>
-            {upcomingVisits.length === 0 && state.appointments.length === 0 ? <p className="muted">Nothing scheduled.</p> : null}
+            {upcomingVisits.length === 0 && bookedAppointments.length === 0 && waitingVisits.length === 0 && waitingAppointments.length === 0 ? <p className="muted">Nothing scheduled.</p> : null}
+            {waitingVisits.map((visit) => (
+              <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
+                <strong>{formatRange(visit.start, visit.end)}</strong>
+                <div className="muted">Waiting on the link · {providerById(visit.spId)?.name}</div>
+              </Link>
+            ))}
+            {waitingAppointments.slice(0, 3).map((appointment) => (
+              <Link key={appointment.id} to="/calendar" className="card card-link">
+                <strong>{appointment.title}</strong>
+                <div className="muted">Waiting on the link · {appointment.date} · {appointment.startTime}</div>
+              </Link>
+            ))}
             {upcomingVisits.map((visit) => (
               <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
                 <strong>{formatRange(visit.start, visit.end)}</strong>
                 <div className="muted">{providerById(visit.spId)?.name}</div>
               </Link>
             ))}
-            {state.appointments.slice(0, 3).map((appointment) => (
+            {bookedAppointments.slice(0, 3).map((appointment) => (
               <Link key={appointment.id} to="/calendar" className="card card-link">
                 <strong>{appointment.title}</strong>
                 <div className="muted">{appointment.date} · {appointment.startTime}</div>

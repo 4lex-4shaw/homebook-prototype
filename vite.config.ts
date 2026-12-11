@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { serviceWorkerSource } from './src/lib/serviceWorkerSource';
 
 const previewId = process.env.VITE_PREVIEW_ID || '';
 const base = process.env.VITE_BASE || (previewId ? `/homebook-prototype/preview/${previewId}/` : '/homebook-prototype/');
@@ -36,58 +37,8 @@ function homebookPwa(): Plugin {
         ],
       };
       writeFileSync(resolve(outDir, 'manifest.webmanifest'), JSON.stringify(manifest));
-      const shell = [
-        publicBase,
-        `${publicBase}index.html`,
-        `${publicBase}manifest.webmanifest`,
-        `${publicBase}favicon.svg`,
-        `${publicBase}apple-touch-icon.png`,
-        `${publicBase}icon-192.png`,
-        `${publicBase}icon-512.png`,
-      ];
-      const source = `const CACHE = 'homebook-shell-v1';
-const BASE = ${JSON.stringify(publicBase)};
-const SHELL = ${JSON.stringify(shell)};
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then(async (cache) => {
-      await Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)));
-    }).then(() => self.skipWaiting()),
-  );
-});
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()),
-  );
-});
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
-  if (!url.pathname.startsWith(BASE)) return;
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(BASE, copy)).catch(() => undefined);
-          return response;
-        })
-        .catch(async () => (await caches.match(event.request)) || (await caches.match(BASE)) || (await caches.match(BASE + 'index.html'))),
-    );
-    return;
-  }
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
-      }
-      return response;
-    })),
-  );
-});
-`;
-      writeFileSync(resolve(outDir, 'sw.js'), source);
+      const buildId = process.env.GITHUB_SHA || 'local';
+      writeFileSync(resolve(outDir, 'sw.js'), serviceWorkerSource(publicBase, buildId));
     },
   };
 }

@@ -18,6 +18,7 @@ import { BookPage, ProviderPage, ProvidersPage } from './pages/people';
 import { ProviderFormPage } from './pages/providerForm';
 import { CalendarPage } from './pages/calendar';
 import { VisitPage, VisitsPage } from './pages/visits';
+import { ConfirmYesPage } from './pages/confirmYes';
 import { ReviewPage } from './pages/review';
 import { VoicePage } from './pages/voice';
 import { SpClient, SpClients, SpGate, SpPayments, SpSchedule, SpToday } from './pages/work';
@@ -39,6 +40,7 @@ function AppRoutes() {
       <ToastProvider>
         <FlowProvider>
           <Routes>
+            <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="*" element={<Onboarding />} />
@@ -73,6 +75,7 @@ function AppRoutes() {
       <ToastProvider>
         {home ? <HomeSync /> : null}
         <Routes>
+          <Route path="/yes/:token" element={<ConfirmYesPage />} />
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />

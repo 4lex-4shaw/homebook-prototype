@@ -12,11 +12,30 @@ export function indefiniteArticle(phrase: string): 'a' | 'an' {
   return /^[aeiou]/i.test(word) ? 'an' : 'a';
 }
 
-export function confirmationText(input: { name: string; appointment: string; when: string; place?: string }): string {
+const ZWSP = '\u200B';
+
+/**
+ * iPhone Messages turns dates, times, and street addresses into links.
+ * A zero-width space inside those words leaves them readable and keeps the confirmation URL as the only link.
+ */
+export function hideDataDetectors(text: string): string {
+  return text
+    .replace(
+      /\b(January|February|March|April|May|June|July|August|September|Sept|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/g,
+      (word) => `${word.slice(0, 1)}${ZWSP}${word.slice(1)}`,
+    )
+    .replace(/\d/g, (digit) => `${digit}${ZWSP}`)
+    .replace(/([AaPp])M\b/g, `$1${ZWSP}M`);
+}
+
+export function confirmationText(input: { name: string; appointment: string; when: string; place?: string; yesUrl?: string }): string {
   const who = input.name.trim() || 'there';
   const appointment = input.appointment.trim() || 'service';
   const place = input.place?.trim() || 'your home';
-  return `Hi ${who}, please confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}. Reply YES to confirm.`;
+  const prose = hideDataDetectors(
+    `Hi ${who}, tap the link below to confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}.`,
+  );
+  return input.yesUrl ? `${prose}\n${input.yesUrl}` : prose;
 }
 
 export function smsHref(phone: string, body: string, ios = false): string {
