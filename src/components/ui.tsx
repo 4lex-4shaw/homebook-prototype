@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { modalFrame } from '../lib/modalFrame';
 
 interface ToastItem {
   id: string;
@@ -83,19 +84,33 @@ export function PageHeader({
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const [frame, setFrame] = useState(() => currentModalFrame());
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    const update = () => setFrame(currentModalFrame());
     document.body.classList.add('modal-open');
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    update();
     return () => {
       document.body.classList.remove('modal-open');
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
     };
   }, [onClose]);
+  const sheet = frame.layout === 'sheet';
   return (
-    <div className="modal-back" onMouseDown={onClose}>
+    <div
+      className={sheet ? 'modal-back modal-sheet' : 'modal-back modal-dialog'}
+      style={sheet ? { top: frame.top, height: frame.height } : undefined}
+      onMouseDown={onClose}
+    >
       <div
         className="modal"
         role="dialog"
@@ -103,10 +118,20 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         aria-label={title}
         onMouseDown={(event) => event.stopPropagation()}
       >
+        {sheet ? <div className="modal-grab" aria-hidden /> : null}
         {children}
       </div>
     </div>
   );
+}
+
+function currentModalFrame() {
+  const viewport = window.visualViewport;
+  return modalFrame({
+    width: window.innerWidth,
+    visualHeight: viewport?.height ?? window.innerHeight,
+    visualOffsetTop: viewport?.offsetTop ?? 0,
+  });
 }
 
 export function Stars({ value, onChange, label = 'Rating' }: { value: number; onChange?: (n: number) => void; label?: string }) {
