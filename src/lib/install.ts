@@ -61,29 +61,63 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
   return choice.outcome;
 }
 
-export function homebookShareData(pageUrl = ''): { title: string; text: string; url: string } {
-  const url = pageUrl || (typeof window === 'undefined' ? '' : `${window.location.origin}${import.meta.env.BASE_URL || '/'}`);
-  return { title: 'Homebook', text: 'Open Homebook from your home screen.', url };
+export type IosBrowser = 'safari' | 'chrome' | 'firefox' | 'edge' | 'in-app';
+
+export interface IosInstallGuide {
+  note: string;
+  steps: string[];
+  showSafariBar: boolean;
 }
 
-export function canShareApp(): boolean {
-  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
-  if (typeof navigator.canShare !== 'function') return true;
-  try {
-    return navigator.canShare(homebookShareData());
-  } catch {
-    return true;
-  }
+const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Line\/|MicroMessenger|Snapchat|GSA\/|Twitter|LinkedInApp|Pinterest/i;
+
+/** Which iPhone browser is showing the page. Add to Home Screen is only in that browser's own menu. */
+export function iosBrowser(userAgent: string): IosBrowser {
+  if (/CriOS/i.test(userAgent)) return 'chrome';
+  if (/FxiOS/i.test(userAgent)) return 'firefox';
+  if (/EdgiOS/i.test(userAgent)) return 'edge';
+  if (IN_APP_BROWSER.test(userAgent)) return 'in-app';
+  return 'safari';
 }
 
-/** Opens the system share sheet, the same sheet as the browser Share button. */
-export async function shareHomebook(): Promise<'shared' | 'cancelled' | 'unavailable'> {
-  if (!canShareApp()) return 'unavailable';
-  try {
-    await navigator.share(homebookShareData());
-    return 'shared';
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-    return 'unavailable';
+export function currentIosBrowser(): IosBrowser {
+  if (typeof navigator === 'undefined') return 'safari';
+  return iosBrowser(navigator.userAgent);
+}
+
+const ADD_TO_HOME =
+  'Scroll down and tap Add to Home Screen, then Add. Leave Open as Web App on. If Add to Home Screen is missing, scroll to the bottom, tap Edit Actions, and add it.';
+
+/**
+ * iPhone will not put Add to Home Screen on a share sheet opened by the page.
+ * These steps point at the browser's own menu, which is the only place that item appears.
+ */
+export function iosInstallGuide(browser: IosBrowser): IosInstallGuide {
+  if (browser === 'in-app') {
+    return {
+      note: 'This page is open inside another app. That viewer cannot add it to your home screen.',
+      showSafariBar: true,
+      steps: [
+        'Tap Open in Safari, or the compass icon, so this page opens in Safari.',
+        'Tap the three-dot button beside the address bar, then Share. If Share is already in the bar, tap that.',
+        ADD_TO_HOME,
+      ],
+    };
   }
+  if (browser === 'chrome' || browser === 'firefox' || browser === 'edge') {
+    const name = browser === 'chrome' ? 'Chrome' : browser === 'firefox' ? 'Firefox' : 'Edge';
+    return {
+      note: `Add to Home Screen is only in ${name}'s Share menu.`,
+      showSafariBar: false,
+      steps: [`Tap Share in ${name}'s toolbar.`, ADD_TO_HOME],
+    };
+  }
+  return {
+    note: "Add to Home Screen is only in Safari's menu.",
+    showSafariBar: true,
+    steps: [
+      'Tap the three-dot button beside the address bar, then Share. If Share is already in the bar, tap that.',
+      ADD_TO_HOME,
+    ],
+  };
 }
