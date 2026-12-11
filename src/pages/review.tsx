@@ -126,7 +126,7 @@ export function ReviewPage() {
       <PageHeader
         kicker="Owner"
         title="Feedback tickets"
-        lede="Approving queues a ticket for a preview build. Ship is the only step that changes the live site."
+        lede="Approve to queue a preview. Ship is what changes the live site."
       >
         {reviewer ? <span className="chip">{pending} pending</span> : null}
       </PageHeader>
@@ -139,7 +139,7 @@ export function ReviewPage() {
           }}
         >
           <h2 style={{ margin: 0 }}>Sign in to review</h2>
-          <p className="muted">Testers do not need an account. Only reviewers can read the queue.</p>
+          <p className="muted">Only reviewers can read the queue.</p>
           <label className="field">
             <span className="field-label">Email</span>
             <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />

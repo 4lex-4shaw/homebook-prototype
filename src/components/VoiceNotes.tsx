@@ -39,7 +39,7 @@ export function VoicePlayer({ audioId }: { audioId: string }) {
 export function VoiceNoteList({ notes }: { notes: VoiceFeedback[] }) {
   const ordered = [...notes].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
   if (!ordered.length) {
-    return <p className="muted">No voice notes yet. A recording or an uploaded memo will stay here, newest at the bottom.</p>;
+    return <p className="muted">No voice notes yet.</p>;
   }
   return (
     <div className="stack">

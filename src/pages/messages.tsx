@@ -15,7 +15,7 @@ export function MessagesPage() {
       <PageHeader
         kicker="Inbox"
         title={state.persona === 'customer' ? 'Messages' : 'Alex Chen'}
-        lede="Every conversation stays searchable, and instructions can be filed into the house notes."
+        lede="Searchable. File an instruction into the notes."
       />
       <div className="stack">
         {threads.map((thread) => {

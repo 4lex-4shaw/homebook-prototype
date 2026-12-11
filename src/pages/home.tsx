@@ -34,7 +34,7 @@ function OwnHome() {
           {greeting()}
         </p>
         <h1 className="page-title">{name || 'Your home'}</h1>
-        <p className="lede">{address || 'Add a provider, a note, or a visit whenever you’re ready.'}</p>
+        <p className="lede">{address || 'Add a person, a note, or a visit.'}</p>
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
         <div className="cluster" style={{ marginTop: 14 }}>
@@ -49,7 +49,7 @@ function OwnHome() {
       {empty ? (
         <section className="card stack" data-testid="empty-home">
           <h2 style={{ margin: 0 }}>Nothing here yet</h2>
-          <p className="muted">This home starts empty. The sample apartment, its providers, and its notes are not loaded.</p>
+          <p className="muted">Starts empty. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
             <Link className="btn btn-soft" to="/knowledge/new">Add a note</Link>
@@ -110,7 +110,7 @@ function DemoHome() {
         </p>
         <h1 className="page-title">Alex, the house remembers.</h1>
         <p className="lede">
-          {alex.address}, {alex.neighborhood}. Instructions you give one cleaner, walker, or teacher stay with the next person who does that job.
+          {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
         <div className="cluster" style={{ marginTop: 14 }}>
           <Link to="/share" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
@@ -188,11 +188,11 @@ function DemoHome() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Try the demo</h2>
         <div className="stack">
-          <Link to="/knowledge/new#voice">Leave Maria a voice note. Record, or upload a memo, then send the transcript as feedback.</Link>
-          <Link to="/knowledge/kb-laundry">Open the laundry note and read why Jordan never sees it.</Link>
-          <Link to="/knowledge/kb-quiet">Open quiet hours — it mentions the vacuum and still goes to everyone.</Link>
-          <Link to="/messages/thread-jordan?message=msg-jordan-4">Save the unfiled instruction in Jordan’s thread.</Link>
-          <Link to="/book/sp-maria">Book Maria on an open morning.</Link>
+          <Link to="/knowledge/new#voice">Leave Maria a voice note.</Link>
+          <Link to="/knowledge/kb-laundry">See why Jordan never gets the laundry note.</Link>
+          <Link to="/knowledge/kb-quiet">Quiet hours go to everyone.</Link>
+          <Link to="/messages/thread-jordan?message=msg-jordan-4">File the note in Jordan’s thread.</Link>
+          <Link to="/book/sp-maria">Book Maria.</Link>
           <button
             type="button"
             className="btn btn-soft"
@@ -205,7 +205,7 @@ function DemoHome() {
           </button>
         </div>
         <p className="faint" style={{ margin: 0 }}>
-          Providers in this apartment: {['sp-maria', 'sp-jordan', 'sp-sam', 'sp-lena'].map((id) => providerById(id)?.name).filter(Boolean).join(', ')}. Switch persona is always in the header. {kindLabel('cleaner')} is Maria.
+          {['sp-maria', 'sp-jordan', 'sp-sam', 'sp-lena'].map((id) => providerById(id)?.name).filter(Boolean).join(', ')}. Switch persona is in the header. {kindLabel('cleaner')} is Maria.
         </p>
       </section>
     </div>

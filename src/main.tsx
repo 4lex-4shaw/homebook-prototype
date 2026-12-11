@@ -9,11 +9,13 @@ import 'leaflet/dist/leaflet.css';
 import App from './App';
 import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
+import { watchTaps } from './lib/tap';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import './styles.css';
 
 void completeAuthRedirect();
 watchKeyboard();
+watchTaps();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

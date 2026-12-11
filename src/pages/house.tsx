@@ -26,7 +26,7 @@ export function PacketPage() {
       <PageHeader
         kicker="Handoff"
         title={`What a ${meta.label.toLowerCase()} receives`}
-        lede={`This is the packet for any new ${meta.label.toLowerCase()}. It gathers every note Alex has given that kind of work, including notes first written to someone else, plus anything the whole household shares.`}
+        lede={`Notes for a ${meta.label.toLowerCase()}, plus anything the whole home shares.`}
       >
         <Link to={`/share?kind=${raw}`} className="btn">
           Share with new provider
@@ -79,7 +79,7 @@ export function SharePage() {
       <PageHeader
         kicker="Portability"
         title="Share with new provider"
-        lede="Pick the kind of work. Homebook builds the handoff from every relevant note and photo, then “sends” it inside this demo."
+        lede="Builds a packet from the matching notes. It stays in this app."
       />
       <div className="cluster">
         {SP_KINDS.map((row) => (
@@ -195,7 +195,7 @@ export function ExportPage() {
       <PageHeader
         kicker="Export"
         title="Take the house file with you"
-        lede="Download the knowledge base as JSON, or print this page. Photos that came with the demo are included; photos you added are embedded."
+        lede="Download JSON, or print this page."
       >
         <button type="button" className="btn no-print" onClick={download}>
           Download JSON

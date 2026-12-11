@@ -68,7 +68,7 @@ function ShellFrame() {
       {__PREVIEW_ID__ ? <div className="preview-banner">PREVIEW – ticket {__PREVIEW_ID__}</div> : null}
       {demo ? (
         <div className="demo-banner">
-          Demo household — Alex’s sample apartment, separate from your home.{' '}
+          Demo · sample apartment.{' '}
           <button
             type="button"
             onClick={() => {

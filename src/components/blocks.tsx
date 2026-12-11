@@ -117,7 +117,7 @@ export function RelevanceEditor({
             Use suggestion
           </button>
         ) : (
-          <span className="faint">Guessed from the category and the wording. Tap a tag to override.</span>
+          <span className="faint">Guessed from the wording. Tap a tag to change it.</span>
         )}
       </div>
     </div>
