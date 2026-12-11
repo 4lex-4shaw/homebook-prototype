@@ -367,7 +367,7 @@ function SlotSheet({
               return;
             }
             deliverYesRequest(ask.href);
-            toast('Waiting for YES. The visit is booked when they reply.');
+            toast('Text opened. The visit is booked when they tap the link.');
             onBooked(result.visitId);
           }}
         >

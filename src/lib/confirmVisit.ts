@@ -14,7 +14,7 @@ export function yesLink(token: string, pageUrl: string): string {
   return `${base}#/yes/${token}`;
 }
 
-/** Prepare the provider text. The visit stays unbooked until they open the link and tap YES. */
+/** Prepare the provider text. The visit stays unbooked until they tap the link and confirm. */
 export function askForYes(input: {
   provider?: Provider;
   appointment?: string;
@@ -31,8 +31,14 @@ export function askForYes(input: {
     input.pageUrl ||
     (typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${import.meta.env.BASE_URL || '/'}`);
   const link = yesLink(token, page);
-  const summary = confirmationText({ name: input.provider?.name ?? '', appointment, when: input.when, place: input.place });
-  const href = smsHref(phone, `${summary}\n${link}`, isIos());
+  const place = input.place?.trim() || 'your home';
+  const who = input.provider?.name?.trim() || 'there';
+  const summary = `${who} · ${appointment} · ${input.when} · ${place}`;
+  const href = smsHref(
+    phone,
+    confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }),
+    isIos(),
+  );
   if (!href) return { ok: false, reason: 'That phone number can’t take a text.' };
   return { ok: true, token, summary, href };
 }

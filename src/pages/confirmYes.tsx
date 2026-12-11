@@ -47,7 +47,7 @@ export function ConfirmYesPage() {
       }
       setError('This confirmation link isn’t valid.');
     } catch {
-      setError('Could not record YES. Try again.');
+      setError('Could not record the confirmation. Try again.');
     } finally {
       setBusy(false);
     }
@@ -64,10 +64,10 @@ export function ConfirmYesPage() {
         {summary ? <p>{summary}</p> : null}
         {missing && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
-        {confirmed ? <p className="muted">YES is recorded. The visit is booked.</p> : null}
+        {confirmed ? <p className="muted">This visit is booked.</p> : null}
         {!confirmed && summary ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
-            {busy ? 'Saving…' : 'YES'}
+            {busy ? 'Saving…' : 'Confirm'}
           </button>
         ) : null}
       </div>

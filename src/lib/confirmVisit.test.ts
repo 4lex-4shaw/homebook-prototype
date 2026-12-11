@@ -29,10 +29,15 @@ describe('provider YES', () => {
     });
     expect(ask.ok).toBe(true);
     if (!ask.ok) return;
-    expect(ask.summary).toBe(
-      'Hi Jordan Hale, please confirm a Cleaner appointment for Thu, Dec 17, 9:00–10:00 AM at 12 Oak. Reply YES to confirm.',
-    );
-    expect(ask.href).toContain(encodeURIComponent(yesLink(ask.token, 'https://4lex-4shaw.github.io/homebook-prototype/')));
+    const link = yesLink(ask.token, 'https://4lex-4shaw.github.io/homebook-prototype/');
+    const body = decodeURIComponent(ask.href.split(/[?&]body=/)[1] ?? '');
+    expect(body).toContain('tap the link below to confirm');
+    expect(body.toLowerCase()).not.toContain('reply yes');
+    expect(body.match(/https?:\/\/\S+/g)).toEqual([link]);
+    expect(body).not.toContain('Dec 17');
+    expect(body).not.toContain('9:00');
+    expect(body).not.toContain('12 Oak');
+    expect(ask.href).toContain(encodeURIComponent(link));
     const waiting = {
       ...empty,
       visits: [

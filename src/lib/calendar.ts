@@ -110,7 +110,7 @@ export function appointmentEvents(appointments: Appointment[], rangeStart: Date,
         end: atTime(day, appointment.endTime),
         providerId: appointment.providerId,
         location: appointment.location,
-        notes: appointment.confirmStatus === 'awaiting' ? 'Waiting for YES' : appointment.notes,
+        notes: appointment.confirmStatus === 'awaiting' ? 'Waiting on the link' : appointment.notes,
         recurrence: appointment.recurrence,
         waiting: appointment.confirmStatus === 'awaiting',
       });
@@ -130,7 +130,7 @@ export function visitEvents(visits: Visit[], names: (id: string) => string): Cal
       end: new Date(visit.end),
       providerId: visit.spId,
       location: '',
-      notes: visit.status === 'awaiting' ? 'Waiting for YES' : visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit',
+      notes: visit.status === 'awaiting' ? 'Waiting on the link' : visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit',
       waiting: visit.status === 'awaiting',
       href: `/visits/${visit.id}`,
     }));

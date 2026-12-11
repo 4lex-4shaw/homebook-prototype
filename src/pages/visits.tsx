@@ -60,7 +60,7 @@ export function VisitsPage() {
               return;
             }
             deliverYesRequest(ask.href);
-            toast('Waiting for YES. The visit is booked when they reply.');
+            toast('Text opened. The visit is booked when they tap the link.');
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
@@ -94,8 +94,8 @@ export function VisitsPage() {
       ) : null}
       {waiting.length ? (
         <section className="stack">
-          <h2 style={{ margin: 0 }}>Waiting for YES</h2>
-          <p className="muted">These are not booked yet.</p>
+          <h2 style={{ margin: 0 }}>Waiting on the link</h2>
+          <p className="muted">These are not booked yet. The provider taps the link in the text.</p>
           {waiting.map((visit) => (
             <VisitSummary key={visit.id} visit={visit} />
           ))}
@@ -168,7 +168,7 @@ export function VisitPage() {
         title={`${client.shortName} · ${formatRange(visit.start, visit.end)}`}
         lede={
           visit.status === 'awaiting'
-            ? `${provider.name} · Waiting for YES. It is booked when they reply.`
+            ? `${provider.name} · Not booked yet. They confirm by tapping the link in the text.`
             : `${provider.name} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
         }
         back={{ to: state.persona === 'provider' ? '/sp' : '/visits', label: state.persona === 'provider' ? 'Today' : 'Visits' }}
@@ -192,7 +192,7 @@ export function VisitPage() {
             </Link>
           ) : null}
         </div>
-        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. It is added to the calendar when they reply YES.</p> : null}
+        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. It is added to the calendar when they tap the link in the text.</p> : null}
         {visit.status === 'scheduled' ? (
           <div className="cluster">
             <button type="button" className="btn btn-soft" onClick={() => markCompleted(visit.id)}>

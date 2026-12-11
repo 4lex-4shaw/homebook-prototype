@@ -314,7 +314,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             notifications: pushNote(current, {
               persona: 'provider',
               spId: input.spId,
-              title: visit.status === 'awaiting' ? 'Waiting for YES' : `${residentLabelNow()} booked a visit`,
+              title: visit.status === 'awaiting' ? 'Waiting on the link' : `${residentLabelNow()} booked a visit`,
               body: formatRange(input.start, input.end),
               href: `/visits/${visit.id}`,
             }),

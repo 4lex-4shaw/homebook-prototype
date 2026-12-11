@@ -78,13 +78,13 @@ function OwnHome() {
             {waitingVisits.map((visit) => (
               <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
                 <strong>{formatRange(visit.start, visit.end)}</strong>
-                <div className="muted">Waiting for YES · {providerById(visit.spId)?.name}</div>
+                <div className="muted">Waiting on the link · {providerById(visit.spId)?.name}</div>
               </Link>
             ))}
             {waitingAppointments.slice(0, 3).map((appointment) => (
               <Link key={appointment.id} to="/calendar" className="card card-link">
                 <strong>{appointment.title}</strong>
-                <div className="muted">Waiting for YES · {appointment.date} · {appointment.startTime}</div>
+                <div className="muted">Waiting on the link · {appointment.date} · {appointment.startTime}</div>
               </Link>
             ))}
             {upcomingVisits.map((visit) => (

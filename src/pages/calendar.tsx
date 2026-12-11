@@ -188,7 +188,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 return;
               }
               deliverYesRequest(ask.href);
-              toast('Waiting for YES. The visit is booked when they reply.');
+              toast('Text opened. The visit is booked when they tap the link.');
             } else {
               const result = saveAppointment(input);
               if (!result.ok) {
@@ -225,7 +225,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.waiting ? 'Waiting for YES' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{event.waiting ? 'Waiting on the link' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}

@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeProvider } from './providers';
-import { confirmationText, indefiniteArticle, smsHref } from './sms';
+import { confirmationText, hideDataDetectors, indefiniteArticle, smsHref } from './sms';
 import type { Provider } from './types';
 
 describe('confirmation texts', () => {
-  it('names the provider, the appointment, the time, and the address', () => {
-    expect(
-      confirmationText({
-        name: 'Jordan Hale',
-        appointment: 'Cleaner',
-        when: 'Thu, Dec 17, 9:00–10:00 AM',
-        place: '12 Oak',
-      }),
-    ).toBe(
-      'Hi Jordan Hale, please confirm a Cleaner appointment for Thu, Dec 17, 9:00–10:00 AM at 12 Oak. Reply YES to confirm.',
-    );
-    expect(confirmationText({ name: '', appointment: 'Electrician', when: 'Tue, 3:00 PM' })).toBe(
-      'Hi there, please confirm an Electrician appointment for Tue, 3:00 PM at your home. Reply YES to confirm.',
-    );
+  it('points at one link and does not leave a date, time, or address for the phone to link', () => {
+    const url = 'https://4lex-4shaw.github.io/homebook-prototype/#/yes/abc';
+    const body = confirmationText({
+      name: 'Jordan Hale',
+      appointment: 'Cleaner',
+      when: 'Thu, Dec 17, 9:00–10:00 AM',
+      place: '12 Oak Street',
+      yesUrl: url,
+    });
+    expect(body).toContain('tap the link below to confirm');
+    expect(body.toLowerCase()).not.toContain('reply yes');
+    expect(body.match(/https?:\/\/\S+/g)).toEqual([url]);
+    expect(body).not.toContain('Dec 17');
+    expect(body).not.toContain('9:00');
+    expect(body).not.toContain('9AM');
+    expect(body).not.toContain('12 Oak');
+    expect(hideDataDetectors('Dec 14, 9AM-12PM, 412 West 22nd Street')).not.toMatch(/\d{2}/);
     expect(indefiniteArticle('HVAC')).toBe('an');
     expect(indefiniteArticle('Dog walker')).toBe('a');
     expect(indefiniteArticle('Other')).toBe('an');

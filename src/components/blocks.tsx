@@ -544,7 +544,7 @@ export function ProposalCard({ message }: { message: Message }) {
                       else {
                         if (ask && ask.ok) {
                           deliverYesRequest(ask.href);
-                          toast('Waiting for YES. The visit is booked when they reply.');
+                          toast('Text opened. The visit is booked when they tap the link.');
                         } else toast('Time accepted');
                         navigate(`/visits/${result.visitId}`);
                       }
@@ -769,7 +769,7 @@ export function VisitSummary({ visit }: { visit: Visit }) {
     <Link to={`/visits/${visit.id}`} className="card card-link">
       <div className="split">
         <strong>{formatRange(visit.start, visit.end)}</strong>
-        <span className="chip">{visit.status === 'awaiting' ? 'Waiting for YES' : visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
+        <span className="chip">{visit.status === 'awaiting' ? 'Waiting on the link' : visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
       </div>
       <div className="person" style={{ marginTop: 8 }}>
         <Avatar name={provider.name} color={provider.color} />
