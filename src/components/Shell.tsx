@@ -7,6 +7,7 @@ import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import type { Persona } from '../lib/types';
 import { kindLabel } from '../lib/types';
 import { AppFeedback } from './AppFeedback';
+import { InstallApp } from './InstallApp';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 
@@ -163,6 +164,7 @@ function ShellFrame() {
             <Link to="/backup" className="btn btn-small">
               Back up
             </Link>
+            <InstallApp compact />
             {demo ? (
               <button type="button" className="btn btn-small" onClick={() => setPersonaOpen(true)}>
                 Switch persona

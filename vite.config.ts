@@ -22,15 +22,17 @@ function homebookPwa(): Plugin {
         name: 'Homebook',
         short_name: 'Homebook',
         description: 'Notes, providers, and visits for your home.',
+        id: publicBase,
         start_url: publicBase,
         scope: publicBase,
         display: 'standalone',
-        background_color: '#f3eee4',
+        display_override: ['standalone'],
+        background_color: '#f7f3ec',
         theme_color: '#1f4d3c',
         icons: [
           { src: `${publicBase}icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: `${publicBase}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-          { src: `${publicBase}apple-touch-icon.png`, sizes: '180x180', type: 'image/png' },
+          { src: `${publicBase}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: `${publicBase}apple-touch-icon.png`, sizes: '180x180', type: 'image/png', purpose: 'any' },
         ],
       };
       writeFileSync(resolve(outDir, 'manifest.webmanifest'), JSON.stringify(manifest));

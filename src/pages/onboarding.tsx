@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
+import { InstallApp } from '../components/InstallApp';
 
 export function PrivacyNote() {
   return (
@@ -31,6 +32,7 @@ export function Onboarding() {
             Your people, notes, and visits. Nothing is filled in.
           </p>
         </header>
+        <InstallApp />
         <form
           className="card stack"
           onSubmit={(event) => {
