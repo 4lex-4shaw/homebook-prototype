@@ -21,7 +21,7 @@ export function ProviderFormPage() {
     email: existing?.email ?? '',
     website: existing?.website ?? '',
     serviceArea: existing?.serviceArea ?? '',
-    preferredContact: existing?.preferredContact ?? 'phone',
+    preferredContact: existing?.preferredContact ?? 'text',
     notes: existing?.notes || existing?.bio || '',
   }));
 
@@ -86,9 +86,9 @@ export function ProviderFormPage() {
         <label className="field">
           <span className="field-label">Preferred contact</span>
           <select value={draft.preferredContact} onChange={(event) => set({ preferredContact: event.target.value as PreferredContact })}>
+            <option value="text">Text</option>
             <option value="phone">Phone</option>
             <option value="email">Email</option>
-            <option value="text">Text</option>
           </select>
         </label>
         <label className="field">

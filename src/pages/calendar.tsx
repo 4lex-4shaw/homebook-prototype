@@ -18,8 +18,9 @@ import {
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
+import { textProvider } from '../lib/sms';
 import { useHousehold } from '../lib/householdContext';
-import { formatTime } from '../lib/time';
+import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -160,12 +161,31 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           providerId={providerId}
           onClose={() => setEditing(null)}
           onSave={(input) => {
+            const previous = state.appointments.find((row) => row.id === input.id);
             const result = saveAppointment(input);
             if (!result.ok) {
               toast(result.reason);
               return;
             }
-            toast(input.id ? 'Event updated' : 'Event added');
+            const timeChanged =
+              !previous ||
+              previous.date !== input.date ||
+              previous.startTime !== input.startTime ||
+              previous.endTime !== input.endTime ||
+              previous.providerId !== input.providerId;
+            if (input.providerId && timeChanged) {
+              const provider = state.providers.find((person) => person.id === input.providerId);
+              const start = new Date(`${input.date}T${input.startTime}`);
+              const end = new Date(`${input.date}T${input.endTime}`);
+              const text = textProvider({
+                provider,
+                when: `${formatLongDay(start)} · ${formatTime(start)}–${formatTime(end)}`,
+                place: input.location,
+              });
+              toast(text.ok ? 'Opening a text to confirm' : input.id ? `Event updated. ${text.reason}` : `Event added. ${text.reason}`);
+            } else {
+              toast(input.id ? 'Event updated' : 'Event added');
+            }
             setEditing(null);
             setSelected(new Date(`${input.date}T12:00:00`));
           }}

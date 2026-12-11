@@ -69,7 +69,7 @@ export function normalizeProvider(raw: Provider): Provider {
     email,
     website: raw.website?.trim() ?? '',
     serviceArea: raw.serviceArea?.trim() ?? '',
-    preferredContact: raw.preferredContact ?? 'phone',
+    preferredContact: raw.preferredContact ?? 'text',
     notes: raw.notes?.trim() ?? '',
     phone: raw.phone?.trim() ?? '',
   };
