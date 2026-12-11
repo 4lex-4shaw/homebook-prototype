@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { Modal } from './ui';
 import {
   canInstallPrompt,
+  canShareApp,
+  homebookShareData,
   installMode,
   isIosDevice,
   isStandaloneApp,
   promptInstall,
+  shareHomebook,
   subscribeInstall,
   type InstallMode,
 } from '../lib/install';
@@ -14,9 +17,13 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
   const [mode, setMode] = useState<InstallMode>('manual');
   const [help, setHelp] = useState(false);
   const [message, setMessage] = useState('');
+  const [shareReady, setShareReady] = useState(false);
 
   useEffect(() => {
-    const read = () => setMode(installMode({ standalone: isStandaloneApp(), ios: isIosDevice(), canPrompt: canInstallPrompt() }));
+    const read = () => {
+      setMode(installMode({ standalone: isStandaloneApp(), ios: isIosDevice(), canPrompt: canInstallPrompt() }));
+      setShareReady(canShareApp());
+    };
     read();
     return subscribeInstall(read);
   }, []);
@@ -61,14 +68,22 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
           <ol className="install-steps">
             {mode === 'ios' ? (
               <>
-                <li>Tap the Share button in Safari.</li>
-                <li>Tap Add to Home Screen, then Add.</li>
+                <li>
+                  <ShareLink ready={shareReady} /> opens the share sheet. Tap Add to Home Screen, then Add.
+                </li>
                 <li>Open the Homebook icon. It launches on its own, not in Safari.</li>
               </>
             ) : (
               <>
-                <li>Open the browser menu.</li>
-                <li>Choose Install app, or Add to Home Screen.</li>
+                <li>
+                  {shareReady ? (
+                    <>
+                      <ShareLink ready /> opens the share sheet. Choose Install app, or Add to Home Screen.
+                    </>
+                  ) : (
+                    'Open the browser menu and choose Install app, or Add to Home Screen.'
+                  )}
+                </li>
                 <li>Open Homebook from the icon, not the browser tab.</li>
               </>
             )}
@@ -79,5 +94,21 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
         </Modal>
       ) : null}
     </>
+  );
+}
+
+function ShareLink({ ready }: { ready: boolean }) {
+  if (!ready) return <>Share</>;
+  return (
+    <a
+      className="text-link"
+      href={homebookShareData().url}
+      onClick={(event) => {
+        event.preventDefault();
+        void shareHomebook();
+      }}
+    >
+      Share
+    </a>
   );
 }

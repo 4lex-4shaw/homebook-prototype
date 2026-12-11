@@ -60,3 +60,30 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
   const choice = await event.userChoice;
   return choice.outcome;
 }
+
+export function homebookShareData(pageUrl = ''): { title: string; text: string; url: string } {
+  const url = pageUrl || (typeof window === 'undefined' ? '' : `${window.location.origin}${import.meta.env.BASE_URL || '/'}`);
+  return { title: 'Homebook', text: 'Open Homebook from your home screen.', url };
+}
+
+export function canShareApp(): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+  if (typeof navigator.canShare !== 'function') return true;
+  try {
+    return navigator.canShare(homebookShareData());
+  } catch {
+    return true;
+  }
+}
+
+/** Opens the system share sheet, the same sheet as the browser Share button. */
+export async function shareHomebook(): Promise<'shared' | 'cancelled' | 'unavailable'> {
+  if (!canShareApp()) return 'unavailable';
+  try {
+    await navigator.share(homebookShareData());
+    return 'shared';
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+    return 'unavailable';
+  }
+}
