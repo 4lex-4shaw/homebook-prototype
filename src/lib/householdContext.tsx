@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { HOME_STORAGE_KEY, emptyHomeState } from '../data/load';
+import type { State } from './types';
 import {
   clearHomeCache,
   readMeta,
@@ -32,7 +33,7 @@ interface HouseholdApi {
   syncWarning: string;
   setSync: (phase: SyncPhase, warning?: string) => void;
   setProfile: (name: string, address: string) => void;
-  startHome: (input: { name: string; address: string }) => void;
+  startHome: (input: { name: string; address: string; initial?: State }) => void;
   tryDemo: () => void;
   leaveDemo: () => void;
   openKey: (key: string) => Promise<void>;
@@ -67,12 +68,12 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startHome = useCallback(
-    (input: { name: string; address: string }) => {
+    (input: { name: string; address: string; initial?: State }) => {
       const name = input.name.replace(/\s+/g, ' ').trim();
       const address = input.address.replace(/\s+/g, ' ').trim();
       if (!name && !address) throw new Error('Add a name or an address.');
       const now = new Date().toISOString();
-      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(emptyHomeState()));
+      localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(input.initial ?? emptyHomeState()));
       writeMeta({
         key: generateHouseholdKey(),
         homeId: null,

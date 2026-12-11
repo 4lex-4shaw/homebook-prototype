@@ -19,6 +19,7 @@ import {
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { firstContactProfile } from '../lib/inviteProfile';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
@@ -26,8 +27,8 @@ import type { AppointmentRecurrence } from '../lib/types';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, deleteAppointment } = useStore();
-  const { demo } = useHousehold();
+  const { state, saveAppointment, deleteAppointment, markInvited } = useStore();
+  const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
   const [mode, setMode] = useState<'month' | 'week' | 'agenda'>('month');
@@ -172,6 +173,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               const provider = state.providers.find((person) => person.id === input.providerId);
               const start = new Date(`${input.date}T${input.startTime}`);
               const end = new Date(`${input.date}T${input.endTime}`);
+              const profile = provider ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: input.location || homeAddress }) : undefined;
               const ask = askForYes({
                 provider,
                 appointment: input.title,
@@ -182,11 +184,17 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 toast(ask.reason);
                 return;
               }
-              const result = saveAppointment({ ...input, confirmToken: ask.token, confirmSummary: ask.summary });
+              const result = saveAppointment({
+                ...input,
+                confirmToken: ask.token,
+                confirmSummary: ask.summary,
+                confirmProfile: profile,
+              });
               if (!result.ok) {
                 toast(result.reason);
                 return;
               }
+              if (profile && provider) markInvited(provider.id);
               deliverYesRequest(ask.href);
               toast('Text opened. The visit is booked when they tap the link.');
             } else {
