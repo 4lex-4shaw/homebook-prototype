@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { Modal } from './ui';
 import {
   canInstallPrompt,
-  canShareApp,
-  homebookShareData,
+  currentIosBrowser,
   installMode,
+  iosInstallGuide,
   isIosDevice,
   isStandaloneApp,
   promptInstall,
-  shareHomebook,
   subscribeInstall,
   type InstallMode,
 } from '../lib/install';
@@ -17,12 +16,10 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
   const [mode, setMode] = useState<InstallMode>('manual');
   const [help, setHelp] = useState(false);
   const [message, setMessage] = useState('');
-  const [shareReady, setShareReady] = useState(false);
 
   useEffect(() => {
     const read = () => {
       setMode(installMode({ standalone: isStandaloneApp(), ios: isIosDevice(), canPrompt: canInstallPrompt() }));
-      setShareReady(canShareApp());
     };
     read();
     return subscribeInstall(read);
@@ -39,6 +36,8 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
     }
     setHelp(true);
   };
+
+  const ios = mode === 'ios' ? iosInstallGuide(currentIosBrowser()) : null;
 
   return (
     <>
@@ -65,29 +64,22 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
         <Modal title="Add Homebook to your home screen" onClose={() => setHelp(false)}>
           <p className="kicker">Install</p>
           <h2 style={{ marginTop: 0 }}>Add Homebook to your home screen</h2>
-          <ol className="install-steps">
-            {mode === 'ios' ? (
-              <>
-                <li>
-                  <ShareLink ready={shareReady} /> opens the share sheet. Tap Add to Home Screen, then Add.
-                </li>
-                <li>Open the Homebook icon. It launches on its own, not in Safari.</li>
-              </>
-            ) : (
-              <>
-                <li>
-                  {shareReady ? (
-                    <>
-                      <ShareLink ready /> opens the share sheet. Choose Install app, or Add to Home Screen.
-                    </>
-                  ) : (
-                    'Open the browser menu and choose Install app, or Add to Home Screen.'
-                  )}
-                </li>
-                <li>Open Homebook from the icon, not the browser tab.</li>
-              </>
-            )}
-          </ol>
+          {ios ? (
+            <>
+              <p className="install-note">{ios.note}</p>
+              {ios.showSafariBar ? <SafariBar /> : null}
+              <ol className="install-steps">
+                {ios.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <ol className="install-steps">
+              <li>Open the browser menu and choose Install app, or Add to Home Screen.</li>
+              <li>Open Homebook from the icon, not the browser tab.</li>
+            </ol>
+          )}
           <button type="button" className="btn" onClick={() => setHelp(false)}>
             Done
           </button>
@@ -97,18 +89,36 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function ShareLink({ ready }: { ready: boolean }) {
-  if (!ready) return <>Share</>;
+function SafariBar() {
   return (
-    <a
-      className="text-link"
-      href={homebookShareData().url}
-      onClick={(event) => {
-        event.preventDefault();
-        void shareHomebook();
-      }}
-    >
-      Share
-    </a>
+    <figure className="safari-cue">
+      <div className="safari-bar">
+        <span className="safari-url">Safari</span>
+        <span className="safari-more">
+          <DotsIcon />
+        </span>
+      </div>
+      <figcaption>Beside the address bar. If you already see <ShareIcon /> Share there, tap that instead.</figcaption>
+    </figure>
+  );
+}
+
+function DotsIcon() {
+  return (
+    <svg className="safari-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="6" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="18" cy="12" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg className="safari-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 4v10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M8 8 12 4l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6 12v7.2c0 .7.6 1.3 1.3 1.3h9.4c.7 0 1.3-.6 1.3-1.3V12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }

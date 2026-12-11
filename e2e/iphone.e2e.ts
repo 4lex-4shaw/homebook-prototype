@@ -114,3 +114,20 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   await page.getByRole('button', { name: 'Delete the server copy' }).click();
   await expect(page.getByRole('button', { name: 'Start my home' })).toBeVisible({ timeout: 20_000 });
 });
+
+test('iPhone install steps point at Safari’s own menu', async ({ page }) => {
+  await page.goto('/homebook-prototype/');
+  await page.getByRole('button', { name: 'Get the app' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Homebook to your home screen' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Safari's menu");
+  await expect(dialog).toContainText('three-dot button');
+  await expect(dialog).toContainText('Add to Home Screen');
+  await expect(dialog).toContainText('Edit Actions');
+  await expect(dialog).toContainText('Open as Web App');
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+  const box = await dialog.boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+});
