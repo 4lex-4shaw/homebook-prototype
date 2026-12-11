@@ -19,7 +19,7 @@ export function SearchPage() {
     : [];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Search" title="Notes and conversations" lede="Messages that were filed show a link back to the knowledge base item they created." />
+      <PageHeader kicker="Search" title="Notes and conversations" lede="Filed messages link back to the note." />
       <form
         className="cluster"
         onSubmit={(event) => {
@@ -33,7 +33,7 @@ export function SearchPage() {
           Search
         </button>
       </form>
-      {!needle ? <p className="muted">Search the house file and every provider thread.</p> : null}
+      {!needle ? <p className="muted">Search notes and messages.</p> : null}
       {needle ? (
         <>
           <section className="stack">
@@ -88,7 +88,7 @@ export function NotificationsPage() {
   const notes = notificationsFor(state);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Notifications" title="What’s waiting" lede="Bookings, reschedules, packets, and payments show up here. They’re part of the demo, not a real push service.">
+      <PageHeader kicker="Notifications" title="What’s waiting" lede="Bookings and payments in this demo. Not a real push.">
         <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>
           Mark all read
         </button>

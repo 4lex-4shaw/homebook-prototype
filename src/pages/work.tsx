@@ -50,7 +50,7 @@ export function SpToday() {
       <PageHeader
         kicker={kindLabel(provider.kind)}
         title={dayLabel(day)}
-        lede={`${provider.name} · ${visits.length} stop${visits.length === 1 ? '' : 's'}. Travel time is an estimate, and the day flags a gap that doesn’t fit.`}
+        lede={`${provider.name} · ${visits.length} stop${visits.length === 1 ? '' : 's'}. Travel time is an estimate.`}
       >
         <button type="button" className="btn btn-small btn-ghost" onClick={() => setDay((current) => addDays(current, -1))}>
           Previous day
@@ -122,7 +122,7 @@ export function SpSchedule() {
   if (!provider) return null;
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="The calendar is the schedule. A red edge on the travel week means the gap between two stops doesn’t fit." />
+      <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
       <CalendarPage providerId={provider.id} />
       <div className="week">
         {days.map((day) => {
@@ -160,7 +160,7 @@ export function SpClients() {
   const ids = [...new Set(state.visits.filter((visit) => visit.spId === state.activeSpId).map((visit) => visit.clientId))];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Clients" title="Households on your route" lede="Alex has the full knowledge base. Everyone else has an access note so the map still has somewhere to go." />
+      <PageHeader kicker="Clients" title="Households on your route" lede="Alex has the full file. Other stops have an access note." />
       {ids.map((id) => {
         const client = clientById(id);
         if (!client) return null;

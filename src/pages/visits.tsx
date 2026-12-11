@@ -32,7 +32,7 @@ export function VisitsPage() {
       <PageHeader
         kicker="Calendar"
         title={state.persona === 'customer' ? 'Visits' : 'All jobs'}
-        lede={demo ? (state.persona === 'customer' ? 'Upcoming work in the apartment, and the notes you left afterward.' : 'Every stop on your demo calendar.') : 'Log the visits at your home. This list starts empty.'}
+        lede={demo ? (state.persona === 'customer' ? 'Upcoming work, and the notes afterward.' : 'Every stop on the sample calendar.') : 'Log a visit. The list starts empty.'}
       />
       {!demo && state.persona === 'customer' ? (
         <form
@@ -52,7 +52,7 @@ export function VisitsPage() {
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
-          {state.providers.length === 0 ? <p className="muted">Add a provider first, then come back to log their visit.</p> : null}
+          {state.providers.length === 0 ? <p className="muted">Add a provider first.</p> : null}
           <label className="field">
             <span className="field-label">Provider</span>
             <select value={spId} onChange={(event) => setSpId(event.target.value)}>

@@ -64,7 +64,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       <PageHeader
         kicker="Calendar"
         title={providerId ? `${names(providerId) || 'Provider'}’s calendar` : demo ? 'Apartment calendar' : 'Home calendar'}
-        lede="Visits already on the books show up here. Add anything else — a repair, a filter change, a one-off — and download it to your own calendar."
+        lede="Visits, plus anything else you add. Download an .ics file."
       >
         <div className="cluster">
           <button type="button" className="btn btn-small btn-ghost" onClick={() => setCursor((day) => (mode === 'week' ? addDays(day, -7) : addMonths(day, -1)))}>

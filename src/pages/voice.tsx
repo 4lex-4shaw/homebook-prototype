@@ -13,13 +13,13 @@ export function VoicePage() {
       <PageHeader
         kicker="Voice"
         title={provider ? `A note for ${provider.name}` : 'Voice note'}
-        lede="Speak it, or drop in a memo from your phone. You’ll see the words before they’re saved as feedback."
+        lede="Speak or upload. Edit the words before saving."
         back={provider ? { to: `/providers/${provider.id}`, label: provider.name } : { to: '/knowledge/new', label: 'Add a note' }}
       />
       <VoiceFeedbackForm spId={provider?.id ?? ''} heading={provider ? `Feedback for ${provider.name.split(' ')[0]}` : 'Voice note'} />
       <p className="faint">
         Written notes still live in the <Link to="/knowledge/new">house file</Link>.
-        {demo ? '' : ' Voice clips stay on this phone. iOS may clear them. Type the note if you want it on another device.'}
+        {demo ? '' : ' Clips stay on this phone. Type the note to keep the words.'}
       </p>
     </div>
   );

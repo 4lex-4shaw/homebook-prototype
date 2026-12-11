@@ -42,7 +42,7 @@ export function KnowledgeList() {
       <PageHeader
         kicker="Knowledge base"
         title={demo ? 'Everything the apartment knows' : 'Notes for this home'}
-        lede={demo ? 'Notes are tagged for the kind of provider who needs them. Apartment access stays with everyone. Laundry stays with the cleaner.' : 'Typed notes are backed up. Photos stay on this phone.'}
+        lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Notes sync. Photos stay on this phone.'}
       >
         <Link to="/knowledge/new" className="btn">
           Add a note
@@ -97,7 +97,7 @@ export function KnowledgeList() {
         {items.map((item) => (
           <KbCard key={item.id} item={item} />
         ))}
-        {items.length === 0 ? <p className="empty">{demo ? 'No notes match. Clear a filter or add one.' : 'No notes yet. Add the first one — a door code, a plant, where the tools are.'}</p> : null}
+        {items.length === 0 ? <p className="empty">{demo ? 'No notes match.' : 'No notes yet.'}</p> : null}
       </div>
     </div>
   );
@@ -231,7 +231,7 @@ export function KnowledgeItem() {
           locked={readOnly}
           onChange={isNew && !readOnly ? (images) => setDraft((current) => ({ ...current, images })) : undefined}
         />
-        {!isNew && !readOnly ? <p className="faint">Annotations save as you type. New photos are kept in this browser.</p> : null}
+        {!isNew && !readOnly ? <p className="faint">Captions save as you type. Photos stay on this phone.</p> : null}
       </section>
       {draft.source ? (
         <p className="muted">
@@ -280,7 +280,7 @@ export function KnowledgeProposals() {
       <PageHeader
         kicker="Knowledge base"
         title="Pending from providers"
-        lede="A provider’s note stays here until you approve it. Approving publishes it, with their name on the note. Request changes sends it back. Decline keeps it out of the file."
+        lede="Approve to publish. Request changes to send it back. Decline keeps it out."
         back={{ to: '/knowledge', label: 'Knowledge base' }}
       >
         <span className="chip">{waiting.length} pending</span>

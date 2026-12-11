@@ -283,8 +283,7 @@ export function VoiceFeedbackForm({
         <p className="kicker">Voice</p>
         <h2 style={{ margin: '4px 0' }}>{heading}</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Record here, or upload a voice memo. The words land in the box so you can fix them before they become feedback.
-          Live captions use the browser where it has them. Otherwise Homebook transcribes the clip on this device.
+          Record or upload. Fix the words before saving. Captions use this browser, or transcribe on this device.
         </p>
       </div>
       <div className="cluster">

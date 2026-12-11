@@ -19,7 +19,7 @@ export function ProvidersPage() {
   const { demo } = useHousehold();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title={demo ? 'Who comes to the apartment' : 'People for this home'} lede={demo ? 'The people who already work here, plus anyone you add.' : 'Add the people who work in your home. The list starts empty.'}>
+      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : 'Starts empty. Add who works here.'}>
         {state.persona === 'customer' ? (
           <Link className="btn" to="/providers/new">Add a provider</Link>
         ) : null}
@@ -140,7 +140,7 @@ export function ProviderPage() {
             Leave a voice note
           </Link>
         </div>
-        <p className="muted">Append-only. Each memo keeps the time it was sent.</p>
+        <p className="muted">Kept in order. Each one stays.</p>
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.spId === provider.id)} />
       </section>
       <section className="stack">
@@ -281,7 +281,7 @@ export function BookPage() {
         }}
       >
         <h2 style={{ margin: 0 }}>Request a different time</h2>
-        <p className="muted">High touch: this goes to {provider.name.split(' ')[0]} as a message. They can accept it or propose other times.</p>
+        <p className="muted">Sends {provider.name.split(' ')[0]} a message. They can accept or offer other times.</p>
         <label className="field">
           <span className="field-label">Date</span>
           <input type="date" value={requestDate} onChange={(event) => setRequestDate(event.target.value)} />

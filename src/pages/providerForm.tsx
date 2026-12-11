@@ -34,7 +34,7 @@ export function ProviderFormPage() {
       <PageHeader
         kicker="People"
         title={isNew ? 'Add a provider' : `Edit ${existing?.name}`}
-        lede="Name, trade, and how to reach them. The new person shows up in the people list, search, and the calendar."
+        lede="Name, trade, and how to reach them."
         back={{ to: isNew ? '/providers' : `/providers/${spId}`, label: isNew ? 'People' : existing?.name ?? 'Provider' }}
       />
       <form
