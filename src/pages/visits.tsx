@@ -10,6 +10,7 @@ import { useHousehold } from '../lib/householdContext';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
+import { textProvider } from '../lib/sms';
 import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { KbCard } from '../components/blocks';
@@ -48,7 +49,13 @@ export function VisitsPage() {
               toast(result.reason);
               return;
             }
-            toast('Visit added');
+            const provider = state.providers.find((person) => person.id === spId);
+            const text = textProvider({
+              provider,
+              when: formatRange(new Date(`${date}T${startTime}`).toISOString(), new Date(`${date}T${endTime}`).toISOString()),
+              place: address,
+            });
+            toast(text.ok ? 'Opening a text to confirm' : `Visit added. ${text.reason}`);
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>

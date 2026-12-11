@@ -7,6 +7,7 @@ import { Avatar, PageHeader, Stars, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
+import { smsHref, textProvider } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
@@ -122,8 +123,14 @@ export function ProviderPage() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Contact</h2>
         {provider.preferredContact ? <p className="muted" style={{ margin: 0 }}>Preferred: {provider.preferredContact}</p> : null}
-        {provider.phone ? <a className="btn" href={telHref(provider.phone)}>Call {provider.phone}</a> : <p className="muted">No phone yet.</p>}
-        {provider.preferredContact === 'text' && provider.phone ? <a className="btn btn-ghost" href={`sms:${provider.phone.replace(/\D/g, '')}`}>Text</a> : null}
+        {provider.phone ? (
+          <a className="btn" href={smsHref(provider.phone, `Hi ${provider.name.split(' ')[0]},`)}>
+            Text {provider.phone}
+          </a>
+        ) : (
+          <p className="muted">No phone yet.</p>
+        )}
+        {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>Call</a> : null}
         {provider.email ? <a className="btn btn-ghost" href={mailHref(provider.email)}>Email {provider.email}</a> : null}
         {provider.website ? <a className="btn btn-ghost" href={websiteHref(provider.website)} target="_blank" rel="noreferrer">Website</a> : null}
         {provider.serviceArea ? <p style={{ margin: 0 }}>{provider.serviceArea}</p> : null}
@@ -347,7 +354,12 @@ function SlotSheet({
             const result = bookVisit({ spId: providerId, start, end });
             if (!result.ok) toast(result.reason);
             else {
-              toast('Visit booked');
+              const text = textProvider({
+                provider,
+                when: formatRange(start, end),
+                place: demo ? alex.address : address,
+              });
+              toast(text.ok ? 'Opening a text to confirm' : `Booked. ${text.reason}`);
               onBooked(result.visitId);
             }
           }}

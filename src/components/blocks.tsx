@@ -11,6 +11,7 @@ import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
 import { formatRange, money, uid, upcomingDays } from '../lib/time';
+import { textProvider } from '../lib/sms';
 import {
   CATEGORIES,
   SP_KINDS,
@@ -459,6 +460,7 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
 
 export function ProposalCard({ message }: { message: Message }) {
   const { state, acceptSlot, declineProposal, proposeSlots } = useStore();
+  const { demo, address } = useHousehold();
   const toast = useToast();
   const navigate = useNavigate();
   const proposal = message.proposal;
@@ -532,7 +534,14 @@ export function ProposalCard({ message }: { message: Message }) {
                       const result = acceptSlot(message.id, index);
                       if (!result.ok) toast(result.reason);
                       else {
-                        toast('Time accepted');
+                        if (state.persona === 'customer' && provider) {
+                          const text = textProvider({
+                            provider,
+                            when: formatRange(slot.start, slot.end),
+                            place: demo ? clients.find((client) => client.id === ALEX_ID)?.address : address,
+                          });
+                          toast(text.ok ? 'Opening a text to confirm' : `Time accepted. ${text.reason}`);
+                        } else toast('Time accepted');
                         navigate(`/visits/${result.visitId}`);
                       }
                     }}
