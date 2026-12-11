@@ -179,6 +179,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               const end = new Date(`${input.date}T${input.endTime}`);
               const text = textProvider({
                 provider,
+                appointment: input.title,
                 when: `${formatLongDay(start)} · ${formatTime(start)}–${formatTime(end)}`,
                 place: input.location,
               });

@@ -842,3 +842,7 @@ export function useStore(): StoreApi {
   if (!value) throw new Error('useStore must be used inside StoreProvider');
   return value;
 }
+
+export function useOptionalStore(): StoreApi | null {
+  return useContext(StoreContext);
+}

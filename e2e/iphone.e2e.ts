@@ -115,6 +115,41 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   await expect(page.getByRole('button', { name: 'Start my home' })).toBeVisible({ timeout: 20_000 });
 });
 
+test('a visitor’s feedback is posted to the review queue', async ({ page }) => {
+  let posted = '';
+  let prefer = '';
+  await page.addInitScript(() => {
+    if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.register = () => Promise.reject(new Error('blocked in test'));
+  });
+  await page.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (!url.includes('/rest/v1/feedback_tickets') || route.request().method() === 'OPTIONS') {
+      await route.continue();
+      return;
+    }
+    prefer = route.request().headers().prefer ?? '';
+    posted = route.request().postData() ?? '';
+    await route.fulfill({
+      status: 201,
+      body: '',
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+    });
+  });
+  await page.goto('/homebook-prototype/');
+  await page.getByRole('button', { name: 'Feedback' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback for the app' });
+  await dialog.getByLabel('What should change?').fill('The start screen should keep this note.');
+  await dialog.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(dialog.getByText('Sent to the review queue.')).toBeVisible();
+  expect(posted).toContain('The start screen should keep this note.');
+  expect(posted).toContain('"flow":"account"');
+  expect(prefer).not.toContain('return=representation');
+  await dialog.getByRole('link', { name: /Review tickets/ }).click();
+  await expect(page.getByRole('heading', { name: 'Feedback tickets' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to review' })).toBeVisible();
+});
+
 test('iPhone install steps point at Safari’s own menu', async ({ page }) => {
   await page.goto('/homebook-prototype/');
   await page.getByRole('button', { name: 'Get the app' }).click();

@@ -1,6 +1,8 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
+import { AppFeedback } from './components/AppFeedback';
 import { Shell } from './components/Shell';
 import { NotFound, ToastProvider } from './components/ui';
+import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
@@ -34,10 +36,16 @@ function AppRoutes() {
   const { mode, epoch } = useHousehold();
   if (mode === 'choose') {
     return (
-      <Routes>
-        <Route path="/recover/:code" element={<RecoverPage />} />
-        <Route path="*" element={<Onboarding />} />
-      </Routes>
+      <ToastProvider>
+        <FlowProvider>
+          <Routes>
+            <Route path="/review" element={<ReviewPage />} />
+            <Route path="/recover/:code" element={<RecoverPage />} />
+            <Route path="*" element={<Onboarding />} />
+          </Routes>
+          <AppFeedback dock="page" />
+        </FlowProvider>
+      </ToastProvider>
     );
   }
   const home = mode === 'home';
