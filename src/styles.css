@@ -365,6 +365,7 @@ mark { background: #f3dd9a; color: inherit; padding: 0 2px; border-radius: 4px; 
 }
 .btn.is-disabled { opacity: 0.55; pointer-events: none; }
 .app-feedback { position: fixed; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px); z-index: 64; display: flex; flex-direction: row-reverse; align-items: flex-end; pointer-events: none; max-width: 100%; }
+.app-feedback.dock-page { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .app-feedback-tab, .app-feedback-panel { pointer-events: auto; }
 .app-feedback-tab {
   border: 1px solid var(--line); border-right: 0; background: var(--card); color: var(--ink);

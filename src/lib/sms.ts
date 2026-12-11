@@ -1,9 +1,22 @@
-import type { Provider } from './types';
+import { kindLabel, type Provider } from './types';
 
-export function confirmationText(input: { name: string; when: string; place?: string }): string {
-  const first = input.name.trim().split(/\s+/)[0] || 'there';
-  const place = input.place?.trim() ? ` at ${input.place.trim()}` : '';
-  return `Hi ${first}, please confirm ${input.when}${place}. Reply yes if that time works.`;
+/** Letter names that start with a vowel sound: A, E, F, H, I, L, M, N, O, R, S, X. */
+const VOWEL_LETTER = /^[AEFHILMNORSX]$/;
+
+export function indefiniteArticle(phrase: string): 'a' | 'an' {
+  const word = phrase.trim().split(/\s+/)[0] ?? '';
+  if (!word) return 'a';
+  if (/^[A-Z0-9]{2,}$/.test(word) && VOWEL_LETTER.test(word[0] ?? '')) return 'an';
+  if (/^(?:hour|honest|honor)/i.test(word)) return 'an';
+  if (/^(?:uni(?:versity|form|que)|use|user|one|euro)/i.test(word)) return 'a';
+  return /^[aeiou]/i.test(word) ? 'an' : 'a';
+}
+
+export function confirmationText(input: { name: string; appointment: string; when: string; place?: string }): string {
+  const who = input.name.trim() || 'there';
+  const appointment = input.appointment.trim() || 'service';
+  const place = input.place?.trim() || 'your home';
+  return `Hi ${who}, please confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}. Reply YES to confirm.`;
 }
 
 export function smsHref(phone: string, body: string, ios = false): string {
@@ -19,10 +32,21 @@ export function isIos(): boolean {
 }
 
 /** Opens the phone’s Messages app with the confirmation ready to send. */
-export function textProvider(input: { provider?: Provider; when: string; place?: string }): { ok: true } | { ok: false; reason: string } {
+export function textProvider(input: {
+  provider?: Provider;
+  appointment?: string;
+  when: string;
+  place?: string;
+}): { ok: true } | { ok: false; reason: string } {
   const phone = input.provider?.phone?.trim() ?? '';
   if (!phone) return { ok: false, reason: 'Add their phone number to text them.' };
-  const href = smsHref(phone, confirmationText({ name: input.provider?.name ?? '', when: input.when, place: input.place }), isIos());
+  const appointment =
+    input.appointment?.trim() || input.provider?.service?.trim() || (input.provider ? kindLabel(input.provider.kind) : 'service');
+  const href = smsHref(
+    phone,
+    confirmationText({ name: input.provider?.name ?? '', appointment, when: input.when, place: input.place }),
+    isIos(),
+  );
   if (!href) return { ok: false, reason: 'That phone number can’t take a text.' };
   if (typeof window !== 'undefined') window.location.href = href;
   return { ok: true };

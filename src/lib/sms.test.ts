@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeProvider } from './providers';
-import { confirmationText, smsHref } from './sms';
+import { confirmationText, indefiniteArticle, smsHref } from './sms';
 import type { Provider } from './types';
 
 describe('confirmation texts', () => {
-  it('asks the provider to confirm the date and time', () => {
-    expect(confirmationText({ name: 'Jordan Hale', when: 'Thu, Dec 17, 9:00–10:00 AM', place: '12 Oak' })).toBe(
-      'Hi Jordan, please confirm Thu, Dec 17, 9:00–10:00 AM at 12 Oak. Reply yes if that time works.',
+  it('names the provider, the appointment, the time, and the address', () => {
+    expect(
+      confirmationText({
+        name: 'Jordan Hale',
+        appointment: 'Cleaner',
+        when: 'Thu, Dec 17, 9:00–10:00 AM',
+        place: '12 Oak',
+      }),
+    ).toBe(
+      'Hi Jordan Hale, please confirm a Cleaner appointment for Thu, Dec 17, 9:00–10:00 AM at 12 Oak. Reply YES to confirm.',
     );
+    expect(confirmationText({ name: '', appointment: 'Electrician', when: 'Tue, 3:00 PM' })).toBe(
+      'Hi there, please confirm an Electrician appointment for Tue, 3:00 PM at your home. Reply YES to confirm.',
+    );
+    expect(indefiniteArticle('HVAC')).toBe('an');
+    expect(indefiniteArticle('Dog walker')).toBe('a');
+    expect(indefiniteArticle('Other')).toBe('an');
   });
 
   it('uses the iOS text link on iPhone and a query on other phones', () => {

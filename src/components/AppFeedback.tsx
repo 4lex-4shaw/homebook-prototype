@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
+import { useOptionalStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { feedbackSheetFrame } from '../lib/feedbackSheet';
 import { buildTicketInsert } from '../lib/feedbackSync';
@@ -16,10 +17,23 @@ const TYPES: { id: FeedbackType; label: string }[] = [
   { id: 'other', label: 'Other' },
 ];
 
-export function AppFeedback() {
-  const flow = useResolvedFlow();
+export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
+  const routed = useResolvedFlow();
   const location = useLocation();
-  const { state } = useStore();
+  const household = useHousehold();
+  const store = useOptionalStore();
+  const flow =
+    household.mode === 'choose' && location.pathname !== '/review' && !location.pathname.startsWith('/recover')
+      ? {
+          ...routed,
+          flow: 'account',
+          step: 'onboarding',
+          screen: 'Onboarding',
+          routeFlow: 'account',
+          routeStep: 'onboarding',
+          routeScreen: 'Onboarding',
+        }
+      : routed;
   const toast = useToast();
   const [pending, setPending] = useState(0);
   const [queued, setQueued] = useState(() => readOutbox().length);
@@ -179,8 +193,8 @@ export function AppFeedback() {
         routeStep: flow.routeStep,
         routeScreen: flow.routeScreen,
         overlay: flow.overlay,
-        role: state.persona,
-        activeSpId: state.activeSpId,
+        role: store?.state.persona ?? 'customer',
+        activeSpId: store?.state.activeSpId ?? '',
         entityIds: flow.entityIds,
         viewport: `${window.innerWidth}×${window.innerHeight}`,
         device: navigator.userAgent,
@@ -196,8 +210,8 @@ export function AppFeedback() {
     const result = await submitToSupabase(built.row);
     setQueued(readOutbox().length);
     if (result.status === 'sent') {
-      setNotice('Sent');
-      toast('Sent');
+      setNotice('Sent to the review queue.');
+      toast('Sent to the review queue.');
       setText('');
       setSeverity('');
     } else {
@@ -208,7 +222,7 @@ export function AppFeedback() {
   };
 
   return (
-    <div className={`app-feedback${open ? ' is-open' : ''}${sheet ? ' is-sheet' : ''}`}>
+    <div className={`app-feedback${dock === 'page' ? ' dock-page' : ''}${open ? ' is-open' : ''}${sheet ? ' is-sheet' : ''}`}>
       <button
         type="button"
         className="app-feedback-tab"
@@ -236,7 +250,7 @@ export function AppFeedback() {
             </p>
             {notice ? (
               <p className={notice.startsWith('Queued') ? 'notice notice-warn' : 'notice'} role="status">
-                {notice.startsWith('Queued') ? notice : notice === 'Sent' ? 'Sent' : notice}
+                {notice.startsWith('Queued') ? notice : notice.startsWith('Sent') ? 'Sent to the review queue.' : notice}
               </p>
             ) : null}
             {queued > 0 ? <p className="faint">Queued, will send · {queued}</p> : null}
