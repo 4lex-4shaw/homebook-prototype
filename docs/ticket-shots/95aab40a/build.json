@@ -1,0 +1,8 @@
+{
+  "branch": "ticket/95aab40a",
+  "pr_url": "https://github.com/4lex-4shaw/homebook-prototype/pull/21",
+  "preview_url": "https://4lex-4shaw.github.io/homebook-prototype/preview/95aab40a/#/providers",
+  "before_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/95aab40a/docs/ticket-shots/95aab40a/before.png",
+  "after_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/95aab40a/docs/ticket-shots/95aab40a/after.png",
+  "summary": "My home is on the people page, the home screen, and the bottom nav, with a short first-time guide. An instruction can include a photo and a dictated sentence, and it can be for everyone or for specific providers, who then see it on their page."
+}
