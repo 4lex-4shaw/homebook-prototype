@@ -404,6 +404,15 @@ mark { background: #f3dd9a; color: inherit; padding: 0 2px; border-radius: 4px; 
 .type-set { border: 0; margin: 0; padding: 0; }
 .type-set input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .type-set label { position: relative; cursor: pointer; }
+.ticket-row { width: 100%; text-align: left; cursor: pointer; }
+.ticket-open { display: inline-block; margin-top: 8px; color: var(--accent); font-size: 13px; font-weight: 700; }
+.ticket-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.5;
+}
 .context-list { display: grid; gap: 8px; margin: 0; }
 .context-list div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; }
 .context-list dt { color: var(--faint); }

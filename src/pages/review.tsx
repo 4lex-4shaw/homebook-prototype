@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PageHeader, copyText, useToast } from '../components/ui';
+import { Modal, PageHeader, copyText, useToast } from '../components/ui';
 import {
   eventsFor,
   latestBuild,
@@ -247,7 +247,13 @@ export function ReviewPage() {
                 <h2 style={{ margin: 0, fontSize: 22 }}>{section.title} · {rows.length}</h2>
                 {rows.length === 0 ? <p className="empty">Nothing in this queue.</p> : null}
                 {rows.map((ticket) => (
-                  <button type="button" key={ticket.id} className="card" onClick={() => setSelectedId(ticket.id)}>
+                  <button
+                    type="button"
+                    key={ticket.id}
+                    className="card ticket-row"
+                    aria-expanded={selectedId === ticket.id}
+                    onClick={() => setSelectedId(ticket.id)}
+                  >
                     <div className="split">
                       <strong>{ticket.title}</strong>
                       <span className="chip">{ticket.status === 'pending' ? 'Needs decision' : ticket.status.replaceAll('_', ' ')}</span>
@@ -256,21 +262,22 @@ export function ReviewPage() {
                       {ticket.tester_name ? `${ticket.tester_name} · ` : ''}
                       {ticket.flow} / {ticket.step} · {formatDayTime(ticket.created_at)}
                     </p>
+                    <span className="ticket-open">Read the full note</span>
                   </button>
                 ))}
               </section>
             );
           })}
           {selected ? (
-            <article className="card stack">
+            <Modal title={selected.title} onClose={() => setSelectedId(null)}>
               <div className="split">
-                <h2 style={{ margin: 0, fontSize: 26 }}>{selected.title}</h2>
-                <span className="chip">{selected.status.replaceAll('_', ' ')}</span>
+                <p className="kicker" style={{ margin: 0 }}>Feedback</p>
                 <button type="button" className="btn btn-small btn-ghost" onClick={() => setSelectedId(null)}>
                   Close
                 </button>
               </div>
-              <p style={{ margin: 0 }}>{selected.body}</p>
+              <h2 style={{ marginTop: 0 }}>{selected.title}</h2>
+              <p className="ticket-body">{selected.body}</p>
               <dl className="context-list">
                 <div><dt>Flow</dt><dd>{selected.flow} / {selected.step}</dd></div>
                 <div><dt>Screen</dt><dd>{selected.screen}</dd></div>
@@ -312,7 +319,7 @@ export function ReviewPage() {
                   </li>
                 ))}
               </ol>
-            </article>
+            </Modal>
           ) : null}
         </>
       ) : null}
