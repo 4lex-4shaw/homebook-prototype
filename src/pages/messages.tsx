@@ -3,45 +3,54 @@ import { useEffect } from 'react';
 import { ThreadView } from '../components/blocks';
 import { Avatar, PageHeader, usePageTitle } from '../components/ui';
 import { providerById } from '../data/load';
+import { conversationFor } from '../lib/inbox';
 import { useStore } from '../lib/store';
 import { formatDayTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
   const { state } = useStore();
-  const threads = state.threads.filter((thread) => (state.persona === 'provider' ? thread.spId === state.activeSpId : true));
+  const people = state.persona === 'provider'
+    ? state.providers.filter((provider) => provider.id === state.activeSpId)
+    : [...state.providers].sort((a, b) => {
+        const latest = (id: string) => {
+          const { messages } = conversationFor(state, id);
+          const last = messages[messages.length - 1];
+          return last ? +new Date(last.createdAt) : 0;
+        };
+        return latest(b.id) - latest(a.id) || a.name.localeCompare(b.name);
+      });
   return (
     <div className="stack-lg">
       <PageHeader
         kicker="Inbox"
-        title={state.persona === 'customer' ? 'Messages' : 'Alex Chen'}
-        lede="Searchable. File an instruction into the notes."
+        title={state.persona === 'customer' ? 'Messages' : 'Messages'}
+        lede="Texts you send from Homebook stay here, with each person."
       />
       <div className="stack">
-        {threads.map((thread) => {
-          const provider = providerById(thread.spId);
-          const messages = state.messages
-            .filter((message) => message.threadId === thread.id)
-            .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-          const last = messages[0];
-          if (!provider || !last) return null;
+        {people.map((provider) => {
+          const { threadId, messages } = conversationFor(state, provider.id);
+          const last = messages[messages.length - 1];
           return (
-            <Link key={thread.id} to={`/messages/${thread.id}`} className="card card-link person">
+            <Link key={provider.id} to={`/messages/${threadId}`} className="card card-link person">
               <Avatar name={provider.name} color={provider.color} />
               <span>
                 <strong>
                   {provider.name} · {kindLabel(provider.kind)}
                 </strong>
                 <span className="muted" style={{ display: 'block' }}>
-                  {last.body.slice(0, 90)}
-                  {last.body.length > 90 ? '…' : ''}
+                  {last ? `${last.body.slice(0, 90)}${last.body.length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
                 </span>
-                <span className="faint">{formatDayTime(last.createdAt)}</span>
+                {last ? <span className="faint">{formatDayTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}</span> : null}
               </span>
             </Link>
           );
         })}
-        {threads.length === 0 ? <p className="empty">No conversations for this persona.</p> : null}
+        {people.length === 0 ? (
+          <p className="empty">
+            Add a provider, then the texts you send them show up here. <Link to="/providers/new">Add a provider</Link>
+          </p>
+        ) : null}
       </div>
     </div>
   );

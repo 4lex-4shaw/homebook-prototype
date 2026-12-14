@@ -28,7 +28,7 @@ import type { AppointmentRecurrence } from '../lib/types';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, deleteAppointment, markInvited } = useStore();
+  const { state, saveAppointment, deleteAppointment, markInvited, logSentText } = useStore();
   const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
@@ -196,6 +196,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 return;
               }
               if (profile && provider) markInvited(provider.id);
+              if (provider) logSentText(provider.id, ask.message);
               deliverYesRequest(ask.href);
               toast('Text opened. The visit is booked when they tap the link.');
             } else {

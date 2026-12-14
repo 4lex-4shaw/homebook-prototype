@@ -12,6 +12,8 @@ import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
 import { formatRange, money, uid, upcomingDays } from '../lib/time';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { conversationFor } from '../lib/inbox';
+import { isIos, smsHref } from '../lib/sms';
 import { firstContactProfile } from '../lib/inviteProfile';
 import {
   CATEGORIES,
@@ -460,7 +462,7 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
 }
 
 export function ProposalCard({ message }: { message: Message }) {
-  const { state, acceptSlot, declineProposal, proposeSlots, markInvited } = useStore();
+  const { state, acceptSlot, declineProposal, proposeSlots, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
   const toast = useToast();
   const navigate = useNavigate();
@@ -552,6 +554,7 @@ export function ProposalCard({ message }: { message: Message }) {
                       else {
                         if (ask && ask.ok) {
                           if (profile && provider) markInvited(provider.id);
+                          if (provider) logSentText(provider.id, ask.message);
                           deliverYesRequest(ask.href);
                           toast('Text opened. The visit is booked when they tap the link.');
                         } else toast('Time accepted');
@@ -696,15 +699,15 @@ export function SaveOffer({ message }: { message: Message }) {
 
 export function ThreadView({ threadId }: { threadId: string }) {
   const { state, sendMessage } = useStore();
+  const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
   const thread = state.threads.find((row) => row.id === threadId);
-  const provider = thread ? providerById(thread.spId) : undefined;
-  const messages = state.messages
-    .filter((message) => message.threadId === threadId)
-    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
-  if (!thread || !provider) return <p>That conversation isn’t in the demo.</p>;
-  if (state.persona === 'provider' && thread.spId !== state.activeSpId) {
+  const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
+  const provider = spId ? providerById(spId) : undefined;
+  const messages = spId ? conversationFor(state, spId).messages : [];
+  if (!provider) return <p>That person isn’t in this home.</p>;
+  if (state.persona === 'provider' && spId !== state.activeSpId) {
     return (
       <div className="notice">
         This thread belongs to {provider.name}. Switch persona to {provider.name.split(' ')[0]} to reply as them.
@@ -731,7 +734,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>
                 {message.body}
-                <span className="meta">{message.from === 'customer' ? 'Alex' : provider.name.split(' ')[0]}</span>
+                <span className="meta">{message.from === 'customer' ? (demo ? 'Alex' : name || 'You') : provider.name.split(' ')[0]}</span>
               </div>
               {saved ? (
                 <Link to={`/knowledge/${saved.id}`} className="chip">
@@ -744,14 +747,21 @@ export function ThreadView({ threadId }: { threadId: string }) {
           );
         })}
       </div>
+      {messages.length === 0 ? <p className="muted">No texts yet. Write one below. It opens in Messages and stays in this inbox.</p> : null}
       <form
         className="composer"
         onSubmit={(event) => {
           event.preventDefault();
-          const id = sendMessage(threadId, text);
+          const id = sendMessage(thread?.id ?? threadId, text);
           if (!id) return;
+          const href = provider.phone ? smsHref(provider.phone, text.trim(), isIos()) : '';
           setText('');
-          toast('Message sent');
+          if (href) {
+            deliverYesRequest(href);
+            toast('Text opened. It’s saved in this inbox.');
+            return;
+          }
+          toast('Saved in this inbox.');
         }}
       >
         <Field label={state.persona === 'customer' ? `Message ${provider.name.split(' ')[0]}` : 'Reply to Alex'}>
