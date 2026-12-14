@@ -95,7 +95,19 @@ export function ProviderFormPage() {
           <span className="field-label">Notes</span>
           <textarea value={draft.notes} onChange={(event) => set({ notes: event.target.value })} />
         </label>
-        <button className="btn" type="submit">{isNew ? 'Add provider' : 'Save changes'}</button>
+        <div className="form-actions">
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => {
+              const field = document.activeElement;
+              if (field instanceof HTMLElement) field.blur();
+            }}
+          >
+            Hide keyboard
+          </button>
+          <button className="btn" type="submit">{isNew ? 'Add provider' : 'Save changes'}</button>
+        </div>
       </form>
     </div>
   );

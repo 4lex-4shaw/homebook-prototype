@@ -103,6 +103,20 @@ img { max-width: 100%; }
   box-shadow: 0 0 0 3px rgba(28, 74, 58, 0.12);
 }
 .field textarea { min-height: 120px; resize: vertical; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-actions .btn { flex: 1 1 140px; }
+.keyboard-open .form-actions {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: var(--keyboard);
+  z-index: 45;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 253, 249, 0.96);
+  box-shadow: 0 10px 28px rgba(48, 32, 16, 0.12);
+}
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .persona-pill {
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px;
