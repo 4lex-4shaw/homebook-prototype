@@ -25,7 +25,6 @@ export function createVoiceFeedback(
   const transcript = input.transcript.replace(/\s+/g, ' ').trim();
   if (!input.spId.trim()) return { ok: false, reason: 'Choose a provider.' };
   if (!transcript) return { ok: false, reason: 'The transcript is empty. Record, upload, or type what you meant.' };
-  if (!input.audioId.trim()) return { ok: false, reason: 'The audio clip is missing.' };
   const rating =
     typeof input.rating === 'number' && input.rating >= 1 && input.rating <= 5 ? Math.round(input.rating) : undefined;
   return {
@@ -79,8 +78,43 @@ export function joinTranscripts(parts: string[]): string {
 }
 
 export function pickRecorderMime(isSupported: (mime: string) => boolean): string {
-  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+  const types = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm'];
   return types.find((type) => isSupported(type)) ?? '';
+}
+
+export interface RecorderLike {
+  state: string;
+  mimeType: string;
+  stop: () => void;
+  requestData?: () => void;
+  onstop: unknown;
+}
+
+/** Stop a recorder even when onstop never fires, which is what iOS Safari does. */
+export function finishRecorder(recorder: RecorderLike | null, chunks: Blob[], timeoutMs = 1200): Promise<Blob> {
+  const pack = () => new Blob(chunks, { type: recorder?.mimeType || 'audio/mp4' });
+  if (!recorder || recorder.state === 'inactive') return Promise.resolve(pack());
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(pack());
+    };
+    const timer = setTimeout(done, timeoutMs);
+    (recorder as { onstop: (() => void) | null }).onstop = done;
+    try {
+      recorder.requestData?.();
+    } catch {
+      /* Some iOS builds throw if requestData is unsupported. */
+    }
+    try {
+      recorder.stop();
+    } catch {
+      done();
+    }
+  });
 }
 
 const AUDIO_EXT = /\.(m4a|mp3|wav|webm|caf|aac|ogg|mp4|mpeg)$/i;

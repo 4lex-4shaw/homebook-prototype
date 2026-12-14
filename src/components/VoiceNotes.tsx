@@ -55,7 +55,7 @@ export function VoiceNoteList({ notes }: { notes: VoiceFeedback[] }) {
             {note.category ? <span className="chip">{categoryMeta(note.category).label}</span> : null}
             <span className="faint">{note.source === 'upload' ? 'Uploaded memo' : 'Recorded in the app'}</span>
           </div>
-          <VoicePlayer audioId={note.audioId} />
+          {note.audioId ? <VoicePlayer audioId={note.audioId} /> : <p className="faint">No audio was stored. The written note is saved.</p>}
         </article>
       ))}
     </div>

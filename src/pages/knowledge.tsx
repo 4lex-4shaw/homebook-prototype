@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, RelevanceEditor, itemBody } from '../components/blocks';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
@@ -8,7 +8,7 @@ import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { providerById } from '../data/load';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
-import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
+import { liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
@@ -139,7 +139,23 @@ export function KnowledgeItem() {
   const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dictating, setDictating] = useState(false);
+  const dictationRef = useRef<BrowserSpeechRecognition | null>(null);
   useOverlayStep(confirmDelete ? 'delete-note' : null);
+  const stopDictation = () => {
+    const recognition = dictationRef.current;
+    dictationRef.current = null;
+    try {
+      recognition?.abort();
+    } catch {
+      try {
+        recognition?.stop();
+      } catch {
+        /* iOS throws if recognition already ended. */
+      }
+    }
+    setDictating(false);
+  };
+  useEffect(() => stopDictation, []);
   const readOnly = state.persona === 'provider';
 
   useEffect(() => {
@@ -223,6 +239,10 @@ export function KnowledgeItem() {
               type="button"
               className="btn btn-ghost"
               onClick={() => {
+                if (dictating) {
+                  stopDictation();
+                  return;
+                }
                 const Ctor = speechRecognitionCtor();
                 if (!Ctor) return;
                 const recognition = new Ctor();
@@ -237,17 +257,24 @@ export function KnowledgeItem() {
                     body: current.body.trim() ? `${current.body.trim()} ${spoken}` : spoken,
                   }));
                 };
-                recognition.onend = () => setDictating(false);
-                recognition.onerror = () => setDictating(false);
+                recognition.onend = () => {
+                  if (dictationRef.current === recognition) dictationRef.current = null;
+                  setDictating(false);
+                };
+                recognition.onerror = () => {
+                  if (dictationRef.current === recognition) dictationRef.current = null;
+                  setDictating(false);
+                };
+                dictationRef.current = recognition;
                 setDictating(true);
                 try {
                   recognition.start();
                 } catch {
-                  setDictating(false);
+                  stopDictation();
                 }
               }}
             >
-              {dictating ? 'Listening…' : 'Dictate this note'}
+              {dictating ? 'Stop dictation' : 'Dictate this note'}
             </button>
           ) : null}
           <ProviderAssignment

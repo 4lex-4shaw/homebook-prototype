@@ -3,9 +3,11 @@ import {
   appendVoiceFeedback,
   chunkPcm,
   createVoiceFeedback,
+  finishRecorder,
   isAudioFile,
   joinTranscripts,
   pickRecorderMime,
+  type RecorderLike,
   type VoiceFeedback,
 } from './voiceFeedback';
 
@@ -44,7 +46,9 @@ describe('createVoiceFeedback', () => {
   it('rejects an empty transcript or a missing provider', () => {
     expect(createVoiceFeedback({ ...base, transcript: '   ' }).ok).toBe(false);
     expect(createVoiceFeedback({ ...base, spId: ' ' }).ok).toBe(false);
-    expect(createVoiceFeedback({ ...base, audioId: '' }).ok).toBe(false);
+    const typed = createVoiceFeedback({ ...base, audioId: '' });
+    expect(typed.ok).toBe(true);
+    if (typed.ok) expect(typed.note.audioId).toBe('');
   });
 });
 
@@ -88,9 +92,40 @@ describe('audio helpers', () => {
   it('joins transcript pieces and picks a recorder mime', () => {
     expect(joinTranscripts(['  hello ', '', 'there  '])).toBe('hello there');
     expect(pickRecorderMime((mime) => mime === 'audio/mp4')).toBe('audio/mp4');
+    expect(pickRecorderMime(() => true)).toBe('audio/mp4');
+    expect(pickRecorderMime((mime) => mime.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
     expect(pickRecorderMime(() => false)).toBe('');
     expect(isAudioFile({ type: '', name: 'Memo.m4a' })).toBe(true);
     expect(isAudioFile({ type: 'audio/mpeg', name: 'note' })).toBe(true);
     expect(isAudioFile({ type: 'image/png', name: 'photo.png' })).toBe(false);
+  });
+
+  it('saves a clip when iOS never fires onstop, and when stop throws', async () => {
+    const chunk = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/mp4' });
+    const silent: RecorderLike = {
+      state: 'recording',
+      mimeType: 'audio/mp4',
+      onstop: null,
+      requestData() {
+        /* iOS sometimes delivers nothing here */
+      },
+      stop() {
+        /* onstop never runs */
+      },
+    };
+    const saved = await finishRecorder(silent, [chunk], 30);
+    expect(saved.size).toBe(chunk.size);
+    expect(saved.type).toBe('audio/mp4');
+
+    const exploding: RecorderLike = {
+      state: 'recording',
+      mimeType: 'audio/mp4',
+      onstop: null,
+      stop() {
+        throw new Error('InvalidStateError');
+      },
+    };
+    const fallback = await finishRecorder(exploding, [chunk], 1000);
+    expect(fallback.size).toBe(chunk.size);
   });
 });
