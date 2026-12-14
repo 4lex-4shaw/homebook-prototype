@@ -6,7 +6,7 @@ import { transcribeBlob } from '../lib/transcribe';
 import { uid } from '../lib/time';
 import { useStore } from '../lib/store';
 import { CATEGORIES, type CategoryId } from '../lib/types';
-import { createVoiceFeedback, isAudioFile, pickRecorderMime } from '../lib/voiceFeedback';
+import { createVoiceFeedback, finishRecorder, isAudioFile, pickRecorderMime } from '../lib/voiceFeedback';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Field, Stars, useToast } from './ui';
 
@@ -42,6 +42,7 @@ export function VoiceFeedbackForm({
   const [progress, setProgress] = useState<number | null>(null);
   const [clip, setClip] = useState<HeldClip | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [showPlayer, setShowPlayer] = useState(false);
   const [busy, setBusy] = useState(false);
   useOverlayStep(phase === 'recording' ? 'voice-record' : phase === 'transcribing' ? 'voice-transcribe' : clip ? 'voice-review' : null);
 
@@ -88,40 +89,69 @@ export function VoiceFeedbackForm({
     previewRef.current = url;
     setClip(next);
     setPreviewUrl(url);
+    setShowPlayer(false);
+  };
+
+  const releaseMic = () => {
+    streamRef.current?.getTracks().forEach((track) => {
+      try {
+        track.stop();
+      } catch {
+        /* The track can already be ended. */
+      }
+    });
+    streamRef.current = null;
   };
 
   const stopRecording = async (hitLimit = false) => {
     if (!recordingRef.current) return;
     recordingRef.current = false;
-    recognitionRef.current?.stop();
-    const recorder = recorderRef.current;
-    const blob = await new Promise<Blob>((resolve) => {
-      if (!recorder || recorder.state === 'inactive') {
-        resolve(new Blob(chunksRef.current, { type: recorder?.mimeType || 'audio/webm' }));
-        return;
-      }
-      recorder.onstop = () => resolve(new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' }));
-      recorder.stop();
-    });
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
     setPhase('idle');
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    try {
+      recognition?.abort();
+    } catch {
+      try {
+        recognition?.stop();
+      } catch {
+        /* iOS throws if speech recognition has already ended. */
+      }
+    }
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    const stream = streamRef.current;
+    let blob = new Blob();
+    try {
+      const pending = finishRecorder(recorder, chunksRef.current);
+      stream?.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          /* already ended */
+        }
+      });
+      streamRef.current = null;
+      blob = await pending;
+    } catch {
+      releaseMic();
+      setStatus('Recording stopped, but the clip could not be read. Type the note and send it anyway.');
+      return;
+    }
     if (blob.size > 0) {
       rememberClip({
         blob,
-        mimeType: blob.type || 'audio/webm',
+        mimeType: blob.type || 'audio/mp4',
         source: 'recording',
         durationSec: elapsedRef.current,
       });
-    }
-    if (hitLimit) {
-      setStatus('Stopped at 10 minutes. You can transcribe this clip, edit the text, and send it.');
-    } else {
       setStatus(
-        liveCaptionsAvailable()
-          ? 'Recording stopped. Edit the words, or transcribe the clip on this device if the captions missed something.'
-          : 'Recording stopped. Transcribe it on this device, or type the note yourself.',
+        hitLimit
+          ? 'Stopped at 10 minutes. The clip is saved below. Play it, edit the words, and send it.'
+          : 'Recording saved. Play it back, edit the words, then send it.',
       );
+    } else {
+      setStatus('Recording stopped, but no audio was captured. Type the note and send it anyway.');
     }
   };
 
@@ -240,37 +270,37 @@ export function VoiceFeedbackForm({
   };
 
   const submit = async () => {
-    if (!clip) {
-      toast('Record or upload a voice memo first.');
-      return;
-    }
     const built = createVoiceFeedback({
       spId,
       transcript,
-      audioId: uid('aud'),
-      mimeType: clip.mimeType,
-      source: clip.source,
+      audioId: clip ? uid('aud') : '',
+      mimeType: clip?.mimeType || '',
+      source: clip?.source ?? 'recording',
       rating,
       category: category || undefined,
       visitId,
-      durationSec: clip.durationSec,
+      durationSec: clip?.durationSec,
     });
     if (!built.ok) {
       toast(built.reason);
       return;
     }
     setBusy(true);
+    const name = state.providers.find((provider) => provider.id === built.note.spId)?.name.split(' ')[0] ?? 'them';
+    let audioSaved = false;
     try {
-      await saveClip(built.note.audioId, clip.blob, clip.mimeType);
-      addVoiceFeedback(built.note);
-      const name = state.providers.find((provider) => provider.id === built.note.spId)?.name.split(' ')[0] ?? 'them';
-      toast(`Voice note saved for ${name}`);
-      navigate(`/providers/${built.note.spId}`);
+      if (clip && clip.blob.size > 0 && built.note.audioId) {
+        await saveClip(built.note.audioId, clip.blob, clip.mimeType);
+        audioSaved = true;
+      }
     } catch {
-      toast('The recording couldn’t be stored in this browser.');
-    } finally {
-      setBusy(false);
+      built.note.audioId = '';
+      setStatus('The audio couldn’t be stored in this browser. The written note will still be saved.');
     }
+    addVoiceFeedback(built.note);
+    toast(audioSaved ? `Voice note saved for ${name}` : `Note saved for ${name}. No audio was stored.`);
+    setBusy(false);
+    navigate(`/providers/${built.note.spId}`);
   };
 
   if (state.persona !== 'customer') {
@@ -342,7 +372,14 @@ export function VoiceFeedbackForm({
           aria-live="polite"
         />
       </Field>
-      {previewUrl ? <audio controls src={previewUrl} aria-label="Preview voice memo" /> : null}
+      {previewUrl ? (
+        <div className="stack">
+          <button type="button" className="btn btn-soft" onClick={() => setShowPlayer(true)}>
+            Play the memo
+          </button>
+          {showPlayer ? <audio controls autoPlay src={previewUrl} aria-label="Preview voice memo" /> : null}
+        </div>
+      ) : null}
       <label className="field">
         <span className="field-label">Provider</span>
         <select value={spId} onChange={(event) => setSpId(event.target.value)}>
