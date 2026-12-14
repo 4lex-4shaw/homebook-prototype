@@ -27,11 +27,40 @@ export function watchKeyboard(): void {
     if (!viewport) return;
     const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
     document.documentElement.style.setProperty('--keyboard', `${keyboard}px`);
+    document.documentElement.classList.toggle('keyboard-open', keyboard > 80);
     placeFocusedField();
   };
+  let holdActions = false;
+  const markFocused = () => {
+    const typing = (!!focusedField() || holdActions) && window.innerWidth <= 800;
+    document.documentElement.classList.toggle('field-focused', typing);
+  };
   document.addEventListener('focusin', () => {
+    markFocused();
     window.setTimeout(placeFocusedField, 60);
     window.setTimeout(placeFocusedField, 350);
+  });
+  document.addEventListener('focusout', () => {
+    window.setTimeout(markFocused, 0);
+  });
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('.form-actions')) {
+      holdActions = true;
+      markFocused();
+      return;
+    }
+    if (target.closest('input, textarea, select, button, a, label')) return;
+    const field = document.activeElement;
+    if (field instanceof HTMLElement) field.blur();
+  });
+  document.addEventListener('pointerup', () => {
+    if (!holdActions) return;
+    window.setTimeout(() => {
+      holdActions = false;
+      markFocused();
+    }, 0);
   });
   viewport?.addEventListener('resize', applyInset);
   viewport?.addEventListener('scroll', applyInset);

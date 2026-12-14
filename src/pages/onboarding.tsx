@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
 
 export function PrivacyNote() {
@@ -35,6 +36,7 @@ export function Onboarding() {
         <InstallApp />
         <form
           className="card stack"
+          onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
             const problem = postalAddressError(postal);
@@ -107,9 +109,7 @@ export function Onboarding() {
             </label>
           </div>
           {error ? <p className="notice">{error}</p> : null}
-          <button className="btn" type="submit">
-            Start my home
-          </button>
+          <FormActions label="Start my home" />
         </form>
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Try the demo</h2>

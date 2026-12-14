@@ -4,6 +4,7 @@ import { FeedbackEditor, PaymentBox, ProposalCard, ThemeList, VisitSummary } fro
 import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, HOME_CLIENT_ID, alex, clientById, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
@@ -40,6 +41,7 @@ export function VisitsPage() {
       {!demo && state.persona === 'customer' ? (
         <form
           className="card stack"
+          onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
             const provider = state.providers.find((person) => person.id === spId);
@@ -92,7 +94,7 @@ export function VisitsPage() {
               <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
             </label>
           </div>
-          <button className="btn" type="submit">Add visit</button>
+          <FormActions label="Add visit" />
           <p className="faint">At {address || 'your home'}.</p>
         </form>
       ) : null}

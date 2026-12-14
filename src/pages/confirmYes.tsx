@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { applyYes, confirmationPreview, confirmationYes, type ConfirmationPreview } from '../lib/confirmVisit';
 import { useHousehold } from '../lib/householdContext';
 import { stateFromInvite } from '../lib/inviteProfile';
@@ -117,6 +118,7 @@ function ProfilePrompt({
   return (
     <form
       className="stack"
+      onKeyDown={onFormKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
         onSave();
@@ -187,7 +189,7 @@ function ProfilePrompt({
           </select>
         </label>
       ) : null}
-      <button className="btn" type="submit">Save and open Homebook</button>
+      <FormActions label="Save and open Homebook" />
     </form>
   );
 }

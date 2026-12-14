@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { useStore } from '../lib/store';
 import { TRADES, tradeFromKind, type ProviderDraft } from '../lib/providers';
@@ -39,6 +40,7 @@ export function ProviderFormPage() {
       />
       <form
         className="card stack"
+        onKeyDown={onFormKeyDown}
         onSubmit={(event) => {
           event.preventDefault();
           const result = saveProvider(draft);
@@ -95,7 +97,7 @@ export function ProviderFormPage() {
           <span className="field-label">Notes</span>
           <textarea value={draft.notes} onChange={(event) => set({ notes: event.target.value })} />
         </label>
-        <button className="btn" type="submit">{isNew ? 'Add provider' : 'Save changes'}</button>
+        <FormActions label={isNew ? 'Add provider' : 'Save changes'} />
       </form>
     </div>
   );
