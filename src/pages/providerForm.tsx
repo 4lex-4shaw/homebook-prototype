@@ -59,9 +59,9 @@ export function ProviderFormPage() {
           <input value={draft.company} onChange={(event) => set({ company: event.target.value })} />
         </label>
         <label className="field">
-          <span className="field-label">Trade</span>
+          <span className="field-label">Service</span>
           <select value={draft.trade} onChange={(event) => set({ trade: event.target.value as TradeId | '' })} required>
-            <option value="">Choose a trade</option>
+            <option value="">Choose a service</option>
             {TRADES.map((trade) => (
               <option key={trade.id} value={trade.id}>{trade.label}</option>
             ))}

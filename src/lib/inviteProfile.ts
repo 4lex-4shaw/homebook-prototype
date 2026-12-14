@@ -1,10 +1,10 @@
 import { emptyHomeState } from '../data/load';
 import { kindForTrade, tradeFromKind, validateProvider } from './providers';
-import type { InviteProfile, PreferredContact, Provider, State, TradeId } from './types';
+import { TRADES, type InviteProfile, type PreferredContact, type Provider, type State, type TradeId } from './types';
 
 export type { InviteProfile };
 
-const TRADES = new Set<TradeId>(['plumber', 'electrician', 'hvac', 'cleaner', 'handyman', 'other']);
+const TRADE_IDS = new Set<TradeId>(TRADES.map((trade) => trade.id));
 
 function text(value: unknown, max = 240): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -83,7 +83,7 @@ export function stateFromInvite(profile: InviteProfile): { name: string; address
   if (profile.role === 'customer') {
     return { name: profile.homeName || profile.name, address: profile.address, state, providerId: '' };
   }
-  const trade = TRADES.has(profile.trade as TradeId) ? (profile.trade as TradeId) : 'other';
+  const trade = TRADE_IDS.has(profile.trade as TradeId) ? (profile.trade as TradeId) : 'other';
   const built = validateProvider({
     name: profile.name,
     company: profile.company,

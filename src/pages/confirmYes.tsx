@@ -137,7 +137,7 @@ function ProfilePrompt({
             <input value={profile.company} onChange={(event) => set({ company: event.target.value, homeName: event.target.value || profile.name })} />
           </label>
           <label className="field">
-            <span className="field-label">Trade</span>
+            <span className="field-label">Service</span>
             <select value={profile.trade} onChange={(event) => set({ trade: event.target.value as TradeId })}>
               {TRADES.map((trade) => (
                 <option key={trade.id} value={trade.id}>{trade.label}</option>
