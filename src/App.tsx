@@ -1,5 +1,6 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppFeedback } from './components/AppFeedback';
+import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
@@ -46,6 +47,7 @@ function AppRoutes() {
             <Route path="*" element={<Onboarding />} />
           </Routes>
           <AppFeedback dock="page" />
+          <FeedbackThanks />
         </FlowProvider>
       </ToastProvider>
     );

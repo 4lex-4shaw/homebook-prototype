@@ -1,0 +1,63 @@
+name: Record shipped feedback
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  record:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Add ticket ids from merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 << 'PY'
+          import json, os, re, urllib.request
+          from pathlib import Path
+          repo = os.environ["GITHUB_REPOSITORY"]
+          request = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/pulls?state=closed&per_page=50",
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "homebook-shipped-feedback",
+              },
+          )
+          with urllib.request.urlopen(request) as response:
+              pulls = json.load(response)
+          pattern = re.compile(r"(?i)Ticket:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+          path = Path("public/shipped-tickets.json")
+          current = json.loads(path.read_text()) if path.exists() else []
+          if not isinstance(current, list):
+              current = []
+          known = {item.get("id") for item in current if isinstance(item, dict)}
+          for pull in pulls:
+              if not pull.get("merged_at"):
+                  continue
+              for ticket_id in pattern.findall(pull.get("body") or ""):
+                  if ticket_id not in known:
+                      current.append({"id": ticket_id, "pr": pull.get("html_url", "")})
+                      known.add(ticket_id)
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text(json.dumps(current, indent=2) + "\n")
+          PY
+      - name: Commit the shipped list
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/shipped-tickets.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "Record shipped feedback tickets."
+          git push
