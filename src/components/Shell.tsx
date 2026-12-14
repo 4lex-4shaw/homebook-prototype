@@ -7,6 +7,7 @@ import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import type { Persona } from '../lib/types';
 import { kindLabel } from '../lib/types';
 import { AppFeedback } from './AppFeedback';
+import { FeedbackThanks } from './FeedbackThanks';
 import { InstallApp } from './InstallApp';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
@@ -257,6 +258,7 @@ function ShellFrame() {
         </Modal>
       ) : null}
       <AppFeedback />
+      <FeedbackThanks />
     </div>
   );
 }

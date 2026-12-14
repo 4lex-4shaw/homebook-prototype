@@ -5,6 +5,7 @@ import { useOptionalStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { feedbackSheetFrame } from '../lib/feedbackSheet';
 import { buildTicketInsert } from '../lib/feedbackSync';
+import { rememberFeedback } from '../lib/feedbackThanks';
 import { loadReviewQueue, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, reviewerStatus, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
 import type { FeedbackSeverity, FeedbackType } from '../lib/tickets';
 import { useResolvedFlow } from '../lib/useFlowStep';
@@ -208,6 +209,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       return;
     }
     const result = await submitToSupabase(built.row);
+    rememberFeedback(built.row.id);
     setQueued(readOutbox().length);
     if (result.status === 'sent') {
       setNotice('Sent to the review queue.');
