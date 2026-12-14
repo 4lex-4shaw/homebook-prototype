@@ -10,64 +10,95 @@ export function tapTarget(node: EventTarget | null): Element | null {
   return control;
 }
 
-let audio: AudioContext | null = null;
+let clickUrl = '';
 let last = 0;
+let switchInput: HTMLInputElement | null = null;
 
-function tone() {
-  const Ctx = window.AudioContext;
-  if (!Ctx) return;
-  if (!audio) audio = new Ctx();
-  if (audio.state === 'suspended') void audio.resume().catch(() => undefined);
-  const now = audio.currentTime;
-  const body = audio.createOscillator();
-  const air = audio.createOscillator();
-  const mix = audio.createGain();
-  const airGain = audio.createGain();
-  body.type = 'sine';
-  air.type = 'triangle';
-  body.frequency.setValueAtTime(720, now);
-  body.frequency.exponentialRampToValueAtTime(480, now + 0.04);
-  air.frequency.setValueAtTime(1440, now);
-  airGain.gain.setValueAtTime(0.22, now);
-  mix.gain.setValueAtTime(0.0001, now);
-  mix.gain.exponentialRampToValueAtTime(0.03, now + 0.005);
-  mix.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-  body.connect(mix);
-  air.connect(airGain);
-  airGain.connect(mix);
-  mix.connect(audio.destination);
-  body.start(now);
-  air.start(now);
-  body.stop(now + 0.055);
-  air.stop(now + 0.03);
+function clickSound(): string {
+  if (clickUrl) return clickUrl;
+  const rate = 22050;
+  const count = Math.floor(rate * 0.07);
+  const samples = new Int16Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const t = i / rate;
+    const env = Math.exp(-t * 62);
+    const sample = Math.sin(2 * Math.PI * 620 * t) * env * 0.72 + Math.sin(2 * Math.PI * 1240 * t) * env * 0.12;
+    samples[i] = Math.max(-1, Math.min(1, sample)) * 0x7fff;
+  }
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    view.setInt16(offset, samples[i], true);
+    offset += 2;
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  clickUrl = `data:audio/wav;base64,${btoa(binary)}`;
+  return clickUrl;
+}
+
+function playClick() {
+  const sound = new Audio(clickSound());
+  sound.volume = 0.85;
+  void sound.play().catch(() => undefined);
+}
+
+/** iPhone has no vibrate API. Toggling a Safari switch during the tap plays the system click. */
+function playHaptic() {
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(12);
+  } catch {
+    /* Android haptics are optional. */
+  }
+  try {
+    if (!switchInput) {
+      switchInput = document.createElement('input');
+      switchInput.type = 'checkbox';
+      switchInput.setAttribute('switch', '');
+      switchInput.setAttribute('aria-hidden', 'true');
+      switchInput.tabIndex = -1;
+      switchInput.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0';
+      document.body.appendChild(switchInput);
+    }
+    switchInput.click();
+  } catch {
+    /* A missing switch should not stop the tap. */
+  }
 }
 
 export function playTap() {
   const now = performance.now();
   if (now - last < 40) return;
   last = now;
-  try {
-    tone();
-  } catch {
-    /* A blocked audio device should not stop the click. */
-  }
-  try {
-    navigator.vibrate?.(8);
-  } catch {
-    /* Haptics are optional. */
-  }
+  playClick();
+  playHaptic();
 }
 
 export function watchTaps() {
-  document.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (event.button !== 0) return;
-      if (!tapTarget(event.target)) return;
-      playTap();
-    },
-    { passive: true },
-  );
+  const onPointer = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    if (!tapTarget(event.target)) return;
+    playTap();
+  };
+  document.addEventListener('pointerdown', onPointer, { capture: true, passive: true });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (event.repeat) return;
