@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emailOk, phoneOk, validateProvider, websiteHref } from './providers';
+import { emailOk, kindForTrade, phoneOk, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -30,5 +30,29 @@ describe('provider contacts', () => {
     expect(built.provider.bookable).toBe(true);
     expect(built.provider.name).toBe('Rita Santos');
     expect(validateProvider({ name: 'A', company: '', trade: 'plumber', phone: '', email: '', website: '', serviceArea: '', preferredContact: 'phone', notes: '' }).ok).toBe(false);
+  });
+
+  it('keeps a saved plumber and accepts the added services', () => {
+    expect(tradeFromKind('plumber')).toBe('plumber');
+    expect(tradeFromKind('dog_walker')).toBe('dog_walker');
+    expect(tradeFromKind('piano_teacher')).toBe('other');
+    const manager = validateProvider({
+      name: 'Ada Cole',
+      company: '',
+      trade: 'house_manager',
+      phone: '',
+      email: '',
+      website: '',
+      serviceArea: '',
+      preferredContact: 'text',
+      notes: '',
+    });
+    expect(manager.ok).toBe(true);
+    if (!manager.ok) return;
+    expect(manager.provider.kind).toBe('house_manager');
+    expect(manager.provider.service).toBe('House manager');
+    expect(kindForTrade('dog_walker')).toBe('dog_walker');
+    expect(kindForTrade('pet_sitter')).toBe('pet_sitter');
+    expect(kindForTrade('babysitter')).toBe('babysitter');
   });
 });

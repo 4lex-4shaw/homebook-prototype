@@ -1,0 +1,8 @@
+{
+  "branch": "ticket/4c7a76d6",
+  "pr_url": "https://github.com/4lex-4shaw/homebook-prototype/pull/19",
+  "preview_url": "https://4lex-4shaw.github.io/homebook-prototype/preview/4c7a76d6/#/providers/new",
+  "before_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/4c7a76d6/docs/ticket-shots/4c7a76d6/before.png",
+  "after_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/4c7a76d6/docs/ticket-shots/4c7a76d6/after.png",
+  "summary": "The add-provider form asks for a service instead of a trade. House manager, dog walker, pet sitter, and babysitter join the existing trades, and a provider saved under an old trade still opens."
+}
