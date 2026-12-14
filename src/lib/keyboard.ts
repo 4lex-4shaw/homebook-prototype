@@ -27,6 +27,7 @@ export function watchKeyboard(): void {
     if (!viewport) return;
     const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
     document.documentElement.style.setProperty('--keyboard', `${keyboard}px`);
+    document.documentElement.classList.toggle('keyboard-open', keyboard > 80);
     placeFocusedField();
   };
   document.addEventListener('focusin', () => {
