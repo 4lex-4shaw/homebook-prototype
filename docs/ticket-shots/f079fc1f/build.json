@@ -1,0 +1,8 @@
+{
+  "branch": "ticket/f079fc1f",
+  "pr_url": "https://github.com/4lex-4shaw/homebook-prototype/pull/20",
+  "preview_url": "https://4lex-4shaw.github.io/homebook-prototype/preview/f079fc1f/#/providers/new",
+  "before_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/f079fc1f/docs/ticket-shots/f079fc1f/before.png",
+  "after_screenshot_url": "https://raw.githubusercontent.com/4lex-4shaw/homebook-prototype/ticket/f079fc1f/docs/ticket-shots/f079fc1f/after.png",
+  "summary": "Done dismisses the phone keyboard, and Add provider stays in a bar above it. Enter moves to the next field or sends the form, a tap outside a field closes the keyboard, and the same bar is on the other long forms."
+}

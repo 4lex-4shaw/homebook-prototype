@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, RelevanceEditor, itemBody } from '../components/blocks';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { ProposalCard, contributedByLine } from '../components/KbSuggestions';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
@@ -181,6 +182,7 @@ export function KnowledgeItem() {
       ) : (
         <form
           className="card stack"
+          onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.title.trim() || !draft.body.trim()) {
@@ -261,9 +263,7 @@ export function KnowledgeItem() {
             onChange={persistAudience}
           />
           <div className="cluster">
-            <button className="btn" type="submit">
-              Save note
-            </button>
+            <FormActions label="Save note" />
             {!isNew ? (
               <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
                 Delete note

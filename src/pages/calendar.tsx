@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import {
   addDays,
@@ -288,6 +289,7 @@ function AppointmentForm({
   return (
     <form
       className="card stack"
+      onKeyDown={onFormKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
         onSave({ id, title, date: day, startTime, endTime, providerId: person, location, notes, recurrence });
@@ -342,7 +344,7 @@ function AppointmentForm({
         </select>
       </label>
       <div className="cluster">
-        <button className="btn" type="submit">{id ? 'Save event' : 'Add event'}</button>
+        <FormActions label={id ? 'Save event' : 'Add event'} />
         {id ? <button type="button" className="btn btn-danger" onClick={() => onDelete(id)}>Delete</button> : null}
       </div>
     </form>
