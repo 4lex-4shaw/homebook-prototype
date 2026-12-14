@@ -1,26 +1,15 @@
-import type { PreferredContact, Provider, SpKind, TradeId } from './types';
+import { TRADES, type PreferredContact, type Provider, type SpKind, type TradeId } from './types';
 
-export const TRADES: { id: TradeId; label: string }[] = [
-  { id: 'plumber', label: 'Plumber' },
-  { id: 'electrician', label: 'Electrician' },
-  { id: 'hvac', label: 'HVAC' },
-  { id: 'cleaner', label: 'Cleaner' },
-  { id: 'handyman', label: 'Handyman' },
-  { id: 'other', label: 'Other' },
-];
+export { TRADES };
 
 const COLORS = ['#1f4d3c', '#1c3d66', '#b85a2a', '#6b3f69', '#3d5a4c', '#8a5a12'];
 
 export function tradeFromKind(kind: SpKind): TradeId {
-  if (kind === 'plumber' || kind === 'electrician' || kind === 'hvac' || kind === 'cleaner' || kind === 'handyman') return kind;
-  return 'other';
+  return TRADES.some((trade) => trade.id === kind) ? (kind as TradeId) : 'other';
 }
 
 export function kindForTrade(trade: TradeId): SpKind {
-  if (trade === 'plumber' || trade === 'electrician' || trade === 'hvac' || trade === 'cleaner' || trade === 'handyman' || trade === 'other') {
-    return trade;
-  }
-  return 'other';
+  return trade;
 }
 
 export function tradeLabel(trade: TradeId): string {
@@ -91,7 +80,7 @@ export interface ProviderDraft {
 export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };
-  if (!draft.trade) return { ok: false, reason: 'Choose a trade.' };
+  if (!draft.trade) return { ok: false, reason: 'Choose a service.' };
   if (!phoneOk(draft.phone)) return { ok: false, reason: 'That phone number looks short. Use at least 7 digits.' };
   if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
   const trade = draft.trade;
