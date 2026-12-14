@@ -2,17 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, RelevanceEditor, itemBody } from '../components/blocks';
 import { ProposalCard, contributedByLine } from '../components/KbSuggestions';
-import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { providerById } from '../data/load';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
+import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
-import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem, type Provider } from '../lib/types';
 
 export function KnowledgeList() {
   const { state } = useStore();
@@ -40,17 +40,29 @@ export function KnowledgeList() {
   return (
     <div className="stack-lg">
       <PageHeader
-        kicker="Knowledge base"
-        title={demo ? 'Everything the apartment knows' : 'Notes for this home'}
-        lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Notes sync. Photos stay on this phone.'}
+        kicker="My home"
+        title={demo ? 'Everything the apartment knows' : 'My home'}
+        lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Details, photos, and instructions for this home. Photos stay on this phone. The words sync.'}
       >
         <Link to="/knowledge/new" className="btn">
-          Add a note
+          Add an instruction
         </Link>
         <Link to="/knowledge/proposals" className="btn btn-ghost">
           Pending from providers{proposalsWaitingOnHomeowner(state.kbProposals).length ? ` (${proposalsWaitingOnHomeowner(state.kbProposals).length})` : ''}
         </Link>
       </PageHeader>
+      {!demo && state.items.length === 0 ? (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>Add the apartment, then choose who it is for</h2>
+          <ol className="stack">
+            <li>Write a detail, such as the door code or where the towels are.</li>
+            <li>Add a photo. It stays on this phone.</li>
+            <li>Dictate the instruction, or type it. The words sync with your recovery code.</li>
+            <li>Choose one or more providers, or everyone.</li>
+          </ol>
+          <Link className="btn" to="/knowledge/new">Add the first instruction</Link>
+        </section>
+      ) : null}
       <div className="cluster">
         <button type="button" className={`chip-button${category === '' ? ' chip-on' : ''}`} onClick={() => setParams(kind ? { kind } : {})}>
           All rooms
@@ -110,6 +122,7 @@ const blank = (): KbItem => ({
   category: 'general',
   audienceMode: 'auto',
   audience: ['all'],
+  providerIds: ['all'],
   images: [],
   createdAt: new Date().toISOString(),
 });
@@ -124,6 +137,7 @@ export function KnowledgeItem() {
   const existing = state.items.find((item) => item.id === id);
   const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dictating, setDictating] = useState(false);
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
 
@@ -150,11 +164,8 @@ export function KnowledgeItem() {
       <PageHeader
         kicker={categoryMeta(draft.category).label}
         title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{ to: '/knowledge', label: 'Knowledge base' }}
+        back={{ to: '/knowledge', label: 'My home' }}
       />
-      {isNew && !readOnly ? (
-        <VoiceFeedbackForm heading="Say it, then send it as feedback" />
-      ) : null}
       {readOnly ? (
         <div className="notice">You’re viewing Alex’s note as a provider. Switch persona to Alex to edit it.</div>
       ) : null}
@@ -205,6 +216,43 @@ export function KnowledgeItem() {
           <Field label="Note">
             <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
           </Field>
+          {liveCaptionsAvailable() ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                const Ctor = speechRecognitionCtor();
+                if (!Ctor) return;
+                const recognition = new Ctor();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                recognition.lang = 'en-US';
+                recognition.onresult = (event) => {
+                  const spoken = event.results[0]?.[0]?.transcript?.trim();
+                  if (!spoken) return;
+                  setDraft((current) => ({
+                    ...current,
+                    body: current.body.trim() ? `${current.body.trim()} ${spoken}` : spoken,
+                  }));
+                };
+                recognition.onend = () => setDictating(false);
+                recognition.onerror = () => setDictating(false);
+                setDictating(true);
+                try {
+                  recognition.start();
+                } catch {
+                  setDictating(false);
+                }
+              }}
+            >
+              {dictating ? 'Listening…' : 'Dictate this note'}
+            </button>
+          ) : null}
+          <ProviderAssignment
+            providers={state.providers}
+            value={draft.providerIds}
+            onChange={(providerIds) => setDraft({ ...draft, providerIds })}
+          />
           <RelevanceEditor
             category={draft.category}
             text={`${draft.title}\n${draft.body}\n${draft.images.map((image) => image.caption).join('\n')}`}
@@ -225,7 +273,8 @@ export function KnowledgeItem() {
         </form>
       )}
       <section className="stack">
-        <h2 style={{ margin: 0 }}>Photos</h2>
+        <h2 style={{ margin: 0 }}>Photos of the home</h2>
+        {isNew ? <p className="muted" style={{ margin: 0 }}>Photos stay on this phone. The note itself syncs.</p> : null}
         <PhotoEditor
           item={isNew ? draft : (existing ?? draft)}
           locked={readOnly}
@@ -281,7 +330,7 @@ export function KnowledgeProposals() {
         kicker="Knowledge base"
         title="Pending from providers"
         lede="Approve to publish. Request changes to send it back. Decline keeps it out."
-        back={{ to: '/knowledge', label: 'Knowledge base' }}
+        back={{ to: '/knowledge', label: 'My home' }}
       >
         <span className="chip">{waiting.length} pending</span>
       </PageHeader>
@@ -294,6 +343,50 @@ export function KnowledgeProposals() {
       {earlier.map((proposal) => (
         <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
       ))}
+    </div>
+  );
+}
+
+function ProviderAssignment({
+  providers,
+  value,
+  onChange,
+}: {
+  providers: Provider[];
+  value: string[] | undefined;
+  onChange: (ids: string[]) => void;
+}) {
+  const picked = value?.filter((id) => id && id !== 'all') ?? [];
+  const all = !value || value.length === 0 || value.includes('all');
+  const selected = new Set(all ? [] : picked);
+  return (
+    <div className="stack">
+      <span className="field-label">Who should follow this</span>
+      <div className="cluster">
+        <button type="button" className={`chip-button${all ? ' chip-on' : ''}`} onClick={() => onChange(['all'])}>
+          All providers
+        </button>
+        {providers.map((provider) => (
+          <button
+            key={provider.id}
+            type="button"
+            className={`chip-button${selected.has(provider.id) ? ' chip-on' : ''}`}
+            onClick={() => {
+              const next = new Set(selected);
+              if (next.has(provider.id)) next.delete(provider.id);
+              else next.add(provider.id);
+              onChange(next.size ? [...next] : ['all']);
+            }}
+          >
+            {provider.name}
+          </button>
+        ))}
+      </div>
+      {providers.length === 0 ? (
+        <p className="muted" style={{ margin: 0 }}>Add a provider when you know who this is for. Until then it is for everyone.</p>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>Pick one or more people, or leave it on everyone. It shows on each chosen provider’s page.</p>
+      )}
     </div>
   );
 }
