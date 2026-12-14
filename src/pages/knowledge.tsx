@@ -12,6 +12,7 @@ import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
+import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
 
 export function KnowledgeList() {
@@ -41,8 +42,8 @@ export function KnowledgeList() {
     <div className="stack-lg">
       <PageHeader
         kicker="Knowledge base"
-        title={demo ? 'Everything the apartment knows' : 'Notes for this home'}
-        lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Notes sync. Photos stay on this phone.'}
+        title={demo ? 'Everything the apartment knows' : 'House notes'}
+        lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Instructions for the home. Add a photo, dictate a note, and choose which providers receive it.'}
       >
         <Link to="/knowledge/new" className="btn">
           Add a note
@@ -124,6 +125,7 @@ export function KnowledgeItem() {
   const existing = state.items.find((item) => item.id === id);
   const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dictating, setDictating] = useState(false);
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
 
@@ -150,7 +152,7 @@ export function KnowledgeItem() {
       <PageHeader
         kicker={categoryMeta(draft.category).label}
         title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{ to: '/knowledge', label: 'Knowledge base' }}
+        back={{ to: '/knowledge', label: 'House notes' }}
       />
       {isNew && !readOnly ? (
         <VoiceFeedbackForm heading="Say it, then send it as feedback" />
@@ -205,6 +207,38 @@ export function KnowledgeItem() {
           <Field label="Note">
             <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
           </Field>
+          {liveCaptionsAvailable() ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                const Ctor = speechRecognitionCtor();
+                if (!Ctor) return;
+                const recognition = new Ctor();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                recognition.lang = 'en-US';
+                recognition.onresult = (event) => {
+                  const spoken = event.results[0]?.[0]?.transcript?.trim();
+                  if (!spoken) return;
+                  setDraft((current) => ({
+                    ...current,
+                    body: current.body.trim() ? `${current.body.trim()} ${spoken}` : spoken,
+                  }));
+                };
+                recognition.onend = () => setDictating(false);
+                recognition.onerror = () => setDictating(false);
+                setDictating(true);
+                try {
+                  recognition.start();
+                } catch {
+                  setDictating(false);
+                }
+              }}
+            >
+              {dictating ? 'Listening…' : 'Dictate this note'}
+            </button>
+          ) : null}
           <RelevanceEditor
             category={draft.category}
             text={`${draft.title}\n${draft.body}\n${draft.images.map((image) => image.caption).join('\n')}`}
@@ -281,7 +315,7 @@ export function KnowledgeProposals() {
         kicker="Knowledge base"
         title="Pending from providers"
         lede="Approve to publish. Request changes to send it back. Decline keeps it out."
-        back={{ to: '/knowledge', label: 'Knowledge base' }}
+        back={{ to: '/knowledge', label: 'House notes' }}
       >
         <span className="chip">{waiting.length} pending</span>
       </PageHeader>

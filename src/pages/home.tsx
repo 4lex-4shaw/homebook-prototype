@@ -44,9 +44,19 @@ function OwnHome() {
           <Link to="/providers/new" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
             Add a provider
           </Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">
-            Add a note
+          <Link to="/knowledge" className="btn btn-ghost">
+            House notes
           </Link>
+        </div>
+      </section>
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>House notes</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Keep door codes, photos, and spoken instructions here. Each note can go to every provider, or only the ones you choose.
+        </p>
+        <div className="cluster">
+          <Link className="btn" to="/knowledge/new">Add a house note</Link>
+          <Link className="btn btn-ghost" to="/knowledge">Open the folder</Link>
         </div>
       </section>
       {empty ? (
@@ -55,7 +65,7 @@ function OwnHome() {
           <p className="muted">Starts empty. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
-            <Link className="btn btn-soft" to="/knowledge/new">Add a note</Link>
+            <Link className="btn btn-soft" to="/knowledge">House notes</Link>
             <Link className="btn btn-ghost" to="/calendar">Add a calendar event</Link>
             <Link className="btn btn-ghost" to="/visits">Log a visit</Link>
           </div>
