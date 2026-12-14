@@ -13,7 +13,7 @@ import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 
 const CUSTOMER_NAV = [
   { to: '/', label: 'Home', glyph: '⌂', end: true },
-  { to: '/knowledge', label: 'File', glyph: '☰' },
+  { to: '/knowledge', label: 'House notes', glyph: '☰' },
   { to: '/calendar', label: 'Calendar', glyph: '▦' },
   { to: '/messages', label: 'Inbox', glyph: '✉' },
   { to: '/visits', label: 'Visits', glyph: '◷' },

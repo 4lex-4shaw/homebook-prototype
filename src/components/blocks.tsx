@@ -89,7 +89,7 @@ export function RelevanceEditor({
   return (
     <div className="stack">
       <div className="cluster">
-        <span className="faint">Relevant to</span>
+        <span className="field-label">Which providers get this</span>
         <AudienceTags audience={shown} />
       </div>
       <p className="why-pop" style={{ margin: 0 }}>
