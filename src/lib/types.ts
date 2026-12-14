@@ -166,6 +166,7 @@ export interface KbItem {
   category: CategoryId;
   audienceMode: 'auto' | 'override';
   audience: Audience[];
+  providerIds?: string[];
   images: KbImage[];
   createdAt: string;
   source?: KbSource;

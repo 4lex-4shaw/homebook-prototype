@@ -44,10 +44,17 @@ function OwnHome() {
           <Link to="/providers/new" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
             Add a provider
           </Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">
-            Add a note
+          <Link to="/knowledge" className="btn btn-ghost">
+            My home
           </Link>
         </div>
+      </section>
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>My home</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Keep door codes, photos, and spoken instructions here, then choose which providers should follow each one.
+        </p>
+        <Link className="btn" to="/knowledge">Open My home</Link>
       </section>
       {empty ? (
         <section className="card stack" data-testid="empty-home">
@@ -55,7 +62,7 @@ function OwnHome() {
           <p className="muted">Starts empty. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
-            <Link className="btn btn-soft" to="/knowledge/new">Add a note</Link>
+            <Link className="btn btn-soft" to="/knowledge">My home</Link>
             <Link className="btn btn-ghost" to="/calendar">Add a calendar event</Link>
             <Link className="btn btn-ghost" to="/visits">Log a visit</Link>
           </div>
@@ -131,8 +138,8 @@ function DemoHome() {
           <Link to="/share" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
             Share with new provider
           </Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">
-            Add a note
+          <Link to="/knowledge" className="btn btn-ghost">
+            My home
           </Link>
         </div>
       </section>

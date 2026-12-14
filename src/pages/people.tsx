@@ -11,6 +11,7 @@ import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { smsHref } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
+import { instructionsFor } from '../lib/homeNotes';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
@@ -27,6 +28,15 @@ export function ProvidersPage() {
           <Link className="btn" to="/providers/new">Add a provider</Link>
         ) : null}
       </PageHeader>
+      {!demo ? (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>My home</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Notes and instructions for the apartment live here. Choose which of these people each one is for.
+          </p>
+          <Link className="btn" to="/knowledge">Open My home</Link>
+        </section>
+      ) : null}
       {state.providers.length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
       {state.providers.map((provider) => {
         const rating = averageRating(state.visits, provider.id);
@@ -122,6 +132,20 @@ export function ProviderPage() {
           What {provider.name.split(' ')[0]} can see
         </Link>
       </div>
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>Instructions</h2>
+        {instructionsFor(state.items, provider).length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>Nothing is assigned to {provider.name.split(' ')[0]} yet.</p>
+        ) : (
+          instructionsFor(state.items, provider).map((item) => (
+            <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link">
+              <strong>{item.title || 'Untitled note'}</strong>
+              <div className="muted">{item.body}</div>
+            </Link>
+          ))
+        )}
+        <Link className="btn btn-ghost" to="/knowledge/new">Add an instruction</Link>
+      </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Contact</h2>
         {provider.preferredContact ? <p className="muted" style={{ margin: 0 }}>Preferred: {provider.preferredContact}</p> : null}
