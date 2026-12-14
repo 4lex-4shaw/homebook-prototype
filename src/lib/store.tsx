@@ -17,6 +17,7 @@ import type {
   KbItem,
   Message,
   PaymentStatus,
+  Thread,
   Persona,
   Proposal,
   SpKind,
@@ -43,6 +44,7 @@ export interface StoreApi {
   setCaption: (itemId: string, imageId: string, caption: string) => void;
   removeImage: (itemId: string, imageId: string) => void;
   sendMessage: (threadId: string, body: string) => string | null;
+  logSentText: (spId: string, body: string) => { threadId: string; messageId: string } | null;
   saveInstructionFromMessage: (messageId: string, draft: { title: string; category: CategoryId }) => string | null;
   bookVisit: (input: {
     spId: string;
@@ -148,6 +150,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       return next;
     };
     const clientId = () => bootRef.current?.clientId ?? ALEX_ID;
+    const ensureThread = (current: State, spId: string): { threads: Thread[]; thread: Thread } => {
+      const existing = current.threads.find((row) => row.spId === spId);
+      if (existing) return { threads: current.threads, thread: existing };
+      const thread: Thread = { id: `thread-${spId}`, spId, clientId: clientId() };
+      return { threads: [...current.threads, thread], thread };
+    };
     const scheduleProblem = (visits: State['visits'], start: string, end: string, ignoreId?: string) => {
       const id = clientId();
       const known = clients.some((client) => client.id === id);
@@ -252,11 +260,20 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const text = body.trim();
         if (!text) return null;
         const id = uid('msg');
+        let saved = false;
         update((current) => {
-          const thread = current.threads.find((row) => row.id === threadId);
+          let threads = current.threads;
+          let thread = threads.find((row) => row.id === threadId);
+          if (!thread) {
+            const spId = threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '';
+            if (!current.providers.some((provider) => provider.id === spId)) return current;
+            thread = { id: threadId, spId, clientId: clientId() };
+            threads = [...threads, thread];
+          }
+          saved = true;
           const from = current.persona === 'customer' ? 'customer' : 'provider';
-          const message: Message = { id, threadId, from, body: text, createdAt: new Date().toISOString() };
-          const spId = thread?.spId ?? current.activeSpId;
+          const message: Message = { id, threadId: thread.id, from, body: text, createdAt: new Date().toISOString() };
+          const spId = thread.spId;
           const provider = providerById(spId);
           const note =
             from === 'customer'
@@ -273,9 +290,28 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(text),
                   href: `/messages/${threadId}`,
                 };
-          return { ...current, messages: [...current.messages, message], notifications: pushNote(current, note) };
+          return { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
         });
-        return id;
+        return saved ? id : null;
+      },
+      logSentText: (spId, body) => {
+        const text = body.trim();
+        if (!text || !ref.current.providers.some((provider) => provider.id === spId)) return null;
+        const messageId = uid('msg');
+        let threadId = `thread-${spId}`;
+        update((current) => {
+          const ensured = ensureThread(current, spId);
+          threadId = ensured.thread.id;
+          return {
+            ...current,
+            threads: ensured.threads,
+            messages: [
+              ...current.messages,
+              { id: messageId, threadId: ensured.thread.id, from: 'customer' as const, body: text, createdAt: new Date().toISOString() },
+            ],
+          };
+        });
+        return { threadId, messageId };
       },
       saveInstructionFromMessage: (messageId, draft) => {
         const id = uid('kb');
@@ -339,32 +375,37 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return result;
       },
       requestTime: (input) => {
-        const thread = ref.current.threads.find((row) => row.spId === input.spId && row.clientId === ALEX_ID);
-        if (!thread) return null;
+        if (!ref.current.providers.some((provider) => provider.id === input.spId)) return null;
         const id = uid('msg');
         const body = input.note.trim() || `Could we book ${formatRange(input.start, input.end)}?`;
-        update((current) => ({
-          ...current,
-          messages: [
-            ...current.messages,
-            {
-              id,
-              threadId: thread.id,
-              from: 'customer',
-              body,
-              createdAt: new Date().toISOString(),
-              proposal: { kind: 'booking', status: 'pending', slots: [{ start: input.start, end: input.end }] },
-            },
-          ],
-          notifications: pushNote(current, {
-            persona: 'provider',
-            spId: input.spId,
-            title: `${residentLabelNow()} requested a time`,
-            body: formatRange(input.start, input.end),
-            href: `/messages/${thread.id}`,
-          }),
-        }));
-        return id;
+        let threadId = '';
+        update((current) => {
+          const ensured = ensureThread(current, input.spId);
+          threadId = ensured.thread.id;
+          return {
+            ...current,
+            threads: ensured.threads,
+            messages: [
+              ...current.messages,
+              {
+                id,
+                threadId: ensured.thread.id,
+                from: 'customer' as const,
+                body,
+                createdAt: new Date().toISOString(),
+                proposal: { kind: 'booking' as const, status: 'pending' as const, slots: [{ start: input.start, end: input.end }] },
+              },
+            ],
+            notifications: pushNote(current, {
+              persona: 'provider',
+              spId: input.spId,
+              title: `${residentLabelNow()} requested a time`,
+              body: formatRange(input.start, input.end),
+              href: `/messages/${ensured.thread.id}`,
+            }),
+          };
+        });
+        return threadId ? id : null;
       },
       requestReschedule: (visitId, note) => {
         const existing = ref.current.messages.find(
@@ -375,31 +416,34 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (existing) return existing.id;
         const visit = ref.current.visits.find((row) => row.id === visitId);
         if (!visit || visit.status !== 'scheduled') return null;
-        const thread = ref.current.threads.find((row) => row.spId === visit.spId && row.clientId === ALEX_ID);
-        if (!thread) return null;
+        if (!ref.current.providers.some((provider) => provider.id === visit.spId)) return null;
         const id = uid('msg');
         const body = note.trim() || `Can we move ${formatRange(visit.start, visit.end)}?`;
-        update((current) => ({
-          ...current,
-          messages: [
-            ...current.messages,
-            {
-              id,
-              threadId: thread.id,
-              from: 'customer',
-              body,
-              createdAt: new Date().toISOString(),
-              proposal: { kind: 'reschedule', status: 'pending', visitId, slots: [] },
-            },
-          ],
-          notifications: pushNote(current, {
-            persona: 'provider',
-            spId: visit.spId,
-            title: `${residentLabelNow()} asked to reschedule`,
-            body: formatRange(visit.start, visit.end),
-            href: `/messages/${thread.id}`,
-          }),
-        }));
+        update((current) => {
+          const ensured = ensureThread(current, visit.spId);
+          return {
+            ...current,
+            threads: ensured.threads,
+            messages: [
+              ...current.messages,
+              {
+                id,
+                threadId: ensured.thread.id,
+                from: 'customer' as const,
+                body,
+                createdAt: new Date().toISOString(),
+                proposal: { kind: 'reschedule' as const, status: 'pending' as const, visitId, slots: [] },
+              },
+            ],
+            notifications: pushNote(current, {
+              persona: 'provider',
+              spId: visit.spId,
+              title: `${residentLabelNow()} asked to reschedule`,
+              body: formatRange(visit.start, visit.end),
+              href: `/messages/${ensured.thread.id}`,
+            }),
+          };
+        });
         return id;
       },
       proposeSlots: (messageId, slots) => {

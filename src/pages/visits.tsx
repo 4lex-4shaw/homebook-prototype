@@ -18,7 +18,7 @@ import { kindLabel } from '../lib/types';
 import { KbCard } from '../components/blocks';
 
 export function VisitsPage() {
-  const { state, saveVisit, markInvited } = useStore();
+  const { state, saveVisit, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
   const toast = useToast();
   const [spId, setSpId] = useState(state.providers[0]?.id ?? '');
@@ -65,6 +65,7 @@ export function VisitsPage() {
               return;
             }
             if (profile && provider) markInvited(provider.id);
+            if (provider) logSentText(provider.id, ask.message);
             deliverYesRequest(ask.href);
             toast('Text opened. The visit is booked when they tap the link.');
           }}

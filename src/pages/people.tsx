@@ -9,7 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { smsHref } from '../lib/sms';
+import { isIos, smsHref } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { averageRating } from '../lib/packet';
@@ -92,7 +92,7 @@ export function ProvidersPage() {
 
 export function ProviderPage() {
   const { spId = '' } = useParams();
-  const { state } = useStore();
+  const { state, logSentText } = useStore();
   const { demo } = useHousehold();
   const provider = state.providers.find((person) => person.id === spId);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
@@ -150,9 +150,18 @@ export function ProviderPage() {
         <h2 style={{ margin: 0 }}>Contact</h2>
         {provider.preferredContact ? <p className="muted" style={{ margin: 0 }}>Preferred: {provider.preferredContact}</p> : null}
         {provider.phone ? (
-          <a className="btn" href={smsHref(provider.phone, `Hi ${provider.name.split(' ')[0]},`)}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const body = `Hi ${provider.name.split(' ')[0]},`;
+              logSentText(provider.id, body);
+              const href = smsHref(provider.phone, body, isIos());
+              if (href) deliverYesRequest(href);
+            }}
+          >
             Text {provider.phone}
-          </a>
+          </button>
         ) : (
           <p className="muted">No phone yet.</p>
         )}
@@ -356,7 +365,7 @@ function SlotSheet({
 }) {
   const provider = providerById(providerId)!;
   const { demo, name, address } = useHousehold();
-  const { state, bookVisit, requestTime, markInvited } = useStore();
+  const { state, bookVisit, requestTime, markInvited, logSentText } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
   const visits = state.visits.filter((visit) => visit.spId === providerId);
@@ -400,6 +409,7 @@ function SlotSheet({
               return;
             }
             if (profile) markInvited(provider.id);
+            logSentText(provider.id, ask.message);
             deliverYesRequest(ask.href);
             toast('Text opened. The visit is booked when they tap the link.');
             onBooked(result.visitId);

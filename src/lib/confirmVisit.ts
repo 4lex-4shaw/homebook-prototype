@@ -1,5 +1,5 @@
 import { generateHouseholdKey } from './household';
-import { confirmationText, isIos, smsHref } from './sms';
+import { confirmationText, indefiniteArticle, isIos, smsHref } from './sms';
 import { supabase } from './supabaseClient';
 import { parseInviteProfile, type InviteProfile } from './inviteProfile';
 import { kindLabel, type Provider, type State } from './types';
@@ -8,6 +8,7 @@ export interface YesRequest {
   token: string;
   summary: string;
   href: string;
+  message: string;
 }
 
 export function yesLink(token: string, pageUrl: string): string {
@@ -35,13 +36,14 @@ export function askForYes(input: {
   const place = input.place?.trim() || 'your home';
   const who = input.provider?.name?.trim() || 'there';
   const summary = `${who} · ${appointment} · ${input.when} · ${place}`;
+  const readable = `Hi ${who}, tap the link below to confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}.\n${link}`;
   const href = smsHref(
     phone,
     confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }),
     isIos(),
   );
   if (!href) return { ok: false, reason: 'That phone number can’t take a text.' };
-  return { ok: true, token, summary, href };
+  return { ok: true, token, summary, href, message: `${summary}\n${readable}` };
 }
 
 export function deliverYesRequest(href: string) {
