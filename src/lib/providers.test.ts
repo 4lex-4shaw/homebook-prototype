@@ -26,6 +26,20 @@ describe('provider contacts', () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.provider.kind).toBe('plumber');
+    expect(built.provider.service).toBe('Plumber');
+    const walker = validateProvider({
+      name: 'Casey Nguyen',
+      company: '',
+      trade: 'dog_walker',
+      phone: '',
+      email: '',
+      website: '',
+      serviceArea: '',
+      preferredContact: 'text',
+      notes: '',
+    });
+    expect(walker.ok && walker.provider.kind).toBe('dog_walker');
+    expect(walker.ok && walker.provider.service).toBe('Dog walker');
     expect(built.provider.trade).toBe('plumber');
     expect(built.provider.bookable).toBe(true);
     expect(built.provider.name).toBe('Rita Santos');

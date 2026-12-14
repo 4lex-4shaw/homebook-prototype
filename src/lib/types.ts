@@ -1,22 +1,28 @@
 export const SP_KINDS = [
+  { id: 'house_manager', label: 'House manager', plural: 'house managers' },
   { id: 'cleaner', label: 'Cleaner', plural: 'cleaners' },
   { id: 'dog_walker', label: 'Dog walker', plural: 'dog walkers' },
   { id: 'pet_sitter', label: 'Pet sitter', plural: 'pet sitters' },
+  { id: 'babysitter', label: 'Babysitter', plural: 'babysitters' },
   { id: 'piano_teacher', label: 'Piano teacher', plural: 'piano teachers' },
   { id: 'plumber', label: 'Plumber', plural: 'plumbers' },
   { id: 'electrician', label: 'Electrician', plural: 'electricians' },
   { id: 'hvac', label: 'HVAC', plural: 'HVAC techs' },
   { id: 'handyman', label: 'Handyman', plural: 'handymen' },
-  { id: 'babysitter', label: 'Babysitter', plural: 'babysitters' },
   { id: 'other', label: 'Other', plural: 'other providers' },
 ] as const;
 
 export const TRADES = [
+  { id: 'house_manager', label: 'House manager' },
+  { id: 'cleaner', label: 'Cleaner' },
+  { id: 'dog_walker', label: 'Dog walker' },
+  { id: 'pet_sitter', label: 'Pet sitter' },
+  { id: 'babysitter', label: 'Babysitter' },
+  { id: 'handyman', label: 'Handyman' },
   { id: 'plumber', label: 'Plumber' },
   { id: 'electrician', label: 'Electrician' },
   { id: 'hvac', label: 'HVAC' },
-  { id: 'cleaner', label: 'Cleaner' },
-  { id: 'handyman', label: 'Handyman' },
+  { id: 'piano_teacher', label: 'Piano teacher' },
   { id: 'other', label: 'Other' },
 ] as const;
 
