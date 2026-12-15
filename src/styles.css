@@ -139,8 +139,12 @@ img { max-width: 100%; }
 .bn-link span.glyph { font-size: 16px; line-height: 1; }
 
 @media (max-width: 959px) {
-  .persona-pill { display: none; }
+  .persona-pill, .desktop-only { display: none !important; }
 }
+@media (min-width: 960px) {
+  .phone-only { display: none !important; }
+}
+button.side-link { width: 100%; background: transparent; border: 0; text-align: left; cursor: pointer; }
 @media (min-width: 960px) {
   .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
   .demo-banner, .preview-banner { grid-column: 1 / -1; position: static; }
