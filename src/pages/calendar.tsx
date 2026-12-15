@@ -91,6 +91,11 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
           New event
         </button>
+        {!providerId ? (
+          <Link className="btn btn-small btn-ghost" to="/visits">
+            Visits
+          </Link>
+        ) : null}
         <strong>{title}</strong>
       </div>
       {mode === 'month' ? (

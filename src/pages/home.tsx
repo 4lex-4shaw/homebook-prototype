@@ -45,7 +45,13 @@ function OwnHome() {
             Add a provider
           </Link>
           <Link to="/knowledge" className="btn btn-ghost">
-            My home
+            House
+          </Link>
+          <Link to="/messages" className="btn btn-ghost phone-only">
+            Inbox
+          </Link>
+          <Link to="/backup" className="btn btn-ghost phone-only">
+            Back up
           </Link>
         </div>
       </section>
@@ -139,7 +145,13 @@ function DemoHome() {
             Share with new provider
           </Link>
           <Link to="/knowledge" className="btn btn-ghost">
-            My home
+            House
+          </Link>
+          <Link to="/messages" className="btn btn-ghost phone-only">
+            Inbox
+          </Link>
+          <Link to="/backup" className="btn btn-ghost phone-only">
+            Back up
           </Link>
         </div>
       </section>

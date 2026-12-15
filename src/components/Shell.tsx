@@ -11,23 +11,21 @@ import { FeedbackThanks } from './FeedbackThanks';
 import { InstallApp } from './InstallApp';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
+import { primaryNav, type ShellName } from '../shells/nav';
 
-const CUSTOMER_NAV = [
-  { to: '/', label: 'Home', glyph: '⌂', end: true },
-  { to: '/knowledge', label: 'My home', glyph: '☰' },
-  { to: '/calendar', label: 'Calendar', glyph: '▦' },
-  { to: '/messages', label: 'Inbox', glyph: '✉' },
-  { to: '/visits', label: 'Visits', glyph: '◷' },
-  { to: '/providers', label: 'People', glyph: '☺' },
-];
-
-const PROVIDER_NAV = [
-  { to: '/sp', label: 'Today', glyph: '◎', end: true },
-  { to: '/sp/schedule', label: 'Week', glyph: '▦' },
-  { to: '/messages', label: 'Inbox', glyph: '✉' },
-  { to: '/sp/clients', label: 'Clients', glyph: '☺' },
-  { to: '/sp/payments', label: 'Pay', glyph: '$' },
-];
+function useShellName(): ShellName {
+  const [shell, setShell] = useState<ShellName>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 960px)').matches ? 'desktop' : 'phone',
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 960px)');
+    const apply = () => setShell(media.matches ? 'desktop' : 'phone');
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+  return shell;
+}
 
 export function Shell() {
   return (
@@ -51,7 +49,8 @@ function ShellFrame() {
   const unread = notificationsFor(state).filter((note) => !note.read).length;
   const pendingKb = state.persona === 'customer' ? proposalsWaitingOnHomeowner(state.kbProposals).length : 0;
   const provider = providerById(state.activeSpId);
-  const nav = state.persona === 'provider' ? PROVIDER_NAV : CUSTOMER_NAV;
+  const shell = useShellName();
+  const nav = primaryNav(state.persona, shell);
   const home = state.persona === 'provider' ? '/sp' : '/';
   const subtitle = !demo
     ? address || name || 'Your home'
@@ -79,6 +78,9 @@ function ShellFrame() {
             }}
           >
             {name ? 'Back to my home' : 'Leave the demo'}
+          </button>
+          <button type="button" className="phone-only" onClick={() => setPersonaOpen(true)}>
+            Switch persona
           </button>
         </div>
       ) : null}
@@ -122,9 +124,26 @@ function ShellFrame() {
                   </NavLink>
                 </>
               ) : null}
+              <NavLink to="/messages" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Inbox
+              </NavLink>
+              <NavLink to="/visits" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Visits
+              </NavLink>
               <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 App feedback
               </NavLink>
+              {demo ? (
+                <>
+                  <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
+                    Switch persona
+                  </button>
+                  <button type="button" className="side-link" onClick={() => setResetOpen(true)}>
+                    Reset demo data
+                  </button>
+                </>
+              ) : null}
+              <InstallApp compact />
             </>
           ) : (
             <>
@@ -135,6 +154,16 @@ function ShellFrame() {
               <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 App feedback
               </NavLink>
+              {demo ? (
+                <>
+                  <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
+                    Switch persona
+                  </button>
+                  <button type="button" className="side-link" onClick={() => setResetOpen(true)}>
+                    Reset demo data
+                  </button>
+                </>
+              ) : null}
             </>
           )}
         </nav>
@@ -162,29 +191,15 @@ function ShellFrame() {
               <span aria-hidden>🔔</span>
               {unread > 0 ? <span className="badge">{unread}</span> : null}
             </Link>
-            <Link to="/backup" className="btn btn-small">
-              Back up
-            </Link>
-            <InstallApp compact />
-            {demo ? (
-              <button type="button" className="btn btn-small" onClick={() => setPersonaOpen(true)}>
-                Switch persona
-              </button>
-            ) : (
-              <span className="persona-pill" data-testid="sync-pill">
+            {!demo ? (
+              <span className="persona-pill desktop-only" data-testid="sync-pill">
                 {syncLabel}
               </span>
-            )}
-            {demo ? (
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setResetOpen(true)}>
-                Reset demo data
-              </button>
-            ) : null}
-            {demo ? (
-              <span className="persona-pill">
+            ) : (
+              <span className="persona-pill desktop-only">
                 {state.persona === 'customer' ? 'Alex · Customer' : `${provider?.name.split(' ')[0]} · ${provider ? kindLabel(provider.kind) : 'Provider'}`}
               </span>
-            ) : null}
+            )}
           </div>
         </header>
         <main className="main">
@@ -268,8 +283,7 @@ function sideClass(isActive: boolean, to: string, path: string, persona: Persona
 }
 
 function navOn(isActive: boolean, to: string, path: string, persona: Persona) {
-  if (to === '/calendar') return path.startsWith('/calendar');
-  if (to === '/visits' && persona === 'customer') return path.startsWith('/visits');
+  if (to === '/calendar') return path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
   if (to === '/sp' && persona === 'provider') return path === '/sp' || path.startsWith('/visits');
   if (to === '/sp/schedule' && persona === 'provider') return path.startsWith('/sp/schedule');
   if (to === '/providers') return path.startsWith('/providers') || path.startsWith('/book');
