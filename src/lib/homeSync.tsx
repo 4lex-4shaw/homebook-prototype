@@ -4,6 +4,7 @@ import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, 
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
+import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
 import { homeCreate, homePull, homePush, providerPull } from './householdRemote';
 import { useStore } from './store';
@@ -61,6 +62,7 @@ export function HomeSync() {
   const { state, replaceState } = useStore();
   const { mode, setSync, setProfile, profileTick } = useHousehold();
   const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
+  const [accessToken, setAccessToken] = useState('');
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
   const skip = useRef(false);
@@ -200,8 +202,24 @@ export function HomeSync() {
   }, [mode, profileTick]);
 
   useEffect(() => {
-    if (mode !== 'home' || !homeListen) return;
+    if (mode !== 'home') return;
     let stop = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!stop) setAccessToken(data.session?.access_token ?? '');
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAccessToken(session?.access_token ?? '');
+    });
+    return () => {
+      stop = true;
+      data.subscription.unsubscribe();
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'home' || !homeListen || !accessToken) return;
+    let stop = false;
+    let handle: MessageChannelHandle | null = null;
     const apply = () => {
       if (stop || running.current) return;
       void absorbMessages(stateRef.current).then(async (next) => {
@@ -212,19 +230,36 @@ export function HomeSync() {
         replaceState(delivered);
       });
     };
-    const channel = supabase
-      .channel(`home-messages-${homeListen}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'household', table: 'home_messages', filter: `home_id=eq.${homeListen}` },
-        () => apply(),
-      )
-      .subscribe();
+    void openMessageChannel({
+      homeId: homeListen,
+      accessToken,
+      setAuth: (token) => supabase.realtime.setAuth(token),
+      onInsert: apply,
+      listen: (filter, onInsert) => {
+        const channel = supabase
+          .channel(`home-messages-${homeListen}-${Date.now()}`)
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'household', table: 'home_messages', filter },
+            () => onInsert(),
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') onInsert();
+          });
+        return { unsubscribe: () => { void supabase.removeChannel(channel); } };
+      },
+    }).then((opened) => {
+      if (stop || !opened) {
+        opened?.unsubscribe();
+        return;
+      }
+      handle = opened;
+    });
     return () => {
       stop = true;
-      void supabase.removeChannel(channel);
+      handle?.unsubscribe();
     };
-  }, [mode, homeListen, replaceState]);
+  }, [mode, homeListen, accessToken, replaceState]);
 
   useEffect(() => {
     if (mode !== 'home') {

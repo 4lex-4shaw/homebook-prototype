@@ -30,6 +30,39 @@ export function packetSave(input: { name: string; noteCount: number }): { ok: tr
 export const CONFIRM_ON_PHONE =
   'Waiting for them to confirm in Homebook. Nothing was texted.';
 
+export function emptyThreadCopy(demo: boolean): string {
+  if (demo) return 'No texts yet. Write one below. The sample stays on this phone.';
+  return 'No texts yet. Write one below. It is stored for this home when the other person can read it.';
+}
+
+export function replyFieldLabel(input: { persona: 'customer' | 'provider'; demo: boolean; homeName: string; providerFirst: string }): string {
+  if (input.persona === 'customer') return `Message ${input.providerFirst}`;
+  if (input.demo) return 'Reply to Alex';
+  const label = input.homeName.replace(/\s+/g, ' ').trim();
+  return `Reply to ${label || 'this home'}`;
+}
+
+export function packetLinkLabel(demo: boolean, homeName: string): string {
+  if (demo) return 'Alex’s packet';
+  const label = homeName.replace(/\s+/g, ' ').trim();
+  return label ? `${label}’s packet` : 'This home’s packet';
+}
+
+export function authLandingHash(next: string | null): string {
+  if (next === 'reset') return '#/reset-password';
+  if (next === 'invite') return '#/set-password';
+  return '#/';
+}
+
+/** Keep the invite flag off the address until a password is chosen. */
+export function authReturnUrl(input: { pathname: string; search: string; next: string | null }): string {
+  const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
+  params.delete('code');
+  if (input.next === 'invite') params.delete('next');
+  const query = params.toString();
+  return `${input.pathname}${query ? `?${query}` : ''}${authLandingHash(input.next)}`;
+}
+
 /**
  * Desktop grid: a banner must span both columns. Otherwise it takes column 1,
  * the sidebar takes the content column, and the page drops below the fold.

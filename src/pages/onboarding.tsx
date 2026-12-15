@@ -653,6 +653,64 @@ export function BackupPage() {
   );
 }
 
+export function SetPasswordPage() {
+  const navigate = useNavigate();
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void sessionEmail().then((email) => setSignedIn(Boolean(email)));
+  }, []);
+  if (signedIn === null) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack">
+          <p className="muted">Checking the invite link.</p>
+        </div>
+      </div>
+    );
+  }
+  if (!signedIn) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack">
+          <h1 className="page-title">Open the invite again</h1>
+          <p className="muted">This page sets a password after the invite link signs you in. This link did not finish a session.</p>
+          <Link className="btn" to="/">Back</Link>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="onboard">
+      <form
+        className="onboard-card card stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const problem = passwordProblem(password);
+          if (problem) {
+            setMessage(problem);
+            return;
+          }
+          void updatePassword(password)
+            .then(() => navigate('/?next=invite', { replace: true }))
+            .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not set the password.'));
+        }}
+      >
+        <p className="kicker">Homebook</p>
+        <h1 className="page-title">Choose a password</h1>
+        <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. You can sign in later with this email and password.</p>
+        <label className="field">
+          <span className="field-label">Password</span>
+          <input type="password" value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} required />
+        </label>
+        {message ? <p className="notice">{message}</p> : null}
+        <button className="btn" type="submit">Save password</button>
+      </form>
+    </div>
+  );
+}
+
 export function ResetPasswordPage() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');

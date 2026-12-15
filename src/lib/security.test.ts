@@ -48,8 +48,8 @@ describe('security helpers', () => {
 });
 
 describe('member access migration', () => {
-  const access = readFileSync(new URL('../../supabase/migrations/20261215230000_member_access.sql', import.meta.url), 'utf8');
-  const grants = readFileSync(new URL('../../supabase/migrations/20261215231000_feedback_grants.sql', import.meta.url), 'utf8');
+  const access = readFileSync(new URL('../../supabase/migrations/20261215225805_member_access.sql', import.meta.url), 'utf8');
+  const grants = readFileSync(new URL('../../supabase/migrations/20261215225807_feedback_grants.sql', import.meta.url), 'utf8');
 
   it('seals recovery keys and withholds them from providers', () => {
     expect(access).toContain('pgp_sym_encrypt');
@@ -85,7 +85,7 @@ describe('member access migration', () => {
 });
 
 describe('message delivery', () => {
-  const delivery = readFileSync(new URL('../../supabase/migrations/20261215234500_message_delivery.sql', import.meta.url), 'utf8');
+  const delivery = readFileSync(new URL('../../supabase/migrations/20261215233906_message_delivery.sql', import.meta.url), 'utf8');
   const invite = readFileSync(new URL('../../supabase/functions/invite-provider/index.ts', import.meta.url), 'utf8');
   const client = readFileSync(new URL('./homeMessages.ts', import.meta.url), 'utf8');
 
@@ -102,6 +102,15 @@ describe('message delivery', () => {
     expect(delivery).not.toContain('recovery_key');
   });
 
+  it('answers the browser preflight before any other method', () => {
+    const options = invite.indexOf("req.method === 'OPTIONS'");
+    const postOnly = invite.indexOf("req.method !== 'POST'");
+    expect(options).toBeGreaterThan(-1);
+    expect(options).toBeLessThan(postOnly);
+    expect(invite).toContain("'Access-Control-Allow-Origin': '*'");
+    expect(invite).toContain('authorization, x-client-info, apikey, content-type');
+  });
+
   it('sends Auth email from the function environment and not from the client', () => {
     expect(invite).toContain('inviteUserByEmail');
     expect(invite).toContain('signInWithOtp');
@@ -111,5 +120,30 @@ describe('message delivery', () => {
     expect(client).toContain("functions.invoke('invite-provider'");
     expect(client).not.toContain('inviteUserByEmail');
     expect(client).not.toContain('SERVICE_ROLE');
+  });
+});
+
+describe('anon execute', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261215235900_anon_execute.sql', import.meta.url), 'utf8');
+
+  it('revokes anon from signed-in functions and leaves public backup calls alone', () => {
+    for (const name of [
+      'public.thread_gate(uuid, text)',
+      'public.prepare_provider_invite(uuid, text, text)',
+      'public.provider_pull(uuid)',
+      'public.remove_provider(text, text)',
+      'public.join_confirmed_home(text)',
+      'public.claim_home(text)',
+      'public.accept_invites()',
+      'public.invite_provider(text, text, text)',
+      'public.invite_provider(text, text)',
+    ]) {
+      expect(sql).toContain(`revoke execute on function ${name} from anon`);
+    }
+    expect(sql).not.toContain('home_pull');
+    expect(sql).not.toContain('home_push');
+    expect(sql).not.toContain('confirmation_create');
+    expect(sql).not.toContain('confirmation_status');
+    expect(sql).not.toContain('feedback_tickets');
   });
 });

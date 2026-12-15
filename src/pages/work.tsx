@@ -5,7 +5,8 @@ import { SuggestKbNote } from '../components/KbSuggestions';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { DayMap } from '../components/MapView';
 import { PageHeader } from '../components/ui';
-import { clientById, clients, providerById } from '../data/load';
+import { HOME_CLIENT_ID, clientById, clients, providerById } from '../data/load';
+import { householdClient } from '../lib/household';
 import { CalendarPage } from './calendar';
 import { googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
@@ -174,19 +175,22 @@ export function SpSchedule() {
 
 export function SpClients() {
   const { state } = useStore();
-  const ids = [...new Set(state.visits.filter((visit) => visit.spId === state.activeSpId).map((visit) => visit.clientId))];
+  const { demo, name, address, phone } = useHousehold();
+  const ids = demo
+    ? [...new Set(state.visits.filter((visit) => visit.spId === state.activeSpId).map((visit) => visit.clientId))]
+    : [HOME_CLIENT_ID];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Clients" title="Households on your route" lede="Alex has the full file. Other stops have an access note." />
+      <PageHeader kicker="Clients" title="Households on your route" lede={demo ? 'Alex has the full file. Other stops have an access note.' : 'Notes and visits for this home.'} />
       {ids.map((id) => {
-        const client = clientById(id);
+        const client = clientById(id) ?? (!demo && id === HOME_CLIENT_ID ? householdClient({ id, name, address, phone }) : undefined);
         if (!client) return null;
         const count = state.visits.filter((visit) => visit.spId === state.activeSpId && visit.clientId === id).length;
         return (
           <Link key={id} to={`/sp/clients/${id}`} className="card card-link">
             <strong>{client.name}</strong>
             <div className="muted">
-              {client.neighborhood} · {count} visits in the demo
+              {demo ? `${client.neighborhood} · ${count} visits in the demo` : client.address}
             </div>
           </Link>
         );
@@ -198,8 +202,9 @@ export function SpClients() {
 export function SpClient() {
   const { clientId = '' } = useParams();
   const { state } = useStore();
+  const { demo, name, address, phone } = useHousehold();
   const provider = providerById(state.activeSpId);
-  const client = clientById(clientId);
+  const client = clientById(clientId) ?? (!demo && clientId === HOME_CLIENT_ID ? householdClient({ id: clientId, name, address, phone }) : undefined);
   if (!provider || !client) return <PageHeader title="That client isn’t on this route" />;
   const packet = client.fullKnowledgeBase ? splitPacket(state.items, provider.kind) : null;
   const visits = state.visits
@@ -236,7 +241,7 @@ export function SpClient() {
       )}
       {client.fullKnowledgeBase ? (
         <section className="stack">
-          <h2 style={{ margin: 0 }}>Voice notes from Alex</h2>
+          <h2 style={{ margin: 0 }}>Voice notes from {client.shortName}</h2>
           <VoiceNoteList notes={state.voiceNotes.filter((note) => note.spId === provider.id)} />
         </section>
       ) : null}

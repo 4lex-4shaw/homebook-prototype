@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { alex, providerById } from '../data/load';
+import { HOME_CLIENT_ID, alex, providerById } from '../data/load';
+import { packetLinkLabel } from '../lib/honest';
 import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
@@ -164,8 +165,8 @@ function ShellFrame() {
           ) : (
             <>
               <div className="side-label">Before the job</div>
-              <NavLink to="/sp/clients/client-alex" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Alex’s packet
+              <NavLink to={demo ? '/sp/clients/client-alex' : `/sp/clients/${HOME_CLIENT_ID}`} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                {packetLinkLabel(demo, name)}
               </NavLink>
               {reviewer && !demo ? (
                 <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
