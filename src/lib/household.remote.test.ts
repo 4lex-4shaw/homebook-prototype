@@ -4,8 +4,9 @@ import { customerInvite } from './inviteProfile';
 import { generateHouseholdKey } from './household';
 import { homeCreate, homeDelete, homePull, homePush } from './householdRemote';
 
-const url = import.meta.env.VITE_SUPABASE_URL || 'https://ffhmsxgqzmljpyyidfrz.supabase.co';
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_VDV1Z0dzp61OWG22ZtZNeg_xhTWHFbx';
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+if (!url || !key) throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY.');
 
 describe('household isolation', () => {
   it('stops one recovery key from reading another home', async () => {

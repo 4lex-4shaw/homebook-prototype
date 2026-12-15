@@ -12,6 +12,8 @@ import { firstContactProfile } from '../lib/inviteProfile';
 import { isIos, smsHref } from '../lib/sms';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
+import { messagePath } from '../lib/inbox';
+import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
@@ -69,7 +71,7 @@ export function ProvidersPage() {
                 Profile and feedback
               </Link>
               {state.threads.some((thread) => thread.spId === provider.id) ? (
-                <Link className="btn btn-ghost" to={`/messages/thread-${provider.id.replace('sp-', '')}`}>
+                <Link className="btn btn-ghost" to={messagePath(provider.id, state.threads)}>
                   Message
                 </Link>
               ) : null}
@@ -79,7 +81,7 @@ export function ProvidersPage() {
                 </Link>
               ) : (
                 <Link className="btn btn-soft" to={`/packet/${provider.kind}`}>
-                  See what Sam was given
+                  Open their packet
                 </Link>
               )}
             </div>
@@ -115,7 +117,7 @@ export function ProviderPage() {
           <Link className="btn btn-small" to={`/providers/${provider.id}/edit`}>Edit</Link>
         ) : null}
         {state.threads.some((thread) => thread.spId === provider.id) ? (
-          <Link className="btn btn-small" to={`/messages/thread-${provider.id.replace('sp-', '')}`}>
+          <Link className="btn btn-small" to={messagePath(provider.id, state.threads)}>
             Message
           </Link>
         ) : null}
@@ -125,7 +127,7 @@ export function ProviderPage() {
           </Link>
         ) : (
           <Link className="btn btn-small btn-soft" to={`/packet/${provider.kind}`}>
-            Open the packet Sam helped build
+            Open their packet
           </Link>
         )}
         <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>
@@ -217,7 +219,7 @@ export function BookPage() {
           <Link className="btn" to={`/packet/${provider.kind}`}>
             Open the {kindLabel(provider.kind).toLowerCase()} packet
           </Link>
-          <Link className="btn btn-ghost" to={`/messages/thread-${provider.id.replace('sp-', '')}`}>
+          <Link className="btn btn-ghost" to={messagePath(provider.id, state.threads)}>
             Read the old thread
           </Link>
         </div>
@@ -411,7 +413,7 @@ function SlotSheet({
             if (profile) markInvited(provider.id);
             logSentText(provider.id, ask.message);
             deliverYesRequest(ask.href);
-            toast('Text opened. The visit is booked when they tap the link.');
+            toast(CONFIRM_ON_PHONE);
             onBooked(result.visitId);
           }}
         >

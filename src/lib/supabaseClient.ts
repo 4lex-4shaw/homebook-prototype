@@ -1,8 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
-const url = import.meta.env.VITE_SUPABASE_URL || 'https://ffhmsxgqzmljpyyidfrz.supabase.co';
-const key =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_VDV1Z0dzp61OWG22ZtZNeg_xhTWHFbx';
+function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
+  const value = import.meta.env[name];
+  if (!value) throw new Error(`Missing ${name}. Homebook will not start without it.`);
+  return value;
+}
+
+const url = requiredEnv('VITE_SUPABASE_URL');
+const key = requiredEnv('VITE_SUPABASE_PUBLISHABLE_KEY');
 
 export const AUTH_REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
 

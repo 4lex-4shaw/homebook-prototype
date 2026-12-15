@@ -15,6 +15,7 @@ import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
+import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 
 export function VisitsPage() {
@@ -67,7 +68,7 @@ export function VisitsPage() {
             if (profile && provider) markInvited(provider.id);
             if (provider) logSentText(provider.id, ask.message);
             deliverYesRequest(ask.href);
-            toast('Text opened. The visit is booked when they tap the link.');
+            toast(CONFIRM_ON_PHONE);
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>

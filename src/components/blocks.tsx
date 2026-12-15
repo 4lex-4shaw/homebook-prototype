@@ -30,6 +30,7 @@ import {
   type Visit,
 } from '../lib/types';
 import { asset } from '../lib/links';
+import { CONFIRM_ON_PHONE, MESSAGE_SAVED_ON_PHONE } from '../lib/honest';
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 
 export function AudienceTags({ audience }: { audience: Audience[] }) {
@@ -182,7 +183,6 @@ export function PhotoEditor({
 }) {
   const store = useStore();
   const toast = useToast();
-  const persisted = !onChange;
   const [busy, setBusy] = useState(false);
 
   const add = async (file: File | null) => {
@@ -234,11 +234,6 @@ export function PhotoEditor({
                 }}
               />
             </Field>
-            {persisted && !locked ? (
-              <button type="button" className="btn btn-small btn-soft" onClick={() => toast('Annotation saved')}>
-                Save annotation
-              </button>
-            ) : null}
             {!locked ? (
               <button
                 type="button"
@@ -288,49 +283,56 @@ export function PaymentBox({ visit }: { visit: Visit }) {
         <span className="chip">{labelPay(visit.paymentStatus)}</span>
       </div>
       {state.persona === 'provider' ? (
-        <div className="cluster">
-          <button type="button" className="btn" onClick={() => requestPayment(visit.id)}>
-            Request payment
-          </button>
-          {visit.paymentStatus !== 'paid' ? (
-            <button type="button" className="btn btn-soft" onClick={() => setPaymentStatus(visit.id, 'paid')}>
-              Mark paid
+        <>
+          <div className="cluster">
+            <button type="button" className="btn" onClick={() => requestPayment(visit.id)}>
+              Request payment
             </button>
-          ) : (
-            <button type="button" className="btn btn-ghost" onClick={() => setPaymentStatus(visit.id, 'unpaid')}>
-              Mark unpaid
-            </button>
-          )}
-        </div>
+            {visit.paymentStatus !== 'paid' ? (
+              <button type="button" className="btn btn-soft" onClick={() => setPaymentStatus(visit.id, 'paid')}>
+                Mark paid
+              </button>
+            ) : (
+              <button type="button" className="btn btn-ghost" onClick={() => setPaymentStatus(visit.id, 'unpaid')}>
+                Mark unpaid
+              </button>
+            )}
+          </div>
+          <p className="faint" style={{ margin: 0 }}>Only on this phone. Venmo and Zelle open outside Homebook.</p>
+        </>
       ) : (
         <p className="muted" style={{ margin: 0 }}>
           {visit.paymentStatus === 'unpaid'
             ? `${provider.name} hasn’t requested payment yet.`
             : visit.paymentStatus === 'paid'
-              ? 'Marked paid in this demo.'
-              : `${provider.name} will mark this paid when it lands.`}
+              ? 'Marked paid on this phone. No payment was collected here.'
+              : `${provider.name} will see the request on this phone. Venmo and Zelle open outside Homebook.`}
         </p>
       )}
-      {showLinks && visit.paymentStatus !== 'paid' ? (
+      {showLinks && visit.paymentStatus !== 'paid' && (provider.venmo || provider.zelle) ? (
         <div className="stack">
-          <a className="btn" href={venmoUrl(provider.venmo, visit.amount, note)} target="_blank" rel="noreferrer">
-            Pay with Venmo · {provider.venmo}
-          </a>
-          <div className="cluster">
-            <input className="inline-input" readOnly value={provider.zelle} aria-label="Zelle email or phone" />
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={async () => {
-                const ok = await copyText(`${provider.name} · Zelle ${provider.zelle} · ${money(visit.amount)} · ${note}`);
-                toast(ok ? 'Zelle details copied' : 'Select the Zelle address and copy it.');
-              }}
-            >
-              Copy Zelle
-            </button>
-          </div>
+          {provider.venmo ? (
+            <a className="btn" href={venmoUrl(provider.venmo, visit.amount, note)} target="_blank" rel="noreferrer">
+              Pay with Venmo · {provider.venmo}
+            </a>
+          ) : null}
+          {provider.zelle ? (
+            <div className="cluster">
+              <input className="inline-input" readOnly value={provider.zelle} aria-label="Zelle email or phone" />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={async () => {
+                  const ok = await copyText(`${provider.name} · Zelle ${provider.zelle} · ${money(visit.amount)} · ${note}`);
+                  toast(ok ? 'Zelle details copied' : 'Select the Zelle address and copy it.');
+                }}
+              >
+                Copy Zelle
+              </button>
+            </div>
+          ) : null}
           <p className="faint" style={{ margin: 0 }}>
-            Zelle doesn’t have a payment link. The address above is {provider.name}’s Zelle email or phone.
+            {provider.zelle ? `Zelle doesn’t have a payment link. The address above is ${provider.name}’s.` : 'Venmo opens outside Homebook.'}
           </p>
         </div>
       ) : null}
@@ -556,7 +558,7 @@ export function ProposalCard({ message }: { message: Message }) {
                           if (profile && provider) markInvited(provider.id);
                           if (provider) logSentText(provider.id, ask.message);
                           deliverYesRequest(ask.href);
-                          toast('Text opened. The visit is booked when they tap the link.');
+                          toast(CONFIRM_ON_PHONE);
                         } else toast('Time accepted');
                         navigate(`/visits/${result.visitId}`);
                       }
@@ -758,7 +760,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           setText('');
           if (href) {
             deliverYesRequest(href);
-            toast('Text opened. It’s saved in this inbox.');
+            toast(MESSAGE_SAVED_ON_PHONE);
             return;
           }
           toast('Saved in this inbox.');

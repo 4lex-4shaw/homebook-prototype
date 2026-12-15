@@ -692,8 +692,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ],
           notifications: pushNote(current, {
             persona: 'customer',
-            title: `Packet sent to ${input.recipientName.trim()}`,
-            body: input.note.trim() || 'The household handoff is ready for them.',
+            title: `Packet saved on this phone for ${input.recipientName.trim()}`,
+            body: input.note.trim() || 'Nothing was sent. It stays on this phone.',
             href: '/share',
           }),
         }));
