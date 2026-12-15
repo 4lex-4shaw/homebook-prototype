@@ -9,8 +9,9 @@ import {
   writeMode,
   type HouseholdMode,
 } from './householdCache';
-import { generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, setResidentLabel } from './household';
+import { generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { homeDelete, homePull } from './householdRemote';
+import { cleanPhone, phoneProblem } from './providers';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline';
 
@@ -27,16 +28,19 @@ interface HouseholdApi {
   epoch: number;
   name: string;
   address: string;
+  phone: string;
   recoveryKey: string;
   syncLabel: string;
   syncPhase: SyncPhase;
   syncWarning: string;
+  profileTick: number;
   setSync: (phase: SyncPhase, warning?: string) => void;
-  setProfile: (name: string, address: string) => void;
-  startHome: (input: { name: string; address: string; initial?: State }) => void;
+  setProfile: (name: string, address: string, phone: string) => void;
+  savePhone: (phone: string) => string;
+  startHome: (input: { name: string; address: string; phone?: string; initial?: State }) => void;
   tryDemo: () => void;
   leaveDemo: () => void;
-  openKey: (key: string) => Promise<void>;
+  openKey: (key: string, fallbackPhone?: string) => Promise<void>;
   deleteHome: () => Promise<void>;
 }
 
@@ -47,8 +51,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
   const [epoch, setEpoch] = useState(0);
   const [profile, setProfileState] = useState(() => {
     const meta = readMeta();
-    return { name: meta?.name ?? '', address: meta?.address ?? '' };
+    return { name: meta?.name ?? '', address: meta?.address ?? '', phone: meta?.phone ?? '' };
   });
+  const [profileTick, setProfileTick] = useState(0);
   const [syncPhase, setSyncPhase] = useState<SyncPhase>('local');
   const [syncWarning, setSyncWarning] = useState('');
 
@@ -58,8 +63,20 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     setEpoch((value) => value + 1);
   }, []);
 
-  const setProfile = useCallback((name: string, address: string) => {
-    setProfileState({ name, address });
+  const setProfile = useCallback((name: string, address: string, phone: string) => {
+    setProfileState({ name, address, phone });
+  }, []);
+
+  const savePhone = useCallback((raw: string) => {
+    const phone = cleanPhone(raw);
+    const problem = phoneProblem(phone);
+    if (problem) return problem;
+    const meta = readMeta();
+    if (!meta?.key) return 'Open the home on this phone first.';
+    writeMeta({ ...meta, phone, profileUpdatedAt: new Date().toISOString() });
+    setProfileState((current) => ({ ...current, phone }));
+    setProfileTick((value) => value + 1);
+    return '';
   }, []);
 
   const setSync = useCallback((phase: SyncPhase, warning = '') => {
@@ -68,9 +85,12 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startHome = useCallback(
-    (input: { name: string; address: string; initial?: State }) => {
+    (input: { name: string; address: string; phone?: string; initial?: State }) => {
       const name = input.name.replace(/\s+/g, ' ').trim();
       const address = input.address.replace(/\s+/g, ' ').trim();
+      const phone = cleanPhone(input.phone ?? '');
+      const phoneIssue = phoneProblem(phone);
+      if (phoneIssue) throw new Error(phoneIssue);
       if (!name && !address) throw new Error('Add a name or an address.');
       const now = new Date().toISOString();
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(input.initial ?? emptyHomeState()));
@@ -79,10 +99,11 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         homeId: null,
         name: name || address,
         address,
+        phone,
         profileUpdatedAt: now,
         tombstones: [],
       });
-      setProfileState({ name: name || address, address });
+      setProfileState({ name: name || address, address, phone });
       setSyncPhase('local');
       setSyncWarning('');
       bump('home');
@@ -97,26 +118,28 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const leaveDemo = useCallback(() => {
     const meta = readMeta();
-    setProfileState({ name: meta?.name ?? '', address: meta?.address ?? '' });
+    setProfileState({ name: meta?.name ?? '', address: meta?.address ?? '', phone: meta?.phone ?? '' });
     bump(meta?.key ? 'home' : 'choose');
   }, [bump]);
 
   const openKey = useCallback(
-    async (raw: string) => {
+    async (raw: string, fallbackPhone = '') => {
       const key = normalizeKey(raw);
       if (!keyOk(key)) throw new Error('That recovery code doesn’t look right.');
       const pulled = await homePull(key);
       const state = mergeHousehold(emptyHomeState(), pulled.records, []);
+      const phone = resolvedHomePhone(pulled.home, fallbackPhone);
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
       writeMeta({
         key,
         homeId: pulled.home.id,
         name: pulled.home.name,
         address: pulled.home.address,
+        phone,
         profileUpdatedAt: pulled.home.updated_at,
         tombstones: [],
       });
-      setProfileState({ name: pulled.home.name, address: pulled.home.address });
+      setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
       setSyncPhase('backed-up');
       setSyncWarning('');
       bump('home');
@@ -128,7 +151,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     const meta = readMeta();
     if (meta?.key) await homeDelete(meta.key);
     clearHomeCache();
-    setProfileState({ name: '', address: '' });
+    setProfileState({ name: '', address: '', phone: '' });
     setSyncPhase('local');
     setSyncWarning('');
     bump('choose');
@@ -144,12 +167,15 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       epoch,
       name: profile.name,
       address: profile.address,
+      phone: profile.phone,
       recoveryKey,
       syncLabel: SYNC_LABEL[syncPhase],
       syncPhase,
       syncWarning,
+      profileTick,
       setSync,
       setProfile,
+      savePhone,
       startHome,
       tryDemo,
       leaveDemo,
@@ -163,8 +189,10 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       recoveryKey,
       syncPhase,
       syncWarning,
+      profileTick,
       setSync,
       setProfile,
+      savePhone,
       startHome,
       tryDemo,
       leaveDemo,

@@ -4,6 +4,7 @@ export interface AccountHome {
   id: string;
   name: string;
   address: string;
+  phone?: string | null;
   role: 'customer' | 'provider';
   recovery_key: string;
 }

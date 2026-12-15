@@ -160,7 +160,7 @@ export function SharePage() {
 
 export function ExportPage() {
   const { state } = useStore();
-  const { demo, name: homeName, address: homeAddress } = useHousehold();
+  const { demo, name: homeName, address: homeAddress, phone } = useHousehold();
   const header = exportHeader({
     demo,
     name: homeName,
@@ -174,6 +174,7 @@ export function ExportPage() {
       household: {
         name: header.name,
         address: header.address,
+        ...(!demo && phone ? { phone } : {}),
       },
       items: state.items.map((item) => {
         const info = effective(item);
@@ -189,7 +190,7 @@ export function ExportPage() {
         };
       }),
     }),
-    [state.items, header.name, header.address],
+    [state.items, header.name, header.address, demo, phone],
   );
 
   const download = () => {
@@ -218,7 +219,7 @@ export function ExportPage() {
       </PageHeader>
       <article className="sheet stack">
         <p className="muted">
-          {header.name} · {header.address}
+          {header.name} · {header.address}{!demo && phone ? ` · ${phone}` : ''}
         </p>
         {CATEGORIES.map((category) => {
           const rows = state.items.filter((item) => item.category === category.id);

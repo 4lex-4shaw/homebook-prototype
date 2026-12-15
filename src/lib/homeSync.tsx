@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
-import { chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState } from './household';
+import { chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState, resolvedHomePhone } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { homeCreate, homePull, homePush } from './householdRemote';
@@ -9,7 +9,7 @@ import type { State } from './types';
 
 export function HomeSync() {
   const { state, replaceState } = useStore();
-  const { mode, setSync, setProfile } = useHousehold();
+  const { mode, setSync, setProfile, profileTick } = useHousehold();
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
   const skip = useRef(false);
@@ -45,6 +45,7 @@ export function HomeSync() {
           await homePush(meta.key, chunk, {
             name: meta.name,
             address: meta.address,
+            phone: meta.phone ?? '',
             updated_at: meta.profileUpdatedAt,
           });
         }
@@ -58,14 +59,16 @@ export function HomeSync() {
           replaceState(merged);
         }
         if (Date.parse(pulled.home.updated_at) > Date.parse(latest.profileUpdatedAt)) {
+          const phone = resolvedHomePhone(pulled.home, latest.phone);
           writeMeta({
             ...latest,
             homeId: created.id,
             name: pulled.home.name,
             address: pulled.home.address,
+            phone,
             profileUpdatedAt: pulled.home.updated_at,
           });
-          setProfile(pulled.home.name, pulled.home.address);
+          setProfile(pulled.home.name, pulled.home.address, phone);
         } else if (!latest.homeId) {
           writeMeta({ ...latest, homeId: created.id });
         }
@@ -93,6 +96,11 @@ export function HomeSync() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'home' || profileTick === 0) return;
+    void syncNow.current();
+  }, [mode, profileTick]);
 
   useEffect(() => {
     if (mode !== 'home') {

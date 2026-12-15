@@ -26,6 +26,19 @@ export function phoneOk(value: string): boolean {
   return count >= 7 && count <= 15;
 }
 
+export function cleanPhone(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+/** Blank is allowed. A value needs 7 to 15 digits and at most 40 characters. */
+export function phoneProblem(value: string): string | null {
+  const phone = cleanPhone(value);
+  if (!phone) return null;
+  if (phone.length > 40 || phoneDigits(phone).length > 15) return 'That phone number looks too long.';
+  if (!phoneOk(phone)) return 'That phone number looks short. Use at least 7 digits.';
+  return null;
+}
+
 export function emailOk(value: string): boolean {
   if (!value.trim()) return true;
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());

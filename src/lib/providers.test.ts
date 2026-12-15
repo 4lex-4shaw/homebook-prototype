@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { emailOk, kindForTrade, phoneOk, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { cleanPhone, emailOk, kindForTrade, phoneOk, phoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
     expect(phoneOk('917-555-0164')).toBe(true);
     expect(phoneOk('')).toBe(true);
     expect(phoneOk('555')).toBe(false);
+    expect(phoneProblem('')).toBeNull();
+    expect(phoneProblem('  917-555-0100 ')).toBeNull();
+    expect(cleanPhone('  917-555-0100 ')).toBe('917-555-0100');
+    expect(phoneProblem('+1 (917) 555-0100')).toBeNull();
+    expect(phoneProblem('555')).toMatch(/short/);
+    expect(phoneProblem('1'.repeat(16))).toMatch(/long/);
+    expect(phoneProblem('x'.repeat(41))).toMatch(/long/);
     expect(emailOk('maria@example.com')).toBe(true);
     expect(emailOk('maria@')).toBe(false);
     expect(websiteHref('example.com')).toBe('https://example.com');

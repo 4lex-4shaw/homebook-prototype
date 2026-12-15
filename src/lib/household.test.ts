@@ -2,16 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { emptyHomeState } from '../data/load';
 import {
   collectTombstones,
+  friendlyHomeError,
   generateHouseholdKey,
   keyOk,
   mergeHousehold,
   recordsFromState,
+  resolvedHomePhone,
   stampState,
 } from './household';
 import { overlapProblem } from './schedule';
 import type { KbItem, Provider } from './types';
 
 describe('household keys and sync', () => {
+  it('keeps a phone that an older backup response does not mention', () => {
+    expect(resolvedHomePhone({ name: 'Riverside' }, '917-555-0100')).toBe('917-555-0100');
+    expect(resolvedHomePhone({ phone: null }, '917-555-0100')).toBe('');
+    expect(resolvedHomePhone({ phone: ' 212-555-0199 ' })).toBe('212-555-0199');
+    expect(friendlyHomeError('invalid phone')).toMatch(/7 to 15/);
+  });
+
   it('generates a 128-bit recovery key', () => {
     const key = generateHouseholdKey();
     expect(keyOk(key)).toBe(true);

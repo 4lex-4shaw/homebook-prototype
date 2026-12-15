@@ -31,7 +31,7 @@ export async function homePull(key: string): Promise<HomePull> {
 export async function homePush(
   key: string,
   records: RemoteRecord[],
-  profile: { name: string; address: string; updated_at: string } | null,
+  profile: { name: string; address: string; phone?: string; updated_at: string } | null,
 ): Promise<void> {
   const { error } = await supabase.rpc('home_push', { p_key: key, p_records: records, p_profile: profile });
   unwrap(true, error);

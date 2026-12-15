@@ -1,3 +1,4 @@
+import { cleanPhone } from './providers';
 import type { Appointment, KbItem, Provider, State, Visit } from './types';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
@@ -20,7 +21,16 @@ export interface HomeProfile {
   id: string;
   name: string;
   address: string;
+  /** Absent on a server that has not added the column yet. Null means cleared. */
+  phone?: string | null;
   updated_at: string;
+}
+
+/** Keep a local phone when the backup response has no phone key. Null clears it. */
+export function resolvedHomePhone(home: object, fallback = ''): string {
+  if (!Object.prototype.hasOwnProperty.call(home, 'phone')) return cleanPhone(fallback);
+  const value = (home as { phone?: unknown }).phone;
+  return typeof value === 'string' ? cleanPhone(value) : '';
 }
 
 export const RECORD_BYTE_CAP = 48_000;
@@ -71,6 +81,7 @@ export function friendlyHomeError(message: string): string {
     return 'This home reached the free storage limit.';
   }
   if (text.includes('name or address')) return 'Add a name or an address.';
+  if (text.includes('invalid phone')) return 'That phone number doesn’t look right. Use 7 to 15 digits.';
   return 'Could not reach the backup. The copy on this phone is still here.';
 }
 
