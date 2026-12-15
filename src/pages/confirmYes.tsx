@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { applyYes, confirmationPreview, confirmationYes, type ConfirmationPreview } from '../lib/confirmVisit';
+import { Link, useParams } from 'react-router-dom';
+import { applyYes, confirmationPreview, confirmationYes, joinConfirmedHome, type ConfirmationPreview } from '../lib/confirmVisit';
+import { sessionEmail } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
 import { stateFromInvite } from '../lib/inviteProfile';
-import { phoneProblem, TRADES } from '../lib/providers';
+import { phoneProblem } from '../lib/providers';
 import { useOptionalStore } from '../lib/store';
-import type { InviteProfile, PreferredContact, TradeId } from '../lib/types';
+import type { InviteProfile } from '../lib/types';
 
 export function ConfirmYesPage() {
   const { token = '' } = useParams();
   const store = useOptionalStore();
-  const { mode, startHome } = useHousehold();
+  const { openAccountHome } = useHousehold();
+  const [session, setSession] = useState(false);
   const [preview, setPreview] = useState<ConfirmationPreview | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<InviteProfile | null>(null);
+
+  useEffect(() => {
+    void sessionEmail().then((email) => setSession(Boolean(email)));
+  }, [preview?.status]);
 
   useEffect(() => {
     let stop = false;
@@ -79,17 +84,24 @@ export function ConfirmYesPage() {
         return;
       }
     }
-    try {
-      startHome({
-        name: opened.name || profile.name,
-        address: opened.address,
-        phone: profile.role === 'customer' ? profile.phone : '',
-        initial: opened.state,
-      });
-      window.location.hash = opened.providerId ? `#/providers/${opened.providerId}` : '#/';
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not open Homebook.');
+    if (!session) {
+      setError('Sign in to keep this profile. This page will not start a separate home.');
+      return;
     }
+    void joinConfirmedHome(token)
+      .then((home) => openAccountHome({
+        id: home.id,
+        name: home.name || opened.name,
+        address: home.address || opened.address,
+        phone: home.phone,
+        role: home.role,
+        sp_id: home.sp_id,
+        recovery_key: null,
+      }))
+      .then(() => {
+        window.location.hash = '#/sp';
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not open the home.'));
   };
 
   return (
@@ -100,108 +112,25 @@ export function ConfirmYesPage() {
         {summary ? <p>{summary}</p> : null}
         {missing && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
-        {confirmed && !profile ? <p className="muted">This visit is booked.</p> : null}
+        {confirmed && !profile ? (
+          <div className="stack">
+            <p className="muted">This visit is booked. Sign in to see it again in Homebook. Nothing was texted.</p>
+            <Link className="btn" to="/">Sign in</Link>
+          </div>
+        ) : null}
         {!confirmed && summary ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
             {busy ? 'Saving…' : 'Confirm'}
           </button>
         ) : null}
-        {confirmed && profile && mode === 'choose' ? (
-          <ProfilePrompt profile={profile} onChange={setDraft} onSave={saveProfile} />
-        ) : null}
-        {confirmed && profile && mode !== 'choose' ? (
-          <p className="muted">This visit is booked. {profile.invitedBy} already started {profile.name}’s profile.</p>
+        {confirmed && profile ? (
+          <div className="stack">
+            <p className="muted">This visit is booked. Sign in with your account to open the customer’s home as a provider. This does not start a new home, and nothing was emailed.</p>
+            {session ? <button type="button" className="btn" onClick={saveProfile}>Open this home</button> : <Link className="btn" to="/">Sign in</Link>}
+          </div>
         ) : null}
       </div>
     </div>
   );
 }
 
-function ProfilePrompt({
-  profile,
-  onChange,
-  onSave,
-}: {
-  profile: InviteProfile;
-  onChange: (next: InviteProfile) => void;
-  onSave: () => void;
-}) {
-  const set = (patch: Partial<InviteProfile>) => onChange({ ...profile, ...patch });
-  return (
-    <form
-      className="stack"
-      onKeyDown={onFormKeyDown}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave();
-      }}
-    >
-      <h2 style={{ margin: 0 }}>Complete your Homebook profile</h2>
-      <p className="muted">
-        {profile.invitedBy} already filled in what they know. Add anything that’s blank, then open it in the app.
-      </p>
-      <label className="field">
-        <span className="field-label">Name</span>
-        <input value={profile.name} onChange={(event) => set({ name: event.target.value })} required />
-      </label>
-      {profile.role === 'cleaner' ? (
-        <>
-          <label className="field">
-            <span className="field-label">Company</span>
-            <input value={profile.company} onChange={(event) => set({ company: event.target.value, homeName: event.target.value || profile.name })} />
-          </label>
-          <label className="field">
-            <span className="field-label">Service</span>
-            <select value={profile.trade} onChange={(event) => set({ trade: event.target.value as TradeId })}>
-              {TRADES.map((trade) => (
-                <option key={trade.id} value={trade.id}>{trade.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">Service area</span>
-            <input value={profile.serviceArea} onChange={(event) => set({ serviceArea: event.target.value, address: event.target.value })} />
-          </label>
-          <label className="field">
-            <span className="field-label">Website</span>
-            <input value={profile.website} onChange={(event) => set({ website: event.target.value })} />
-          </label>
-          <label className="field">
-            <span className="field-label">Notes</span>
-            <textarea value={profile.notes} onChange={(event) => set({ notes: event.target.value })} />
-          </label>
-        </>
-      ) : (
-        <>
-          <label className="field">
-            <span className="field-label">Home name</span>
-            <input value={profile.homeName} onChange={(event) => set({ homeName: event.target.value })} />
-          </label>
-          <label className="field">
-            <span className="field-label">Address</span>
-            <input value={profile.address} onChange={(event) => set({ address: event.target.value })} />
-          </label>
-        </>
-      )}
-      <label className="field">
-        <span className="field-label">Phone</span>
-        <input type="tel" inputMode="tel" autoComplete="tel" maxLength={40} value={profile.phone} onChange={(event) => set({ phone: event.target.value })} placeholder="917-555-0100" />
-      </label>
-      <label className="field">
-        <span className="field-label">Email</span>
-        <input type="email" value={profile.email} onChange={(event) => set({ email: event.target.value })} />
-      </label>
-      {profile.role === 'cleaner' ? (
-        <label className="field">
-          <span className="field-label">Preferred contact</span>
-          <select value={profile.preferredContact} onChange={(event) => set({ preferredContact: event.target.value as PreferredContact })}>
-            <option value="text">Text</option>
-            <option value="phone">Phone</option>
-            <option value="email">Email</option>
-          </select>
-        </label>
-      ) : null}
-      <FormActions label="Save and open Homebook" />
-    </form>
-  );
-}

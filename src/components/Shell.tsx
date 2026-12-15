@@ -11,6 +11,7 @@ import { FeedbackThanks } from './FeedbackThanks';
 import { InstallApp } from './InstallApp';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
+import { reviewerStatus } from '../lib/feedbackRemote';
 import { primaryNav, type ShellName } from '../shells/nav';
 
 function useShellName(): ShellName {
@@ -44,6 +45,16 @@ function ShellFrame() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   const [personaOpen, setPersonaOpen] = useState(false);
+  const [reviewer, setReviewer] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    void reviewerStatus().then((who) => {
+      if (!stop) setReviewer(who.reviewer);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [demo]);
   const [resetOpen, setResetOpen] = useState(false);
   useOverlayStep(personaOpen ? 'switch-persona' : resetOpen ? 'reset-demo' : null);
   const unread = notificationsFor(state).filter((note) => !note.read).length;
@@ -81,6 +92,9 @@ function ShellFrame() {
           </button>
           <button type="button" className="phone-only" onClick={() => setPersonaOpen(true)}>
             Switch persona
+          </button>
+          <button type="button" className="phone-only" onClick={() => setResetOpen(true)}>
+            Reset demo data
           </button>
         </div>
       ) : null}
@@ -130,9 +144,11 @@ function ShellFrame() {
               <NavLink to="/visits" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Visits
               </NavLink>
-              <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                App feedback
-              </NavLink>
+              {reviewer && !demo ? (
+                <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                  App feedback
+                </NavLink>
+              ) : null}
               {demo ? (
                 <>
                   <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
@@ -151,9 +167,11 @@ function ShellFrame() {
               <NavLink to="/sp/clients/client-alex" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Alex’s packet
               </NavLink>
-              <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                App feedback
-              </NavLink>
+              {reviewer && !demo ? (
+                <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                  App feedback
+                </NavLink>
+              ) : null}
               {demo ? (
                 <>
                   <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
@@ -205,6 +223,7 @@ function ShellFrame() {
         <main className="main">
           <Outlet />
         </main>
+        <AppFeedback />
       </div>
       <nav className="bottom-nav" aria-label="Primary">
         {nav.map((item) => (
@@ -272,7 +291,6 @@ function ShellFrame() {
           </div>
         </Modal>
       ) : null}
-      <AppFeedback />
       <FeedbackThanks />
     </div>
   );

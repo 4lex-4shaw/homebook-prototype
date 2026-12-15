@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { KbCard, PaymentBox, VisitSummary } from '../components/blocks';
 import { SuggestKbNote } from '../components/KbSuggestions';
@@ -19,12 +19,26 @@ import { kindLabel } from '../lib/types';
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
   const { demo } = useHousehold();
-  if (!demo || state.persona !== 'provider') return <Navigate to="/" replace />;
+  if (state.persona !== 'provider') return <Navigate to="/" replace />;
+  if (!demo && !state.activeSpId) return <Navigate to="/" replace />;
   return children;
+}
+
+function usePhoneLayout(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 800px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 800px)');
+    const apply = () => setPhone(media.matches);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+  return phone;
 }
 
 export function SpToday() {
   const { state } = useStore();
+  const { name, address } = useHousehold();
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
   if (!provider) return <PageHeader title="Pick a provider" />;
@@ -32,8 +46,9 @@ export function SpToday() {
     .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))
     .sort((a, b) => +new Date(a.start) - +new Date(b.start));
   const legs = dayLegs(visits, clients);
-  const points = visits.map((visit) => {
-    const client = clientById(visit.clientId)!;
+  const points = visits.flatMap((visit) => {
+    const client = clientById(visit.clientId) ?? { name: name || 'This home', address: address || 'Address on the home', neighborhood: '', lat: 0, lng: 0 };
+    if (!client.lat || !client.lng) return [];
     const arrivesTight = legs.some((leg) => leg.toId === visit.id && leg.conflict);
     return {
       id: visit.id,
@@ -62,12 +77,13 @@ export function SpToday() {
           Next day
         </button>
       </PageHeader>
+      <Link className="btn btn-ghost phone-only" to="/sp/payments">Pay</Link>
       {!provider.active ? <div className="notice">Sam is a past provider. This is a historical day, not a live route.</div> : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}
           {visits.map((visit, index) => {
-            const client = clientById(visit.clientId)!;
+            const client = clientById(visit.clientId) ?? { name: name || 'This home', address: address || 'Address on the home', neighborhood: '', lat: 0, lng: 0 };
             const leg = legs.find((row) => row.toId === visit.id);
             return (
               <div key={visit.id} className="stack">
@@ -117,13 +133,14 @@ function dayLabel(day: Date) {
 
 export function SpSchedule() {
   const { state } = useStore();
+  const phone = usePhoneLayout();
   const provider = providerById(state.activeSpId);
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(startOfDay(new Date()), index)), []);
   if (!provider) return null;
   return (
     <div className="stack-lg">
       <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
-      <CalendarPage providerId={provider.id} />
+      {phone ? null : <CalendarPage providerId={provider.id} />}
       <div className="week">
         {days.map((day) => {
           const visits = state.visits
@@ -238,7 +255,7 @@ export function SpPayments() {
   const provider = providerById(state.activeSpId);
   const visits = state.visits
     .filter((visit) => visit.spId === state.activeSpId && visit.status !== 'cancelled')
-    .sort((a, b) => +new Date(b.start) - +new Date(a.start));
+    .sort((a, b) => +new Date(a.start) - +new Date(b.start));
   const unpaid = visits.filter((visit) => visit.paymentStatus !== 'paid');
   const paid = visits.filter((visit) => visit.paymentStatus === 'paid');
   return (

@@ -152,6 +152,63 @@ describe('household keys and sync', () => {
     );
     expect(merged.items[0]?.body).toBe('The code is 1948#.');
   });
+
+  it('keeps door secrets off the backup in every category, including titles and captions', () => {
+    const cases = [
+      { category: 'apartment_access' as const, title: 'Front door 7391#', body: 'Press the buzzer', caption: '' },
+      { category: 'apartment_access' as const, title: 'Keypad', body: 'see title', caption: 'keypad code 9911' },
+      { category: 'apartment_access' as const, title: 'Front door', body: 'Enter 4821 then press #', caption: '' },
+      { category: 'apartment_access' as const, title: 'Alarm', body: 'Alarm PIN is 2580', caption: '' },
+      { category: 'general' as const, title: 'Gate info', body: 'The gate keypad code is 5826', caption: '' },
+      { category: 'emergency' as const, title: 'Alarm', body: 'Alarm code 1357', caption: '' },
+      { category: 'general' as const, title: 'Side gate', body: 'Combination 12-34-56', caption: '' },
+      { category: 'general' as const, title: 'Gate', body: 'doorcode 4729', caption: '' },
+    ];
+    for (const sample of cases) {
+      const local = emptyHomeState();
+      local.items = [{
+        id: 'kb-code',
+        title: sample.title,
+        body: sample.body,
+        category: sample.category,
+        audienceMode: 'auto',
+        audience: ['all'],
+        images: sample.caption ? [{ id: 'img', src: 'data:x', caption: sample.caption }] : [],
+        createdAt: '2026-04-01T00:00:00.000Z',
+      }];
+      const packed = JSON.stringify(recordsFromState(local, [], '2026-04-01T00:00:00.000Z'));
+      expect(packed).not.toContain('7391');
+      expect(packed).not.toContain('9911');
+      expect(packed).not.toContain('4821');
+      expect(packed).not.toContain('2580');
+      expect(packed).not.toContain('5826');
+      expect(packed).not.toContain('1357');
+      expect(packed).not.toContain('12-34-56');
+      expect(packed).not.toContain('4729');
+      expect(packed).toContain('"deviceOnly":true');
+    }
+    const pets = emptyHomeState();
+    pets.items = [{
+      id: 'kb-pet',
+      title: 'Feeding',
+      body: 'Feed the dog after the walk.',
+      category: 'pets',
+      audienceMode: 'auto',
+      audience: ['dog_walker'],
+      images: [],
+      createdAt: '2026-04-01T00:00:00.000Z',
+    }];
+    const petPacked = recordsFromState(pets, [], '2026-04-01T00:00:00.000Z');
+    expect(petPacked.records[0]?.payload).toMatchObject({ body: 'Feed the dog after the walk.' });
+    expect(JSON.stringify(petPacked)).not.toContain('deviceOnly');
+  });
+
+  it('keeps the persona that opened the home', () => {
+    const local = emptyHomeState();
+    local.persona = 'provider';
+    const merged = mergeHousehold(local, []);
+    expect(merged.persona).toBe('provider');
+  });
 });
 
 function provider(id: string, name: string, updatedAt: string): Provider {

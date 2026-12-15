@@ -8,6 +8,7 @@ export interface YesRequest {
   token: string;
   summary: string;
   href: string;
+  link: string;
   message: string;
 }
 
@@ -16,7 +17,7 @@ export function yesLink(token: string, pageUrl: string): string {
   return `${base}#/yes/${token}`;
 }
 
-/** Prepare the provider text. The visit stays unbooked until they tap the link and confirm. */
+/** Prepare a confirmation link. Nothing is texted. A phone number only builds an optional Messages draft. */
 export function askForYes(input: {
   provider?: Provider;
   appointment?: string;
@@ -25,7 +26,6 @@ export function askForYes(input: {
   pageUrl?: string;
 }): { ok: true } & YesRequest | { ok: false; reason: string } {
   const phone = input.provider?.phone?.trim() ?? '';
-  if (!phone) return { ok: false, reason: 'Add their phone number to text them.' };
   const appointment =
     input.appointment?.trim() || input.provider?.service?.trim() || (input.provider ? kindLabel(input.provider.kind) : 'service');
   const token = generateHouseholdKey();
@@ -37,13 +37,10 @@ export function askForYes(input: {
   const who = input.provider?.name?.trim() || 'there';
   const summary = `${who} · ${appointment} · ${input.when} · ${place}`;
   const readable = `Hi ${who}, tap the link below to confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}.\n${link}`;
-  const href = smsHref(
-    phone,
-    confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }),
-    isIos(),
-  );
-  if (!href) return { ok: false, reason: 'That phone number can’t take a text.' };
-  return { ok: true, token, summary, href, message: `${summary}\n${readable}` };
+  const href = phone
+    ? smsHref(phone, confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }), isIos())
+    : '';
+  return { ok: true, token, summary, href, link, message: `${summary}\n${readable}` };
 }
 
 /** Confirmation stays in the app. The href is kept for a record, and this device does not open Messages. */
@@ -101,6 +98,30 @@ function readConfirmation(data: unknown): ConfirmationPreview | null {
   if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no') return null;
   if (!row.summary) return null;
   return { status: row.status, summary: row.summary, profile: parseInviteProfile(row.profile) };
+}
+
+export interface JoinedHome {
+  role: 'customer' | 'provider';
+  id: string;
+  name: string;
+  address: string;
+  phone: string | null;
+  sp_id: string | null;
+}
+
+export async function joinConfirmedHome(token: string): Promise<JoinedHome> {
+  const { data, error } = await supabase.rpc('join_confirmed_home', { p_token: token });
+  if (error) throw new Error(error.message);
+  const row = data as Partial<JoinedHome> | null;
+  if (!row?.id || (row.role !== 'customer' && row.role !== 'provider')) throw new Error('Could not open that home.');
+  return {
+    role: row.role,
+    id: row.id,
+    name: row.name ?? '',
+    address: row.address ?? '',
+    phone: row.phone ?? null,
+    sp_id: row.sp_id ?? null,
+  };
 }
 
 export async function confirmationYes(token: string): Promise<ConfirmationPreview | null> {

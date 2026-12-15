@@ -356,12 +356,12 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 body.modal-open { overflow: hidden; }
 .toast-wrap {
-  position: fixed; z-index: 90; left: 16px; right: auto; width: min(420px, calc(100% - 88px)); bottom: calc(var(--nav-h) + 12px);
-  display: grid; gap: 8px; justify-items: center; pointer-events: none;
+  position: fixed; z-index: 90; left: 16px; right: 16px; width: min(420px, calc(100% - 32px)); top: 12px; bottom: auto;
+  display: grid; gap: 8px; justify-items: center; pointer-events: none; margin-inline: auto;
 }
-@media (min-width: 960px) { .toast-wrap { bottom: 20px; left: 24px; right: auto; } }
+@media (min-width: 960px) { .toast-wrap { top: 16px; left: 24px; right: auto; } }
 .toast {
-  pointer-events: auto; width: min(460px, 100%); background: var(--ink); color: #f6f1e7;
+  pointer-events: auto; cursor: pointer; width: min(460px, 100%); background: var(--ink); color: #f6f1e7;
   border-radius: 14px; padding: 12px 14px; display: flex; gap: 12px; justify-content: space-between; align-items: center;
   box-shadow: var(--shadow);
 }
@@ -415,12 +415,13 @@ mark { background: #f3dd9a; color: inherit; padding: 0 2px; border-radius: 4px; 
   100% { box-shadow: 0 0 0 0 rgba(143, 45, 45, 0); }
 }
 .btn.is-disabled { opacity: 0.55; pointer-events: none; }
-.app-feedback { position: fixed; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px); z-index: 64; display: flex; flex-direction: row-reverse; align-items: flex-end; pointer-events: none; max-width: 100%; }
-.app-feedback.dock-page { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.app-feedback { position: static; z-index: 64; display: flex; justify-content: flex-start; padding: 8px 16px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px); pointer-events: none; max-width: 100%; }
+.app-feedback.dock-page { padding-bottom: 24px; }
+@media (min-width: 960px) { .app-feedback { padding-bottom: 24px; } }
 .app-feedback-tab, .app-feedback-panel { pointer-events: auto; }
 .app-feedback-tab {
-  border: 1px solid var(--line); border-right: 0; background: var(--card); color: var(--ink);
-  min-height: 44px; padding: 10px 8px; border-radius: 12px 0 0 12px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  min-height: 44px; padding: 10px 14px; border-radius: 12px;
   font-weight: 650; letter-spacing: 0.04em;
   display: inline-flex; align-items: center; gap: 6px;
 }

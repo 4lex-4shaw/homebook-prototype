@@ -76,7 +76,7 @@ function OwnHome() {
       {empty ? (
         <section className="card stack" data-testid="empty-home">
           <h2 style={{ margin: 0 }}>Nothing here yet</h2>
-          <p className="muted">Starts empty. Sample data stays in the demo.</p>
+          <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
             <Link className="btn btn-soft" to="/knowledge">My home</Link>
@@ -102,13 +102,13 @@ function OwnHome() {
             {waitingVisits.map((visit) => (
               <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
                 <strong>{formatRange(visit.start, visit.end)}</strong>
-                <div className="muted">Waiting on the link · {providerById(visit.spId)?.name}</div>
+                <div className="muted">Waiting on confirmation · {providerById(visit.spId)?.name}</div>
               </Link>
             ))}
             {waitingAppointments.slice(0, 3).map((appointment) => (
               <Link key={appointment.id} to="/calendar" className="card card-link">
                 <strong>{appointment.title}</strong>
-                <div className="muted">Waiting on the link · {appointment.date} · {appointment.startTime}</div>
+                <div className="muted">Waiting on confirmation · {appointment.date} · {appointment.startTime}</div>
               </Link>
             ))}
             {upcomingVisits.map((visit) => (

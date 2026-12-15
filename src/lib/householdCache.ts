@@ -15,13 +15,17 @@ export interface HomeMeta {
   phone: string;
   profileUpdatedAt: string;
   tombstones: Tombstone[];
+  /** Customer homes sync with the recovery key. Provider homes sync by membership. */
+  role?: 'customer' | 'provider';
+  spId?: string | null;
 }
 
 export function readMode(): HouseholdMode {
   try {
     const mode = localStorage.getItem(MODE_KEY);
     if (mode === 'demo') return 'demo';
-    if (mode === 'home' && readMeta()?.key) return 'home';
+    const meta = readMeta();
+    if (mode === 'home' && meta && (meta.key || (meta.role === 'provider' && meta.homeId))) return 'home';
   } catch {
     /* private mode can throw */
   }
@@ -38,8 +42,11 @@ export function readMeta(): HomeMeta | null {
     const raw = localStorage.getItem(META_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as HomeMeta;
-    if (!parsed?.key || !Array.isArray(parsed.tombstones)) return null;
+    if (!parsed || !Array.isArray(parsed.tombstones)) return null;
+    if (typeof parsed.key !== 'string') parsed.key = '';
+    if (!parsed.key && parsed.role !== 'provider') return null;
     if (typeof parsed.phone !== 'string') parsed.phone = '';
+    if (parsed.role !== 'provider') parsed.role = 'customer';
     return parsed;
   } catch {
     return null;
@@ -81,7 +88,7 @@ export function loadHomeState(): State {
     if (!raw) return emptyHomeState();
     const parsed = JSON.parse(raw) as State;
     if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return emptyHomeState();
-    parsed.persona = 'customer';
+    if (parsed.persona !== 'provider') parsed.persona = 'customer';
     if (!Array.isArray(parsed.providers)) parsed.providers = [];
     if (!Array.isArray(parsed.visits)) parsed.visits = [];
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];

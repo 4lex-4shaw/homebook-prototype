@@ -30,9 +30,9 @@ export function watchKeyboard(): void {
     document.documentElement.classList.toggle('keyboard-open', keyboard > 80);
     placeFocusedField();
   };
-  let holdActions = false;
+  let holdUntil = 0;
   const markFocused = () => {
-    const typing = (!!focusedField() || holdActions) && window.innerWidth <= 800;
+    const typing = (!!focusedField() || performance.now() < holdUntil) && window.innerWidth <= 800;
     document.documentElement.classList.toggle('field-focused', typing);
   };
   document.addEventListener('focusin', () => {
@@ -46,9 +46,14 @@ export function watchKeyboard(): void {
   document.addEventListener('pointerdown', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('.form-actions')) {
-      holdActions = true;
-      markFocused();
+    if (target.closest('button, a, .form-actions')) {
+      // Keep a bar that is already pinned until the click lands. Turning the pin on
+      // here would move the button before the click, and the tap would miss.
+      if (document.documentElement.classList.contains('field-focused') || focusedField()) {
+        holdUntil = performance.now() + 500;
+        markFocused();
+        window.setTimeout(markFocused, 520);
+      }
       return;
     }
     if (target.closest('input, textarea, select, button, a, label')) return;
@@ -56,11 +61,7 @@ export function watchKeyboard(): void {
     if (field instanceof HTMLElement) field.blur();
   });
   document.addEventListener('pointerup', () => {
-    if (!holdActions) return;
-    window.setTimeout(() => {
-      holdActions = false;
-      markFocused();
-    }, 0);
+    window.setTimeout(markFocused, 520);
   });
   viewport?.addEventListener('resize', applyInset);
   viewport?.addEventListener('scroll', applyInset);

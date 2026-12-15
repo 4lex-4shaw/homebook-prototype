@@ -232,6 +232,8 @@ export interface Message {
   createdAt: string;
   savedAsKbItemId?: string;
   proposal?: Proposal;
+  /** True until post_home_message accepts the row. Absent on messages that are not synced. */
+  pending?: boolean;
 }
 
 export interface Thread {

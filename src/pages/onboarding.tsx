@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { cleanPhone, phoneProblem } from '../lib/providers';
-import { acceptInvites, claimHome, listAccountHomes, sessionEmail, signInAccount, signOutAccount, signUpAccount, type AccountHome } from '../lib/account';
+import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
@@ -12,7 +12,7 @@ import { InstallApp } from '../components/InstallApp';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
 function HomeSwitcher() {
-  const { openKey } = useHousehold();
+  const { openAccountHome } = useHousehold();
   const navigate = useNavigate();
   const [homes, setHomes] = useState<AccountHome[]>([]);
   useEffect(() => {
@@ -35,18 +35,30 @@ function HomeSwitcher() {
     <section className="card stack">
       <h2 style={{ margin: 0 }}>Switch home</h2>
       {homes.map((home) => (
-        <button key={home.id} type="button" className="btn btn-ghost" onClick={() => void openKey(home.recovery_key).then(() => navigate('/'))}>
-          {home.name}
+        <button key={home.id} type="button" className="btn btn-ghost" onClick={() => void openAccountHome(home).then(() => navigate(home.role === 'provider' ? '/sp' : '/'))}>
+          {homeLabel(home)}
         </button>
       ))}
     </section>
   );
 }
 
+function homeLabel(home: AccountHome): string {
+  const place = home.address?.trim();
+  const role = home.role === 'provider' ? 'Provider' : 'Owner';
+  return [home.name, place, role].filter(Boolean).join(' · ');
+}
+
 export function PrivacyNote() {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    void sessionEmail().then((email) => setSignedIn(Boolean(email)));
+  }, []);
   return (
     <p className="muted">
-      Sign in to keep a home on your account. A recovery code claims a home that already exists. Voice and photos stay on this phone.
+      {signedIn
+        ? 'This home is on your account. Door codes, voice, and photos stay on the phone that saved them.'
+        : 'Sign in to keep a home on your account. A recovery link opens a home that has no account yet. Pasting a code needs you to be signed in. Door codes, voice, and photos stay on the phone that saved them.'}
     </p>
   );
 }
@@ -96,13 +108,15 @@ export function CustomerPhoneForm() {
 }
 
 export function Onboarding() {
-  const { startHome, tryDemo, openKey } = useHousehold();
+  const { startHome, tryDemo, openKey, openAccountHome } = useHousehold();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [postal, setPostal] = useState<PostalAddress>(emptyPostalAddress);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [signError, setSignError] = useState('');
+  const [claimError, setClaimError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
@@ -117,8 +131,11 @@ export function Onboarding() {
       const who = await sessionEmail();
       if (stop) return;
       setSession(who);
-      if (!who) return;
-      void acceptInvites();
+      if (!who) {
+        setHomes([]);
+        return;
+      }
+      await acceptInvites();
       try {
         setHomes(await listAccountHomes());
       } catch (caught) {
@@ -150,9 +167,9 @@ export function Onboarding() {
             onSubmit={(event) => {
               event.preventDefault();
               setBusy(true);
-              setError('');
+              setSignError('');
               void signInAccount(email, password)
-                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not sign in.'))
+                .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not sign in.'))
                 .finally(() => setBusy(false));
             }}
           >
@@ -164,7 +181,7 @@ export function Onboarding() {
               <span className="field-label">Password</span>
               <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
             </label>
-            {error ? <p className="notice">{error}</p> : null}
+            {signError ? <p className="notice">{signError}</p> : null}
             {notice ? <p className="notice">{notice}</p> : null}
             <div className="cluster">
               <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
@@ -173,17 +190,38 @@ export function Onboarding() {
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  const problem = passwordProblem(password);
+                  if (problem) {
+                    setSignError(problem);
+                    return;
+                  }
                   setBusy(true);
-                  setError('');
+                  setSignError('');
                   void signUpAccount(email, password)
                     .then((message) => setNotice(message))
-                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not create the account.'))
+                    .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not create the account.'))
                     .finally(() => setBusy(false));
                 }}
               >
                 Create account
               </button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={busy || !email.trim()}
+                onClick={() => {
+                  setBusy(true);
+                  setSignError('');
+                  void requestPasswordReset(email)
+                    .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
+                    .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Forgot password
+              </button>
             </div>
+            <p className="faint">Passwords need at least {MIN_PASSWORD_LENGTH} characters. The project email service sends the reset link.</p>
           </form>
         ) : null}
         {session ? (
@@ -196,10 +234,12 @@ export function Onboarding() {
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
-                  void openKey(home.recovery_key).then(() => navigate('/'));
+                  void openAccountHome(home)
+                    .then(() => navigate(home.role === 'provider' ? '/sp' : '/'))
+                    .catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not open that home.'));
                 }}
               >
-                {home.name}
+                {homeLabel(home)}
               </button>
             ))}
             <button className="btn btn-soft" type="button" onClick={() => void signOutAccount()}>Sign out</button>
@@ -345,16 +385,31 @@ export function Onboarding() {
           onSubmit={(event) => {
             event.preventDefault();
             setBusy(true);
-            setError('');
-            if (!session) {
-              setError('Sign in, then claim the recovery code.');
+            setClaimError('');
+            const trimmed = code.trim();
+            if (!trimmed) {
+              setClaimError('Paste a recovery code.');
               setBusy(false);
               return;
             }
-            void claimHome(normalizeKey(code))
-              .then(() => openKey(code))
-              .then(() => navigate('/'))
-              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That code didn’t open a home.'))
+            if (!keyOk(normalizeKey(trimmed))) {
+              setClaimError('That recovery code doesn’t look right.');
+              setBusy(false);
+              return;
+            }
+            if (!session) {
+              setClaimError('Sign in, then claim the recovery code.');
+              setBusy(false);
+              return;
+            }
+            const already = homes.some((home) => home.recovery_key === normalizeKey(trimmed));
+            void claimHome(normalizeKey(trimmed))
+              .then(() => openKey(trimmed))
+              .then(() => {
+                if (already) setNotice('This home is already on your account.');
+                navigate('/');
+              })
+              .catch((caught: unknown) => setClaimError(caught instanceof Error ? caught.message : 'That code didn’t open a home.'))
               .finally(() => setBusy(false));
           }}
         >
@@ -369,6 +424,7 @@ export function Onboarding() {
               placeholder="Paste a code from another phone"
             />
           </label>
+          {claimError ? <p className="notice">{claimError}</p> : null}
           <button className="btn btn-soft" type="submit" disabled={busy}>
             {busy ? 'Opening…' : 'Open my home'}
           </button>
@@ -424,7 +480,7 @@ export function RecoverPage() {
 }
 
 export function BackupPage() {
-  const { demo, recoveryKey, syncLabel, syncWarning, deleteHome, leaveDemo, name } = useHousehold();
+  const { demo, recoveryKey, syncLabel, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -440,6 +496,21 @@ export function BackupPage() {
           <h1 className="page-title">This is the sample apartment</h1>
           <p className="lede">Sample people and notes. They stay on this phone and are not backed up.</p>
         </header>
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>Sounds and haptics</h2>
+          <p className="muted">A quiet tick for navigation, a different tone when something is saved or refused.</p>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              const next = !muted;
+              setFeedbackMuted(next);
+              setMuted(next);
+            }}
+          >
+            {muted ? 'Turn sounds on' : 'Mute sounds and haptics'}
+          </button>
+        </section>
         <button
           className="btn"
           type="button"
@@ -470,16 +541,40 @@ export function BackupPage() {
         <p className="kicker">Back up</p>
         <h1 className="page-title">Open this home on another phone</h1>
         <p className="lede">
-          Save the link. Open it on the other phone, or paste the code.
+          {recoveryKey
+            ? 'Save the recovery link. On another phone, open that link. If this home is on an account, sign in there too. Pasting the code needs a signed-in account.'
+            : 'This home is shared with you. The recovery code stays with the customer.'}
         </p>
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
       </header>
-      <section className="card stack" id="your-phone">
-        <h2 style={{ margin: 0 }}>Your phone</h2>
-        <CustomerPhoneForm />
-      </section>
+      {recoveryKey ? (
+        <section className="card stack" id="your-phone">
+          <h2 style={{ margin: 0 }}>Your phone</h2>
+          <CustomerPhoneForm />
+        </section>
+      ) : null}
       <section className="card stack">
+        <h2 style={{ margin: 0 }}>Account</h2>
+        <div className="cluster">
+          <button className="btn btn-ghost" type="button" onClick={() => { closeHome(); navigate('/'); }}>
+            All homes
+          </button>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => {
+              void signOutAccount().finally(() => {
+                closeHome();
+                navigate('/');
+              });
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </section>
+      {recoveryKey ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Recovery code</h2>
         <p className="recovery-code" data-testid="recovery-code">
           {recoveryKey ? formatKey(recoveryKey) : 'The code appears once this phone has a home.'}
@@ -494,12 +589,17 @@ export function BackupPage() {
         </div>
         {copied ? <p className="muted">{copied}</p> : null}
         {link ? <p className="faint">Treat the link like a password.</p> : null}
-      </section>
+      </section> : (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>Shared with you</h2>
+          <p className="muted">The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.</p>
+        </section>
+      )}
       <HomeSwitcher />
       <section className="card stack">
         <h2 style={{ margin: 0 }}>What is saved</h2>
         <PrivacyNote />
-        <p className="muted">Voice stays here. Type a note to keep the words.</p>
+        <p className="muted">Door codes, voice, and photos stay on the phone that saved them. The words of a door code are not in the backup.</p>
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Sounds and haptics</h2>
@@ -516,7 +616,7 @@ export function BackupPage() {
           {muted ? 'Turn sounds on' : 'Mute sounds and haptics'}
         </button>
       </section>
-      <section className="card stack">
+      {recoveryKey ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
         <p className="muted">Removes the server copy and this phone’s copy. The demo is left alone.</p>
         {error ? <p className="notice">{error}</p> : null}
@@ -548,7 +648,44 @@ export function BackupPage() {
             Delete my home
           </button>
         )}
-      </section>
+      </section> : null}
+    </div>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [done, setDone] = useState(false);
+  return (
+    <div className="onboard">
+      <form
+        className="onboard-card card stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const problem = passwordProblem(password);
+          if (problem) {
+            setMessage(problem);
+            return;
+          }
+          void updatePassword(password)
+            .then(() => {
+              setDone(true);
+              setMessage('Password updated. Sign in with the new one.');
+            })
+            .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not update the password.'));
+        }}
+      >
+        <p className="kicker">Homebook</p>
+        <h1 className="page-title">Choose a new password</h1>
+        <p className="muted">Use the link from the reset email. This page sets the password for the account that link signed in.</p>
+        <label className="field">
+          <span className="field-label">New password</span>
+          <input type="password" value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} required />
+        </label>
+        {message ? <p className="notice">{message}</p> : null}
+        {done ? <Link className="btn" to="/">Continue</Link> : <button className="btn" type="submit">Update password</button>}
+      </form>
     </div>
   );
 }

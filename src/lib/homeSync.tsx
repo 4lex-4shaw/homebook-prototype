@@ -1,11 +1,46 @@
 import { useEffect, useRef } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
-import { chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState, resolvedHomePhone } from './household';
+import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState, resolvedHomePhone } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
-import { homeCreate, homePull, homePush } from './householdRemote';
+import { mergeRemoteMessages, publishHomeMessage, pullHomeMessages } from './homeMessages';
+import { homeCreate, homePull, homePush, providerPull } from './householdRemote';
 import { useStore } from './store';
 import type { State } from './types';
+
+async function absorbMessages(state: State): Promise<State> {
+  const pulled = await pullHomeMessages();
+  if (!pulled.ok) return state;
+  const messages = mergeRemoteMessages(state.messages, pulled.messages);
+  const same = messages.length === state.messages.length && messages.every((message, index) => {
+    const current = state.messages[index];
+    return current?.id === message.id && current.body === message.body && Boolean(current.pending) === Boolean(message.pending);
+  });
+  if (same) return state;
+  return { ...state, messages };
+}
+
+async function deliverPending(state: State): Promise<State> {
+  let next = state;
+  for (const message of state.messages) {
+    if (!message.pending) continue;
+    const thread = next.threads.find((row) => row.id === message.threadId);
+    if (!thread) continue;
+    const result = await publishHomeMessage({
+      id: message.id,
+      threadId: message.threadId,
+      spId: thread.spId,
+      from: message.from,
+      body: message.body,
+    });
+    if (result !== 'sent') continue;
+    next = {
+      ...next,
+      messages: next.messages.map((row) => (row.id === message.id ? { ...row, pending: false } : row)),
+    };
+  }
+  return next;
+}
 
 export function HomeSync() {
   const { state, replaceState } = useStore();
@@ -30,52 +65,93 @@ export function HomeSync() {
       do {
         again.current = false;
         const meta = readMeta();
-        if (!meta?.key) return;
-        const settled = await settleConfirmations(meta.key, stateRef.current);
-        if (settled !== stateRef.current) {
-          stateRef.current = settled;
-          skip.current = true;
-          replaceState(settled);
-        }
-        const created = await homeCreate(meta.key, meta.name, meta.address);
-        const now = new Date().toISOString();
-        const tombs = readMeta()?.tombstones ?? [];
-        const built = recordsFromState(stateRef.current, tombs, now);
-        for (const chunk of chunkRecords(built.records)) {
-          await homePush(meta.key, chunk, {
-            name: meta.name,
-            address: meta.address,
-            phone: meta.phone ?? '',
-            updated_at: meta.profileUpdatedAt,
-          });
-        }
-        forgetTombstones(tombs);
-        const pulled = await homePull(meta.key);
-        const latest = readMeta() ?? meta;
-        const base = stateRef.current;
-        const merged = mergeHousehold(base, pulled.records, latest.tombstones);
-        if (homeSignature(merged) !== homeSignature(base)) {
-          skip.current = true;
-          replaceState(merged);
-        }
-        if (Date.parse(pulled.home.updated_at) > Date.parse(latest.profileUpdatedAt)) {
-          const phone = resolvedHomePhone(pulled.home, latest.phone);
+        if (!meta || (!meta.key && meta.role !== 'provider')) return;
+        if (meta.role === 'provider') {
+          if (!meta.homeId) return;
+          const pulled = await providerPull(meta.homeId);
+          let next = applyProviderView(stateRef.current, pulled.records);
+          next = await absorbMessages(next);
+          next = await deliverPending(next);
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
+            skip.current = true;
+            stateRef.current = next;
+            replaceState(next);
+          }
+          const phone = resolvedHomePhone(pulled.home, meta.phone);
           writeMeta({
-            ...latest,
-            homeId: created.id,
+            ...meta,
             name: pulled.home.name,
             address: pulled.home.address,
             phone,
             profileUpdatedAt: pulled.home.updated_at,
           });
           setProfile(pulled.home.name, pulled.home.address, phone);
-        } else if (!latest.homeId) {
+          setSync('backed-up');
+          continue;
+        }
+        const before = stateRef.current;
+        const hadLocal =
+          before.providers.length + before.items.length + before.visits.length + before.appointments.length > 0
+          || (readMeta()?.tombstones.length ?? 0) > 0;
+        let latest = readMeta() ?? meta;
+        if (!latest.homeId) {
+          const created = await homeCreate(latest.key, latest.name, latest.address);
           writeMeta({ ...latest, homeId: created.id });
+          latest = readMeta() ?? { ...latest, homeId: created.id };
+        }
+        const pulled = await homePull(latest.key);
+        let next = mergeHousehold(before, pulled.records, latest.tombstones);
+        if (homeSignature(next) !== homeSignature(before)) {
+          skip.current = true;
+          stateRef.current = next;
+          replaceState(next);
+        }
+        const settled = await settleConfirmations(latest.key, stateRef.current);
+        if (settled !== stateRef.current) {
+          next = settled;
+          stateRef.current = settled;
+          skip.current = true;
+          replaceState(settled);
+        }
+        next = await absorbMessages(stateRef.current);
+        next = await deliverPending(next);
+        if (next !== stateRef.current) {
+          stateRef.current = next;
+          skip.current = true;
+          replaceState(next);
+        }
+        const now = new Date().toISOString();
+        const tombs = readMeta()?.tombstones ?? [];
+        const confirmChanged = settled !== before;
+        const built = recordsFromState(stateRef.current, tombs, now);
+        if (hadLocal || confirmChanged || tombs.length > 0) {
+          for (const chunk of chunkRecords(built.records)) {
+            await homePush(latest.key, chunk, {
+              name: latest.name,
+              address: latest.address,
+              phone: latest.phone ?? '',
+              updated_at: latest.profileUpdatedAt,
+            });
+          }
+          forgetTombstones(tombs);
+        }
+        if (Date.parse(pulled.home.updated_at) > Date.parse(latest.profileUpdatedAt)) {
+          const phone = resolvedHomePhone(pulled.home, latest.phone);
+          writeMeta({
+            ...latest,
+            homeId: pulled.home.id,
+            name: pulled.home.name,
+            address: pulled.home.address,
+            phone,
+            profileUpdatedAt: pulled.home.updated_at,
+          });
+          setProfile(pulled.home.name, pulled.home.address, phone);
         }
         setSync('backed-up', built.skippedLarge ? 'A very long note stayed on this phone. Photos stay on this phone too.' : '');
       } while (again.current);
-    } catch {
-      setSync('offline');
+    } catch (caught) {
+      const message = caught instanceof Error ? friendlyHomeError(caught.message) : '';
+      setSync('offline', message);
     } finally {
       running.current = false;
     }
@@ -87,13 +163,27 @@ export function HomeSync() {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
     }, 45_000);
+    const messages = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || running.current) return;
+      void absorbMessages(stateRef.current).then(async (next) => {
+        const delivered = await deliverPending(next);
+        if (delivered === stateRef.current) return;
+        skip.current = true;
+        stateRef.current = delivered;
+        replaceState(delivered);
+      });
+    }, 8_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
+    const onOnline = () => void syncNow.current();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(messages);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
     };
   }, [mode]);
 

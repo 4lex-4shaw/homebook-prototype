@@ -6,7 +6,6 @@ import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';
 import '@fontsource/manrope/700.css';
-import 'leaflet/dist/leaflet.css';
 import App from './App';
 import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
