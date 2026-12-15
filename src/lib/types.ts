@@ -232,8 +232,10 @@ export interface Message {
   createdAt: string;
   savedAsKbItemId?: string;
   proposal?: Proposal;
-  /** True until post_home_message accepts the row. Absent on messages that are not synced. */
+  /** True until post_home_message accepts the row. Absent on messages that are not synced. False once the server has the row. */
   pending?: boolean;
+  /** Why a home-mode message is still only on this device. */
+  sendError?: string;
 }
 
 export interface Thread {

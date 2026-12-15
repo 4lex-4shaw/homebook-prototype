@@ -30,8 +30,6 @@ export function packetSave(input: { name: string; noteCount: number }): { ok: tr
 export const CONFIRM_ON_PHONE =
   'Waiting for them to confirm in Homebook. Nothing was texted.';
 
-export const MESSAGE_SAVED_ON_PHONE = 'Saved in this inbox.';
-
 /**
  * Desktop grid: a banner must span both columns. Otherwise it takes column 1,
  * the sidebar takes the content column, and the page drops below the fold.

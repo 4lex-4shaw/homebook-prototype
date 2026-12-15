@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { passwordProblem } from './account';
 import { csvCell } from './csv';
 import { friendlyHomeError } from './household';
-import { inviteNotice, mergeRemoteMessages } from './homeMessages';
+import { inviteSentence, mergeRemoteMessages, type InviteEmailResult } from './homeMessages';
 import type { Message } from './types';
 
 describe('security helpers', () => {
@@ -29,10 +29,13 @@ describe('security helpers', () => {
     expect(passwordProblem('abcdefgh')).toBeNull();
   });
 
-  it('does not claim an invite email was sent', () => {
-    expect(inviteNotice('a@b.co', 'invited')).toMatch(/did not email/);
-    expect(inviteNotice('a@b.co', 'already_member')).toMatch(/already on this home/);
-    expect(inviteNotice('a@b.co', 'already_invited')).toMatch(/did not send an email/);
+  it('reports whether the invite email was sent', () => {
+    const sent: InviteEmailResult = { ok: true, status: 'invited', error: '', account: 'created' };
+    const failed: InviteEmailResult = { ok: false, status: 'failed', error: 'rate limit exceeded', account: 'none' };
+    expect(inviteSentence('Ana', 'a@b.co', sent)).toMatch(/emailed a@b.co/);
+    expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/could not email a@b.co/);
+    expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/rate limit exceeded/);
+    expect(inviteSentence('Ana', 'a@b.co', { ok: true, status: 'already_member', error: '', account: 'existing' })).toMatch(/already has access/);
   });
 
   it('keeps an unsent message pending when the server does not have it', () => {
@@ -78,5 +81,35 @@ describe('member access migration', () => {
     expect(grants).toContain('force_reviewer_email');
     expect(grants).toContain('drop table public.app_reviewers');
     expect(grants).toContain('limit_feedback_insert');
+  });
+});
+
+describe('message delivery', () => {
+  const delivery = readFileSync(new URL('../../supabase/migrations/20261215234500_message_delivery.sql', import.meta.url), 'utf8');
+  const invite = readFileSync(new URL('../../supabase/functions/invite-provider/index.ts', import.meta.url), 'utf8');
+  const client = readFileSync(new URL('./homeMessages.ts', import.meta.url), 'utf8');
+
+  it('stores a customer message only after an invite email or a provider membership', () => {
+    expect(delivery).toContain('provider not invited');
+    expect(delivery).toContain('email_sent_at is not null');
+    expect(delivery).toContain('p_role is ignored');
+    expect(delivery).toContain('author_user_id');
+    expect(delivery).toContain("m.role = 'provider' and m.sp_id is not null and m.sp_id = home_messages.sp_id");
+    expect(delivery).toContain('grant select on table household.home_messages to authenticated');
+    expect(delivery).not.toContain('grant select on table household.home_messages to anon');
+    expect(delivery).toContain('supabase_realtime');
+    expect(delivery).toContain("is distinct from 'service_role'");
+    expect(delivery).not.toContain('recovery_key');
+  });
+
+  it('sends Auth email from the function environment and not from the client', () => {
+    expect(invite).toContain('inviteUserByEmail');
+    expect(invite).toContain('signInWithOtp');
+    expect(invite).toContain('https://4lex-4shaw.github.io/homebook-prototype/?next=invite');
+    expect(invite).toContain("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')");
+    expect(invite).not.toMatch(/eyJ[A-Za-z0-9_-]{20,}/);
+    expect(client).toContain("functions.invoke('invite-provider'");
+    expect(client).not.toContain('inviteUserByEmail');
+    expect(client).not.toContain('SERVICE_ROLE');
   });
 });

@@ -10,10 +10,11 @@ import { effective, extractThemes } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
-import { formatRange, money, uid, upcomingDays } from '../lib/time';
+import { formatMessageTime, formatRange, money, uid, upcomingDays } from '../lib/time';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { conversationFor } from '../lib/inbox';
-import { isIos, smsHref } from '../lib/sms';
+import { deliverUnsent, deliveryWord } from '../lib/homeMessages';
+import { ThreadAccess } from './ThreadAccess';
 import { firstContactProfile } from '../lib/inviteProfile';
 import {
   CATEGORIES,
@@ -30,7 +31,7 @@ import {
   type Visit,
 } from '../lib/types';
 import { asset } from '../lib/links';
-import { CONFIRM_ON_PHONE, MESSAGE_SAVED_ON_PHONE } from '../lib/honest';
+import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 
 export function AudienceTags({ audience }: { audience: Audience[] }) {
@@ -704,7 +705,7 @@ export function SaveOffer({ message }: { message: Message }) {
 }
 
 export function ThreadView({ threadId }: { threadId: string }) {
-  const { state, sendMessage } = useStore();
+  const { state, sendMessage, markDelivery } = useStore();
   const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
@@ -732,17 +733,21 @@ export function ThreadView({ threadId }: { threadId: string }) {
           </p>
         </div>
       </div>
+      {demo ? null : <ThreadAccess provider={provider} />}
       <div className="stack">
         {messages.map((message) => {
           const mine = message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
+          const status = deliveryWord(message, !demo);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>
                 {message.body}
                 <span className="meta">
+                  <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+                  {' · '}
                   {message.from === 'customer' ? (demo ? 'Alex' : name || 'You') : provider.name.split(' ')[0]}
-                  {message.pending ? ' · Not sent yet' : ''}
+                  {status ? ` · ${status}` : ''}
                 </span>
               </div>
               {saved ? (
@@ -761,16 +766,17 @@ export function ThreadView({ threadId }: { threadId: string }) {
         className="composer"
         onSubmit={(event) => {
           event.preventDefault();
-          const id = sendMessage(thread?.id ?? threadId, text);
-          if (!id) return;
-          const href = provider.phone ? smsHref(provider.phone, text.trim(), isIos()) : '';
+          const message = sendMessage(thread?.id ?? threadId, text);
+          if (!message) return;
           setText('');
-          if (href) {
-            deliverYesRequest(href);
-            toast(MESSAGE_SAVED_ON_PHONE);
+          if (demo) {
+            toast('Saved in this inbox.');
             return;
           }
-          toast('Saved in this inbox.');
+          void deliverUnsent({ provider, messages: [message] }).then((result) => {
+            markDelivery(result.updates);
+            toast(result.notice || (result.updates.some((row) => !row.pending) ? 'Sent.' : 'Only on this device.'));
+          });
         }}
       >
         <Field label={state.persona === 'customer' ? `Message ${provider.name.split(' ')[0]}` : 'Reply to Alex'}>

@@ -65,10 +65,17 @@ export async function listAccountHomes(): Promise<AccountHome[]> {
   return Array.isArray(data) ? (data as AccountHome[]) : [];
 }
 
-export async function acceptInvites(): Promise<void> {
+export interface AcceptedInvite {
+  home_id: string;
+  sp_id: string | null;
+}
+
+export async function acceptInvites(): Promise<AcceptedInvite[]> {
   const { data } = await supabase.auth.getSession();
-  if (!data.session) return;
-  await supabase.rpc('accept_invites');
+  if (!data.session) return [];
+  const result = await supabase.rpc('accept_invites');
+  if (result.error || !Array.isArray(result.data)) return [];
+  return result.data as AcceptedInvite[];
 }
 
 export async function claimHome(key: string): Promise<void> {

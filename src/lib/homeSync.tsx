@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState, resolvedHomePhone } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
-import { mergeRemoteMessages, publishHomeMessage, pullHomeMessages } from './homeMessages';
+import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
+import { supabase } from './supabaseClient';
 import { homeCreate, homePull, homePush, providerPull } from './householdRemote';
 import { useStore } from './store';
 import type { State } from './types';
@@ -14,7 +15,10 @@ async function absorbMessages(state: State): Promise<State> {
   const messages = mergeRemoteMessages(state.messages, pulled.messages);
   const same = messages.length === state.messages.length && messages.every((message, index) => {
     const current = state.messages[index];
-    return current?.id === message.id && current.body === message.body && Boolean(current.pending) === Boolean(message.pending);
+    return current?.id === message.id
+      && current.body === message.body
+      && Boolean(current.pending) === Boolean(message.pending)
+      && (current.sendError ?? '') === (message.sendError ?? '');
   });
   if (same) return state;
   return { ...state, messages };
@@ -22,21 +26,32 @@ async function absorbMessages(state: State): Promise<State> {
 
 async function deliverPending(state: State): Promise<State> {
   let next = state;
-  for (const message of state.messages) {
-    if (!message.pending) continue;
+  const groups = new Map<string, State['messages']>();
+  for (const message of next.messages) {
+    if (message.pending === false || message.id.startsWith('sent-')) continue;
     const thread = next.threads.find((row) => row.id === message.threadId);
     if (!thread) continue;
-    const result = await publishHomeMessage({
-      id: message.id,
-      threadId: message.threadId,
-      spId: thread.spId,
-      from: message.from,
-      body: message.body,
+    const list = groups.get(thread.spId) ?? [];
+    list.push(message);
+    groups.set(thread.spId, list);
+  }
+  for (const [spId, messages] of groups) {
+    const provider = next.providers.find((row) => row.id === spId);
+    if (!provider) continue;
+    const result = await deliverUnsent({ provider, messages });
+    if (result.updates.length === 0) continue;
+    const byId = new Map(result.updates.map((row) => [row.id, row]));
+    const changed = next.messages.some((message) => {
+      const update = byId.get(message.id);
+      return update && (message.pending !== update.pending || (message.sendError ?? '') !== update.sendError);
     });
-    if (result !== 'sent') continue;
+    if (!changed) continue;
     next = {
       ...next,
-      messages: next.messages.map((row) => (row.id === message.id ? { ...row, pending: false } : row)),
+      messages: next.messages.map((message) => {
+        const update = byId.get(message.id);
+        return update ? { ...message, pending: update.pending, sendError: update.sendError || undefined } : message;
+      }),
     };
   }
   return next;
@@ -45,6 +60,7 @@ async function deliverPending(state: State): Promise<State> {
 export function HomeSync() {
   const { state, replaceState } = useStore();
   const { mode, setSync, setProfile, profileTick } = useHousehold();
+  const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
   const skip = useRef(false);
@@ -87,6 +103,7 @@ export function HomeSync() {
           });
           setProfile(pulled.home.name, pulled.home.address, phone);
           setSync('backed-up');
+          setHomeListen(meta.homeId);
           continue;
         }
         const before = stateRef.current;
@@ -135,6 +152,7 @@ export function HomeSync() {
           }
           forgetTombstones(tombs);
         }
+        setHomeListen(latest.homeId);
         if (Date.parse(pulled.home.updated_at) > Date.parse(latest.profileUpdatedAt)) {
           const phone = resolvedHomePhone(pulled.home, latest.phone);
           writeMeta({
@@ -163,16 +181,6 @@ export function HomeSync() {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
     }, 45_000);
-    const messages = window.setInterval(() => {
-      if (document.visibilityState !== 'visible' || running.current) return;
-      void absorbMessages(stateRef.current).then(async (next) => {
-        const delivered = await deliverPending(next);
-        if (delivered === stateRef.current) return;
-        skip.current = true;
-        stateRef.current = delivered;
-        replaceState(delivered);
-      });
-    }, 8_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
@@ -181,7 +189,6 @@ export function HomeSync() {
     window.addEventListener('online', onOnline);
     return () => {
       window.clearInterval(timer);
-      window.clearInterval(messages);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
     };
@@ -191,6 +198,33 @@ export function HomeSync() {
     if (mode !== 'home' || profileTick === 0) return;
     void syncNow.current();
   }, [mode, profileTick]);
+
+  useEffect(() => {
+    if (mode !== 'home' || !homeListen) return;
+    let stop = false;
+    const apply = () => {
+      if (stop || running.current) return;
+      void absorbMessages(stateRef.current).then(async (next) => {
+        const delivered = await deliverPending(next);
+        if (stop || delivered === stateRef.current) return;
+        skip.current = true;
+        stateRef.current = delivered;
+        replaceState(delivered);
+      });
+    };
+    const channel = supabase
+      .channel(`home-messages-${homeListen}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'household', table: 'home_messages', filter: `home_id=eq.${homeListen}` },
+        () => apply(),
+      )
+      .subscribe();
+    return () => {
+      stop = true;
+      void supabase.removeChannel(channel);
+    };
+  }, [mode, homeListen, replaceState]);
 
   useEffect(() => {
     if (mode !== 'home') {

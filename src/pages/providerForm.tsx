@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
+import { useHousehold } from '../lib/householdContext';
+import { inviteProviderNow } from '../lib/homeMessages';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
 import { TRADES, tradeFromKind, type ProviderDraft } from '../lib/providers';
@@ -11,6 +13,7 @@ export function ProviderFormPage() {
   const { spId = '' } = useParams();
   const isNew = !spId || spId === 'new';
   const { state, saveProvider, removeProvider } = useStore();
+  const { demo } = useHousehold();
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
@@ -51,8 +54,17 @@ export function ProviderFormPage() {
             return;
           }
           markSubmit(event, 'success');
-          toast(isNew ? 'Provider added' : 'Provider updated');
-          navigate(`/providers/${result.id}`);
+          const previousEmail = existing?.email ?? '';
+          const emailChanged = (result.provider.email ?? '') !== previousEmail;
+          const finish = (sentence: string) => {
+            toast(sentence);
+            navigate(`/providers/${result.id}`);
+          };
+          if (!demo && result.provider.email && (isNew || emailChanged)) {
+            void inviteProviderNow(result.provider, false).then(finish);
+            return;
+          }
+          finish(isNew ? 'Provider added' : 'Provider updated');
         }}
       >
         <label className="field">

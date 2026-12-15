@@ -265,7 +265,8 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 
 .bubble { max-width: min(100%, 520px); padding: 10px 12px; border-radius: 16px; background: white; border: 1px solid var(--line); }
 .bubble.mine { margin-left: auto; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.bubble .meta { display: block; margin-top: 6px; font-size: 12px; color: var(--faint); }
+.bubble .meta { display: block; margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--faint); }
+.bubble time { white-space: nowrap; }
 .bubble.mine .meta { color: rgba(246, 241, 231, 0.75); }
 .composer { display: grid; gap: 8px; }
 .hint { margin: 0; color: var(--accent); font-size: 14px; }

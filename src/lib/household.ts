@@ -74,6 +74,11 @@ export function recoveryLink(key: string): string {
 
 export function friendlyHomeError(message: string): string {
   const text = message.toLowerCase();
+  if (text.includes('provider not invited')) return 'This person has not been invited, so the message stayed on this device.';
+  if (text.includes('provider has no email')) return 'Add an email for this person. The message stayed on this device.';
+  if (text.includes('provider not found')) return 'That provider is not on the server yet. The message stayed on this device.';
+  if (text.includes('email does not match')) return 'That email does not match the one saved for this person.';
+  if (text.includes('claim this home') || text.includes('not a member')) return 'Claim this home while you are signed in. The message stayed on this device.';
   if (text.includes('sign in first')) return 'Sign in, then try again.';
   if (text.includes('not allowed')) return 'Only the home owner can do that.';
   if (text.includes('already belongs')) {
