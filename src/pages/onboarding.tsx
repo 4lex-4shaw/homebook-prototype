@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
-import { homeCreate } from '../lib/householdRemote';
+import { homeCreate, homePush } from '../lib/householdRemote';
+import { cleanPhone, phoneProblem } from '../lib/providers';
 import { acceptInvites, claimHome, listAccountHomes, sessionEmail, signInAccount, signOutAccount, signUpAccount, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
@@ -50,13 +51,59 @@ export function PrivacyNote() {
   );
 }
 
+export function CustomerPhoneForm() {
+  const { phone, savePhone } = useHousehold();
+  const [value, setValue] = useState(phone);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setValue(phone);
+  }, [phone]);
+
+  return (
+    <form
+      className="stack"
+      onKeyDown={onFormKeyDown}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const problem = savePhone(value);
+        setError(problem);
+        setSaved(!problem);
+      }}
+    >
+      <label className="field">
+        <span className="field-label">Phone</span>
+        <input
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={value}
+          maxLength={40}
+          placeholder="917-555-0100"
+          data-testid="customer-phone"
+          onChange={(event) => {
+            setValue(event.target.value);
+            setSaved(false);
+          }}
+        />
+      </label>
+      {error ? <p className="notice">{error}</p> : null}
+      {saved ? <p className="muted">Phone saved.</p> : null}
+      <FormActions label="Save phone" />
+    </form>
+  );
+}
+
 export function Onboarding() {
   const { startHome, tryDemo, openKey } = useHousehold();
   const navigate = useNavigate();
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [postal, setPostal] = useState<PostalAddress>(emptyPostalAddress);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -166,13 +213,22 @@ export function Onboarding() {
             event.preventDefault();
             const problem = postalAddressError(postal);
             if (problem) {
+              setPhoneError('');
               setError(problem);
               return;
             }
+            const phoneClean = cleanPhone(phone);
+            const phoneIssue = phoneProblem(phoneClean);
+            if (phoneIssue) {
+              setError('');
+              setPhoneError(phoneIssue);
+              return;
+            }
+            setPhoneError('');
             const address = formatPostalAddress(postal);
             if (!session) {
               try {
-                startHome({ name, address });
+                startHome({ name, address, phone: phoneClean });
                 navigate('/');
               } catch (caught) {
                 setError(caught instanceof Error ? caught.message : 'Add a name or an address.');
@@ -181,9 +237,14 @@ export function Onboarding() {
             }
             setBusy(true);
             const key = generateHouseholdKey();
-            void homeCreate(key, name.trim() || address, address)
+            const label = name.trim() || address;
+            const now = new Date().toISOString();
+            void homeCreate(key, label, address)
+              .then(() => (phoneClean
+                ? homePush(key, [], { name: label, address, phone: phoneClean, updated_at: now })
+                : undefined))
               .then(() => claimHome(key))
-              .then(() => openKey(key))
+              .then(() => openKey(key, phoneClean))
               .then(() => navigate('/'))
               .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not start the home.'))
               .finally(() => setBusy(false));
@@ -244,6 +305,22 @@ export function Onboarding() {
               />
             </label>
           </div>
+          <label className="field">
+            <span className="field-label">Phone</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              maxLength={40}
+              placeholder="917-555-0100"
+              onChange={(event) => {
+                setPhone(event.target.value);
+                setPhoneError('');
+              }}
+            />
+          </label>
+          {phoneError ? <p className="notice">{phoneError}</p> : null}
           {error ? <p className="notice">{error}</p> : null}
           <FormActions label="Start my home" />
         </form>
@@ -398,6 +475,10 @@ export function BackupPage() {
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
       </header>
+      <section className="card stack" id="your-phone">
+        <h2 style={{ margin: 0 }}>Your phone</h2>
+        <CustomerPhoneForm />
+      </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Recovery code</h2>
         <p className="recovery-code" data-testid="recovery-code">

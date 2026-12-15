@@ -1,6 +1,8 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
+import { telHref } from '../lib/providers';
+import { CustomerPhoneForm } from './onboarding';
 import { countPhotos, splitPacket, themesFor } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
@@ -21,7 +23,7 @@ export function CustomerHome() {
 
 function OwnHome() {
   const { state } = useStore();
-  const { name, address, syncLabel, syncWarning } = useHousehold();
+  const { name, address, phone, syncLabel, syncWarning } = useHousehold();
   const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
   const upcomingVisits = state.visits
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
@@ -38,6 +40,11 @@ function OwnHome() {
         </p>
         <h1 className="page-title">{name || 'Your home'}</h1>
         <p className="lede">{address || 'Add a person, a note, or a visit.'}</p>
+        {phone ? (
+          <p className="lede">
+            <a href={telHref(phone)} data-testid="customer-phone-display">{phone}</a>
+          </p>
+        ) : null}
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
         <div className="cluster" style={{ marginTop: 14 }}>
@@ -54,6 +61,10 @@ function OwnHome() {
             Back up
           </Link>
         </div>
+      </section>
+      <section className="card stack" id="your-phone">
+        <h2 style={{ margin: 0 }}>Your phone</h2>
+        <CustomerPhoneForm />
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>My home</h2>

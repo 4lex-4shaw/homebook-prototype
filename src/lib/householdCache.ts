@@ -12,6 +12,7 @@ export interface HomeMeta {
   homeId: string | null;
   name: string;
   address: string;
+  phone: string;
   profileUpdatedAt: string;
   tombstones: Tombstone[];
 }
@@ -38,6 +39,7 @@ export function readMeta(): HomeMeta | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as HomeMeta;
     if (!parsed?.key || !Array.isArray(parsed.tombstones)) return null;
+    if (typeof parsed.phone !== 'string') parsed.phone = '';
     return parsed;
   } catch {
     return null;

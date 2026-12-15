@@ -4,7 +4,7 @@ import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { applyYes, confirmationPreview, confirmationYes, type ConfirmationPreview } from '../lib/confirmVisit';
 import { useHousehold } from '../lib/householdContext';
 import { stateFromInvite } from '../lib/inviteProfile';
-import { TRADES } from '../lib/providers';
+import { phoneProblem, TRADES } from '../lib/providers';
 import { useOptionalStore } from '../lib/store';
 import type { InviteProfile, PreferredContact, TradeId } from '../lib/types';
 
@@ -72,8 +72,20 @@ export function ConfirmYesPage() {
       return;
     }
     const opened = stateFromInvite(profile);
+    if (profile.role === 'customer') {
+      const phoneIssue = phoneProblem(profile.phone);
+      if (phoneIssue) {
+        setError(phoneIssue);
+        return;
+      }
+    }
     try {
-      startHome({ name: opened.name || profile.name, address: opened.address, initial: opened.state });
+      startHome({
+        name: opened.name || profile.name,
+        address: opened.address,
+        phone: profile.role === 'customer' ? profile.phone : '',
+        initial: opened.state,
+      });
       window.location.hash = opened.providerId ? `#/providers/${opened.providerId}` : '#/';
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not open Homebook.');
@@ -173,7 +185,7 @@ function ProfilePrompt({
       )}
       <label className="field">
         <span className="field-label">Phone</span>
-        <input value={profile.phone} inputMode="tel" onChange={(event) => set({ phone: event.target.value })} />
+        <input type="tel" inputMode="tel" autoComplete="tel" maxLength={40} value={profile.phone} onChange={(event) => set({ phone: event.target.value })} placeholder="917-555-0100" />
       </label>
       <label className="field">
         <span className="field-label">Email</span>

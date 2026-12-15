@@ -8,6 +8,7 @@ import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, HOME_CLIENT_ID, alex, clientById, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
+import { telHref } from '../lib/providers';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
@@ -131,7 +132,7 @@ export function VisitPage() {
   const { state, requestReschedule, cancelVisit, markCompleted } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
-  const { demo, name, address } = useHousehold();
+  const { demo, name, address, phone } = useHousehold();
   const visit = state.visits.find((row) => row.id === id);
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
@@ -149,7 +150,7 @@ export function VisitPage() {
         cityLine: '',
         lat: 0,
         lng: 0,
-        phone: '',
+        phone,
         accessNote: '',
         fullKnowledgeBase: true,
       }
@@ -185,6 +186,7 @@ export function VisitPage() {
         <div>
           {client.address}, {client.neighborhood}
         </div>
+        {!demo && phone ? <a className="btn btn-ghost" href={telHref(phone)}>Call {phone}</a> : null}
         <div className="cluster">
           <a className="btn" href={calendar} target="_blank" rel="noreferrer">
             Add to Google Calendar
