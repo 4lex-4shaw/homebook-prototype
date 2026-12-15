@@ -40,6 +40,12 @@ export async function listAccountHomes(): Promise<AccountHome[]> {
   return Array.isArray(data) ? (data as AccountHome[]) : [];
 }
 
+export async function acceptInvites(): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  await supabase.rpc('accept_invites');
+}
+
 export async function claimHome(key: string): Promise<void> {
   const { error } = await supabase.rpc('claim_home', { p_key: key });
   if (error) throw new Error(error.message);

@@ -298,7 +298,7 @@ export function PaymentBox({ visit }: { visit: Visit }) {
               </button>
             )}
           </div>
-          <p className="faint" style={{ margin: 0 }}>Only on this phone. Venmo and Zelle open outside Homebook.</p>
+          <p className="faint" style={{ margin: 0 }}>Saved with this home. Venmo and Zelle open outside Homebook. No payment is taken here.</p>
         </>
       ) : (
         <p className="muted" style={{ margin: 0 }}>

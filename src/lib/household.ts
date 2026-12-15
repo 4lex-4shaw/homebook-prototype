@@ -125,11 +125,16 @@ export function collectTombstones(prev: State, next: State, now: string): Tombst
   return out;
 }
 
+/** Door codes stay on this device. The backup keeps the title so the other phone knows a note exists. */
+export function isDoorCode(item: Pick<KbItem, 'category' | 'title' | 'body'>): boolean {
+  if (item.category !== 'apartment_access') return false;
+  return /\b(code|lockbox|buzzer|keypad|gate code)\b/i.test(`${item.title}\n${item.body}`);
+}
+
 function notePayload(item: KbItem): Record<string, unknown> {
-  return {
-    ...item,
-    images: item.images.map((image) => ({ id: image.id, caption: image.caption, src: '' })),
-  };
+  const images = item.images.map((image) => ({ id: image.id, caption: image.caption, src: '' }));
+  if (!isDoorCode(item)) return { ...item, images };
+  return { ...item, body: '', images, deviceOnly: true };
 }
 
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
@@ -174,12 +179,12 @@ function timeOf(value: string | null | undefined): number {
 
 function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
   const images = Array.isArray(incoming.images) ? incoming.images : [];
-  if (!prev) return { ...incoming, images };
-  const src = new Map(prev.images.map((image) => [image.id, image.src]));
-  return {
+  const withImages = {
     ...incoming,
-    images: images.map((image) => ({ ...image, src: image.src || src.get(image.id) || '' })),
+    images: images.map((image) => ({ ...image, src: image.src || prev?.images.find((row) => row.id === image.id)?.src || '' })),
   };
+  if (incoming.deviceOnly && prev?.body) return { ...withImages, body: prev.body };
+  return withImages;
 }
 
 export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones: Tombstone[] = []): State {

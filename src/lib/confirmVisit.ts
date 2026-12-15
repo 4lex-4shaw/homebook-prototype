@@ -46,8 +46,9 @@ export function askForYes(input: {
   return { ok: true, token, summary, href, message: `${summary}\n${readable}` };
 }
 
-export function deliverYesRequest(href: string) {
-  if (typeof window !== 'undefined') window.location.href = href;
+/** Confirmation stays in the app. The href is kept for a record, and this device does not open Messages. */
+export function deliverYesRequest(_href: string) {
+  return;
 }
 
 export function applyYes(state: State, token: string, at = new Date().toISOString()): State {
