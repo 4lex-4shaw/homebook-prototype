@@ -7,7 +7,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   await page.goto('/homebook-prototype/');
   await expect(page.getByRole('button', { name: 'Start my home' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
-  await expect(page.getByText('There is no account.')).toBeVisible();
+  await expect(page.getByText('Sign in to keep a home on your account.')).toBeVisible();
   await page.screenshot({ path: `${shot}/onboarding.png` });
 
   const manifestResponse = await page.request.get('/homebook-prototype/manifest.webmanifest');

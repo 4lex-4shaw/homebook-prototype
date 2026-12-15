@@ -5,6 +5,9 @@ export const SP_KINDS = [
   { id: 'pet_sitter', label: 'Pet sitter', plural: 'pet sitters' },
   { id: 'babysitter', label: 'Babysitter', plural: 'babysitters' },
   { id: 'piano_teacher', label: 'Piano teacher', plural: 'piano teachers' },
+  { id: 'music_teacher', label: 'Music teacher', plural: 'music teachers' },
+  { id: 'tutor', label: 'Tutor', plural: 'tutors' },
+  { id: 'language_tutor', label: 'Language tutor', plural: 'language tutors' },
   { id: 'plumber', label: 'Plumber', plural: 'plumbers' },
   { id: 'electrician', label: 'Electrician', plural: 'electricians' },
   { id: 'hvac', label: 'HVAC', plural: 'HVAC techs' },
@@ -18,6 +21,10 @@ export const TRADES = [
   { id: 'dog_walker', label: 'Dog walker' },
   { id: 'pet_sitter', label: 'Pet sitter' },
   { id: 'babysitter', label: 'Babysitter' },
+  { id: 'piano_teacher', label: 'Piano teacher' },
+  { id: 'music_teacher', label: 'Music teacher' },
+  { id: 'tutor', label: 'Tutor' },
+  { id: 'language_tutor', label: 'Language tutor' },
   { id: 'plumber', label: 'Plumber' },
   { id: 'electrician', label: 'Electrician' },
   { id: 'hvac', label: 'HVAC' },
@@ -171,6 +178,8 @@ export interface KbItem {
   createdAt: string;
   source?: KbSource;
   contributedBy?: KbContribution;
+  /** Set on the backup copy when the body (a door code) stayed on the device. */
+  deviceOnly?: boolean;
   updatedAt?: string;
 }
 
