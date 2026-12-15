@@ -1,3 +1,5 @@
+import { FEEDBACK_KEY, feedbackKind, readMuted, shouldPlayFeedback, vibrationPattern, type FeedbackKind } from './feedback';
+
 const TAP_SELECTOR = 'button, a, [role="button"], summary, .chip-button, .slot, .cal-day';
 
 export function tapTarget(node: EventTarget | null): Element | null {
@@ -13,65 +15,92 @@ export function tapTarget(node: EventTarget | null): Element | null {
 let audio: AudioContext | null = null;
 let last = 0;
 
-function tone() {
+function reducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function tone(kind: FeedbackKind) {
   const Ctx = window.AudioContext;
   if (!Ctx) return;
   if (!audio) audio = new Ctx();
   if (audio.state === 'suspended') void audio.resume().catch(() => undefined);
   const now = audio.currentTime;
   const body = audio.createOscillator();
-  const air = audio.createOscillator();
   const mix = audio.createGain();
-  const airGain = audio.createGain();
+  const start = kind === 'warning' || kind === 'error' ? 220 : kind === 'success' ? 660 : 520;
+  const end = kind === 'error' ? 180 : kind === 'success' ? 880 : 420;
   body.type = 'sine';
-  air.type = 'triangle';
-  body.frequency.setValueAtTime(720, now);
-  body.frequency.exponentialRampToValueAtTime(480, now + 0.04);
-  air.frequency.setValueAtTime(1440, now);
-  airGain.gain.setValueAtTime(0.22, now);
+  body.frequency.setValueAtTime(start, now);
+  body.frequency.exponentialRampToValueAtTime(end, now + 0.06);
   mix.gain.setValueAtTime(0.0001, now);
-  mix.gain.exponentialRampToValueAtTime(0.03, now + 0.005);
-  mix.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+  mix.gain.exponentialRampToValueAtTime(0.025, now + 0.008);
+  mix.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'error' ? 0.12 : 0.07));
   body.connect(mix);
-  air.connect(airGain);
-  airGain.connect(mix);
   mix.connect(audio.destination);
   body.start(now);
-  air.start(now);
-  body.stop(now + 0.055);
-  air.stop(now + 0.03);
+  body.stop(now + 0.13);
 }
 
-export function playTap() {
+async function nativeHaptic(kind: FeedbackKind): Promise<boolean> {
+  try {
+    const [{ Capacitor }, { Haptics, ImpactStyle, NotificationType }] = await Promise.all([
+      import('@capacitor/core'),
+      import('@capacitor/haptics'),
+    ]);
+    if (!Capacitor.isNativePlatform()) return false;
+    if (kind === 'error') await Haptics.notification({ type: NotificationType.Error });
+    else if (kind === 'warning') await Haptics.notification({ type: NotificationType.Warning });
+    else if (kind === 'success') await Haptics.impact({ style: ImpactStyle.Medium });
+    else if (kind === 'record') await Haptics.impact({ style: ImpactStyle.Heavy });
+    else await Haptics.impact({ style: ImpactStyle.Light });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function playFeedback(kind: FeedbackKind) {
+  if (!shouldPlayFeedback({ muted: readMuted(window.localStorage), reducedMotion: reducedMotion() })) return;
   const now = performance.now();
   if (now - last < 40) return;
   last = now;
   try {
-    tone();
+    tone(kind);
   } catch {
     /* A blocked audio device should not stop the click. */
   }
-  try {
-    navigator.vibrate?.(8);
-  } catch {
-    /* Haptics are optional. */
-  }
+  void nativeHaptic(kind).then((played) => {
+    if (played) return;
+    try {
+      navigator.vibrate?.(vibrationPattern(kind));
+    } catch {
+      /* iOS Safari and desktop browsers have no vibration API. */
+    }
+  });
+}
+
+export function playTap() {
+  playFeedback('selection');
+}
+
+export function setFeedbackMuted(muted: boolean) {
+  window.localStorage.setItem(FEEDBACK_KEY, muted ? 'off' : 'on');
+}
+
+export function feedbackMuted(): boolean {
+  return readMuted(window.localStorage);
 }
 
 export function watchTaps() {
-  document.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (event.button !== 0) return;
-      if (!tapTarget(event.target)) return;
-      playTap();
-    },
-    { passive: true },
-  );
+  const fire = (target: EventTarget | null) => {
+    const control = tapTarget(target);
+    if (!control) return;
+    playFeedback(feedbackKind(control.className, control.getAttribute('data-feedback')));
+  };
+  document.addEventListener('click', (event) => fire(event.target));
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (event.repeat) return;
-    if (!tapTarget(event.target)) return;
-    playTap();
+    fire(event.target);
   });
 }

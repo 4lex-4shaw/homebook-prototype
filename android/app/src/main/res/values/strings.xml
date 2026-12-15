@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Homebook</string>
+    <string name="title_activity_main">Homebook</string>
+    <string name="package_name">app.homebook.household</string>
+    <string name="custom_url_scheme">app.homebook.household</string>
+</resources>

@@ -9,3 +9,9 @@ node_modules/.tmp
 test-results
 playwright-report
 blob-report
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+ios/App/Pods
+ios/DerivedData
