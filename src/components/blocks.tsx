@@ -5,7 +5,7 @@ import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { fileToStoredImage, previewObjectUrl } from '../lib/images';
 import { detectInstruction } from '../lib/instructions';
-import { googleCalendarUrl, venmoUrl } from '../lib/links';
+import { googleCalendarUrl, venmoHandleLabel, venmoUrl } from '../lib/links';
 import { effective, extractThemes } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
@@ -313,7 +313,7 @@ export function PaymentBox({ visit }: { visit: Visit }) {
         <div className="stack">
           {provider.venmo ? (
             <a className="btn" href={venmoUrl(provider.venmo, visit.amount, note)} target="_blank" rel="noreferrer">
-              Pay with Venmo · {provider.venmo}
+              Pay with Venmo · {venmoHandleLabel(provider.venmo)}
             </a>
           ) : null}
           {provider.zelle ? (
