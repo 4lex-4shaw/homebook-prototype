@@ -17,6 +17,7 @@ import type {
   KbItem,
   Message,
   PaymentStatus,
+  Provider,
   Thread,
   Persona,
   Proposal,
@@ -26,7 +27,7 @@ import type {
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
 import { readMode } from './householdCache';
-import { publishHomeMessage, revokeProviderAccess } from './homeMessages';
+import { revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
 import { validateProvider, type ProviderDraft } from './providers';
 
@@ -45,7 +46,8 @@ export interface StoreApi {
   setImageSrc: (itemId: string, imageId: string, src: string) => void;
   setCaption: (itemId: string, imageId: string, caption: string) => void;
   removeImage: (itemId: string, imageId: string) => void;
-  sendMessage: (threadId: string, body: string) => string | null;
+  sendMessage: (threadId: string, body: string) => Message | null;
+  markDelivery: (rows: { id: string; pending: boolean; sendError: string }[]) => void;
   logSentText: (spId: string, body: string) => { threadId: string; messageId: string } | null;
   saveInstructionFromMessage: (messageId: string, draft: { title: string; category: CategoryId }) => string | null;
   bookVisit: (input: {
@@ -81,7 +83,7 @@ export interface StoreApi {
     action: 'approved' | 'changes_requested' | 'declined',
     edit: { title: string; body: string; category: CategoryId; topic: string; note: string },
   ) => { ok: true; itemId?: string } | { ok: false; reason: string };
-  saveProvider: (draft: ProviderDraft) => { ok: true; id: string } | { ok: false; reason: string };
+  saveProvider: (draft: ProviderDraft) => { ok: true; id: string; provider: Provider } | { ok: false; reason: string };
   removeProvider: (spId: string) => void;
   saveAppointment: (input: Omit<Appointment, 'id' | 'createdAt'> & { id?: string }) => { ok: true; id: string } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
@@ -281,7 +283,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             from,
             body: text,
             createdAt: new Date().toISOString(),
-            pending: readMode() === 'home',
+            pending: readMode() === 'home' ? true : undefined,
           };
           const spId = thread.spId;
           const provider = providerById(spId);
@@ -302,26 +304,20 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
         });
-        if (saved) {
-          const thread = ref.current.threads.find((row) => row.id === threadId);
-          const message = ref.current.messages.find((row) => row.id === id);
-          if (thread && message && message.pending) {
-            void publishHomeMessage({
-              id: message.id,
-              threadId: message.threadId,
-              spId: thread.spId,
-              from: message.from,
-              body: message.body,
-            }).then((result) => {
-              if (result !== 'sent') return;
-              update((current) => ({
-                ...current,
-                messages: current.messages.map((row) => (row.id === id ? { ...row, pending: false } : row)),
-              }));
-            });
-          }
-        }
-        return saved ? id : null;
+        return saved ? ref.current.messages.find((row) => row.id === id) ?? null : null;
+      },
+      markDelivery: (rows) => {
+        if (!rows.length) return;
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        update((current) => ({
+          ...current,
+          messages: current.messages.map((message) => {
+            const row = byId.get(message.id);
+            if (!row) return message;
+            if (message.pending === row.pending && (message.sendError ?? '') === row.sendError) return message;
+            return { ...message, pending: row.pending, sendError: row.sendError || undefined };
+          }),
+        }));
       },
       logSentText: (spId, body) => {
         const text = body.trim();
@@ -865,7 +861,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             ? current.providers.map((row) => (row.id === provider.id ? provider : row))
             : [provider, ...current.providers],
         }));
-        return { ok: true, id: provider.id };
+        return { ok: true, id: provider.id, provider };
       },
       removeProvider: (spId) => {
         update((current) => ({

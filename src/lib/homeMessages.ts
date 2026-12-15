@@ -1,9 +1,18 @@
-import { readMeta } from './householdCache';
+import { readMeta, readMode, writeMeta } from './householdCache';
 import { friendlyHomeError } from './household';
+import { homeCreate, homePush } from './householdRemote';
 import { supabase } from './supabaseClient';
-import type { Message } from './types';
+import type { Message, Provider } from './types';
 
-export type PublishResult = 'sent' | 'skipped' | 'failed';
+export type ThreadBlock = 'ok' | 'sign_in' | 'claim' | 'no_email' | 'invite' | 'not_allowed' | 'not_synced' | 'failed';
+
+export interface ThreadGate {
+  code: ThreadBlock;
+  email: string;
+  emailError: string;
+  emailSent: boolean;
+  member: boolean;
+}
 
 export interface PulledMessages {
   ok: boolean;
@@ -11,25 +20,152 @@ export interface PulledMessages {
   error: string;
 }
 
+export interface InviteEmailResult {
+  ok: boolean;
+  status: 'invited' | 'resent' | 'already_member' | 'already_sent' | 'failed';
+  error: string;
+  account: 'created' | 'existing' | 'none';
+}
+
+export interface DeliveryUpdate {
+  id: string;
+  pending: boolean;
+  sendError: string;
+}
+
+const EMPTY_GATE: ThreadGate = { code: 'sign_in', email: '', emailError: '', emailSent: false, member: false };
+
 export function mergeRemoteMessages(local: Message[], remote: Message[]): Message[] {
   const remoteIds = new Set(remote.map((message) => message.id));
   const unsent = local
     .filter((message) => !remoteIds.has(message.id))
     .map((message) => ({ ...message, pending: true }));
-  const delivered = remote.map((message) => ({ ...message, pending: false }));
+  const delivered = remote.map((message) => ({ ...message, pending: false, sendError: undefined }));
   return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-export async function publishHomeMessage(input: {
+export function deliveryWord(message: Message, homeMode: boolean): string {
+  if (!homeMode || message.id.startsWith('sent-')) return '';
+  return message.pending === false ? 'Sent' : 'Only on this device';
+}
+
+export function gateFromRow(row: unknown): ThreadGate {
+  const record = row && typeof row === 'object' ? row as Record<string, unknown> : {};
+  const code = record.code;
+  const known: ThreadBlock[] = ['ok', 'sign_in', 'claim', 'no_email', 'invite', 'not_allowed', 'not_synced', 'failed'];
+  return {
+    code: typeof code === 'string' && known.includes(code as ThreadBlock) ? code as ThreadBlock : 'failed',
+    email: typeof record.email === 'string' ? record.email : '',
+    emailError: typeof record.email_error === 'string' ? record.email_error : '',
+    emailSent: record.email_sent === true,
+    member: record.member === true,
+  };
+}
+
+export function shouldEmail(gate: ThreadGate, resend: boolean): boolean {
+  if (gate.member || !gate.email) return false;
+  if (gate.code === 'invite') return resend || !gate.emailError;
+  return false;
+}
+
+export function explainDatabaseError(message: string): string {
+  const text = message.toLowerCase();
+  if (text.includes('provider not invited')) return 'This person has not been invited, so the message stayed on this device.';
+  if (text.includes('provider has no email')) return 'Add an email for this person. The message stayed on this device.';
+  if (text.includes('provider not found')) return 'That provider is not on the server yet. The message stayed on this device.';
+  if (text.includes('email does not match')) return 'That email does not match the one saved for this person.';
+  if (text.includes('claim this home') || text.includes('not a member')) return 'Claim this home while you are signed in. The message stayed on this device.';
+  if (text.includes('sign in first')) return 'Sign in, then try again. The message stayed on this device.';
+  if (text.includes('not allowed')) return 'Only the home owner can do that.';
+  if (text.includes('invalid email')) return 'That email does not look right.';
+  if (text.includes('invite not found')) return 'The invite was not saved, so no email was sent.';
+  if (text.includes('too many requests')) return 'Too many attempts. Wait a bit and try again.';
+  const trimmed = message.trim();
+  return trimmed || 'The server returned no details.';
+}
+
+export function blockFromDatabaseError(message: string): ThreadBlock {
+  const text = message.toLowerCase();
+  if (text.includes('sign in')) return 'sign_in';
+  if (text.includes('claim this home') || text.includes('not a member')) return 'claim';
+  if (text.includes('no email')) return 'no_email';
+  if (text.includes('not invited')) return 'invite';
+  if (text.includes('not allowed')) return 'not_allowed';
+  if (text.includes('home not found')) return 'not_synced';
+  return 'failed';
+}
+
+export function threadNotice(name: string, gate: ThreadGate): { text: string; action: 'sign-in' | 'claim' | 'edit-email' | 'invite' | 'none' } {
+  const who = name.trim() || 'This person';
+  if (gate.code === 'ok' && gate.member) return { text: '', action: 'none' };
+  if (gate.code === 'ok') {
+    return {
+      text: `${who} has not opened the invite yet. Messages stored on the server wait in this thread. They see them after they open the email and sign in.`,
+      action: 'none',
+    };
+  }
+  if (gate.code === 'sign_in') {
+    return {
+      text: `These messages are only on this device. Sign in and claim this home so ${who} can receive them.`,
+      action: 'sign-in',
+    };
+  }
+  if (gate.code === 'claim') {
+    return {
+      text: `These messages are only on this device. This home is not on your account yet. Claim it, then Homebook can store messages for ${who}.`,
+      action: 'claim',
+    };
+  }
+  if (gate.code === 'no_email') {
+    return {
+      text: `These messages are only on this device. Add an email for ${who}. Homebook invites that address.`,
+      action: 'edit-email',
+    };
+  }
+  if (gate.code === 'not_allowed') {
+    return { text: 'Only the home owner can invite someone or post in another person’s thread.', action: 'none' };
+  }
+  if (gate.code === 'not_synced') {
+    return { text: 'These messages are only on this device. The home backup has not finished.', action: 'none' };
+  }
+  if (gate.code === 'invite') {
+    const where = gate.email ? ` at ${gate.email}` : '';
+    const fail = gate.emailError ? ` The last email failed: ${gate.emailError}` : '';
+    return {
+      text: `${who} has no invite${where}, so these messages stay on this device.${fail}`,
+      action: 'invite',
+    };
+  }
+  return { text: gate.emailError || 'This message stayed on this device.', action: gate.email ? 'invite' : 'none' };
+}
+
+export function inviteSentence(name: string, email: string, result: InviteEmailResult): string {
+  const who = name.trim() || 'This person';
+  if (result.status === 'already_member') return `${who} already has access to this home. No new email was sent.`;
+  if (result.status === 'already_sent') return `An invite email was already sent to ${email}.`;
+  if (result.ok && result.account === 'created') {
+    return `Homebook emailed ${email} an invite. ${who} can open that link, set a password, and then see this thread.`;
+  }
+  if (result.ok && result.account === 'existing') {
+    return `Homebook emailed ${email} a sign-in link. ${who} sees this thread after signing in.`;
+  }
+  if (result.ok) return `Homebook emailed ${email}.`;
+  return `Homebook could not email ${email}. ${result.error || 'The mailer returned no details.'}`;
+}
+
+async function publishOne(input: {
   id: string;
   threadId: string;
   spId: string;
   from: Message['from'];
   body: string;
-}): Promise<PublishResult> {
+}): Promise<{ stored: boolean; block: ThreadBlock | null; detail: string }> {
   const { data } = await supabase.auth.getSession();
   const meta = readMeta();
-  if (!data.session || !meta || (!meta.key && !meta.homeId)) return 'skipped';
+  if (!data.session) return { stored: false, block: 'sign_in', detail: 'Sign in, then try again. The message stayed on this device.' };
+  if (!meta || (!meta.key && !meta.homeId)) {
+    return { stored: false, block: 'not_synced', detail: 'These messages are only on this device. The home backup has not finished.' };
+  }
   const { error } = await supabase.rpc('post_home_message', {
     p_key: meta.key,
     p_id: input.id,
@@ -39,7 +175,8 @@ export async function publishHomeMessage(input: {
     p_body: input.body,
     p_home_id: meta.homeId,
   });
-  return error ? 'failed' : 'sent';
+  if (!error) return { stored: true, block: null, detail: '' };
+  return { stored: false, block: blockFromDatabaseError(error.message), detail: explainDatabaseError(error.message) };
 }
 
 export async function pullHomeMessages(): Promise<PulledMessages> {
@@ -56,27 +193,205 @@ export async function pullHomeMessages(): Promise<PulledMessages> {
   return { ok: true, messages: result.data as Message[], error: '' };
 }
 
-export interface InviteResult {
-  ok: true;
-  status: 'invited' | 'already_invited' | 'already_member';
-}
-
-export async function inviteProvider(email: string, spId: string): Promise<InviteResult | { ok: false; message: string }> {
-  const key = readMeta()?.key;
-  if (!key) return { ok: false, message: 'Open the home on this phone first.' };
-  const { data, error } = await supabase.rpc('invite_provider', { p_key: key, p_email: email, p_sp_id: spId });
-  if (error) return { ok: false, message: friendlyHomeError(error.message) };
-  const status = data && typeof data === 'object' && 'status' in data ? String((data as { status: string }).status) : '';
-  if (status === 'already_member' || status === 'already_invited' || status === 'invited') {
-    return { ok: true, status };
+export async function loadThreadGate(spId: string): Promise<ThreadGate> {
+  if (readMode() !== 'home') return { ...EMPTY_GATE, code: 'ok' };
+  const meta = readMeta();
+  if (!meta?.homeId) return { ...EMPTY_GATE, code: 'not_synced', emailError: 'The home backup has not finished.' };
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return { ...EMPTY_GATE, code: 'sign_in' };
+  const result = await supabase.rpc('thread_gate', { p_home_id: meta.homeId, p_sp_id: spId });
+  if (result.error) {
+    const block = blockFromDatabaseError(result.error.message);
+    return { ...EMPTY_GATE, code: block === 'failed' ? 'failed' : block, emailError: explainDatabaseError(result.error.message) };
   }
-  return { ok: true, status: 'invited' };
+  return gateFromRow(result.data);
 }
 
-export function inviteNotice(email: string, status: InviteResult['status']): string {
-  if (status === 'already_member') return `${email} is already on this home. No email was sent.`;
-  if (status === 'already_invited') return `An invite for ${email} is already waiting. Homebook did not send an email.`;
-  return `Saved an invite for ${email}. Homebook did not email them. They see this home the next time they sign in with that address.`;
+const inviteFlight = new Map<string, Promise<InviteEmailResult>>();
+
+export async function requestProviderInvite(input: {
+  homeId: string;
+  email: string;
+  spId: string;
+  resend?: boolean;
+}): Promise<InviteEmailResult> {
+  const key = `${input.homeId}:${input.spId}:${input.resend ? 'r' : 'a'}`;
+  if (!input.resend) {
+    const existing = inviteFlight.get(key);
+    if (existing) return existing;
+  }
+  const run = callInvite(input);
+  if (!input.resend) {
+    inviteFlight.set(key, run);
+    void run.finally(() => {
+      if (inviteFlight.get(key) === run) inviteFlight.delete(key);
+    });
+  }
+  return run;
+}
+
+async function callInvite(input: { homeId: string; email: string; spId: string; resend?: boolean }): Promise<InviteEmailResult> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) {
+    return { ok: false, status: 'failed', error: 'Sign in, then try again.', account: 'none' };
+  }
+  const result = await supabase.functions.invoke('invite-provider', {
+    body: {
+      homeId: input.homeId,
+      email: input.email.trim().toLowerCase(),
+      spId: input.spId,
+      resend: input.resend === true,
+    },
+  });
+  const payload = result.data && typeof result.data === 'object' ? result.data as InviteEmailResult : null;
+  if (payload && typeof payload.ok === 'boolean') {
+    return {
+      ok: payload.ok,
+      status: payload.status || 'failed',
+      error: payload.error || (payload.ok ? '' : result.error?.message || 'The invite email failed.'),
+      account: payload.account || 'none',
+    };
+  }
+  const message = result.error?.message || 'The invite email failed.';
+  return { ok: false, status: 'failed', error: message, account: 'none' };
+}
+
+export async function ensureProviderOnServer(provider: Provider): Promise<string> {
+  const meta = readMeta();
+  if (!meta || meta.role === 'provider' || !meta.key) return 'Only the home owner can send an invite.';
+  let homeId = meta.homeId;
+  try {
+    if (!homeId) {
+      const created = await homeCreate(meta.key, meta.name, meta.address);
+      homeId = created.id;
+      writeMeta({ ...meta, homeId });
+    }
+    const now = provider.updatedAt || new Date().toISOString();
+    await homePush(meta.key, [{
+      kind: 'provider',
+      id: provider.id,
+      payload: { ...provider, id: provider.id, updatedAt: now },
+      updated_at: now,
+      deleted_at: null,
+    }], null);
+  } catch (caught) {
+    return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
+  }
+  return '';
+}
+
+export async function inviteProviderNow(provider: Provider, resend = false): Promise<string> {
+  if (readMode() !== 'home') return 'The sample apartment does not send email.';
+  if (!provider.email?.trim()) return threadNotice(provider.name, { ...EMPTY_GATE, code: 'no_email' }).text;
+  const pushed = await ensureProviderOnServer(provider);
+  if (pushed) return pushed;
+  const gate = await loadThreadGate(provider.id);
+  if (gate.code === 'sign_in' || gate.code === 'claim' || gate.code === 'no_email' || gate.code === 'not_allowed' || gate.code === 'not_synced') {
+    return threadNotice(provider.name, gate).text;
+  }
+  if (gate.member && !resend) return inviteSentence(provider.name, provider.email, { ok: true, status: 'already_member', error: '', account: 'existing' });
+  if (gate.emailSent && !resend) return inviteSentence(provider.name, provider.email, { ok: true, status: 'already_sent', error: '', account: 'existing' });
+  const meta = readMeta();
+  if (!meta?.homeId) return threadNotice(provider.name, { ...EMPTY_GATE, code: 'not_synced' }).text;
+  const result = await requestProviderInvite({
+    homeId: meta.homeId,
+    email: provider.email,
+    spId: provider.id,
+    resend,
+  });
+  return inviteSentence(provider.name, provider.email, result);
+}
+
+function localUpdates(messages: Message[], detail: string): DeliveryUpdate[] {
+  return messages
+    .filter((message) => !message.id.startsWith('sent-') && message.pending !== false)
+    .map((message) => ({ id: message.id, pending: true, sendError: detail }));
+}
+
+export async function deliverUnsent(input: {
+  provider: Provider;
+  messages: Message[];
+  resend?: boolean;
+}): Promise<{ notice: string; updates: DeliveryUpdate[]; gate: ThreadGate }> {
+  const waiting = input.messages.filter((message) => !message.id.startsWith('sent-') && message.pending !== false);
+  if (readMode() !== 'home') return { notice: '', updates: [], gate: { ...EMPTY_GATE, code: 'ok' } };
+  let gate = await loadThreadGate(input.provider.id);
+  if (gate.code === 'failed' && /not on the server/i.test(gate.emailError) && input.provider.email) {
+    const pushed = await ensureProviderOnServer(input.provider);
+    if (pushed) return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    gate = await loadThreadGate(input.provider.id);
+  }
+  if (shouldEmail(gate, input.resend === true)) {
+    const pushed = await ensureProviderOnServer(input.provider);
+    if (pushed) return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    const meta = readMeta();
+    if (!meta?.homeId) {
+      const missing = threadNotice(input.provider.name, { ...EMPTY_GATE, code: 'not_synced' });
+      return { notice: missing.text, updates: localUpdates(waiting, missing.text), gate: { ...EMPTY_GATE, code: 'not_synced' } };
+    }
+    const sent = await requestProviderInvite({
+      homeId: meta.homeId,
+      email: input.provider.email ?? gate.email,
+      spId: input.provider.id,
+      resend: input.resend === true,
+    });
+    const sentence = inviteSentence(input.provider.name, input.provider.email || gate.email, sent);
+    if (!sent.ok) {
+      const next = { ...gate, code: 'invite' as const, email: input.provider.email || gate.email, emailError: sent.error };
+      return { notice: sentence, updates: localUpdates(waiting, sentence), gate: next };
+    }
+    gate = {
+      ...gate,
+      code: 'ok',
+      email: input.provider.email || gate.email,
+      emailError: '',
+      emailSent: sent.status !== 'already_member',
+      member: sent.status === 'already_member' || gate.member,
+    };
+    const updates: DeliveryUpdate[] = [];
+    for (const message of waiting) {
+      const outcome = await publishOne({
+        id: message.id,
+        threadId: message.threadId,
+        spId: input.provider.id,
+        from: message.from,
+        body: message.body,
+      });
+      updates.push({
+        id: message.id,
+        pending: !outcome.stored,
+        sendError: outcome.stored ? '' : outcome.detail,
+      });
+    }
+    const failed = updates.find((row) => row.pending);
+    return { notice: failed ? `${sentence} ${failed.sendError}` : sentence, updates, gate };
+  }
+  if (gate.code !== 'ok') {
+    const notice = threadNotice(input.provider.name, gate);
+    return { notice: notice.text, updates: localUpdates(waiting, notice.text), gate };
+  }
+  const updates: DeliveryUpdate[] = [];
+  for (const message of waiting) {
+    const outcome = await publishOne({
+      id: message.id,
+      threadId: message.threadId,
+      spId: input.provider.id,
+      from: message.from,
+      body: message.body,
+    });
+    updates.push({
+      id: message.id,
+      pending: !outcome.stored,
+      sendError: outcome.stored ? '' : outcome.detail,
+    });
+  }
+  const failed = updates.find((row) => row.pending);
+  const notice = failed
+    ? failed.sendError
+    : gate.member
+      ? ''
+      : threadNotice(input.provider.name, gate).text;
+  return { notice, updates, gate };
 }
 
 export async function revokeProviderAccess(spId: string): Promise<string | null> {

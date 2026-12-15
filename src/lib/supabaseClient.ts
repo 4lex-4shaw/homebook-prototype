@@ -33,7 +33,7 @@ export async function completeAuthRedirect(): Promise<void> {
     else if (accessToken && refreshToken) await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
     else return;
     const next = new URLSearchParams(window.location.search).get('next');
-    const hash = next === 'reset' ? '#/reset-password' : '#/';
+    const hash = next === 'reset' ? '#/reset-password' : next === 'invite' ? '#/?next=invite' : '#/';
     const path = `${window.location.pathname}${window.location.search.replace(/([?&])code=[^&]*&?/, '$1').replace(/[?&]$/, '')}${hash}`;
     window.history.replaceState({}, '', path);
   } catch {

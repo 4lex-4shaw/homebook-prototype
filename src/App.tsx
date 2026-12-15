@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { HashRouter, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { HashRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { AppFeedback } from './components/AppFeedback';
 import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
@@ -7,8 +7,11 @@ import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
+import { acceptInvites, listAccountHomes } from './lib/account';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
-import { loadHomeState } from './lib/householdCache';
+import { loadHomeState, readMeta } from './lib/householdCache';
+import { threadIdFor } from './lib/inbox';
+import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { SearchPage, NotificationsPage } from './pages/find';
 import { HomeSwitch } from './pages/home';
@@ -41,12 +44,64 @@ export default function App() {
   );
 }
 
+function wantsInvite(): boolean {
+  if (new URLSearchParams(window.location.search).get('next') === 'invite') return true;
+  const hashQuery = window.location.hash.split('?')[1] ?? '';
+  return new URLSearchParams(hashQuery).get('next') === 'invite';
+}
+
+function clearInviteFlag() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('next');
+  const [hashPath, hashQuery = ''] = url.hash.split('?');
+  const hashParams = new URLSearchParams(hashQuery);
+  hashParams.delete('next');
+  const nextQuery = hashParams.toString();
+  const hash = nextQuery ? `${hashPath}?${nextQuery}` : hashPath;
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${hash}`);
+}
+
+function InviteArrival() {
+  const { openAccountHome, mode } = useHousehold();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!wantsInvite()) return;
+    let cancel = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const { data } = await supabase.auth.getSession();
+        if (cancel || !data.session) return;
+        await acceptInvites();
+        if (cancel) return;
+        const homes = await listAccountHomes();
+        if (cancel) return;
+        const home = homes.find((row) => row.role === 'provider' && row.sp_id);
+        if (!home?.sp_id) return;
+        const meta = readMeta();
+        const open = mode === 'home' && meta?.homeId === home.id && meta.role === 'provider';
+        if (!open) {
+          await openAccountHome(home);
+          return;
+        }
+        clearInviteFlag();
+        navigate(`/messages/${threadIdFor(home.sp_id)}`, { replace: true });
+      })().catch(() => undefined);
+    }, 0);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, [mode, navigate, openAccountHome]);
+  return null;
+}
+
 function AppRoutes() {
   const { mode, epoch } = useHousehold();
   if (mode === 'choose') {
     return (
       <ToastProvider>
         <FlowProvider>
+          <InviteArrival />
           <Routes>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<Suspense fallback={<p className="muted">Loading…</p>}><ReviewPage /></Suspense>} />
@@ -83,6 +138,7 @@ function AppRoutes() {
       }
     >
       <ToastProvider>
+        <InviteArrival />
         {home ? <HomeSync /> : null}
         <Routes>
           <Route path="/yes/:token" element={<ConfirmYesPage />} />

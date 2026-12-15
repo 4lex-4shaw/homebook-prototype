@@ -82,6 +82,11 @@ export function formatDayTime(iso: string): string {
   return `${formatDay(iso)} · ${formatTime(iso)}`;
 }
 
+/** Clock time when the message is from the viewer's local today. Day and time otherwise. */
+export function formatMessageTime(iso: string | Date, now = new Date()): string {
+  return sameDay(iso, now) ? formatTime(iso) : formatDayTime(typeof iso === 'string' ? iso : iso.toISOString());
+}
+
 export function greeting(now = new Date()): string {
   const h = now.getHours();
   if (h < 12) return 'Good morning';

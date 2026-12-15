@@ -4,12 +4,15 @@ import { ThreadView } from '../components/blocks';
 import { Avatar, PageHeader, usePageTitle } from '../components/ui';
 import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
+import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { formatDayTime } from '../lib/time';
+import { deliveryWord } from '../lib/homeMessages';
+import { formatMessageTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
   const { state } = useStore();
+  const { demo } = useHousehold();
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
     : [...state.providers].sort((a, b) => {
@@ -41,7 +44,7 @@ export function MessagesPage() {
                 <span className="muted" style={{ display: 'block' }}>
                   {last ? `${last.body.slice(0, 90)}${last.body.length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
                 </span>
-                {last ? <span className="faint">{formatDayTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}</span> : null}
+                {last ? <span className="faint">{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{deliveryWord(last, !demo) ? ` · ${deliveryWord(last, !demo)}` : ''}</span> : null}
               </span>
             </Link>
           );

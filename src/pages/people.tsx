@@ -9,7 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
 import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { inviteNotice, inviteProvider } from '../lib/homeMessages';
+import { inviteProviderNow } from '../lib/homeMessages';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
@@ -163,9 +163,11 @@ export function ProviderPage() {
             type="button"
             className="btn btn-ghost"
             onClick={() => {
-              void inviteProvider(provider.email ?? '', provider.id).then((result) => {
-                toast(result.ok ? inviteNotice(provider.email ?? '', result.status) : result.message);
-              });
+              if (demo) {
+                toast('The sample apartment does not send email.');
+                return;
+              }
+              void inviteProviderNow(provider, true).then((sentence) => toast(sentence));
             }}
           >
             Invite to this home

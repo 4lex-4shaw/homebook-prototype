@@ -15,7 +15,6 @@ import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import './styles.css';
 
-void completeAuthRedirect();
 watchKeyboard();
 watchTaps();
 watchInstall();
@@ -57,9 +56,11 @@ if (!root) {
   pre.style.padding = '24px';
   root.append(pre);
 } else {
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
+  void completeAuthRedirect().finally(() => {
+    createRoot(root).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  });
 }
