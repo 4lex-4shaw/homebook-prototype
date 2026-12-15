@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.2.8",
+    "@fontsource/manrope": "^5.2.8",
+    "@fontsource/newsreader": "^5.2.8",
     "@fontsource/outfit": "^5.2.8",
     "@huggingface/transformers": "^3.8.1",
     "@supabase/supabase-js": "^2.86.0",

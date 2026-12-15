@@ -15,7 +15,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   const manifest = await manifestResponse.json();
   expect(manifest.name).toBe('Homebook');
   expect(manifest.display).toBe('standalone');
-  expect(manifest.theme_color).toBe('#1f4d3c');
+  expect(manifest.theme_color).toBe('#0f3d4c');
   expect(manifest.start_url).toBe('/homebook-prototype/');
   expect(manifest.scope).toBe('/homebook-prototype/');
   expect(manifest.icons.length).toBeGreaterThan(0);
@@ -51,7 +51,7 @@ test('a new iPhone visitor gets an empty home, then keeps it on another phone', 
   expect(field!.y + field!.height).toBeLessThanOrEqual((nav?.y ?? 844) + 1);
 
   await page.getByLabel('Name').fill('Rin Cleaner');
-  await page.getByLabel('Trade').selectOption({ label: 'Cleaner' });
+  await page.getByRole('combobox', { name: 'Service', exact: true }).selectOption({ label: 'Cleaner' });
   await page.getByRole('button', { name: 'Add provider' }).click();
   await expect(page.getByRole('heading', { name: 'Rin Cleaner' })).toBeVisible();
 
