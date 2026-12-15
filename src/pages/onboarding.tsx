@@ -1,16 +1,51 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { formatKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
+import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
+import { homeCreate } from '../lib/householdRemote';
+import { claimHome, listAccountHomes, sessionEmail, signInAccount, signOutAccount, signUpAccount, type AccountHome } from '../lib/account';
+import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
+function HomeSwitcher() {
+  const { openKey } = useHousehold();
+  const navigate = useNavigate();
+  const [homes, setHomes] = useState<AccountHome[]>([]);
+  useEffect(() => {
+    let stop = false;
+    void sessionEmail().then(async (email) => {
+      if (!email || stop) return;
+      try {
+        const rows = await listAccountHomes();
+        if (!stop) setHomes(rows);
+      } catch {
+        /* The accounts migration may not be applied yet. */
+      }
+    });
+    return () => {
+      stop = true;
+    };
+  }, []);
+  if (homes.length < 2) return null;
+  return (
+    <section className="card stack">
+      <h2 style={{ margin: 0 }}>Switch home</h2>
+      {homes.map((home) => (
+        <button key={home.id} type="button" className="btn btn-ghost" onClick={() => void openKey(home.recovery_key).then(() => navigate('/'))}>
+          {home.name}
+        </button>
+      ))}
+    </section>
+  );
+}
+
 export function PrivacyNote() {
   return (
     <p className="muted">
-      There is no account. The recovery link is the password. Typed notes sync. Voice and photos stay on this phone.
+      Sign in to keep a home on your account. A recovery code claims a home that already exists. Voice and photos stay on this phone.
     </p>
   );
 }
@@ -23,18 +58,106 @@ export function Onboarding() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [session, setSession] = useState<string | null>(null);
+  const [homes, setHomes] = useState<AccountHome[]>([]);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      const who = await sessionEmail();
+      if (stop) return;
+      setSession(who);
+      if (!who) return;
+      try {
+        setHomes(await listAccountHomes());
+      } catch (caught) {
+        if (!stop) setNotice(caught instanceof Error ? caught.message : 'Homes could not be listed.');
+      }
+    };
+    void load();
+    const { data } = supabase.auth.onAuthStateChange(() => void load());
+    return () => {
+      stop = true;
+      data.subscription.unsubscribe();
+    };
+  }, []);
 
   return (
     <div className="onboard">
       <div className="onboard-card stack-lg">
         <header className="stack">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">Your home, on this phone.</h1>
+          <h1 className="page-title">{session ? 'Your homes' : 'Sign in to Homebook'}</h1>
           <p className="lede">
-            Your people, notes, and visits. Nothing is filled in.
+            {session ? `Signed in as ${session}. A home stays with this account.` : 'Customers and providers sign in. The sample apartment does not.'}
           </p>
         </header>
         <InstallApp />
+        {!session ? (
+          <form
+            className="card stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setBusy(true);
+              setError('');
+              void signInAccount(email, password)
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not sign in.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
+            </label>
+            <label className="field">
+              <span className="field-label">Password</span>
+              <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
+            </label>
+            {error ? <p className="notice">{error}</p> : null}
+            {notice ? <p className="notice">{notice}</p> : null}
+            <div className="cluster">
+              <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  setError('');
+                  void signUpAccount(email, password)
+                    .then((message) => setNotice(message))
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not create the account.'))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Create account
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {session ? (
+          <section className="card stack">
+            <h2 style={{ margin: 0 }}>Open a home</h2>
+            {homes.length === 0 ? <p className="muted">No homes on this account yet.</p> : null}
+            {homes.map((home) => (
+              <button
+                key={home.id}
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  void openKey(home.recovery_key).then(() => navigate('/'));
+                }}
+              >
+                {home.name}
+              </button>
+            ))}
+            <button className="btn btn-soft" type="button" onClick={() => void signOutAccount()}>Sign out</button>
+            {notice ? <p className="notice">{notice}</p> : null}
+          </section>
+        ) : null}
         <form
           className="card stack"
           onKeyDown={onFormKeyDown}
@@ -46,12 +169,23 @@ export function Onboarding() {
               return;
             }
             const address = formatPostalAddress(postal);
-            try {
-              startHome({ name, address });
-              navigate('/');
-            } catch (caught) {
-              setError(caught instanceof Error ? caught.message : 'Add a name or an address.');
+            if (!session) {
+              try {
+                startHome({ name, address });
+                navigate('/');
+              } catch (caught) {
+                setError(caught instanceof Error ? caught.message : 'Add a name or an address.');
+              }
+              return;
             }
+            setBusy(true);
+            const key = generateHouseholdKey();
+            void homeCreate(key, name.trim() || address, address)
+              .then(() => claimHome(key))
+              .then(() => openKey(key))
+              .then(() => navigate('/'))
+              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not start the home.'))
+              .finally(() => setBusy(false));
           }}
         >
           <label className="field">
@@ -134,7 +268,13 @@ export function Onboarding() {
             event.preventDefault();
             setBusy(true);
             setError('');
-            void openKey(code)
+            if (!session) {
+              setError('Sign in, then claim the recovery code.');
+              setBusy(false);
+              return;
+            }
+            void claimHome(normalizeKey(code))
+              .then(() => openKey(code))
               .then(() => navigate('/'))
               .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That code didn’t open a home.'))
               .finally(() => setBusy(false));
@@ -273,6 +413,7 @@ export function BackupPage() {
         {copied ? <p className="muted">{copied}</p> : null}
         {link ? <p className="faint">Treat the link like a password.</p> : null}
       </section>
+      <HomeSwitcher />
       <section className="card stack">
         <h2 style={{ margin: 0 }}>What is saved</h2>
         <PrivacyNote />

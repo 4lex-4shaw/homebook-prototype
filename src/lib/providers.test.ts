@@ -35,7 +35,10 @@ describe('provider contacts', () => {
   it('keeps a saved plumber and accepts the added services', () => {
     expect(tradeFromKind('plumber')).toBe('plumber');
     expect(tradeFromKind('dog_walker')).toBe('dog_walker');
-    expect(tradeFromKind('piano_teacher')).toBe('other');
+    expect(tradeFromKind('piano_teacher')).toBe('piano_teacher');
+    expect(tradeFromKind('tutor')).toBe('tutor');
+    expect(tradeFromKind('music_teacher')).toBe('music_teacher');
+    expect(tradeFromKind('language_tutor')).toBe('language_tutor');
     const manager = validateProvider({
       name: 'Ada Cole',
       company: '',
