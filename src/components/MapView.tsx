@@ -45,7 +45,7 @@ export function DayMap({ points }: { points: MapPoint[] }) {
     if (current.length > 1) {
       L.polyline(
         current.map((point) => [point.lat, point.lng] as [number, number]),
-        { color: '#1f4d3c', weight: 3, opacity: 0.85 },
+        { color: '#0f3d4c', weight: 3, opacity: 0.85 },
       ).addTo(map);
       map.fitBounds(group.getBounds().pad(0.25));
     } else if (current.length === 1) {

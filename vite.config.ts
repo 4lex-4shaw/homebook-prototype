@@ -29,7 +29,7 @@ function homebookPwa(): Plugin {
         display: 'standalone',
         display_override: ['standalone'],
         background_color: '#f7f3ec',
-        theme_color: '#1f4d3c',
+        theme_color: '#0f3d4c',
         icons: [
           { src: `${publicBase}icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: `${publicBase}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },

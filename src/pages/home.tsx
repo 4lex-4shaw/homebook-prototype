@@ -41,7 +41,7 @@ function OwnHome() {
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
         <div className="cluster" style={{ marginTop: 14 }}>
-          <Link to="/providers/new" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
+          <Link to="/providers/new" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>
             Add a provider
           </Link>
           <Link to="/knowledge" className="btn btn-ghost">
@@ -141,7 +141,7 @@ function DemoHome() {
           {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
         <div className="cluster" style={{ marginTop: 14 }}>
-          <Link to="/share" className="btn" style={{ background: '#f6f1e7', color: '#1f4d3c' }}>
+          <Link to="/share" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>
             Share with new provider
           </Link>
           <Link to="/knowledge" className="btn btn-ghost">
