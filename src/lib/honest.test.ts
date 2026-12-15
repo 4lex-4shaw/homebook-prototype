@@ -71,7 +71,7 @@ describe('packet save', () => {
 describe('confirm handoff', () => {
   it('does not claim the text opened or the visit booked', () => {
     expect(CONFIRM_ON_PHONE).not.toMatch(/text opened/i);
-    expect(CONFIRM_ON_PHONE).toMatch(/unbooked/i);
+    expect(CONFIRM_ON_PHONE).toMatch(/in Homebook/);
   });
 });
 

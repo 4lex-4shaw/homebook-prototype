@@ -1,5 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
+import { pullHomeMessages } from '../lib/homeMessages';
+import { useHousehold } from '../lib/householdContext';
 import { ThreadView } from '../components/blocks';
 import { Avatar, PageHeader, usePageTitle } from '../components/ui';
 import { providerById } from '../data/load';
@@ -9,7 +11,22 @@ import { formatDayTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
-  const { state } = useStore();
+  const { state, replaceState } = useStore();
+  const { demo } = useHousehold();
+  useEffect(() => {
+    if (demo) return;
+    let stop = false;
+    void pullHomeMessages().then((remote) => {
+      if (stop || remote.length === 0) return;
+      const known = new Set(state.messages.map((message) => message.id));
+      const extra = remote.filter((message) => !known.has(message.id));
+      if (extra.length === 0) return;
+      replaceState({ ...state, messages: [...state.messages, ...extra] });
+    });
+    return () => {
+      stop = true;
+    };
+  }, [demo, replaceState, state]);
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
     : [...state.providers].sort((a, b) => {

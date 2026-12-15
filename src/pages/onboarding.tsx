@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate } from '../lib/householdRemote';
-import { claimHome, listAccountHomes, sessionEmail, signInAccount, signOutAccount, signUpAccount, type AccountHome } from '../lib/account';
+import { acceptInvites, claimHome, listAccountHomes, sessionEmail, signInAccount, signOutAccount, signUpAccount, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
@@ -71,6 +71,7 @@ export function Onboarding() {
       if (stop) return;
       setSession(who);
       if (!who) return;
+      void acceptInvites();
       try {
         setHomes(await listAccountHomes());
       } catch (caught) {

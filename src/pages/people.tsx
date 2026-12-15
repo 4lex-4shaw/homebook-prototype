@@ -9,7 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
 import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { isIos, smsHref } from '../lib/sms';
+import { inviteProvider } from '../lib/homeMessages';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
@@ -94,8 +94,9 @@ export function ProvidersPage() {
 
 export function ProviderPage() {
   const { spId = '' } = useParams();
-  const { state, logSentText } = useStore();
+  const { state } = useStore();
   const { demo } = useHousehold();
+  const toast = useToast();
   const provider = state.providers.find((person) => person.id === spId);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   const visits = state.visits
@@ -151,24 +152,25 @@ export function ProviderPage() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Contact</h2>
         {provider.preferredContact ? <p className="muted" style={{ margin: 0 }}>Preferred: {provider.preferredContact}</p> : null}
-        {provider.phone ? (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const body = `Hi ${provider.name.split(' ')[0]},`;
-              logSentText(provider.id, body);
-              const href = smsHref(provider.phone, body, isIos());
-              if (href) deliverYesRequest(href);
-            }}
-          >
-            Text {provider.phone}
-          </button>
-        ) : (
-          <p className="muted">No phone yet.</p>
-        )}
+        <Link className="btn" to={messagePath(provider.id, state.threads)}>
+          Message {provider.name.split(' ')[0]}
+        </Link>
+        {provider.phone ? null : <p className="muted">No phone yet. Messages stay in Homebook.</p>}
         {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>Call</a> : null}
         {provider.email ? <a className="btn btn-ghost" href={mailHref(provider.email)}>Email {provider.email}</a> : null}
+        {provider.email ? (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              void inviteProvider(provider.email ?? '').then((problem) => {
+                toast(problem ?? `Invited ${provider.email}`);
+              });
+            }}
+          >
+            Invite to this home
+          </button>
+        ) : null}
         {provider.website ? <a className="btn btn-ghost" href={websiteHref(provider.website)} target="_blank" rel="noreferrer">Website</a> : null}
         {provider.serviceArea ? <p style={{ margin: 0 }}>{provider.serviceArea}</p> : null}
         {provider.notes ? <p style={{ margin: 0 }}>{provider.notes}</p> : null}

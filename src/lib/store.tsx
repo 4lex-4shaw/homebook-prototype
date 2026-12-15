@@ -25,6 +25,7 @@ import type {
   Visit,
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
+import { publishHomeMessage } from './homeMessages';
 import { validateAppointment } from './calendar';
 import { validateProvider, type ProviderDraft } from './providers';
 
@@ -292,6 +293,19 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
         });
+        if (saved) {
+          const thread = ref.current.threads.find((row) => row.id === threadId);
+          const message = ref.current.messages.find((row) => row.id === id);
+          if (thread && message) {
+            void publishHomeMessage({
+              id: message.id,
+              threadId: message.threadId,
+              spId: thread.spId,
+              from: message.from,
+              body: message.body,
+            });
+          }
+        }
         return saved ? id : null;
       },
       logSentText: (spId, body) => {

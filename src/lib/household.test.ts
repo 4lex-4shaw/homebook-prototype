@@ -119,6 +119,30 @@ describe('household keys and sync', () => {
       ),
     ).toMatch(/overlaps/);
   });
+
+  it('does not put a door code in the backup, and keeps the local wording', () => {
+    const local = emptyHomeState();
+    const note: KbItem = {
+      id: 'kb-code',
+      title: 'Street door code',
+      body: 'The code is 1948#.',
+      category: 'apartment_access',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [],
+      createdAt: '2026-04-01T00:00:00.000Z',
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    };
+    local.items = [note];
+    const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
+    expect(JSON.stringify(packed.records)).not.toContain('1948');
+    expect(packed.records[0]?.payload).toMatchObject({ deviceOnly: true, body: '' });
+    const merged = mergeHousehold(
+      local,
+      [{ kind: 'note', id: 'kb-code', payload: { ...note, body: '', deviceOnly: true }, updated_at: '2026-04-02T00:00:00.000Z', deleted_at: null }],
+    );
+    expect(merged.items[0]?.body).toBe('The code is 1948#.');
+  });
 });
 
 function provider(id: string, name: string, updatedAt: string): Provider {
