@@ -241,7 +241,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.waiting ? 'Waiting on the link' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{event.waiting ? 'Waiting on confirmation' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}

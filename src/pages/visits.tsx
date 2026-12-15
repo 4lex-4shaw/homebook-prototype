@@ -5,14 +5,14 @@ import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { Field, Modal, PageHeader, useToast } from '../components/ui';
+import { Field, Modal, PageHeader, copyText, useToast } from '../components/ui';
 import { ALEX_ID, HOME_CLIENT_ID, alex, clientById, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
-import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
@@ -67,9 +67,10 @@ export function VisitsPage() {
               return;
             }
             if (profile && provider) markInvited(provider.id);
-            if (provider) logSentText(provider.id, ask.message);
-            deliverYesRequest(ask.href);
-            toast(CONFIRM_ON_PHONE);
+            if (provider) logSentText(provider.id, `Confirmation link, not sent as a text: ${ask.link}`);
+            void copyText(ask.link).then((copied) => {
+              toast(copied ? `${CONFIRM_ON_PHONE} The link is copied.` : CONFIRM_ON_PHONE);
+            });
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
@@ -103,8 +104,8 @@ export function VisitsPage() {
       ) : null}
       {waiting.length ? (
         <section className="stack">
-          <h2 style={{ margin: 0 }}>Waiting on the link</h2>
-          <p className="muted">These are not booked yet. The provider taps the link in the text.</p>
+          <h2 style={{ margin: 0 }}>Waiting on confirmation</h2>
+          <p className="muted">These are not booked yet. Copy the confirmation link from the visit and send it yourself. Nothing was texted.</p>
           {waiting.map((visit) => (
             <VisitSummary key={visit.id} visit={visit} />
           ))}
@@ -174,11 +175,11 @@ export function VisitPage() {
     <div className="stack-lg">
       <PageHeader
         kicker={provider.service}
-        title={`${client.shortName} · ${formatRange(visit.start, visit.end)}`}
+        title={`${provider.name} · ${formatRange(visit.start, visit.end)}`}
         lede={
           visit.status === 'awaiting'
-            ? `${provider.name} · Not booked yet. They confirm by tapping the link in the text.`
-            : `${provider.name} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
+            ? 'Not booked yet. Copy the confirmation link and send it yourself. Nothing was texted.'
+            : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
         }
         back={{ to: state.persona === 'provider' ? '/sp' : '/visits', label: state.persona === 'provider' ? 'Today' : 'Visits' }}
       />
@@ -188,7 +189,7 @@ export function VisitPage() {
         </div>
         {!demo && phone ? <a className="btn btn-ghost" href={telHref(phone)}>Call {phone}</a> : null}
         <div className="cluster">
-          <a className="btn" href={calendar} target="_blank" rel="noreferrer">
+          <a className={visit.status === 'awaiting' ? 'btn btn-ghost' : 'btn'} href={calendar} target="_blank" rel="noreferrer">
             Add to Google Calendar
           </a>
           {client.lat ? (
@@ -202,13 +203,27 @@ export function VisitPage() {
             </Link>
           ) : null}
         </div>
-        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. It is added to the calendar when they tap the link in the text.</p> : null}
-        {visit.status === 'scheduled' ? (
+        {visit.status === 'awaiting' && visit.confirmToken ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const link = `${window.location.origin}${import.meta.env.BASE_URL || '/'}#/yes/${visit.confirmToken}`;
+              void copyText(link).then((copied) => toast(copied ? 'Confirmation link copied. Nothing was texted.' : 'Select the link from the visit and copy it.'));
+            }}
+          >
+            Copy confirmation link
+          </button>
+        ) : null}
+        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. Nothing was texted. Send the copied link yourself.</p> : null}
+        {visit.status === 'scheduled' || visit.status === 'awaiting' ? (
           <div className="cluster">
-            <button type="button" className="btn btn-soft" onClick={() => markCompleted(visit.id)}>
-              Mark completed
-            </button>
-            {state.persona === 'customer' && visit.clientId === ALEX_ID ? (
+            {visit.status === 'scheduled' ? (
+              <button type="button" className="btn btn-soft" onClick={() => markCompleted(visit.id)}>
+                Mark completed
+              </button>
+            ) : null}
+            {state.persona === 'customer' && (!demo || visit.clientId === ALEX_ID) ? (
               proposalMessage ? (
                 <Link className="btn btn-ghost" to={`/messages/${proposalMessage.threadId}?message=${proposalMessage.id}`}>
                   Reschedule in progress

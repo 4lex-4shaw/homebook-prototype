@@ -6,7 +6,7 @@ import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { feedbackSheetFrame } from '../lib/feedbackSheet';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
-import { loadReviewQueue, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, reviewerStatus, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
+import { countPendingTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
 import type { FeedbackSeverity, FeedbackType } from '../lib/tickets';
 import { useResolvedFlow } from '../lib/useFlowStep';
 import { useToast } from './ui';
@@ -37,6 +37,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       : routed;
   const toast = useToast();
   const [pending, setPending] = useState(0);
+  const [reviewer, setReviewer] = useState(false);
   const [queued, setQueued] = useState(() => readOutbox().length);
   const [testerName, setTesterName] = useState(() => readTesterName());
   const [notice, setNotice] = useState('');
@@ -87,19 +88,19 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
   useEffect(() => {
     let stop = false;
     const countPending = async () => {
-      const who = await reviewerStatus();
-      if (stop || !who.reviewer) {
-        if (!stop) setPending(0);
-        return;
+      const count = await countPendingTickets();
+      if (!stop) {
+        setReviewer(count !== null);
+        setPending(count ?? 0);
       }
-      const queue = await loadReviewQueue();
-      if (!stop && !queue.error) setPending(queue.tickets.filter((ticket) => ticket.status === 'pending').length);
     };
     void countPending();
     const timer = window.setInterval(() => void countPending(), 20000);
+    window.addEventListener('homebook-review', countPending);
     return () => {
       stop = true;
       window.clearInterval(timer);
+      window.removeEventListener('homebook-review', countPending);
     };
   }, []);
 
@@ -230,7 +231,10 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         className="app-feedback-tab"
         aria-expanded={open}
         aria-controls={open ? titleId : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen((value) => {
+          if (value) setNotice('');
+          return !value;
+        })}
       >
         <span>Feedback</span>
         {pending > 0 ? <span className="app-feedback-count">{pending}</span> : null}
@@ -241,7 +245,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
             <h2 id={titleId} style={{ margin: 0, fontSize: 22 }}>
               Feedback for the app
             </h2>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => setOpen(false)}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => { setNotice(''); setOpen(false); }}>
               Close
             </button>
           </div>
@@ -280,9 +284,11 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
                 <option value="high">High</option>
               </select>
             </label>
-            <Link to="/review" className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Review tickets{pending ? ` (${pending})` : ''}
-            </Link>
+            {reviewer ? (
+              <Link to="/review" className="btn btn-ghost" onClick={() => { setNotice(''); setOpen(false); }}>
+                Review tickets{pending ? ` (${pending})` : ''}
+              </Link>
+            ) : null}
           </div>
           <label className="field app-feedback-note" htmlFor={textId}>
             <span className="field-label">What should change?</span>

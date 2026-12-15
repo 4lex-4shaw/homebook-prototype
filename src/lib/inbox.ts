@@ -26,7 +26,7 @@ export function conversationFor(
       id,
       threadId,
       from: 'customer',
-      body: `Text sent to confirm: ${summary}`,
+      body: `Confirmation link, not sent as a text: ${summary}`,
       createdAt: at,
     });
   };

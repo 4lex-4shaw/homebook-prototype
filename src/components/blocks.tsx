@@ -275,14 +275,17 @@ export function PaymentBox({ visit }: { visit: Visit }) {
   const client = clients.find((row) => row.id === visit.clientId);
   if (!provider || !client) return null;
   const note = `Homebook · ${provider.service} · ${formatRange(visit.start, visit.end)}`;
-  const showLinks = state.persona === 'provider' || visit.paymentStatus !== 'unpaid';
+  const happened = +new Date(visit.start) <= Date.now();
+  const showLinks = happened && (state.persona === 'provider' || visit.paymentStatus !== 'unpaid');
   return (
     <section className="card pay-box stack">
       <div className="split">
         <h2 style={{ margin: 0, fontSize: 22 }}>Payment · {money(visit.amount)}</h2>
         <span className="chip">{labelPay(visit.paymentStatus)}</span>
       </div>
-      {state.persona === 'provider' ? (
+      {state.persona === 'provider' && !happened ? (
+        <p className="muted" style={{ margin: 0 }}>This visit hasn’t happened yet.</p>
+      ) : state.persona === 'provider' ? (
         <>
           <div className="cluster">
             <button type="button" className="btn" onClick={() => requestPayment(visit.id)}>
@@ -380,12 +383,13 @@ export function ThemeList({ spId }: { spId: string }) {
 
 export function FeedbackEditor({ visit }: { visit: Visit }) {
   const { saveFeedback, state } = useStore();
+  const { demo } = useHousehold();
   const toast = useToast();
   const [rating, setRating] = useState(visit.feedback?.rating ?? 0);
   const [comment, setComment] = useState(visit.feedback?.comment ?? '');
   const [themes, setThemes] = useState<string[]>(visit.feedback?.themes ?? []);
   const [custom, setCustom] = useState('');
-  if (state.persona !== 'customer' || visit.clientId !== ALEX_ID) {
+  if (state.persona !== 'customer' || (demo && visit.clientId !== ALEX_ID)) {
     if (!visit.feedback) return <p className="muted">No feedback on this visit yet.</p>;
     return (
       <div className="stack">
@@ -736,7 +740,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>
                 {message.body}
-                <span className="meta">{message.from === 'customer' ? (demo ? 'Alex' : name || 'You') : provider.name.split(' ')[0]}</span>
+                <span className="meta">
+                  {message.from === 'customer' ? (demo ? 'Alex' : name || 'You') : provider.name.split(' ')[0]}
+                  {message.pending ? ' · Not sent yet' : ''}
+                </span>
               </div>
               {saved ? (
                 <Link to={`/knowledge/${saved.id}`} className="chip">
@@ -744,7 +751,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 </Link>
               ) : null}
               <ProposalCard message={message} />
-              <SaveOffer message={message} />
+              {message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
             </div>
           );
         })}
@@ -790,7 +797,7 @@ export function VisitSummary({ visit }: { visit: Visit }) {
     <Link to={`/visits/${visit.id}`} className="card card-link">
       <div className="split">
         <strong>{formatRange(visit.start, visit.end)}</strong>
-        <span className="chip">{visit.status === 'awaiting' ? 'Waiting on the link' : visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
+        <span className="chip">{visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.status === 'scheduled' ? 'Scheduled' : visit.status === 'completed' ? 'Completed' : 'Cancelled'}</span>
       </div>
       <div className="person" style={{ marginTop: 8 }}>
         <Avatar name={provider.name} color={provider.color} />

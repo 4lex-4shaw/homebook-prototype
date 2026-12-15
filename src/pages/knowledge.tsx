@@ -10,6 +10,8 @@ import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
 import { liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
 import { useStore } from '../lib/store';
+import { markSubmit } from '../lib/tap';
+import { isDoorCode } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
@@ -202,9 +204,11 @@ export function KnowledgeItem() {
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.title.trim() || !draft.body.trim()) {
+              markSubmit(event, 'error');
               toast('Add a title and a note before saving.');
               return;
             }
+            markSubmit(event, 'success');
             const item = {
               ...draft,
               title: draft.title.trim(),
@@ -234,6 +238,14 @@ export function KnowledgeItem() {
           <Field label="Note">
             <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
           </Field>
+          {isDoorCode(draft) ? (
+            <p className="notice">
+              This stays on this phone. Another phone that opens the home will show the title and an empty note, because door codes are not uploaded.
+            </p>
+          ) : null}
+          {!isNew && existing?.deviceOnly && !draft.body.trim() ? (
+            <p className="notice">The words for this door code were saved on another phone. They are not in the backup, so this note is empty here.</p>
+          ) : null}
           {liveCaptionsAvailable() ? (
             <button
               type="button"

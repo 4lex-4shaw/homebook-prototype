@@ -41,3 +41,10 @@ export async function homeDelete(key: string): Promise<void> {
   const { error } = await supabase.rpc('home_delete', { p_key: key });
   unwrap(true, error, true);
 }
+
+export async function providerPull(homeId: string): Promise<HomePull> {
+  const { data, error } = await supabase.rpc('provider_pull', { p_home_id: homeId });
+  const row = unwrap(data as HomePull | null, error);
+  if (!row?.home?.id || !Array.isArray(row.records)) throw new Error(friendlyHomeError('empty'));
+  return row;
+}

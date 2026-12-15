@@ -74,8 +74,18 @@ export function recoveryLink(key: string): string {
 
 export function friendlyHomeError(message: string): string {
   const text = message.toLowerCase();
-  if (text.includes('home not found')) return 'That recovery code doesn’t match a home.';
-  if (text.includes('invalid household key')) return 'That recovery code doesn’t look right.';
+  if (text.includes('sign in first')) return 'Sign in, then try again.';
+  if (text.includes('not allowed')) return 'Only the home owner can do that.';
+  if (text.includes('already belongs')) {
+    return 'This home already belongs to an account. Sign in as that owner, or ask them for an invite.';
+  }
+  if (text.includes('home not found') || text.includes('confirmation not found')) {
+    return 'That code doesn’t match a home. Check it and try again.';
+  }
+  if (text.includes('invalid household key') || text.includes('invalid confirmation')) {
+    return 'That recovery code doesn’t look right.';
+  }
+  if (text.includes('invalid email')) return 'That email doesn’t look right.';
   if (text.includes('too many requests')) return 'Too many attempts. Wait a bit and try again.';
   if (text.includes('limit') || text.includes('too large') || text.includes('storage is full')) {
     return 'This home reached the free storage limit.';
@@ -136,16 +146,56 @@ export function collectTombstones(prev: State, next: State, now: string): Tombst
   return out;
 }
 
-/** Door codes stay on this device. The backup keeps the title so the other phone knows a note exists. */
-export function isDoorCode(item: Pick<KbItem, 'category' | 'title' | 'body'>): boolean {
-  if (item.category !== 'apartment_access') return false;
-  return /\b(code|lockbox|buzzer|keypad|gate code)\b/i.test(`${item.title}\n${item.body}`);
+const DOOR_WORD = /\b(lockboxes?|lock\s*boxes?|buzzers?|keypads?|passcodes?|pass\s*codes?|combinations?|doorcodes?|door\s*codes?|gate\s*codes?)\b/i;
+
+/** Text scanned for a door secret. Zip, area, and postal codes are not secrets. */
+export function doorCodeText(item: { title?: string; body?: string; images?: { caption?: string }[] }): string {
+  const captions = (item.images ?? []).map((image) => image.caption ?? '').join('\n');
+  return `${item.title ?? ''}\n${item.body ?? ''}\n${captions}`.replace(/\b(?:zip|area|bar|postal|country)\s+codes?\b/gi, ' ');
+}
+
+/** A keyword from the privacy list, or digits followed by #. */
+export function mentionsDoorSecret(text: string): boolean {
+  if (/(?:^|[^\d])\d{3,8}\s*#/.test(text)) return true;
+  if (DOOR_WORD.test(text)) return true;
+  for (const match of text.matchAll(/\b(codes?|pins?|alarms?)\b/gi)) {
+    const at = match.index ?? 0;
+    const slice = text.slice(Math.max(0, at - 24), Math.min(text.length, at + match[0].length + 24));
+    if (/\d{2,}(?:[-–]\d{2}){1,3}|\d{3,8}/.test(slice)) return true;
+  }
+  return false;
+}
+
+/**
+ * Apartment access stays on the device even when the wording has no keyword.
+ * Other categories stay on the device when the text names a code, pin, alarm, or similar.
+ */
+export function isDoorCode(item: { category?: string; title?: string; body?: string; images?: { caption?: string }[] }): boolean {
+  if (item.category === 'apartment_access') return true;
+  return mentionsDoorSecret(doorCodeText(item));
+}
+
+/** Drop digit runs so a title can sync without the secret. */
+export function redactedDoorTitle(title: string): string {
+  const cleaned = title
+    .replace(/\d{3,8}\s*#/g, '')
+    .replace(/\b\d{2,}(?:[-–]\d{2}){1,3}\b/g, '')
+    .replace(/\b\d{3,8}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || 'Door code';
 }
 
 function notePayload(item: KbItem): Record<string, unknown> {
   const images = item.images.map((image) => ({ id: image.id, caption: image.caption, src: '' }));
   if (!isDoorCode(item)) return { ...item, images };
-  return { ...item, body: '', images, deviceOnly: true };
+  return {
+    ...item,
+    title: redactedDoorTitle(item.title),
+    body: '',
+    images: images.map((image) => ({ ...image, caption: '' })),
+    deviceOnly: true,
+  };
 }
 
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
@@ -213,7 +263,6 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
   });
   return {
     ...local,
-    persona: 'customer',
     providers: mergeKind(local.providers, rows, 'provider', (_prev, incoming) => incoming),
     items: mergeKind(local.items, rows, 'note', stitchNote),
     visits: mergeKind(local.visits, rows, 'visit', (_prev, incoming) => incoming),
@@ -243,6 +292,11 @@ function mergeKind<T extends Stampable>(
     }
   }
   return [...map.values()];
+}
+
+/** A provider view replaces the household lists with the rows the server allows. */
+export function applyProviderView(local: State, remote: RemoteRecord[]): State {
+  return mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
 }
 
 export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments'>): string {

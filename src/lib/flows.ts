@@ -30,6 +30,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/', flow: 'home', step: 'dashboard', screen: 'CustomerHome' },
   { path: '/backup', flow: 'account', step: 'backup', screen: 'BackupPage' },
   { path: '/recover/:code', flow: 'account', step: 'recover', screen: 'RecoverPage' },
+  { path: '/reset-password', flow: 'account', step: 'reset-password', screen: 'ResetPasswordPage' },
   { path: '/knowledge', flow: 'knowledge', step: 'list', screen: 'KnowledgeList' },
   { path: '/knowledge/new', flow: 'knowledge', step: 'new-note', screen: 'KnowledgeItem' },
   { path: '/knowledge/proposals', flow: 'knowledge', step: 'provider-proposals', screen: 'KnowledgeProposals' },

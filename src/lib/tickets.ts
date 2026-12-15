@@ -1,3 +1,4 @@
+import { csvCell } from './csv';
 import { uid } from './time';
 
 export type FeedbackType = 'bug' | 'idea' | 'confusing' | 'other';
@@ -118,15 +119,11 @@ export function ticketsToCsv(tickets: AppTicket[]): string {
         ticket.title,
         ticket.description,
       ]
-        .map(csvCell)
+        .map((cell) => csvCell(cell))
         .join(','),
     );
   }
   return lines.join('\n');
-}
-
-function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
 }
 
 export function ticketToGithubMarkdown(ticket: AppTicket): string {

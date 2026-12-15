@@ -3,13 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ThemeList, VisitSummary } from '../components/blocks';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
-import { Avatar, PageHeader, Stars, useToast } from '../components/ui';
+import { Avatar, PageHeader, Stars, copyText, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
-import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { inviteProvider } from '../lib/homeMessages';
+import { inviteNotice, inviteProvider } from '../lib/homeMessages';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
@@ -25,7 +25,7 @@ export function ProvidersPage() {
   const { demo } = useHousehold();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : 'Starts empty. Add who works here.'}>
+      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.length ? `${state.providers.length} ${state.providers.length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
         {state.persona === 'customer' ? (
           <Link className="btn" to="/providers/new">Add a provider</Link>
         ) : null}
@@ -163,8 +163,8 @@ export function ProviderPage() {
             type="button"
             className="btn btn-ghost"
             onClick={() => {
-              void inviteProvider(provider.email ?? '').then((problem) => {
-                toast(problem ?? `Invited ${provider.email}`);
+              void inviteProvider(provider.email ?? '', provider.id).then((result) => {
+                toast(result.ok ? inviteNotice(provider.email ?? '', result.status) : result.message);
               });
             }}
           >
@@ -413,9 +413,8 @@ function SlotSheet({
               return;
             }
             if (profile) markInvited(provider.id);
-            logSentText(provider.id, ask.message);
-            deliverYesRequest(ask.href);
-            toast(CONFIRM_ON_PHONE);
+            logSentText(provider.id, `Confirmation link, not sent as a text: ${ask.link}`);
+            void copyText(ask.link).then((copied) => toast(copied ? `${CONFIRM_ON_PHONE} The link is copied.` : CONFIRM_ON_PHONE));
             onBooked(result.visitId);
           }}
         >

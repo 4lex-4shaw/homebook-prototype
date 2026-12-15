@@ -1,12 +1,20 @@
 import { AUTH_REDIRECT, supabase } from './supabaseClient';
 
+export const MIN_PASSWORD_LENGTH = 8;
+
+export function passwordProblem(password: string): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  return null;
+}
+
 export interface AccountHome {
   id: string;
   name: string;
   address: string;
   phone?: string | null;
   role: 'customer' | 'provider';
-  recovery_key: string;
+  sp_id?: string | null;
+  recovery_key: string | null;
 }
 
 export async function sessionEmail(): Promise<string | null> {
@@ -20,6 +28,8 @@ export async function signInAccount(email: string, password: string): Promise<vo
 }
 
 export async function signUpAccount(email: string, password: string): Promise<string> {
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
@@ -28,6 +38,20 @@ export async function signUpAccount(email: string, password: string): Promise<st
   if (error) throw new Error(error.message);
   if (!data.session) return 'Check your email to confirm the account, then sign in.';
   return '';
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${AUTH_REDIRECT}?next=reset`,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(error.message);
 }
 
 export async function signOutAccount(): Promise<void> {

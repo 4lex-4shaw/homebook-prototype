@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
+import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
 import { TRADES, tradeFromKind, type ProviderDraft } from '../lib/providers';
 import type { PreferredContact, TradeId } from '../lib/types';
@@ -9,7 +10,7 @@ import type { PreferredContact, TradeId } from '../lib/types';
 export function ProviderFormPage() {
   const { spId = '' } = useParams();
   const isNew = !spId || spId === 'new';
-  const { state, saveProvider } = useStore();
+  const { state, saveProvider, removeProvider } = useStore();
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
@@ -45,9 +46,11 @@ export function ProviderFormPage() {
           event.preventDefault();
           const result = saveProvider(draft);
           if (!result.ok) {
+            markSubmit(event, 'error');
             toast(result.reason);
             return;
           }
+          markSubmit(event, 'success');
           toast(isNew ? 'Provider added' : 'Provider updated');
           navigate(`/providers/${result.id}`);
         }}
@@ -99,6 +102,19 @@ export function ProviderFormPage() {
         </label>
         <FormActions label={isNew ? 'Add provider' : 'Save changes'} />
       </form>
+      {!isNew && existing ? (
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={() => {
+            removeProvider(existing.id);
+            toast('Provider removed');
+            navigate('/providers');
+          }}
+        >
+          Remove provider
+        </button>
+      ) : null}
     </div>
   );
 }

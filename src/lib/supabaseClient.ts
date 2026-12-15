@@ -32,8 +32,10 @@ export async function completeAuthRedirect(): Promise<void> {
     if (code) await supabase.auth.exchangeCodeForSession(code);
     else if (accessToken && refreshToken) await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
     else return;
-    const next = `${window.location.pathname}${window.location.search.replace(/([?&])code=[^&]*&?/, '$1').replace(/[?&]$/, '')}#/review`;
-    window.history.replaceState({}, '', next);
+    const next = new URLSearchParams(window.location.search).get('next');
+    const hash = next === 'reset' ? '#/reset-password' : '#/';
+    const path = `${window.location.pathname}${window.location.search.replace(/([?&])code=[^&]*&?/, '$1').replace(/[?&]$/, '')}${hash}`;
+    window.history.replaceState({}, '', path);
   } catch {
     /* The email link can confirm the account even when this page cannot finish the session. */
   }

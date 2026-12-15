@@ -176,6 +176,10 @@ export function ExportPage() {
         address: header.address,
         ...(!demo && phone ? { phone } : {}),
       },
+      providers: state.providers,
+      visits: state.visits,
+      appointments: state.appointments,
+      messages: state.messages,
       items: state.items.map((item) => {
         const info = effective(item);
         return {
@@ -190,7 +194,7 @@ export function ExportPage() {
         };
       }),
     }),
-    [state.items, header.name, header.address, demo, phone],
+    [state.items, state.providers, state.visits, state.appointments, state.messages, header.name, header.address, demo, phone],
   );
 
   const download = () => {

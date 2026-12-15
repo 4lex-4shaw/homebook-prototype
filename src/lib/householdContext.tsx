@@ -1,16 +1,19 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { HOME_STORAGE_KEY, emptyHomeState } from '../data/load';
+import { HOME_CLIENT_ID, HOME_STORAGE_KEY, emptyHomeState } from '../data/load';
+import type { AccountHome } from './account';
 import type { State } from './types';
 import {
   clearHomeCache,
+  loadHomeState,
   readMeta,
   readMode,
   writeMeta,
   writeMode,
   type HouseholdMode,
 } from './householdCache';
-import { generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
-import { homeDelete, homePull } from './householdRemote';
+import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
+import { threadIdFor } from './inbox';
+import { homeDelete, homePull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline';
@@ -41,6 +44,8 @@ interface HouseholdApi {
   tryDemo: () => void;
   leaveDemo: () => void;
   openKey: (key: string, fallbackPhone?: string) => Promise<void>;
+  openAccountHome: (home: AccountHome) => Promise<void>;
+  closeHome: () => void;
   deleteHome: () => Promise<void>;
 }
 
@@ -127,17 +132,20 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       const key = normalizeKey(raw);
       if (!keyOk(key)) throw new Error('That recovery code doesn’t look right.');
       const pulled = await homePull(key);
-      const state = mergeHousehold(emptyHomeState(), pulled.records, []);
+      const previous = readMeta()?.key === key ? loadHomeState() : emptyHomeState();
+      const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
       const phone = resolvedHomePhone(pulled.home, fallbackPhone);
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
       writeMeta({
         key,
         homeId: pulled.home.id,
+        role: 'customer',
+        spId: null,
         name: pulled.home.name,
         address: pulled.home.address,
         phone,
         profileUpdatedAt: pulled.home.updated_at,
-        tombstones: [],
+        tombstones: readMeta()?.key === key ? readMeta()?.tombstones ?? [] : [],
       });
       setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
       setSyncPhase('backed-up');
@@ -146,6 +154,51 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     },
     [bump],
   );
+
+  const openAccountHome = useCallback(
+    async (home: AccountHome) => {
+      if (home.role === 'provider' || !home.recovery_key) {
+        const pulled = await providerPull(home.id);
+        const spId = home.sp_id || '';
+        const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
+        const state = applyProviderView(
+          {
+            ...previous,
+            persona: 'provider',
+            activeSpId: spId,
+            threads: spId ? [{ id: threadIdFor(spId), spId, clientId: HOME_CLIENT_ID }] : previous.threads,
+          },
+          pulled.records,
+        );
+        const phone = resolvedHomePhone(pulled.home, '');
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
+        writeMeta({
+          key: '',
+          homeId: home.id,
+          role: 'provider',
+          spId,
+          name: pulled.home.name,
+          address: pulled.home.address,
+          phone,
+          profileUpdatedAt: pulled.home.updated_at,
+          tombstones: [],
+        });
+        setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
+        setSyncPhase('backed-up');
+        setSyncWarning('');
+        bump('home');
+        return;
+      }
+      await openKey(home.recovery_key);
+    },
+    [bump, openKey],
+  );
+
+  const closeHome = useCallback(() => {
+    writeMode('choose');
+    setMode('choose');
+    setEpoch((value) => value + 1);
+  }, []);
 
   const deleteHome = useCallback(async () => {
     const meta = readMeta();
@@ -180,6 +233,8 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       tryDemo,
       leaveDemo,
       openKey,
+      openAccountHome,
+      closeHome,
       deleteHome,
     }),
     [
@@ -197,6 +252,8 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       tryDemo,
       leaveDemo,
       openKey,
+      openAccountHome,
+      closeHome,
       deleteHome,
     ],
   );

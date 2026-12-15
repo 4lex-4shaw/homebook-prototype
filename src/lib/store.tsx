@@ -25,7 +25,8 @@ import type {
   Visit,
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
-import { publishHomeMessage } from './homeMessages';
+import { readMode } from './householdCache';
+import { publishHomeMessage, revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
 import { validateProvider, type ProviderDraft } from './providers';
 
@@ -81,6 +82,7 @@ export interface StoreApi {
     edit: { title: string; body: string; category: CategoryId; topic: string; note: string },
   ) => { ok: true; itemId?: string } | { ok: false; reason: string };
   saveProvider: (draft: ProviderDraft) => { ok: true; id: string } | { ok: false; reason: string };
+  removeProvider: (spId: string) => void;
   saveAppointment: (input: Omit<Appointment, 'id' | 'createdAt'> & { id?: string }) => { ok: true; id: string } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
   saveVisit: (input: {
@@ -273,7 +275,14 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           }
           saved = true;
           const from = current.persona === 'customer' ? 'customer' : 'provider';
-          const message: Message = { id, threadId: thread.id, from, body: text, createdAt: new Date().toISOString() };
+          const message: Message = {
+            id,
+            threadId: thread.id,
+            from,
+            body: text,
+            createdAt: new Date().toISOString(),
+            pending: readMode() === 'home',
+          };
           const spId = thread.spId;
           const provider = providerById(spId);
           const note =
@@ -296,13 +305,19 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (saved) {
           const thread = ref.current.threads.find((row) => row.id === threadId);
           const message = ref.current.messages.find((row) => row.id === id);
-          if (thread && message) {
+          if (thread && message && message.pending) {
             void publishHomeMessage({
               id: message.id,
               threadId: message.threadId,
               spId: thread.spId,
               from: message.from,
               body: message.body,
+            }).then((result) => {
+              if (result !== 'sent') return;
+              update((current) => ({
+                ...current,
+                messages: current.messages.map((row) => (row.id === id ? { ...row, pending: false } : row)),
+              }));
             });
           }
         }
@@ -380,7 +395,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             notifications: pushNote(current, {
               persona: 'provider',
               spId: input.spId,
-              title: visit.status === 'awaiting' ? 'Waiting on the link' : `${residentLabelNow()} booked a visit`,
+              title: visit.status === 'awaiting' ? 'Waiting on confirmation' : `${residentLabelNow()} booked a visit`,
               body: formatRange(input.start, input.end),
               href: `/visits/${visit.id}`,
             }),
@@ -851,6 +866,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             : [provider, ...current.providers],
         }));
         return { ok: true, id: provider.id };
+      },
+      removeProvider: (spId) => {
+        update((current) => ({
+          ...current,
+          providers: current.providers.filter((provider) => provider.id !== spId),
+        }));
+        void revokeProviderAccess(spId);
       },
       saveAppointment: (input) => {
         const built = validateAppointment(input);

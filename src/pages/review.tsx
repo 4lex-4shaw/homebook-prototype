@@ -14,7 +14,8 @@ import {
   type TicketBuild,
 } from '../lib/feedbackRemote';
 import { COMPARE_WIDTH, QUEUE_SECTIONS, previewScreen, productionScreen, ticketShortId, type ReviewerDecision } from '../lib/ticketPipeline';
-import { AUTH_REDIRECT, supabase } from '../lib/supabaseClient';
+import { csvLine } from '../lib/csv';
+import { supabase } from '../lib/supabaseClient';
 import { formatDayTime } from '../lib/time';
 
 export function ReviewPage() {
@@ -41,17 +42,16 @@ export function ReviewPage() {
     setReviewer(who.reviewer);
     if (who.error && !who.reviewer) setError(who.error);
     if (!who.reviewer) return;
-    const queue = await loadReviewQueue();
+    const [queue, built] = await Promise.all([loadReviewQueue(), loadTicketBuilds()]);
     if (queue.error) {
       setError(`Could not load tickets. ${queue.error}`);
       return;
     }
-    setError('');
+    setError(built.error ? `Tickets loaded. Build info is unavailable. ${built.error}` : '');
     setTickets(queue.tickets);
     setEvents(queue.events);
-    const built = await loadTicketBuilds();
-    if (built.error) setError(`Tickets loaded. Build info is unavailable. ${built.error}`);
     setBuilds(built.builds);
+    window.dispatchEvent(new Event('homebook-review'));
   }, []);
 
   useEffect(() => {
@@ -74,26 +74,27 @@ export function ReviewPage() {
   const history = selected ? eventsFor(events, selected.id) : [];
   const pending = tickets.filter((ticket) => ticket.status === 'pending').length;
 
+  const exportQueue = async (kind: 'json' | 'csv') => {
+    const full = await loadReviewQueue({ context: true });
+    const source = full.error ? filtered : full.tickets.filter((ticket) => {
+      if (flow !== 'all' && ticket.flow !== flow) return false;
+      if (type !== 'all' && ticket.type !== type) return false;
+      return true;
+    });
+    const history = full.error ? events : full.events;
+    if (kind === 'json') {
+      const payload = source.map((ticket) => ({ ...ticket, events: eventsFor(history, ticket.id) }));
+      download('homebook-tickets.json', JSON.stringify(payload, null, 2), 'application/json');
+      return;
+    }
+    download('homebook-tickets.csv', toCsv(source, history), 'text/csv');
+  };
+
   const signIn = async () => {
     setAuthMessage('');
     const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (authError) setAuthMessage(authError.message);
     else void refresh();
-  };
-
-  const signUp = async () => {
-    setAuthMessage('');
-    const { error: authError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: { emailRedirectTo: AUTH_REDIRECT },
-    });
-    if (authError) setAuthMessage(authError.message);
-    else {
-      setAuthMessage(
-        'Check your email to confirm the account. The link opens Homebook. If it does not sign you in, the account is still confirmed — come back here and sign in.',
-      );
-    }
   };
 
   const decide = async (decision: ReviewerDecision) => {
@@ -118,6 +119,7 @@ export function ReviewPage() {
       discarded: 'Ticket discarded',
     };
     toast(labels[decision]);
+    setSelectedId(null);
     await refresh();
   };
 
@@ -126,7 +128,7 @@ export function ReviewPage() {
       <PageHeader
         kicker="Owner"
         title="Feedback tickets"
-        lede="Approve to queue a preview. Ship is what changes the live site."
+        lede={reviewer ? 'Approve to queue a preview. Ship is what changes the live site.' : 'Only reviewers can read the queue.'}
       >
         {reviewer ? <span className="chip">{pending} pending</span> : null}
       </PageHeader>
@@ -151,9 +153,6 @@ export function ReviewPage() {
           <div className="cluster">
             <button className="btn" type="submit">
               Sign in
-            </button>
-            <button className="btn btn-ghost" type="button" onClick={() => void signUp()}>
-              Create account
             </button>
           </div>
           {authMessage ? <p className="notice" role="status">{authMessage}</p> : null}
@@ -218,10 +217,10 @@ export function ReviewPage() {
             </label>
           </div>
           <div className="cluster">
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => download('homebook-tickets.json', JSON.stringify(filtered, null, 2), 'application/json')}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => void exportQueue('json')}>
               Export JSON
             </button>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => download('homebook-tickets.csv', toCsv(filtered), 'text/csv')}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => void exportQueue('csv')}>
               Export CSV
             </button>
             <button
@@ -299,6 +298,15 @@ export function ReviewPage() {
                     <button type="button" className="btn btn-danger" onClick={() => void decide('disapproved')}>Disapprove</button>
                   </>
                 ) : null}
+                {selected.status === 'approved' || selected.status === 'in_progress' || selected.status === 'changes_requested' ? (
+                  <>
+                    <button type="button" className="btn btn-danger" onClick={() => void decide('disapproved')}>Disapprove</button>
+                    <button type="button" className="btn btn-ghost" onClick={() => void decide('discarded')}>Discard</button>
+                  </>
+                ) : null}
+                {selected.status === 'disapproved' || selected.status === 'discarded' ? (
+                  <button type="button" className="btn" onClick={() => void decide('reopened')}>Reopen</button>
+                ) : null}
                 {selected.status === 'preview_ready' ? (
                   <>
                     <button type="button" className="btn" onClick={() => void decide('ship_requested')}>Ship to production</button>
@@ -374,11 +382,31 @@ function download(filename: string, contents: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
-function toCsv(tickets: RemoteTicket[]): string {
-  const header = ['id', 'created_at', 'status', 'type', 'severity', 'flow', 'step', 'tester_name', 'title', 'body'];
+function toCsv(tickets: RemoteTicket[], history: RemoteEvent[]): string {
+  const header = ['id', 'created_at', 'status', 'type', 'severity', 'flow', 'step', 'screen', 'route', 'role', 'app_version', 'tester_name', 'title', 'body', 'reviewer_note', 'decisions'];
   const lines = [header.join(',')];
   for (const ticket of tickets) {
-    lines.push([ticket.id, ticket.created_at, ticket.status, ticket.type, ticket.severity ?? '', ticket.flow, ticket.step, ticket.tester_name ?? '', ticket.title, ticket.body].map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','));
+    const rows = eventsFor(history, ticket.id);
+    const note = [...rows].reverse().find((event) => event.note)?.note ?? '';
+    const decisions = rows.map((event) => `${event.decision} ${event.created_at} ${event.reviewer_email ?? ''} ${event.note ?? ''}`.trim()).join(' | ');
+    lines.push(csvLine([
+      ticket.id,
+      ticket.created_at,
+      ticket.status,
+      ticket.type,
+      ticket.severity ?? '',
+      ticket.flow,
+      ticket.step,
+      ticket.screen,
+      ticket.route,
+      ticket.role,
+      ticket.app_version ?? '',
+      ticket.tester_name ?? '',
+      ticket.title,
+      ticket.body,
+      note,
+      decisions,
+    ]));
   }
   return lines.join('\n');
 }

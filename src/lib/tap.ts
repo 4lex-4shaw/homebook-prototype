@@ -83,6 +83,12 @@ export function playTap() {
   playFeedback('selection');
 }
 
+/** Set before the click finishes bubbling, so a refused submit plays the error pattern. */
+export function markSubmit(event: { nativeEvent: Event }, kind: 'success' | 'error') {
+  const submitter = (event.nativeEvent as SubmitEvent).submitter;
+  if (submitter instanceof Element) submitter.setAttribute('data-feedback', kind);
+}
+
 export function setFeedbackMuted(muted: boolean) {
   window.localStorage.setItem(FEEDBACK_KEY, muted ? 'off' : 'on');
 }

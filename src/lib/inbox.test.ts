@@ -30,7 +30,7 @@ describe('conversationFor', () => {
       },
       'sp-ada',
     );
-    expect(messages.map((message) => message.body)).toEqual(['Text sent to confirm: Ada Cole · Cleaner · Thu 2:00 PM · 12 Oak']);
+    expect(messages.map((message) => message.body)).toEqual(['Confirmation link, not sent as a text: Ada Cole · Cleaner · Thu 2:00 PM · 12 Oak']);
   });
 
   it('does not repeat a confirmation that was already saved', () => {

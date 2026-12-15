@@ -118,12 +118,30 @@ export async function reviewerStatus(): Promise<{ signedIn: boolean; email: stri
   return { signedIn: true, email, reviewer: check.data === true };
 }
 
-export async function loadReviewQueue(): Promise<{ tickets: RemoteTicket[]; events: RemoteEvent[]; error?: string }> {
-  const tickets = await supabase.from('ticket_status').select('*').order('created_at', { ascending: false });
+const TICKET_LIST = 'id,created_at,title,body,type,severity,flow,step,screen,route,role,tester_name,app_version,status';
+const EVENT_LIST = 'id,ticket_id,created_at,decision,note,reviewer_email';
+
+export async function loadReviewQueue(options?: { context?: boolean }): Promise<{ tickets: RemoteTicket[]; events: RemoteEvent[]; error?: string }> {
+  const columns = options?.context ? `${TICKET_LIST},context` : TICKET_LIST;
+  const [tickets, events] = await Promise.all([
+    supabase.from('ticket_status').select(columns).order('created_at', { ascending: false }),
+    supabase.from('ticket_events').select(EVENT_LIST).order('created_at', { ascending: true }),
+  ]);
   if (tickets.error) return { tickets: [], events: [], error: tickets.error.message };
-  const events = await supabase.from('ticket_events').select('*').order('created_at', { ascending: true });
-  if (events.error) return { tickets: (tickets.data ?? []) as RemoteTicket[], events: [], error: events.error.message };
-  return { tickets: (tickets.data ?? []) as RemoteTicket[], events: (events.data ?? []) as RemoteEvent[] };
+  if (events.error) return { tickets: (tickets.data ?? []) as unknown as RemoteTicket[], events: [], error: events.error.message };
+  return {
+    tickets: (tickets.data ?? []) as unknown as RemoteTicket[],
+    events: (events.data ?? []) as unknown as RemoteEvent[],
+  };
+}
+
+/** Badge count. Does not download ticket bodies. */
+export async function countPendingTickets(): Promise<number | null> {
+  const who = await reviewerStatus();
+  if (!who.reviewer) return null;
+  const result = await supabase.from('ticket_status').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  if (result.error) return null;
+  return result.count ?? 0;
 }
 
 export async function submitDecision(ticketId: string, decision: ReviewerDecision, note: string): Promise<string | null> {

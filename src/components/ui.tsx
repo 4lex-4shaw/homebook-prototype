@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useHousehold } from '../lib/householdContext';
 import { missingPageCopy } from '../lib/honest';
@@ -19,7 +19,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const push: ToastFn = (message, extra) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((current) => [...current, { id, message, ...extra }]);
+    setToasts((current) => [...current, { id, message, ...extra }].slice(-2));
     window.setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== id));
     }, 4600);
@@ -29,7 +29,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-wrap" aria-live="polite">
         {toasts.map((toast) => (
-          <div className="toast" key={toast.id} role="status">
+          <div
+            className="toast"
+            key={toast.id}
+            role="status"
+            onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
+          >
             <span>{toast.message}</span>
             {toast.href && toast.action ? (
               <Link to={toast.href} onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}>
@@ -87,9 +92,27 @@ export function PageHeader({
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [frame, setFrame] = useState(() => currentModalFrame());
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
+    restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusable = dialog?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    (focusable ?? dialog)?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab' || !dialog) return;
+      const items = [...dialog.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((item) => !item.hasAttribute('disabled'));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     const update = () => setFrame(currentModalFrame());
     document.body.classList.add('modal-open');
@@ -100,6 +123,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     update();
     return () => {
       document.body.classList.remove('modal-open');
+      restoreRef.current?.focus();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
@@ -115,9 +139,11 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     >
       <div
         className="modal"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
       >
         {sheet ? <div className="modal-grab" aria-hidden /> : null}
