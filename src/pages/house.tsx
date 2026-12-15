@@ -3,6 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { KbCard } from '../components/blocks';
 import { NotFound, PageHeader, Paragraphs, useToast } from '../components/ui';
 import { alex } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
+import { exportHeader, packetSave } from '../lib/honest';
 import { asset } from '../lib/links';
 import { effective, splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
@@ -66,8 +68,8 @@ export function SharePage() {
   const [params] = useSearchParams();
   const initial = isKind(params.get('kind')) ? (params.get('kind') as SpKind) : 'dog_walker';
   const [kind, setKind] = useState<SpKind>(initial);
-  const [name, setName] = useState('Casey Nguyen');
-  const [note, setNote] = useState('Starting next week. Miso pulls toward the river.');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
   const [sentId, setSentId] = useState<string | null>(null);
   const toast = useToast();
   const packet = splitPacket(state.items, kind);
@@ -106,13 +108,14 @@ export function SharePage() {
         className="card stack"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim()) {
-            toast('Name the new provider first.');
+          const decision = packetSave({ name, noteCount: items.length });
+          if (!decision.ok) {
+            toast(decision.reason);
             return;
           }
           const id = sendPacket({ kind, recipientName: name, note, itemIds: items.map((item) => item.id) });
           setSentId(id);
-          toast(`Packet sent to ${name.trim()}`);
+          toast(decision.notice);
         }}
       >
         <label className="field">
@@ -124,12 +127,13 @@ export function SharePage() {
           <textarea value={note} onChange={(event) => setNote(event.target.value)} />
         </label>
         <button className="btn" type="submit">
-          Send packet
+          Save a copy on this phone
         </button>
+        <p className="faint">This does not text or email anyone.</p>
       </form>
       {sent ? (
         <section className="card stack">
-          <h2 style={{ margin: 0 }}>Sent to {sent.recipientName}</h2>
+          <h2 style={{ margin: 0 }}>Saved for {sent.recipientName}</h2>
           <p>
             {kindMeta(sent.kind).label} · {sent.itemIds.length} notes · {formatDay(sent.createdAt)}
           </p>
@@ -156,12 +160,20 @@ export function SharePage() {
 
 export function ExportPage() {
   const { state } = useStore();
+  const { demo, name: homeName, address: homeAddress } = useHousehold();
+  const header = exportHeader({
+    demo,
+    name: homeName,
+    address: homeAddress,
+    demoName: alex.name,
+    demoAddress: `${alex.address}, ${alex.cityLine}`,
+  });
   const payload = useMemo(
     () => ({
       exportedAt: new Date().toISOString(),
       household: {
-        name: alex.name,
-        address: `${alex.address}, ${alex.cityLine}`,
+        name: header.name,
+        address: header.address,
       },
       items: state.items.map((item) => {
         const info = effective(item);
@@ -177,7 +189,7 @@ export function ExportPage() {
         };
       }),
     }),
-    [state.items],
+    [state.items, header.name, header.address],
   );
 
   const download = () => {
@@ -185,7 +197,7 @@ export function ExportPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'homebook-alex.json';
+    link.download = header.filename;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -206,7 +218,7 @@ export function ExportPage() {
       </PageHeader>
       <article className="sheet stack">
         <p className="muted">
-          {alex.name} · {alex.address} · {alex.cityLine}
+          {header.name} · {header.address}
         </p>
         {CATEGORIES.map((category) => {
           const rows = state.items.filter((item) => item.category === category.id);

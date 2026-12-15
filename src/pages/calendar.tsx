@@ -24,6 +24,7 @@ import { firstContactProfile } from '../lib/inviteProfile';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
+import { CONFIRM_ON_PHONE } from '../lib/honest';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -198,7 +199,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               if (profile && provider) markInvited(provider.id);
               if (provider) logSentText(provider.id, ask.message);
               deliverYesRequest(ask.href);
-              toast('Text opened. The visit is booked when they tap the link.');
+              toast(CONFIRM_ON_PHONE);
             } else {
               const result = saveAppointment(input);
               if (!result.ok) {

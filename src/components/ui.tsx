@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useHousehold } from '../lib/householdContext';
+import { missingPageCopy } from '../lib/honest';
 import { modalFrame } from '../lib/modalFrame';
 
 interface ToastItem {
@@ -192,10 +194,12 @@ export function Avatar({ name, color, large = false }: { name: string; color: st
 }
 
 export function NotFound() {
+  const { demo } = useHousehold();
+  const copy = missingPageCopy(demo);
   usePageTitle('Not found');
   return (
     <div className="stack">
-      <PageHeader title="That page isn’t in the demo" lede="The house file is still here." />
+      <PageHeader title={copy.title} lede={copy.lede} />
       <Link to="/" className="btn">
         Back home
       </Link>
