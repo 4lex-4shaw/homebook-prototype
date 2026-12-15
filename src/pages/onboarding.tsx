@@ -5,6 +5,7 @@ import { useHousehold } from '../lib/householdContext';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
+import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
 export function PrivacyNote() {
   return (
@@ -211,6 +212,7 @@ export function BackupPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
+  const [muted, setMuted] = useState(() => feedbackMuted());
 
   if (demo) {
     return (
@@ -275,6 +277,21 @@ export function BackupPage() {
         <h2 style={{ margin: 0 }}>What is saved</h2>
         <PrivacyNote />
         <p className="muted">Voice stays here. Type a note to keep the words.</p>
+      </section>
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>Sounds and haptics</h2>
+        <p className="muted">A quiet tick for navigation, a different tone when something is saved or refused. Reduced motion turns both off.</p>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            const next = !muted;
+            setFeedbackMuted(next);
+            setMuted(next);
+          }}
+        >
+          {muted ? 'Turn sounds on' : 'Mute sounds and haptics'}
+        </button>
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
