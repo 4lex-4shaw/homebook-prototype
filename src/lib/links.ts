@@ -43,6 +43,18 @@ export function googleMapsDirUrl(points: (LatLng & { address?: string })[]): str
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
+/** Profile path for a Venmo handle. Hyphens stay literal. A leading @ is display-only. */
+export function venmoPathHandle(handle: string): string {
+  const bare = handle.trim().replace(/^@+/, '');
+  return encodeURIComponent(bare);
+}
+
+/** @handle for the payment button. */
+export function venmoHandleLabel(handle: string): string {
+  const bare = handle.trim().replace(/^@+/, '');
+  return bare ? `@${bare}` : '';
+}
+
 /** venmo.com/<handle>?txn=pay&amount=..&note=.. */
 export function venmoUrl(handle: string, amount: number, note: string): string {
   const params = new URLSearchParams({
@@ -50,7 +62,7 @@ export function venmoUrl(handle: string, amount: number, note: string): string {
     amount: amount.toFixed(2),
     note,
   });
-  return `https://venmo.com/${handle}?${params.toString()}`;
+  return `https://venmo.com/${venmoPathHandle(handle)}?${params.toString()}`;
 }
 
 export function asset(src: string): string {

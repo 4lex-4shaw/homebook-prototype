@@ -35,6 +35,9 @@ describe('instructions for a provider', () => {
   it('syncs the assignment and leaves the photo on the phone', () => {
     const local = emptyHomeState();
     const item = note({
+      title: 'Harness',
+      body: 'Blue harness on the hook',
+      category: 'pets',
       providerIds: ['sp-ada'],
       images: [{ id: 'img-1', src: 'data:image/jpeg;base64,local', caption: 'Lock' }],
       updatedAt: '2026-01-02T00:00:00.000Z',
@@ -52,10 +55,10 @@ describe('instructions for a provider', () => {
         id: item.id,
         updated_at: '2026-03-01T00:00:00.000Z',
         deleted_at: null,
-        payload: { ...payload, body: 'Code is 9876', images: [{ id: 'img-1', src: '', caption: 'Lock' }] },
+        payload: { ...payload, body: 'Blue harness by the stair', images: [{ id: 'img-1', src: '', caption: 'Lock' }] },
       },
     ]);
-    expect(merged.items[0]?.body).toBe('Code is 9876');
+    expect(merged.items[0]?.body).toBe('Blue harness by the stair');
     expect(merged.items[0]?.providerIds).toEqual(['sp-ada']);
     expect(merged.items[0]?.images[0]?.src).toBe('data:image/jpeg;base64,local');
   });

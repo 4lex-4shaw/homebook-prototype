@@ -275,6 +275,13 @@ export function freshState(): State {
   };
 }
 
+/** Seeded demo providers take Venmo from seed.json. Zelle stays as stored. STATE_VERSION also gates real homes, so a handle change does not bump it. */
+function withSeedVenmo(provider: Provider): Provider {
+  const seeded = providers.find((row) => row.id === provider.id);
+  if (!seeded || provider.venmo === seeded.venmo) return provider;
+  return { ...provider, venmo: seeded.venmo };
+}
+
 export function loadState(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -286,7 +293,7 @@ export function loadState(): State {
     if (!Array.isArray(parsed.providers) || parsed.providers.length === 0) {
       parsed.providers = providers.map((provider) => ({ ...provider, slotTemplates: provider.slotTemplates.map((slot) => ({ ...slot })) }));
     } else {
-      parsed.providers = parsed.providers.map((provider) => normalizeProvider(provider));
+      parsed.providers = parsed.providers.map((provider) => normalizeProvider(withSeedVenmo(provider)));
     }
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
     return parsed;
