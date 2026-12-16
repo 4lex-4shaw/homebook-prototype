@@ -31,7 +31,7 @@ import {
   type Visit,
 } from '../lib/types';
 import { asset } from '../lib/links';
-import { CONFIRM_ON_PHONE } from '../lib/honest';
+import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/honest';
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 
 export function AudienceTags({ audience }: { audience: Audience[] }) {
@@ -761,7 +761,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           );
         })}
       </div>
-      {messages.length === 0 ? <p className="muted">No texts yet. Write one below. It opens in Messages and stays in this inbox.</p> : null}
+      {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
       <form
         className="composer"
         onSubmit={(event) => {
@@ -779,7 +779,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           });
         }}
       >
-        <Field label={state.persona === 'customer' ? `Message ${provider.name.split(' ')[0]}` : 'Reply to Alex'}>
+        <Field label={replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}>
           <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message" />
         </Field>
         {hint.match ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIRM_ON_PHONE, desktopPlacements, exportHeader, missingPageCopy, packetSave } from './honest';
+import { CONFIRM_ON_PHONE, authLandingHash, authReturnUrl, desktopPlacements, emptyThreadCopy, exportHeader, missingPageCopy, packetLinkLabel, packetSave, replyFieldLabel } from './honest';
 import { messagePath } from './inbox';
 
 describe('message links', () => {
@@ -72,6 +72,28 @@ describe('confirm handoff', () => {
   it('does not claim the text opened or the visit booked', () => {
     expect(CONFIRM_ON_PHONE).not.toMatch(/text opened/i);
     expect(CONFIRM_ON_PHONE).toMatch(/in Homebook/);
+  });
+});
+
+describe('thread and invite copy', () => {
+  it('does not say a real message only stays in this inbox', () => {
+    expect(emptyThreadCopy(false)).not.toMatch(/stays in this inbox/);
+    expect(emptyThreadCopy(false)).toMatch(/stored for this home/);
+    expect(emptyThreadCopy(true)).toMatch(/sample stays on this phone/);
+  });
+
+  it('uses the home name when a provider replies outside the demo', () => {
+    expect(replyFieldLabel({ persona: 'provider', demo: false, homeName: 'Riverside', providerFirst: 'Ana' })).toBe('Reply to Riverside');
+    expect(replyFieldLabel({ persona: 'provider', demo: true, homeName: 'Riverside', providerFirst: 'Ana' })).toBe('Reply to Alex');
+    expect(replyFieldLabel({ persona: 'customer', demo: false, homeName: 'Riverside', providerFirst: 'Ana' })).toBe('Message Ana');
+    expect(packetLinkLabel(false, 'Riverside')).toBe('Riverside’s packet');
+    expect(packetLinkLabel(true, 'Riverside')).toBe('Alex’s packet');
+  });
+
+  it('sends an invite link to the set-password page', () => {
+    expect(authLandingHash('invite')).toBe('#/set-password');
+    expect(authLandingHash('reset')).toBe('#/reset-password');
+    expect(authReturnUrl({ pathname: '/homebook-prototype/', search: '?next=invite&code=abc', next: 'invite' })).toBe('/homebook-prototype/#/set-password');
   });
 });
 

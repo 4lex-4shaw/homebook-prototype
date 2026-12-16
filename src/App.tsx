@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { HashRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AppFeedback } from './components/AppFeedback';
 import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
@@ -18,7 +18,7 @@ import { HomeSwitch } from './pages/home';
 import { ExportPage, PacketPage, SharePage } from './pages/house';
 import { KnowledgeItem, KnowledgeList, KnowledgeProposals } from './pages/knowledge';
 import { MessagesPage, ThreadPage } from './pages/messages';
-import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage } from './pages/onboarding';
+import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { BookPage, ProviderPage, ProvidersPage } from './pages/people';
 import { ProviderFormPage } from './pages/providerForm';
 import { CalendarPage } from './pages/calendar';
@@ -64,6 +64,7 @@ function clearInviteFlag() {
 function InviteArrival() {
   const { openAccountHome, mode } = useHousehold();
   const navigate = useNavigate();
+  const location = useLocation();
   useEffect(() => {
     if (!wantsInvite()) return;
     let cancel = false;
@@ -91,7 +92,7 @@ function InviteArrival() {
       cancel = true;
       window.clearTimeout(timer);
     };
-  }, [mode, navigate, openAccountHome]);
+  }, [mode, navigate, openAccountHome, location.pathname, location.search, location.hash]);
   return null;
 }
 
@@ -106,6 +107,7 @@ function AppRoutes() {
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<Suspense fallback={<p className="muted">Loading…</p>}><ReviewPage /></Suspense>} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
@@ -143,6 +145,7 @@ function AppRoutes() {
         <Routes>
           <Route path="/yes/:token" element={<ConfirmYesPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/set-password" element={<SetPasswordPage />} />
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />

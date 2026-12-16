@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { authReturnUrl } from './honest';
 
 function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
   const value = import.meta.env[name];
@@ -33,8 +34,7 @@ export async function completeAuthRedirect(): Promise<void> {
     else if (accessToken && refreshToken) await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
     else return;
     const next = new URLSearchParams(window.location.search).get('next');
-    const hash = next === 'reset' ? '#/reset-password' : next === 'invite' ? '#/?next=invite' : '#/';
-    const path = `${window.location.pathname}${window.location.search.replace(/([?&])code=[^&]*&?/, '$1').replace(/[?&]$/, '')}${hash}`;
+    const path = authReturnUrl({ pathname: window.location.pathname, search: window.location.search, next });
     window.history.replaceState({}, '', path);
   } catch {
     /* The email link can confirm the account even when this page cannot finish the session. */

@@ -6,7 +6,8 @@ import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { Field, Modal, PageHeader, copyText, useToast } from '../components/ui';
-import { ALEX_ID, HOME_CLIENT_ID, alex, clientById, providerById } from '../data/load';
+import { ALEX_ID, alex, clientById, providerById } from '../data/load';
+import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
@@ -141,20 +142,8 @@ export function VisitPage() {
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
   const provider = providerById(visit.spId);
-  const client = clientById(visit.clientId) ?? (!demo && (visit.clientId === HOME_CLIENT_ID || visit.clientId)
-    ? {
-        id: visit.clientId,
-        name: name || 'Home',
-        shortName: name || 'Home',
-        address: address || 'Your home',
-        neighborhood: '',
-        cityLine: '',
-        lat: 0,
-        lng: 0,
-        phone,
-        accessNote: '',
-        fullKnowledgeBase: true,
-      }
+  const client = clientById(visit.clientId) ?? (!demo && visit.clientId
+    ? householdClient({ id: visit.clientId, name, address, phone })
     : undefined);
   if (!provider || !client) return <PageHeader title="That visit isn’t on the calendar" />;
   const thread = state.threads.find((row) => row.spId === visit.spId);

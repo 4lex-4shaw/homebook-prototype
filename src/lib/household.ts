@@ -1,5 +1,5 @@
 import { cleanPhone } from './providers';
-import type { Appointment, KbItem, Provider, State, Visit } from './types';
+import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
 
@@ -70,6 +70,23 @@ export function formatKey(key: string): string {
 export function recoveryLink(key: string): string {
   const base = import.meta.env.BASE_URL || '/';
   return `${window.location.origin}${base}#/recover/${key}`;
+}
+
+export function householdClient(input: { id: string; name: string; address: string; phone: string }): Client {
+  const label = input.name.replace(/\s+/g, ' ').trim() || 'This home';
+  return {
+    id: input.id,
+    name: label,
+    shortName: label,
+    address: input.address.trim() || 'Address not set',
+    neighborhood: '',
+    cityLine: '',
+    lat: 0,
+    lng: 0,
+    phone: input.phone.trim(),
+    accessNote: '',
+    fullKnowledgeBase: true,
+  };
 }
 
 export function friendlyHomeError(message: string): string {
