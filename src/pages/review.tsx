@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { Modal, PageHeader, copyText, useToast } from '../components/ui';
 import {
   eventsFor,
@@ -146,10 +147,7 @@ export function ReviewPage() {
             <span className="field-label">Email</span>
             <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
           </label>
-          <label className="field">
-            <span className="field-label">Password</span>
-            <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
-          </label>
+          <PasswordField label="Password" value={password} onChange={setPassword} required {...passwordEntry('sign-in')} />
           <div className="cluster">
             <button className="btn" type="submit">
               Sign in

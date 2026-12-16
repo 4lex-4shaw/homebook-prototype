@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { claimHome, passwordProblem, signInAccount, signUpAccount } from '../lib/account';
+import { PasswordField, passwordEntry } from './PasswordField';
 import { useHousehold } from '../lib/householdContext';
 import { deliverUnsent, loadThreadGate, threadNotice, type ThreadGate } from '../lib/homeMessages';
 import { useStore } from '../lib/store';
@@ -12,6 +13,7 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
   const [gate, setGate] = useState<ThreadGate | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [purpose, setPurpose] = useState<'sign-in' | 'create'>('sign-in');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
@@ -64,6 +66,20 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
           className="stack"
           onSubmit={(event) => {
             event.preventDefault();
+            if (purpose === 'create') {
+              const problem = passwordProblem(password);
+              if (problem) {
+                setNote(problem);
+                return;
+              }
+              run(async () => {
+                const pending = await signUpAccount(email, password);
+                if (pending) return pending;
+                if (recoveryKey) await claimHome(recoveryKey);
+                return (await refresh()) || 'Account ready. Messages saved on the server are marked Sent.';
+              });
+              return;
+            }
             run(async () => {
               await signInAccount(email, password);
               if (recoveryKey) await claimHome(recoveryKey);
@@ -75,31 +91,28 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
             <span className="field-label">Email</span>
             <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
           </label>
-          <label className="field">
-            <span className="field-label">Password</span>
-            <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
-          </label>
+          <PasswordField
+            key={purpose}
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            required
+            {...passwordEntry(purpose)}
+          />
           <div className="cluster">
-            <button className="btn btn-small" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+            <button className="btn btn-small" type="submit" disabled={busy}>
+              {purpose === 'create' ? (busy ? 'Creating account…' : 'Create account') : (busy ? 'Signing in…' : 'Sign in')}
+            </button>
             <button
               className="btn btn-small btn-ghost"
               type="button"
               disabled={busy}
               onClick={() => {
-                const problem = passwordProblem(password);
-                if (problem) {
-                  setNote(problem);
-                  return;
-                }
-                run(async () => {
-                  const pending = await signUpAccount(email, password);
-                  if (pending) return pending;
-                  if (recoveryKey) await claimHome(recoveryKey);
-                  return (await refresh()) || 'Account ready. Messages saved on the server are marked Sent.';
-                });
+                setPurpose(purpose === 'sign-in' ? 'create' : 'sign-in');
+                setNote('');
               }}
             >
-              Create account
+              {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}
             </button>
           </div>
         </form>
