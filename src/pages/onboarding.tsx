@@ -9,6 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, requestJoinHome, startHomeStep, transferHome, type OwnJoinRequest } from '../lib/joinHome';
+import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
@@ -534,7 +535,7 @@ export function RecoverPage() {
 }
 
 export function BackupPage() {
-  const { demo, recoveryKey, syncLabel, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
+  const { demo, recoveryKey, syncLabel, syncPhase, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
   const [transferEmail, setTransferEmail] = useState('');
   const [transferConfirm, setTransferConfirm] = useState(false);
   const [transferMessage, setTransferMessage] = useState('');
@@ -579,6 +580,18 @@ export function BackupPage() {
         >
           {name ? 'Back to my home' : 'Start my home'}
         </button>
+      </div>
+    );
+  }
+
+  if (syncPhase === 'blocked' && syncWarning === LOST_ACCESS_COPY) {
+    return (
+      <div className="stack-lg">
+        <header className="stack">
+          <h1 className="page-title">{LOST_ACCESS_COPY}</h1>
+          <p className="lede">Notes, providers, and the address were removed from this phone.</p>
+        </header>
+        <button className="btn" type="button" onClick={() => { closeHome(); navigate('/'); }}>All homes</button>
       </div>
     );
   }
@@ -676,7 +689,7 @@ export function BackupPage() {
       </section>
       {recoveryKey ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Transfer this home</h2>
-        <p className="muted">Messages and provider threads stay. Your customer access ends, and the recovery code changes. The new owner must already have an account.</p>
+        <p className="muted">Messages and provider threads stay. Your customer access ends, and the recovery code changes. A person who is already a provider on this home cannot become the owner here, so their provider link stays.</p>
         <label className="field">
           <span className="field-label">New owner email</span>
           <input type="email" value={transferEmail} onChange={(event) => { setTransferEmail(event.target.value); setTransferConfirm(false); }} />

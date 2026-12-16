@@ -203,3 +203,30 @@ describe('address claim migration', () => {
     expect(sql).toContain('Apply after 20261216011604_message_read.sql');
   });
 });
+
+describe('address claim follow-up', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216022000_address_claim_followup.sql', import.meta.url), 'utf8');
+
+  it('refuses a provider recipient and does not say whether an email has an account', () => {
+    const transfer = sql.slice(sql.indexOf('function public.transfer_home'), sql.indexOf('comment on function public.transfer_home'));
+    expect(transfer).toContain("raise exception 'recipient_is_provider'");
+    expect(transfer).toContain("raise exception 'not allowed'");
+    expect(transfer).not.toContain('account not found');
+    expect(transfer).not.toContain('sp_id = null');
+    expect(transfer).toContain("hit_limit('transfer:'");
+    expect(transfer).toContain(", 10,");
+    expect(transfer).toContain("role = 'provider'");
+    expect(sql).toContain('One membership row cannot be both provider and customer');
+  });
+
+  it('returns the address the requester typed and not the home id', () => {
+    const mine = sql.slice(sql.indexOf('function public.my_join_requests'), sql.indexOf('function public.transfer_home'));
+    expect(mine).toContain("'address', r.submitted_address");
+    expect(mine).not.toContain('home_id');
+    expect(mine).not.toContain('email');
+    const request = sql.slice(sql.indexOf('function public.request_join_home'), sql.indexOf('function public.my_join_requests'));
+    expect(request).toContain('submitted_address');
+    expect(request).not.toContain('insert into household.memberships');
+    expect(sql).toContain('Follow-up to 20261216015350_address_claim.sql');
+  });
+});

@@ -6,10 +6,20 @@ export interface HomePull {
   records: RemoteRecord[];
 }
 
+export class HomeRequestError extends Error {
+  readonly serverMessage: string;
+
+  constructor(serverMessage: string) {
+    super(friendlyHomeError(serverMessage));
+    this.name = 'HomeRequestError';
+    this.serverMessage = serverMessage;
+  }
+}
+
 function unwrap<T>(data: T | null, error: { message: string } | null, allowMissing = false): T | null {
   if (error) {
     if (allowMissing && /home not found/i.test(error.message)) return null;
-    throw new Error(friendlyHomeError(error.message));
+    throw new HomeRequestError(error.message);
   }
   return data;
 }

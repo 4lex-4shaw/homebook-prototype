@@ -9,7 +9,9 @@ import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
-import { listJoinRequests } from '../lib/joinHome';
+import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
+import { LOST_ACCESS_COPY, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
+import { sessionEmail } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
 import { useEffect, useState } from 'react';
 
@@ -31,16 +33,42 @@ export function CustomerHome() {
 
 function OwnHome() {
   const { state } = useStore();
-  const { name, address, phone, phoneKnown, syncLabel, syncWarning } = useHousehold();
+  const navigate = useNavigate();
+  const { name, address, phone, phoneKnown, syncLabel, syncPhase, syncWarning, closeHome } = useHousehold();
   const askForPhone = showCustomerPhonePrompt({ phone, known: phoneKnown });
   const [joinCount, setJoinCount] = useState(0);
   useEffect(() => {
+    let stop = false;
     const meta = readMeta();
-    if (!meta?.homeId || meta.role === 'provider') return;
-    void listJoinRequests(meta.homeId)
-      .then((rows) => setJoinCount(rows.length))
-      .catch(() => setJoinCount(0));
+    void sessionEmail().then((email) => {
+      if (stop || !shouldListJoinRequests({ signedIn: Boolean(email), role: meta?.role, homeId: meta?.homeId ?? null })) return;
+      void listJoinRequests(meta?.homeId ?? '')
+        .then((rows) => {
+          if (!stop) setJoinCount(rows.length);
+        })
+        .catch(() => {
+          if (!stop) setJoinCount(0);
+        });
+    });
+    return () => {
+      stop = true;
+    };
   }, []);
+  const leaveToSignIn = () => {
+    closeHome();
+    navigate('/');
+  };
+  if (syncPhase === 'blocked' && syncWarning === LOST_ACCESS_COPY) {
+    return (
+      <div className="stack-lg" data-testid="own-home">
+        <section className="card stack">
+          <h1 className="page-title">{LOST_ACCESS_COPY}</h1>
+          <p className="lede">Notes, providers, and the address were removed from this phone.</p>
+          <button className="btn" type="button" onClick={leaveToSignIn}>All homes</button>
+        </section>
+      </div>
+    );
+  }
   const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
   const upcomingVisits = state.visits
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
@@ -65,7 +93,13 @@ function OwnHome() {
           </p>
         ) : null}
         <p data-testid="sync-status">{syncLabel}</p>
-        {syncWarning ? <p className="notice">{syncWarning}</p> : null}
+        {syncPhase !== 'blocked' && syncWarning ? <p className="notice">{syncWarning}</p> : null}
+        {syncPhase === 'blocked' && syncWarning === ADDRESS_OWNED_COPY ? (
+          <button className="btn" type="button" onClick={leaveToSignIn}>{SIGN_IN_TO_JOIN_COPY}</button>
+        ) : null}
+        {syncPhase === 'blocked' && syncWarning === HOME_CLAIMED_COPY ? (
+          <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
+        ) : null}
         <div className="cluster" style={{ marginTop: 14 }}>
           <Link to="/providers/new" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>
             Add a provider

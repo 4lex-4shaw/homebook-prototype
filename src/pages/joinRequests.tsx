@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
+import { sessionEmail } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import {
@@ -8,6 +9,9 @@ import {
   denyJoinRequest,
   listJoinRequests,
   myJoinRequests,
+  ownRequestLine,
+  quietJoinError,
+  shouldListJoinRequests,
   type OwnJoinRequest,
   type OwnerJoinRequest,
 } from '../lib/joinHome';
@@ -23,13 +27,28 @@ export function JoinRequestsPage() {
 
   const load = () => {
     setError('');
-    void myJoinRequests()
-      .then(setMine)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not load your requests.'));
-    if (!owner) return;
-    void listJoinRequests(homeId)
-      .then(setPending)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not load requests for this home.'));
+    const meta = readMeta();
+    void sessionEmail().then((email) => {
+      if (!email) {
+        setMine([]);
+        setPending([]);
+        return;
+      }
+      void myJoinRequests()
+        .then(setMine)
+        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not load your requests.'));
+      if (!shouldListJoinRequests({ signedIn: true, role: meta?.role, homeId: meta?.homeId ?? null })) return;
+      void listJoinRequests(meta?.homeId ?? '')
+        .then(setPending)
+        .catch((caught: unknown) => {
+          const message = caught instanceof Error ? caught.message : 'Could not load requests for this home.';
+          if (quietJoinError(message)) {
+            setPending([]);
+            return;
+          }
+          setError(message);
+        });
+    });
   };
 
   useEffect(() => {
@@ -78,7 +97,7 @@ export function JoinRequestsPage() {
         {mine.length === 0 ? <p className="muted">None yet.</p> : null}
         {mine.map((row) => (
           <p key={row.id} style={{ margin: 0 }}>
-            {row.status}{row.note ? ` · ${row.note}` : ''}
+            {ownRequestLine(row)}
           </p>
         ))}
       </section>
