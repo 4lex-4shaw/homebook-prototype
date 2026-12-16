@@ -18,6 +18,7 @@ import { HomeSwitch } from './pages/home';
 import { ExportPage, PacketPage, SharePage } from './pages/house';
 import { KnowledgeItem, KnowledgeList, KnowledgeProposals } from './pages/knowledge';
 import { MessagesPage, ThreadPage } from './pages/messages';
+import { JoinRequestsPage } from './pages/joinRequests';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { BookPage, ProviderPage, ProvidersPage } from './pages/people';
 import { ProviderFormPage } from './pages/providerForm';
@@ -148,6 +149,7 @@ function AppRoutes() {
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />
+            <Route path="/join-requests" element={<JoinRequestsPage />} />
             <Route path="/knowledge" element={<KnowledgeList />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />

@@ -6,7 +6,9 @@ import { cleanPhone, phoneProblem } from '../lib/providers';
 import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
+import { readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
+import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, requestJoinHome, startHomeStep, transferHome, type OwnJoinRequest } from '../lib/joinHome';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
@@ -125,6 +127,9 @@ export function Onboarding() {
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [notice, setNotice] = useState('');
+  const [ownedAddress, setOwnedAddress] = useState(false);
+  const [joinNote, setJoinNote] = useState('');
+  const [mine, setMine] = useState<OwnJoinRequest[]>([]);
 
   useEffect(() => {
     let stop = false;
@@ -134,11 +139,13 @@ export function Onboarding() {
       setSession(who);
       if (!who) {
         setHomes([]);
+        setMine([]);
         return;
       }
       await acceptInvites();
       try {
         setHomes(await listAccountHomes());
+        setMine(await myJoinRequests());
       } catch (caught) {
         if (!stop) setNotice(caught instanceof Error ? caught.message : 'Homes could not be listed.');
       }
@@ -244,6 +251,16 @@ export function Onboarding() {
               </button>
             ))}
             <button className="btn btn-soft" type="button" onClick={() => void signOutAccount()}>Sign out</button>
+            {mine.length > 0 ? (
+              <div className="stack">
+                <h3 style={{ margin: 0 }}>Your address requests</h3>
+                {mine.map((row) => (
+                  <p key={row.id} className="muted" style={{ margin: 0 }}>
+                    {row.status}{row.note ? ` · ${row.note}` : ''}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {notice ? <p className="notice">{notice}</p> : null}
           </section>
         ) : null}
@@ -277,16 +294,25 @@ export function Onboarding() {
               return;
             }
             setBusy(true);
-            const key = generateHouseholdKey();
-            const label = name.trim() || address;
-            const now = new Date().toISOString();
-            void homeCreate(key, label, address)
-              .then(() => (phoneClean
-                ? homePush(key, [], { name: label, address, phone: phoneClean, updated_at: now })
-                : undefined))
-              .then(() => claimHome(key))
-              .then(() => openKey(key, phoneClean))
-              .then(() => navigate('/'))
+            setOwnedAddress(false);
+            void (async () => {
+              if (address) {
+                const step = startHomeStep({ signedIn: true, existsOwned: await findHomeByAddress(postal) });
+                if (step === 'request') {
+                  setOwnedAddress(true);
+                  setError('');
+                  return;
+                }
+              }
+              const key = generateHouseholdKey();
+              const label = name.trim() || address;
+              const now = new Date().toISOString();
+              await homeCreate(key, label, address);
+              if (phoneClean) await homePush(key, [], { name: label, address, phone: phoneClean, updated_at: now });
+              await claimHome(key);
+              await openKey(key, phoneClean);
+              navigate('/');
+            })()
               .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not start the home.'))
               .finally(() => setBusy(false));
           }}
@@ -363,6 +389,33 @@ export function Onboarding() {
           </label>
           {phoneError ? <p className="notice">{phoneError}</p> : null}
           {error ? <p className="notice">{error}</p> : null}
+          {ownedAddress ? (
+            <div className="notice stack">
+              <p style={{ margin: 0 }}>{ADDRESS_OWNED_COPY}</p>
+              <label className="field">
+                <span className="field-label">Note</span>
+                <textarea value={joinNote} onChange={(event) => setJoinNote(event.target.value)} maxLength={500} placeholder="Optional note for the person who manages this address" />
+              </label>
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void requestJoinHome(postal, joinNote)
+                    .then((sentence) => {
+                      setNotice(sentence);
+                      setOwnedAddress(false);
+                      return myJoinRequests().then(setMine);
+                    })
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send the request.'))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Request to join
+              </button>
+            </div>
+          ) : null}
           <FormActions label="Start my home" />
         </form>
         <section className="card stack">
@@ -482,6 +535,10 @@ export function RecoverPage() {
 
 export function BackupPage() {
   const { demo, recoveryKey, syncLabel, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
+  const [transferEmail, setTransferEmail] = useState('');
+  const [transferConfirm, setTransferConfirm] = useState(false);
+  const [transferMessage, setTransferMessage] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -617,6 +674,46 @@ export function BackupPage() {
           {muted ? 'Turn sounds on' : 'Mute sounds and haptics'}
         </button>
       </section>
+      {recoveryKey ? <section className="card stack">
+        <h2 style={{ margin: 0 }}>Transfer this home</h2>
+        <p className="muted">Messages and provider threads stay. Your customer access ends, and the recovery code changes. The new owner must already have an account.</p>
+        <label className="field">
+          <span className="field-label">New owner email</span>
+          <input type="email" value={transferEmail} onChange={(event) => { setTransferEmail(event.target.value); setTransferConfirm(false); }} />
+        </label>
+        {transferMessage ? <p className="notice">{transferMessage}</p> : null}
+        {transferConfirm ? (
+          <div className="cluster">
+            <button
+              className="btn btn-danger"
+              type="button"
+              disabled={transferBusy || !transferEmail.trim()}
+              onClick={() => {
+                const homeId = readMeta()?.homeId;
+                if (!homeId) {
+                  setTransferMessage('Open the home on this phone first.');
+                  return;
+                }
+                setTransferBusy(true);
+                void transferHome(homeId, transferEmail.trim())
+                  .then(() => {
+                    setTransferMessage('Transferred. Sign out, then the new owner can open the home.');
+                    setTransferConfirm(false);
+                  })
+                  .catch((caught: unknown) => setTransferMessage(caught instanceof Error ? caught.message : 'Could not transfer the home.'))
+                  .finally(() => setTransferBusy(false));
+              }}
+            >
+              {transferBusy ? 'Transferring…' : 'Confirm transfer'}
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={() => setTransferConfirm(false)}>Keep my home</button>
+          </div>
+        ) : (
+          <button className="btn btn-soft" type="button" disabled={!transferEmail.trim()} onClick={() => setTransferConfirm(true)}>
+            Review transfer
+          </button>
+        )}
+      </section> : null}
       {recoveryKey ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
         <p className="muted">Removes the server copy and this phone’s copy. The demo is left alone.</p>

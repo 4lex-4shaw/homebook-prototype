@@ -29,6 +29,7 @@ export interface OverlayStep {
 export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/', flow: 'home', step: 'dashboard', screen: 'CustomerHome' },
   { path: '/backup', flow: 'account', step: 'backup', screen: 'BackupPage' },
+  { path: '/join-requests', flow: 'account', step: 'join-requests', screen: 'JoinRequestsPage' },
   { path: '/recover/:code', flow: 'account', step: 'recover', screen: 'RecoverPage' },
   { path: '/reset-password', flow: 'account', step: 'reset-password', screen: 'ResetPasswordPage' },
   { path: '/set-password', flow: 'account', step: 'set-password', screen: 'SetPasswordPage' },
