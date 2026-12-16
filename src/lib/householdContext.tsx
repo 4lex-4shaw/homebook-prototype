@@ -14,6 +14,7 @@ import {
 import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
+import { rememberHomeNotice } from './homeNotice';
 import { homeDelete, homePull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 
@@ -51,6 +52,7 @@ interface HouseholdApi {
   openKey: (key: string, fallbackPhone?: string) => Promise<void>;
   openAccountHome: (home: AccountHome) => Promise<void>;
   closeHome: () => void;
+  leaveHome: (notice: string) => void;
   deleteHome: () => Promise<void>;
 }
 
@@ -228,6 +230,16 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     setEpoch((value) => value + 1);
   }, []);
 
+  const leaveHome = useCallback((notice: string) => {
+    rememberHomeNotice(notice);
+    clearHomeCache();
+    setProfileState({ name: '', address: '', phone: '' });
+    setPhoneKnown(true);
+    setSyncPhase('local');
+    setSyncWarning('');
+    bump('choose');
+  }, [bump]);
+
   const deleteHome = useCallback(async () => {
     const meta = readMeta();
     if (meta?.key) await homeDelete(meta.key);
@@ -266,6 +278,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       openKey,
       openAccountHome,
       closeHome,
+      leaveHome,
       deleteHome,
     }),
     [
@@ -287,6 +300,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       openKey,
       openAccountHome,
       closeHome,
+      leaveHome,
       deleteHome,
     ],
   );

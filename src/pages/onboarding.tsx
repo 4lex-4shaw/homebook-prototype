@@ -6,10 +6,11 @@ import { cleanPhone, phoneProblem } from '../lib/providers';
 import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
-import { readMeta } from '../lib/householdCache';
+import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
-import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, requestJoinHome, startHomeStep, transferHome, type OwnJoinRequest } from '../lib/joinHome';
-import { LOST_ACCESS_COPY } from '../lib/syncFailure';
+import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice, TRANSFERRED_COPY } from '../lib/homeNotice';
+import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, ownRequestLine, requestJoinHome, startHomeStep, transferHome, type OwnJoinRequest } from '../lib/joinHome';
+import { LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
@@ -131,6 +132,7 @@ export function Onboarding() {
   const [ownedAddress, setOwnedAddress] = useState(false);
   const [joinNote, setJoinNote] = useState('');
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
+  const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
 
   useEffect(() => {
     let stop = false;
@@ -145,7 +147,17 @@ export function Onboarding() {
       }
       await acceptInvites();
       try {
-        setHomes(await listAccountHomes());
+        const rows = await listAccountHomes();
+        const ids = rows.map((home) => home.id);
+        const cachedHomeId = readMeta()?.homeId ?? null;
+        const dropped = droppedCachedHome({ cachedHomeId, seenIds: readSeenAccountHomes(), currentIds: ids });
+        rememberAccountHomes(ids);
+        if (dropped) {
+          clearHomeCache();
+          if (!readHomeNotice()) rememberHomeNotice(LOST_ACCESS_COPY);
+          setHomeNotice(readHomeNotice());
+        }
+        setHomes(rows);
         setMine(await myJoinRequests());
       } catch (caught) {
         if (!stop) setNotice(caught instanceof Error ? caught.message : 'Homes could not be listed.');
@@ -168,6 +180,21 @@ export function Onboarding() {
           <p className="lede">
             {session ? `Signed in as ${session}. A home stays with this account.` : 'Customers and providers sign in. The sample apartment does not.'}
           </p>
+          {homeNotice ? (
+            <p className="notice" data-testid="home-notice">
+              {homeNotice}{' '}
+              <button
+                className="btn btn-small btn-ghost"
+                type="button"
+                onClick={() => {
+                  dismissHomeNotice();
+                  setHomeNotice(null);
+                }}
+              >
+                Dismiss
+              </button>
+            </p>
+          ) : null}
         </header>
         <InstallApp />
         {!session ? (
@@ -257,7 +284,7 @@ export function Onboarding() {
                 <h3 style={{ margin: 0 }}>Your address requests</h3>
                 {mine.map((row) => (
                   <p key={row.id} className="muted" style={{ margin: 0 }}>
-                    {row.status}{row.note ? ` · ${row.note}` : ''}
+                    {ownRequestLine(row)}
                   </p>
                 ))}
               </div>
@@ -535,7 +562,7 @@ export function RecoverPage() {
 }
 
 export function BackupPage() {
-  const { demo, recoveryKey, syncLabel, syncPhase, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
+  const { demo, recoveryKey, syncLabel, syncPhase, syncWarning, deleteHome, leaveDemo, closeHome, leaveHome, name } = useHousehold();
   const [transferEmail, setTransferEmail] = useState('');
   const [transferConfirm, setTransferConfirm] = useState(false);
   const [transferMessage, setTransferMessage] = useState('');
@@ -619,7 +646,7 @@ export function BackupPage() {
         <p data-testid="sync-status">{syncLabel}</p>
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
       </header>
-      {recoveryKey ? (
+      {recoveryKey && showPhoneCard({ ask: true, syncPhase, syncWarning }) ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-settings">
           <h2 style={{ margin: 0 }}>Your phone</h2>
           <CustomerPhoneForm />
@@ -710,8 +737,8 @@ export function BackupPage() {
                 setTransferBusy(true);
                 void transferHome(homeId, transferEmail.trim())
                   .then(() => {
-                    setTransferMessage('Transferred. Sign out, then the new owner can open the home.');
-                    setTransferConfirm(false);
+                    leaveHome(TRANSFERRED_COPY);
+                    navigate('/');
                   })
                   .catch((caught: unknown) => setTransferMessage(caught instanceof Error ? caught.message : 'Could not transfer the home.'))
                   .finally(() => setTransferBusy(false));

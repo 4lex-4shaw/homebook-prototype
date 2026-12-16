@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { clearHomeCache, forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
+import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush } from './customerPhone';
 import { cleanPhone } from './providers';
 import { applyProviderView, chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState } from './household';
@@ -64,7 +64,7 @@ async function deliverPending(state: State): Promise<State> {
 
 export function HomeSync() {
   const { state, replaceState } = useStore();
-  const { mode, setSync, setProfile, profileTick, markPhoneKnown } = useHousehold();
+  const { mode, setSync, setProfile, profileTick, markPhoneKnown, leaveHome } = useHousehold();
   const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
   const [accessToken, setAccessToken] = useState('');
   const stateRef = useRef(state);
@@ -195,12 +195,12 @@ export function HomeSync() {
       const failure = classifySyncFailure(raw);
       if (!failure.retry) halted.current = true;
       if (failure.clear) {
-        clearHomeCache();
         const empty = emptyHomeState();
         skip.current = true;
         stateRef.current = empty;
         replaceState(empty);
-        setProfile('', '', '');
+        leaveHome(failure.message);
+        return;
       }
       setSync(failure.retry ? 'offline' : 'blocked', failure.message);
     } finally {

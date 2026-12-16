@@ -30,8 +30,16 @@ export function startHomeStep(input: { signedIn: boolean; existsOwned: boolean }
   return 'create';
 }
 
-export function shouldListJoinRequests(input: { signedIn: boolean; role?: string; homeId: string | null }): boolean {
-  return input.signedIn && Boolean(input.homeId) && input.role !== 'provider';
+export function shouldListJoinRequests(input: {
+  signedIn: boolean;
+  role?: string;
+  homeId: string | null;
+  /** When set, the call waits until this home is still in the account list. */
+  ownedHomeIds?: string[];
+}): boolean {
+  if (!input.signedIn || !input.homeId || input.role === 'provider') return false;
+  if (input.ownedHomeIds && !input.ownedHomeIds.includes(input.homeId)) return false;
+  return true;
 }
 
 export function quietJoinError(message: string): boolean {
