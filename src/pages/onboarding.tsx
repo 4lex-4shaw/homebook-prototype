@@ -15,6 +15,7 @@ import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError,
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { ResendConfirmation } from '../components/ResendConfirmation';
 import { InstallApp } from '../components/InstallApp';
+import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
 function HomeSwitcher() {
@@ -129,6 +130,7 @@ export function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [purpose, setPurpose] = useState<'sign-in' | 'create'>('sign-in');
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [notice, setNotice] = useState('');
@@ -179,9 +181,13 @@ export function Onboarding() {
       <div className="onboard-card stack-lg">
         <header className="stack">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">{session ? 'Your homes' : 'Sign in to Homebook'}</h1>
+          <h1 className="page-title">{session ? 'Your homes' : purpose === 'create' ? 'Create your account' : 'Sign in to Homebook'}</h1>
           <p className="lede">
-            {session ? `Signed in as ${session}. A home stays with this account.` : 'Customers and providers sign in. The sample apartment does not.'}
+            {session
+              ? `Signed in as ${session}. A home stays with this account.`
+              : purpose === 'create'
+                ? 'The password stays visible while you choose it. You can hide it.'
+                : 'Customers and providers sign in. The sample apartment does not.'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -205,11 +211,30 @@ export function Onboarding() {
             className="card stack"
             onSubmit={(event) => {
               event.preventDefault();
-              setBusy(true);
               setSignError('');
               setNotice('');
               setConfirmPending(false);
               setNeedsConfirm(false);
+              if (purpose === 'create') {
+                const problem = passwordProblem(password);
+                if (problem) {
+                  setSignError(problem);
+                  return;
+                }
+                setBusy(true);
+                void signUpAccount(email, password)
+                  .then((message) => {
+                    setNotice(message);
+                    setConfirmPending(message === CONFIRM_EMAIL_COPY);
+                  })
+                  .catch((caught: unknown) => {
+                    setSignError(caught instanceof Error ? caught.message : 'Could not create the account.');
+                    setNeedsConfirm(isUnconfirmedAuthError(caught));
+                  })
+                  .finally(() => setBusy(false));
+                return;
+              }
+              setBusy(true);
               void signInAccount(email, password)
                 .catch((caught: unknown) => {
                   setSignError(caught instanceof Error ? caught.message : 'Could not sign in.');
@@ -222,65 +247,55 @@ export function Onboarding() {
               <span className="field-label">Email</span>
               <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
             </label>
-            <label className="field">
-              <span className="field-label">Password</span>
-              <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
-            </label>
+            <PasswordField
+              key={purpose}
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              required
+              {...passwordEntry(purpose)}
+            />
             {signError ? <p className="notice">{signError}</p> : null}
             {notice ? <p className="notice">{notice}</p> : null}
             {confirmPending || needsConfirm ? <ResendConfirmation email={email} disabled={busy} /> : null}
             <div className="cluster">
-              <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+              <button className="btn" type="submit" disabled={busy}>
+                {purpose === 'create' ? (busy ? 'Creating account…' : 'Create account') : (busy ? 'Signing in…' : 'Sign in')}
+              </button>
               <button
                 className="btn btn-ghost"
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  const problem = passwordProblem(password);
-                  if (problem) {
-                    setSignError(problem);
+                  setPurpose(purpose === 'sign-in' ? 'create' : 'sign-in');
+                  setSignError('');
+                  setNotice('');
+                  setConfirmPending(false);
+                  setNeedsConfirm(false);
+                }}
+              >
+                {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}
+              </button>
+              {purpose === 'sign-in' ? (
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  disabled={busy || !email.trim()}
+                  onClick={() => {
+                    setBusy(true);
+                    setSignError('');
                     setNotice('');
                     setConfirmPending(false);
                     setNeedsConfirm(false);
-                    return;
-                  }
-                  setBusy(true);
-                  setSignError('');
-                  setNotice('');
-                  setConfirmPending(false);
-                  setNeedsConfirm(false);
-                  void signUpAccount(email, password)
-                    .then((message) => {
-                      setNotice(message);
-                      setConfirmPending(message === CONFIRM_EMAIL_COPY);
-                    })
-                    .catch((caught: unknown) => {
-                      setSignError(caught instanceof Error ? caught.message : 'Could not create the account.');
-                      setNeedsConfirm(isUnconfirmedAuthError(caught));
-                    })
-                    .finally(() => setBusy(false));
-                }}
-              >
-                Create account
-              </button>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                disabled={busy || !email.trim()}
-                onClick={() => {
-                  setBusy(true);
-                  setSignError('');
-                  setNotice('');
-                  setConfirmPending(false);
-                  setNeedsConfirm(false);
-                  void requestPasswordReset(email)
-                    .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
-                    .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                Forgot password
-              </button>
+                    void requestPasswordReset(email)
+                      .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
+                      .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Forgot password
+                </button>
+              ) : null}
             </div>
             <p className="faint">Passwords need at least {MIN_PASSWORD_LENGTH} characters. The project email service sends the reset link.</p>
           </form>
@@ -880,10 +895,7 @@ export function SetPasswordPage() {
         <p className="kicker">Homebook</p>
         <h1 className="page-title">Choose a password</h1>
         <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. You can sign in later with this email and password.</p>
-        <label className="field">
-          <span className="field-label">Password</span>
-          <input type="password" value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} required />
-        </label>
+        <PasswordField label="Password" value={password} onChange={setPassword} required {...passwordEntry('setup')} />
         {message ? <p className="notice">{message}</p> : null}
         <button className="btn" type="submit">Save password</button>
       </form>
@@ -917,10 +929,7 @@ export function ResetPasswordPage() {
         <p className="kicker">Homebook</p>
         <h1 className="page-title">Choose a new password</h1>
         <p className="muted">Use the link from the reset email. This page sets the password for the account that link signed in.</p>
-        <label className="field">
-          <span className="field-label">New password</span>
-          <input type="password" value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} required />
-        </label>
+        <PasswordField label="New password" value={password} onChange={setPassword} required {...passwordEntry('setup')} />
         {message ? <p className="notice">{message}</p> : null}
         {done ? <Link className="btn" to="/">Continue</Link> : <button className="btn" type="submit">Update password</button>}
       </form>
