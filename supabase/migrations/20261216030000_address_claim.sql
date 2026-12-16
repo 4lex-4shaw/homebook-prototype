@@ -321,7 +321,7 @@ begin
   perform household.hit_limit('find-address:' || v_uid::text, 30, interval '1 hour');
   v_key := household.address_key_from_parts(p_line1, p_line2, p_city, p_state, p_zip);
   return pg_catalog.jsonb_build_object(
-    'exists_owned', household.address_is_owned(v_key, null)
+    'exists_owned', household.address_is_owned(v_key, null::uuid)
   );
 end;
 $$;
