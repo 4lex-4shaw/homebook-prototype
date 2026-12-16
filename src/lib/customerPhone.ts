@@ -55,3 +55,28 @@ export function phoneAfterPull(
   }
   return { phone: localPhone, useRemoteProfile: false };
 }
+
+/**
+ * Whether this sync should call home_push, and which phone to put on the profile.
+ * Notes, providers, visits, appointments, and tombstones still push.
+ * A home that holds only a saved phone pushes too, so the number is not stuck on the device.
+ * A blank or invalid number is left off the profile, including on the first sync from a fresh device,
+ * so it cannot replace a number the server already has.
+ */
+export function planHomePush(input: {
+  hasLocalChanges: boolean;
+  local: { phone?: string | null; profileUpdatedAt?: string };
+  remote: { phone?: string | null; updated_at?: string };
+}): { push: boolean; phone?: string } {
+  const adopted = phoneAfterPull(input.local, input.remote);
+  const chosen = savedCustomerPhone(input.local.phone) ? cleanPhone(input.local.phone ?? '') : adopted.phone;
+  const phone = savedCustomerPhone(chosen) ? chosen : undefined;
+  const localPhone = cleanPhone(input.local.phone ?? '');
+  const phoneChanged = savedCustomerPhone(input.local.phone)
+    && localPhone !== resolvedHomePhone(input.remote, localPhone);
+  const push = input.hasLocalChanges || phoneChanged;
+  return {
+    push,
+    ...(push && phone ? { phone } : {}),
+  };
+}

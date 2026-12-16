@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
-import { phoneAfterPull, savedCustomerPhone } from './customerPhone';
+import { phoneAfterPull, planHomePush } from './customerPhone';
 import { cleanPhone } from './providers';
 import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState } from './household';
 import { useHousehold } from './householdContext';
@@ -146,16 +146,24 @@ export function HomeSync() {
         const tombs = readMeta()?.tombstones ?? [];
         const confirmChanged = settled !== before;
         const built = recordsFromState(stateRef.current, tombs, now);
-        if (hadLocal || confirmChanged || tombs.length > 0) {
+        const plan = planHomePush({
+          hasLocalChanges: hadLocal || confirmChanged || tombs.length > 0,
+          local: readMeta() ?? latest,
+          remote: pulled.home,
+        });
+        if (plan.push) {
           for (const chunk of chunkRecords(built.records)) {
             const current = readMeta() ?? latest;
-            const adopted = phoneAfterPull(current, pulled.home);
-            const phone = savedCustomerPhone(current.phone) ? cleanPhone(current.phone ?? '') : adopted.phone;
+            const chunkPlan = planHomePush({
+              hasLocalChanges: true,
+              local: current,
+              remote: pulled.home,
+            });
             await homePush(latest.key, chunk, {
               name: current.name,
               address: current.address,
               updated_at: current.profileUpdatedAt,
-              ...(savedCustomerPhone(phone) ? { phone } : {}),
+              ...(chunkPlan.phone ? { phone: chunkPlan.phone } : {}),
             });
           }
           forgetTombstones(tombs);
