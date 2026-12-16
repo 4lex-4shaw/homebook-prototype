@@ -91,6 +91,37 @@ export function normalizeAddress(address: string): string {
     .trim();
 }
 
+/** A home sync raises only when an owned home moves onto a different owned address. */
+export function ownedAddressSyncBlocked(input: {
+  oldAddress: string;
+  newAddress: string;
+  homeHasCustomer: boolean;
+  anotherOwnedHomeSharesNewKey: boolean;
+}): boolean {
+  if (normalizeAddress(input.oldAddress) === normalizeAddress(input.newAddress)) return false;
+  if (!input.homeHasCustomer) return false;
+  return input.anotherOwnedHomeSharesNewKey;
+}
+
+/** A new customer row raises only when this home is not already owned and another home at the key is. */
+export function newCustomerMembershipBlocked(input: {
+  callerAlreadyCustomer: boolean;
+  sameHomeHasOtherCustomer: boolean;
+  anotherOwnedHomeSharesKey: boolean;
+}): boolean {
+  if (input.callerAlreadyCustomer || input.sameHomeHasOtherCustomer) return false;
+  return input.anotherOwnedHomeSharesKey;
+}
+
+/** Re-claiming a home you already own does not raise, even if other homes share the address. */
+export function claimAddressBlocked(input: {
+  callerAlreadyCustomer: boolean;
+  anotherOwnedHomeSharesKey: boolean;
+}): boolean {
+  if (input.callerAlreadyCustomer) return false;
+  return input.anotherOwnedHomeSharesKey;
+}
+
 export function formatPostalAddress(address: PostalAddress): string {
   const line1 = clean(address.line1);
   const line2 = clean(address.line2);

@@ -1,5 +1,8 @@
--- One owned home per normalized address. A typed address never opens a home.
--- Apply after 20261216011604_message_read.sql (repo file 20261216020000).
+-- One new owned home per normalized address. A typed address never opens a home.
+-- Apply after 20261216011604_message_read.sql.
+-- Homes that already share an address_key stay valid. Sync and re-claim of a
+-- home you already own do not raise. A new customer membership is refused
+-- only when it would own one more home at a key that is already owned.
 -- Message history and provider threads stay on the home id across a transfer.
 -- The recovery key is rotated on transfer so the previous owner cannot open it.
 
@@ -263,20 +266,25 @@ begin
   if v_home_id is null then
     raise exception 'home not found';
   end if;
-  if exists (
+  if not exists (
     select 1 from household.memberships
-    where home_id = v_home_id and user_id <> v_uid and role = 'customer'
+    where home_id = v_home_id and user_id = v_uid and role = 'customer'
   ) then
-    raise exception 'this home already belongs to an account';
-  end if;
-  if exists (
-    select 1 from household.memberships
-    where home_id = v_home_id and user_id = v_uid and role = 'provider'
-  ) then
-    raise exception 'not allowed';
-  end if;
-  if household.address_is_owned((select address_key from household.homes where id = v_home_id), v_home_id) then
-    raise exception 'address_owned';
+    if exists (
+      select 1 from household.memberships
+      where home_id = v_home_id and role = 'customer'
+    ) then
+      raise exception 'this home already belongs to an account';
+    end if;
+    if exists (
+      select 1 from household.memberships
+      where home_id = v_home_id and user_id = v_uid and role = 'provider'
+    ) then
+      raise exception 'not allowed';
+    end if;
+    if household.address_is_owned((select address_key from household.homes where id = v_home_id), v_home_id) then
+      raise exception 'address_owned';
+    end if;
   end if;
   insert into household.memberships (home_id, user_id, role)
   values (v_home_id, v_uid, 'customer')
@@ -592,26 +600,46 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_home uuid;
   v_key text;
 begin
   if tg_table_name = 'memberships' then
     if new.role is distinct from 'customer' then
       return new;
     end if;
-    v_home := new.home_id;
-    select address_key into v_key from household.homes where id = v_home;
-  else
-    v_home := new.id;
-    v_key := household.normalize_address(new.address);
-    if not exists (
+    -- Re-claim of a home this person already owns, including a grandfathered duplicate.
+    if exists (
       select 1 from household.memberships
-      where home_id = v_home and role = 'customer'
+      where home_id = new.home_id
+        and user_id = new.user_id
+        and role = 'customer'
     ) then
       return new;
     end if;
+    -- Another customer on this same home is approval, not a second address.
+    if exists (
+      select 1 from household.memberships
+      where home_id = new.home_id and role = 'customer'
+    ) then
+      return new;
+    end if;
+    select address_key into v_key from household.homes where id = new.home_id;
+    if household.address_is_owned(v_key, new.home_id) then
+      raise exception 'address_owned';
+    end if;
+    return new;
   end if;
-  if household.address_is_owned(v_key, v_home) then
+  -- home_push writes the profile address on every newer sync. An unchanged
+  -- normalized key returns here, so grandfathered duplicates keep syncing.
+  if household.normalize_address(new.address) is not distinct from household.normalize_address(old.address) then
+    return new;
+  end if;
+  if not exists (
+    select 1 from household.memberships
+    where home_id = new.id and role = 'customer'
+  ) then
+    return new;
+  end if;
+  if household.address_is_owned(household.normalize_address(new.address), new.id) then
     raise exception 'address_owned';
   end if;
   return new;

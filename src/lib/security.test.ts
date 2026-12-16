@@ -191,4 +191,15 @@ describe('address claim migration', () => {
     expect(sql).toContain('key_hash = household.key_hash(v_key)');
     expect(sql).toContain('delete from household.memberships');
   });
+
+  it('grandfathers existing duplicate addresses and still allows a second customer on the same home', () => {
+    expect(sql).toContain('is not distinct from household.normalize_address(old.address)');
+    expect(sql).toContain('user_id = new.user_id');
+    expect(sql).toContain('and user_id = v_uid and role = \'customer\'');
+    expect(sql).toContain('grandfathered duplicates keep syncing');
+    const claim = sql.slice(sql.indexOf('function public.claim_home'), sql.indexOf('function public.find_home_by_address'));
+    expect(claim).toContain('not exists');
+    expect(claim).toContain('address_owned');
+    expect(sql).toContain('Apply after 20261216011604_message_read.sql');
+  });
 });
