@@ -205,7 +205,7 @@ describe('address claim migration', () => {
 });
 
 describe('address claim follow-up', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261216022000_address_claim_followup.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216021311_address_claim_followup.sql', import.meta.url), 'utf8');
 
   it('refuses a provider recipient and does not say whether an email has an account', () => {
     const transfer = sql.slice(sql.indexOf('function public.transfer_home'), sql.indexOf('comment on function public.transfer_home'));
