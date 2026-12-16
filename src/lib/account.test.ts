@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CONFIRM_EMAIL_COPY,
+  EMAIL_RATE_LIMIT_COPY,
+  EXISTING_ACCOUNT_COPY,
+  RESEND_COOLDOWN_MS,
+  AccountAuthError,
+  friendlyAuthError,
+  isExistingAccountError,
+  isExistingConfirmedSignup,
+  isUnconfirmedAuthError,
+  resendConfirmation,
+  resendCooldownRemaining,
+  signInAccount,
+  signUpAccount,
+} from './account';
+import { AUTH_REDIRECT, supabase } from './supabaseClient';
+
+const password = 'correct-horse';
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function logged(): string {
+  return vi.mocked(console.error).mock.calls.flat().join(' ');
+}
+
+describe('existing confirmed sign-up', () => {
+  it('treats a user with no identities as an account that already exists', () => {
+    expect(isExistingConfirmedSignup({ identities: [] })).toBe(true);
+    expect(isExistingConfirmedSignup({ identities: null })).toBe(true);
+    expect(isExistingConfirmedSignup({})).toBe(true);
+    expect(isExistingConfirmedSignup(null)).toBe(false);
+    expect(isExistingConfirmedSignup(undefined)).toBe(false);
+    expect(isExistingConfirmedSignup({ identities: [{ id: 'email' }] })).toBe(false);
+  });
+
+  it('signs in when the password matches an existing account', async () => {
+    vi.spyOn(supabase.auth, 'signUp').mockResolvedValue({
+      data: { user: { identities: [] }, session: null },
+      error: null,
+    } as never);
+    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: { id: 'user' }, session: { access_token: 'token' } },
+      error: null,
+    } as never);
+
+    await expect(signUpAccount(' Ada@Example.com ', password)).resolves.toBe('');
+    expect(signIn).toHaveBeenCalledWith({ email: 'Ada@Example.com', password });
+    expect(logged()).not.toContain(password);
+  });
+
+  it('asks for sign-in when the existing account rejects the password', async () => {
+    vi.spyOn(supabase.auth, 'signUp').mockResolvedValue({
+      data: { user: {}, session: null },
+      error: null,
+    } as never);
+    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: 'Invalid login credentials', status: 400, code: 'invalid_credentials' },
+    } as never);
+
+    const caught = await signUpAccount('ada@example.com', password).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(isExistingAccountError(caught)).toBe(true);
+    expect(caught).toBeInstanceOf(AccountAuthError);
+    if (caught instanceof Error) expect(caught.message).toBe(EXISTING_ACCOUNT_COPY);
+    expect(logged()).toContain('Invalid login credentials');
+    expect(logged()).not.toContain(password);
+  });
+
+  it('still asks a new account to confirm, and does not try to sign in', async () => {
+    const signIn = vi.spyOn(supabase.auth, 'signInWithPassword');
+    vi.spyOn(supabase.auth, 'signUp').mockResolvedValue({
+      data: { user: { identities: [{ id: 'email' }] }, session: null },
+      error: null,
+    } as never);
+
+    await expect(signUpAccount('ada@example.com', password)).resolves.toBe(CONFIRM_EMAIL_COPY);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('auth error mapping', () => {
+  it('replaces an email send rate limit with a plain sentence and keeps the raw text in the console', () => {
+    const raw = 'Email rate limit exceeded';
+    expect(
+      friendlyAuthError({ status: 429, code: 'over_email_send_rate_limit', message: raw }),
+    ).toBe('Too many confirmation emails were sent recently. Please try again in a little while.');
+    expect(friendlyAuthError({ message: 'email rate limit exceeded' })).toBe(EMAIL_RATE_LIMIT_COPY);
+    expect(friendlyAuthError({ status: 429, code: 'over_email_send_rate_limit', message: 'try later' })).toBe(EMAIL_RATE_LIMIT_COPY);
+    expect(logged()).toContain(raw);
+    expect(logged()).toContain('email rate limit exceeded');
+    expect(logged()).not.toContain(password);
+  });
+
+  it('maps other auth failures without showing the server text', () => {
+    expect(friendlyAuthError({ status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' })).toBe(
+      'Too many attempts. Please try again in a little while.',
+    );
+    expect(friendlyAuthError({ code: 'email_not_confirmed', message: 'Email not confirmed' })).toBe('Confirm your email, then sign in.');
+    expect(friendlyAuthError({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(
+      'That email and password did not match.',
+    );
+    expect(friendlyAuthError({ code: 'user_already_exists', message: 'User already registered' })).toBe(EXISTING_ACCOUNT_COPY);
+    expect(friendlyAuthError({ message: 'pq: duplicate key', code: 'unexpected_failure', status: 500 })).toBe(
+      'That did not work. Please try again.',
+    );
+    const loggedText = logged();
+    expect(loggedText).toContain('Request rate limit reached');
+    expect(loggedText).toContain('Email not confirmed');
+    expect(loggedText).toContain('pq: duplicate key');
+    expect(friendlyAuthError({ message: 'pq: duplicate key' })).not.toContain('duplicate key');
+  });
+
+  it('marks an unconfirmed email so sign-in can offer a resend', async () => {
+    vi.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: 'Email not confirmed', status: 400, code: 'email_not_confirmed' },
+    } as never);
+
+    const caught = await signInAccount('ada@example.com', password).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(isUnconfirmedAuthError(caught)).toBe(true);
+    if (caught instanceof Error) {
+      expect(caught.message).toBe('Confirm your email, then sign in.');
+      expect(caught.message).not.toContain('Email not confirmed');
+    }
+    expect(logged()).toContain('Email not confirmed');
+    expect(logged()).not.toContain(password);
+  });
+
+  it('resends a signup confirmation and maps a 429', async () => {
+    const resend = vi.spyOn(supabase.auth, 'resend').mockResolvedValue({ data: {}, error: null } as never);
+    await resendConfirmation('  ada@example.com ');
+    expect(resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'ada@example.com',
+      options: { emailRedirectTo: AUTH_REDIRECT },
+    });
+
+    resend.mockResolvedValue({
+      data: {},
+      error: { message: 'Email rate limit exceeded', status: 429, code: 'over_email_send_rate_limit' },
+    } as never);
+    await expect(resendConfirmation('ada@example.com')).rejects.toThrow(EMAIL_RATE_LIMIT_COPY);
+    expect(logged()).toContain('Email rate limit exceeded');
+    expect(logged()).not.toContain(password);
+  });
+});
+
+describe('resend cooldown', () => {
+  it('waits 60 seconds after a confirmation email is sent', () => {
+    expect(RESEND_COOLDOWN_MS).toBe(60_000);
+    const sentAt = 1_000_000;
+    expect(resendCooldownRemaining(null, sentAt)).toBe(0);
+    expect(resendCooldownRemaining(sentAt, sentAt)).toBe(60_000);
+    expect(resendCooldownRemaining(sentAt, sentAt + 59_999)).toBe(1);
+    expect(resendCooldownRemaining(sentAt, sentAt + 60_000)).toBe(0);
+    expect(resendCooldownRemaining(sentAt, sentAt + 90_000)).toBe(0);
+  });
+});
