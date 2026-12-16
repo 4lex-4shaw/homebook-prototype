@@ -8,6 +8,7 @@ export interface OwnJoinRequest {
   id: string;
   status: string;
   note: string;
+  address: string;
   created_at: string;
   decided_at: string | null;
 }
@@ -27,6 +28,29 @@ export function startHomeStep(input: { signedIn: boolean; existsOwned: boolean }
   if (!input.signedIn) return 'local';
   if (input.existsOwned) return 'request';
   return 'create';
+}
+
+export function shouldListJoinRequests(input: { signedIn: boolean; role?: string; homeId: string | null }): boolean {
+  return input.signedIn && Boolean(input.homeId) && input.role !== 'provider';
+}
+
+export function quietJoinError(message: string): boolean {
+  const text = message.toLowerCase();
+  return text.includes('not allowed') || text.includes('only the home owner') || text.includes('sign in first') || text.includes('sign in, then try again');
+}
+
+export function ownRequestLine(row: { status: string; note?: string; address?: string }): string {
+  return [row.address?.trim(), row.status, row.note?.trim()].filter(Boolean).join(' · ');
+}
+
+export const TRANSFER_REFUSED_COPY = 'That transfer could not be completed.';
+export const RECIPIENT_IS_PROVIDER_COPY = 'That person is already a provider for this home. Choose another account so their provider access stays.';
+
+export function transferErrorMessage(message: string): string {
+  const text = message.toLowerCase();
+  if (text.includes('recipient_is_provider')) return RECIPIENT_IS_PROVIDER_COPY;
+  if (text.includes('not allowed') || text.includes('account not found') || text.includes('only the home owner')) return TRANSFER_REFUSED_COPY;
+  return friendlyHomeError(message);
 }
 
 export function joinRequestSentence(status: string): string {
@@ -68,7 +92,10 @@ export async function myJoinRequests(): Promise<OwnJoinRequest[]> {
 
 export async function listJoinRequests(homeId: string): Promise<OwnerJoinRequest[]> {
   const { data, error } = await supabase.rpc('list_join_requests', { p_home_id: homeId });
-  if (error) throw new Error(friendlyHomeError(error.message));
+  if (error) {
+    if (quietJoinError(error.message)) return [];
+    throw new Error(friendlyHomeError(error.message));
+  }
   return Array.isArray(data) ? (data as OwnerJoinRequest[]) : [];
 }
 
@@ -88,5 +115,5 @@ export async function transferHome(homeId: string, email: string): Promise<void>
     p_new_owner_email: email,
     p_requester: null,
   });
-  if (error) throw new Error(friendlyHomeError(error.message));
+  if (error) throw new Error(transferErrorMessage(error.message));
 }

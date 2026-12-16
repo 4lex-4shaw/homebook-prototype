@@ -17,13 +17,14 @@ import { threadIdFor } from './inbox';
 import { homeDelete, homePull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 
-export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline';
+export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
 
 const SYNC_LABEL: Record<SyncPhase, string> = {
   local: 'On this phone',
   syncing: 'Syncing',
   'backed-up': 'Backed up',
   offline: 'On this phone — backup will retry',
+  blocked: 'Stopped',
 };
 
 interface HouseholdApi {
@@ -251,7 +252,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       phone: profile.phone,
       phoneKnown,
       recoveryKey,
-      syncLabel: SYNC_LABEL[syncPhase],
+      syncLabel: syncPhase === 'blocked' && syncWarning ? syncWarning : SYNC_LABEL[syncPhase],
       syncPhase,
       syncWarning,
       profileTick,

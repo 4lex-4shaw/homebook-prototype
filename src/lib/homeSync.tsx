@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
+import { clearHomeCache, forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState } from './household';
+import { applyProviderView, chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
-import { homeCreate, homePull, homePush, providerPull } from './householdRemote';
+import { HomeRequestError, homeCreate, homePull, homePush, providerPull } from './householdRemote';
+import { classifySyncFailure } from './syncFailure';
+import { emptyHomeState } from '../data/load';
 import { useStore } from './store';
 import type { State } from './types';
 
@@ -70,11 +72,12 @@ export function HomeSync() {
   const skip = useRef(false);
   const running = useRef(false);
   const again = useRef(false);
+  const halted = useRef(false);
   stateRef.current = state;
 
   const syncNow = useRef<() => Promise<void>>(async () => undefined);
   syncNow.current = async () => {
-    if (mode !== 'home') return;
+    if (mode !== 'home' || halted.current) return;
     if (running.current) {
       again.current = true;
       return;
@@ -188,8 +191,18 @@ export function HomeSync() {
         setSync('backed-up', built.skippedLarge ? 'A very long note stayed on this phone. Photos stay on this phone too.' : '');
       } while (again.current);
     } catch (caught) {
-      const message = caught instanceof Error ? friendlyHomeError(caught.message) : '';
-      setSync('offline', message);
+      const raw = caught instanceof HomeRequestError ? caught.serverMessage : caught instanceof Error ? caught.message : '';
+      const failure = classifySyncFailure(raw);
+      if (!failure.retry) halted.current = true;
+      if (failure.clear) {
+        clearHomeCache();
+        const empty = emptyHomeState();
+        skip.current = true;
+        stateRef.current = empty;
+        replaceState(empty);
+        setProfile('', '', '');
+      }
+      setSync(failure.retry ? 'offline' : 'blocked', failure.message);
     } finally {
       running.current = false;
       markPhoneKnown();
