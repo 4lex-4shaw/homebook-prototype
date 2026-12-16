@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
-import { sessionEmail } from '../lib/account';
+import { listAccountHomes, sessionEmail } from '../lib/account';
+import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
+import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import {
@@ -17,7 +19,7 @@ import {
 } from '../lib/joinHome';
 
 export function JoinRequestsPage() {
-  const { demo } = useHousehold();
+  const { demo, leaveHome } = useHousehold();
   const [pending, setPending] = useState<OwnerJoinRequest[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [error, setError] = useState('');
@@ -28,7 +30,7 @@ export function JoinRequestsPage() {
   const load = () => {
     setError('');
     const meta = readMeta();
-    void sessionEmail().then((email) => {
+    void sessionEmail().then(async (email) => {
       if (!email) {
         setMine([]);
         setPending([]);
@@ -37,8 +39,27 @@ export function JoinRequestsPage() {
       void myJoinRequests()
         .then(setMine)
         .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not load your requests.'));
-      if (!shouldListJoinRequests({ signedIn: true, role: meta?.role, homeId: meta?.homeId ?? null })) return;
-      void listJoinRequests(meta?.homeId ?? '')
+      let ownedIds: string[] = [];
+      try {
+        const homes = await listAccountHomes();
+        ownedIds = homes.map((home) => home.id);
+      } catch {
+        return;
+      }
+      const cachedHomeId = meta?.homeId ?? null;
+      const dropped = droppedCachedHome({
+        cachedHomeId,
+        seenIds: readSeenAccountHomes(),
+        currentIds: ownedIds,
+      });
+      rememberAccountHomes(ownedIds);
+      if (cachedHomeId && !ownedIds.includes(cachedHomeId)) {
+        if (dropped) leaveHome(LOST_ACCESS_COPY);
+        setPending([]);
+        return;
+      }
+      if (!shouldListJoinRequests({ signedIn: true, role: meta?.role, homeId: cachedHomeId, ownedHomeIds: ownedIds })) return;
+      void listJoinRequests(cachedHomeId ?? '')
         .then(setPending)
         .catch((caught: unknown) => {
           const message = caught instanceof Error ? caught.message : 'Could not load requests for this home.';

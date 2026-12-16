@@ -4,6 +4,13 @@ import { friendlyHomeError } from './household';
 export const LOST_ACCESS_COPY = 'You no longer have access to this home.';
 export const SIGN_IN_TO_JOIN_COPY = 'Sign in to request to join';
 
+/** The phone card is for a home this phone can still keep. Owned-address and claimed stops hide it. */
+export function showPhoneCard(input: { ask: boolean; syncPhase: string; syncWarning: string }): boolean {
+  if (!input.ask) return false;
+  if (input.syncPhase !== 'blocked') return true;
+  return input.syncWarning !== ADDRESS_OWNED_COPY && input.syncWarning !== HOME_CLAIMED_COPY;
+}
+
 export type SyncFailureKind = 'address_owned' | 'home_claimed' | 'access_ended' | 'retry';
 
 export interface SyncFailure {

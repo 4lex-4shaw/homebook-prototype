@@ -9,7 +9,8 @@ import {
   TRANSFER_REFUSED_COPY,
   transferErrorMessage,
 } from './joinHome';
-import { classifySyncFailure, LOST_ACCESS_COPY, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
+import { droppedCachedHome, noticeAfterAccountList, TRANSFERRED_COPY } from './homeNotice';
+import { classifySyncFailure, LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
 
 describe('address claim follow-up', () => {
   it('stops retrying when a signed-out start hits an owned address', () => {
@@ -76,6 +77,54 @@ describe('address claim follow-up', () => {
       address: '5 Test Way, New York, NY 10001',
     })).toBe('5 Test Way, New York, NY 10001 · pending · I live here');
     expect(ownRequestLine({ status: 'denied', address: '4 Test Way, New York, NY 10001' })).toBe('4 Test Way, New York, NY 10001 · denied');
+  });
+
+  it('leaves the transferring phone and keeps a one-time notice for a home that left the account', () => {
+    expect(TRANSFERRED_COPY).toBe('You transferred this home.');
+    const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
+    expect(backup).toContain('leaveHome(TRANSFERRED_COPY)');
+    expect(backup).toContain('ownRequestLine');
+    expect(backup).toContain('data-testid="home-notice"');
+    expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: ['home-1'], currentIds: [] })).toBe(true);
+    expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: [], currentIds: [] })).toBe(false);
+    expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: ['home-1'], currentIds: ['home-1'] })).toBe(false);
+    expect(noticeAfterAccountList({
+      cachedHomeId: 'home-1',
+      seenIds: ['home-1'],
+      currentIds: [],
+      existingNotice: null,
+    })).toBe(LOST_ACCESS_COPY);
+    expect(noticeAfterAccountList({
+      cachedHomeId: 'home-1',
+      seenIds: ['home-1'],
+      currentIds: [],
+      existingNotice: TRANSFERRED_COPY,
+    })).toBe(TRANSFERRED_COPY);
+  });
+
+  it('skips the join-request list until the account still includes this home', () => {
+    expect(shouldListJoinRequests({
+      signedIn: true,
+      role: 'customer',
+      homeId: 'home-1',
+      ownedHomeIds: [],
+    })).toBe(false);
+    expect(shouldListJoinRequests({
+      signedIn: true,
+      role: 'customer',
+      homeId: 'home-1',
+      ownedHomeIds: ['home-1'],
+    })).toBe(true);
+    const home = readFileSync(new URL('../pages/home.tsx', import.meta.url), 'utf8');
+    expect(home).toContain('listAccountHomes');
+    expect(home).toContain('ownedHomeIds');
+  });
+
+  it('hides the phone card when the address is owned or the home is claimed', () => {
+    expect(showPhoneCard({ ask: true, syncPhase: 'blocked', syncWarning: 'Someone already manages this address.' })).toBe(false);
+    expect(showPhoneCard({ ask: true, syncPhase: 'blocked', syncWarning: 'This home now belongs to an account. Sign in to that account or request to join.' })).toBe(false);
+    expect(showPhoneCard({ ask: true, syncPhase: 'backed-up', syncWarning: '' })).toBe(true);
+    expect(showPhoneCard({ ask: false, syncPhase: 'backed-up', syncWarning: '' })).toBe(false);
   });
 
   it('keeps retrying an ordinary backup failure', () => {

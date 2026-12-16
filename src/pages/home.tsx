@@ -9,9 +9,10 @@ import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
+import { listAccountHomes, sessionEmail } from '../lib/account';
+import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
-import { LOST_ACCESS_COPY, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
-import { sessionEmail } from '../lib/account';
+import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
 import { useEffect, useState } from 'react';
 
@@ -34,26 +35,55 @@ export function CustomerHome() {
 function OwnHome() {
   const { state } = useStore();
   const navigate = useNavigate();
-  const { name, address, phone, phoneKnown, syncLabel, syncPhase, syncWarning, closeHome } = useHousehold();
-  const askForPhone = showCustomerPhonePrompt({ phone, known: phoneKnown });
+  const { name, address, phone, phoneKnown, syncLabel, syncPhase, syncWarning, closeHome, leaveHome } = useHousehold();
+  const askForPhone = showPhoneCard({
+    ask: showCustomerPhonePrompt({ phone, known: phoneKnown }),
+    syncPhase,
+    syncWarning,
+  });
   const [joinCount, setJoinCount] = useState(0);
   useEffect(() => {
     let stop = false;
     const meta = readMeta();
-    void sessionEmail().then((email) => {
-      if (stop || !shouldListJoinRequests({ signedIn: Boolean(email), role: meta?.role, homeId: meta?.homeId ?? null })) return;
-      void listJoinRequests(meta?.homeId ?? '')
-        .then((rows) => {
-          if (!stop) setJoinCount(rows.length);
-        })
-        .catch(() => {
-          if (!stop) setJoinCount(0);
-        });
-    });
+    void (async () => {
+      const email = await sessionEmail();
+      if (stop || !email) return;
+      let ownedIds: string[] = [];
+      try {
+        const homes = await listAccountHomes();
+        if (stop) return;
+        ownedIds = homes.map((home) => home.id);
+      } catch {
+        return;
+      }
+      const cachedHomeId = meta?.homeId ?? null;
+      const dropped = droppedCachedHome({
+        cachedHomeId,
+        seenIds: readSeenAccountHomes(),
+        currentIds: ownedIds,
+      });
+      rememberAccountHomes(ownedIds);
+      if (cachedHomeId && !ownedIds.includes(cachedHomeId)) {
+        if (!stop && dropped) leaveHome(LOST_ACCESS_COPY);
+        return;
+      }
+      if (stop || !shouldListJoinRequests({
+        signedIn: true,
+        role: meta?.role,
+        homeId: cachedHomeId,
+        ownedHomeIds: ownedIds,
+      })) return;
+      try {
+        const rows = await listJoinRequests(cachedHomeId ?? '');
+        if (!stop) setJoinCount(rows.length);
+      } catch {
+        if (!stop) setJoinCount(0);
+      }
+    })();
     return () => {
       stop = true;
     };
-  }, []);
+  }, [leaveHome]);
   const leaveToSignIn = () => {
     closeHome();
     navigate('/');
