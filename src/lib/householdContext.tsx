@@ -11,6 +11,7 @@ import {
   writeMode,
   type HouseholdMode,
 } from './householdCache';
+import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
 import { homeDelete, homePull, providerPull } from './householdRemote';
@@ -32,6 +33,8 @@ interface HouseholdApi {
   name: string;
   address: string;
   phone: string;
+  /** False until local storage or the first pull says whether a phone is saved. */
+  phoneKnown: boolean;
   recoveryKey: string;
   syncLabel: string;
   syncPhase: SyncPhase;
@@ -39,6 +42,7 @@ interface HouseholdApi {
   profileTick: number;
   setSync: (phase: SyncPhase, warning?: string) => void;
   setProfile: (name: string, address: string, phone: string) => void;
+  markPhoneKnown: () => void;
   savePhone: (phone: string) => string;
   startHome: (input: { name: string; address: string; phone?: string; initial?: State }) => void;
   tryDemo: () => void;
@@ -58,6 +62,14 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     const meta = readMeta();
     return { name: meta?.name ?? '', address: meta?.address ?? '', phone: meta?.phone ?? '' };
   });
+  const [phoneKnown, setPhoneKnown] = useState(() => {
+    const meta = readMeta();
+    return customerPhoneKnownOnLoad({
+      phone: meta?.phone ?? '',
+      mode: readMode(),
+      canPull: homeCanPullPhone(meta),
+    });
+  });
   const [profileTick, setProfileTick] = useState(0);
   const [syncPhase, setSyncPhase] = useState<SyncPhase>('local');
   const [syncWarning, setSyncWarning] = useState('');
@@ -70,6 +82,11 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const setProfile = useCallback((name: string, address: string, phone: string) => {
     setProfileState({ name, address, phone });
+    setPhoneKnown(true);
+  }, []);
+
+  const markPhoneKnown = useCallback(() => {
+    setPhoneKnown(true);
   }, []);
 
   const savePhone = useCallback((raw: string) => {
@@ -80,6 +97,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     if (!meta?.key) return 'Open the home on this phone first.';
     writeMeta({ ...meta, phone, profileUpdatedAt: new Date().toISOString() });
     setProfileState((current) => ({ ...current, phone }));
+    setPhoneKnown(true);
     setProfileTick((value) => value + 1);
     return '';
   }, []);
@@ -109,6 +127,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         tombstones: [],
       });
       setProfileState({ name: name || address, address, phone });
+      setPhoneKnown(true);
       setSyncPhase('local');
       setSyncWarning('');
       bump('home');
@@ -123,8 +142,14 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const leaveDemo = useCallback(() => {
     const meta = readMeta();
+    const nextMode = meta?.key ? 'home' : 'choose';
     setProfileState({ name: meta?.name ?? '', address: meta?.address ?? '', phone: meta?.phone ?? '' });
-    bump(meta?.key ? 'home' : 'choose');
+    setPhoneKnown(customerPhoneKnownOnLoad({
+      phone: meta?.phone ?? '',
+      mode: nextMode,
+      canPull: homeCanPullPhone(meta),
+    }));
+    bump(nextMode);
   }, [bump]);
 
   const openKey = useCallback(
@@ -148,6 +173,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         tombstones: readMeta()?.key === key ? readMeta()?.tombstones ?? [] : [],
       });
       setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
+      setPhoneKnown(true);
       setSyncPhase('backed-up');
       setSyncWarning('');
       bump('home');
@@ -170,7 +196,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           },
           pulled.records,
         );
-        const phone = resolvedHomePhone(pulled.home, '');
+        const phone = resolvedHomePhone(pulled.home, home.phone ?? '');
         localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
         writeMeta({
           key: '',
@@ -184,12 +210,13 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           tombstones: [],
         });
         setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
+        setPhoneKnown(true);
         setSyncPhase('backed-up');
         setSyncWarning('');
         bump('home');
         return;
       }
-      await openKey(home.recovery_key);
+      await openKey(home.recovery_key, home.phone ?? '');
     },
     [bump, openKey],
   );
@@ -205,6 +232,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     if (meta?.key) await homeDelete(meta.key);
     clearHomeCache();
     setProfileState({ name: '', address: '', phone: '' });
+    setPhoneKnown(true);
     setSyncPhase('local');
     setSyncWarning('');
     bump('choose');
@@ -221,6 +249,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       name: profile.name,
       address: profile.address,
       phone: profile.phone,
+      phoneKnown,
       recoveryKey,
       syncLabel: SYNC_LABEL[syncPhase],
       syncPhase,
@@ -228,6 +257,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       profileTick,
       setSync,
       setProfile,
+      markPhoneKnown,
       savePhone,
       startHome,
       tryDemo,
@@ -241,12 +271,14 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       mode,
       epoch,
       profile,
+      phoneKnown,
       recoveryKey,
       syncPhase,
       syncWarning,
       profileTick,
       setSync,
       setProfile,
+      markPhoneKnown,
       savePhone,
       startHome,
       tryDemo,
