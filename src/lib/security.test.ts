@@ -124,7 +124,7 @@ describe('message delivery', () => {
 });
 
 describe('anon execute', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261215235900_anon_execute.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216001054_anon_execute.sql', import.meta.url), 'utf8');
 
   it('revokes anon from signed-in functions and leaves public backup calls alone', () => {
     for (const name of [
@@ -145,5 +145,21 @@ describe('anon execute', () => {
     expect(sql).not.toContain('confirmation_create');
     expect(sql).not.toContain('confirmation_status');
     expect(sql).not.toContain('feedback_tickets');
+  });
+});
+
+describe('message read policy', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216011604_message_read.sql', import.meta.url), 'utf8');
+
+  it('lets Realtime check membership without a select grant', () => {
+    expect(sql).toContain('security definer');
+    expect(sql).toContain("set search_path = ''");
+    expect(sql).toContain('revoke all on function household.can_read_home_message(uuid, text) from public, anon');
+    expect(sql).toContain('grant execute on function household.can_read_home_message(uuid, text) to authenticated');
+    expect(sql).toContain('(select household.can_read_home_message(home_id, sp_id))');
+    expect(sql).not.toMatch(/grant select on (table )?household\.memberships/i);
+    expect(sql).toContain("m.role = 'customer'");
+    expect(sql).toContain('m.sp_id is not null');
+    expect(sql).toContain('m.sp_id = p_sp');
   });
 });

@@ -4,6 +4,10 @@ export function threadIdFor(providerId: string): string {
   return `thread-${providerId}`;
 }
 
+export function inviteThreadPath(spId: string): string {
+  return `/messages/${threadIdFor(spId)}`;
+}
+
 /** Profile and list links must use the stored thread id, not a rewritten provider id. */
 export function messagePath(providerId: string, threads: { id: string; spId: string }[]): string {
   const thread = threads.find((row) => row.spId === providerId);

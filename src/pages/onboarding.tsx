@@ -3,9 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { cleanPhone, phoneProblem } from '../lib/providers';
-import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
+import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
+import { inviteThreadPath } from '../lib/inbox';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
@@ -655,6 +656,7 @@ export function BackupPage() {
 
 export function SetPasswordPage() {
   const navigate = useNavigate();
+  const { openAccountHome } = useHousehold();
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -693,7 +695,17 @@ export function SetPasswordPage() {
             return;
           }
           void updatePassword(password)
-            .then(() => navigate('/?next=invite', { replace: true }))
+            .then(async () => {
+              const accepted = await acceptInvites();
+              const homes = await listAccountHomes();
+              const home = pickInvitedProviderHome(homes, accepted);
+              if (!home?.sp_id) {
+                setMessage('This invite did not open a thread.');
+                return;
+              }
+              await openAccountHome(home);
+              navigate(inviteThreadPath(home.sp_id), { replace: true });
+            })
             .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not set the password.'));
         }}
       >
