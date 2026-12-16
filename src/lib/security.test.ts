@@ -163,3 +163,32 @@ describe('message read policy', () => {
     expect(sql).toContain('m.sp_id = p_sp');
   });
 });
+
+describe('address claim migration', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216030000_address_claim.sql', import.meta.url), 'utf8');
+
+  it('normalizes the address and refuses a second owned home', () => {
+    expect(sql).toContain('household.normalize_address');
+    expect(sql).toContain('\\m(street|st)\\M');
+    expect(sql).toContain('\\m(apartment|apt)\\M');
+    expect(sql).toContain('address_key');
+    expect(sql).toContain("raise exception 'address_owned'");
+    expect(sql).toContain("raise exception 'home_claimed'");
+    const find = sql.slice(sql.indexOf('function public.find_home_by_address'), sql.indexOf('function public.request_join_home'));
+    expect(find).toContain("'exists_owned'");
+    expect(find).not.toContain("'id'");
+    expect(find).not.toContain('email');
+  });
+
+  it('keeps a typed address from opening the home', () => {
+    const request = sql.slice(sql.indexOf('function public.request_join_home'), sql.indexOf('function public.my_join_requests'));
+    expect(request).not.toContain('insert into household.memberships');
+    expect(request).toContain("status', 'pending'");
+    expect(sql).toContain('revoke all on function public.find_home_by_address(text, text, text, text, text) from public, anon');
+    expect(sql).toContain('grant execute on function public.find_home_by_address(text, text, text, text, text) to authenticated');
+    expect(sql).toContain('enable row level security');
+    expect(sql).toContain('home_join_requests_one_pending');
+    expect(sql).toContain('key_hash = household.key_hash(v_key)');
+    expect(sql).toContain('delete from household.memberships');
+  });
+});

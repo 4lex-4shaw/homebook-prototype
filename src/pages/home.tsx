@@ -9,6 +9,9 @@ import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
+import { listJoinRequests } from '../lib/joinHome';
+import { readMeta } from '../lib/householdCache';
+import { useEffect, useState } from 'react';
 
 export function HomeSwitch() {
   const { state } = useStore();
@@ -30,6 +33,14 @@ function OwnHome() {
   const { state } = useStore();
   const { name, address, phone, phoneKnown, syncLabel, syncWarning } = useHousehold();
   const askForPhone = showCustomerPhonePrompt({ phone, known: phoneKnown });
+  const [joinCount, setJoinCount] = useState(0);
+  useEffect(() => {
+    const meta = readMeta();
+    if (!meta?.homeId || meta.role === 'provider') return;
+    void listJoinRequests(meta.homeId)
+      .then((rows) => setJoinCount(rows.length))
+      .catch(() => setJoinCount(0));
+  }, []);
   const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
   const upcomingVisits = state.visits
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
@@ -61,6 +72,9 @@ function OwnHome() {
           </Link>
           <Link to="/knowledge" className="btn btn-ghost">
             House
+          </Link>
+          <Link to="/join-requests" className="btn btn-ghost">
+            Requests{joinCount > 0 ? ` (${joinCount})` : ''}
           </Link>
           <Link to="/messages" className="btn btn-ghost phone-only">
             Inbox

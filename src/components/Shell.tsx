@@ -120,6 +120,11 @@ function ShellFrame() {
               <NavLink to="/backup" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Back up
               </NavLink>
+              {!demo ? (
+                <NavLink to="/join-requests" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                  Address requests
+                </NavLink>
+              ) : null}
               <NavLink to="/share" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Share with new provider
               </NavLink>

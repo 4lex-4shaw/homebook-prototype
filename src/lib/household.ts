@@ -96,6 +96,11 @@ export function friendlyHomeError(message: string): string {
   if (text.includes('provider not found')) return 'That provider is not on the server yet. The message stayed on this device.';
   if (text.includes('email does not match')) return 'That email does not match the one saved for this person.';
   if (text.includes('claim this home') || text.includes('not a member')) return 'Claim this home while you are signed in. The message stayed on this device.';
+  if (text.includes('address_owned')) return 'Someone already manages this address.';
+  if (text.includes('home_claimed')) return 'This home now belongs to an account. Sign in to that account or request to join.';
+  if (text.includes('address_not_owned')) return 'No account manages that address yet.';
+  if (text.includes('account not found')) return 'That email does not have a Homebook account yet.';
+  if (text.includes('request not found')) return 'That request is no longer waiting.';
   if (text.includes('sign in first')) return 'Sign in, then try again.';
   if (text.includes('not allowed')) return 'Only the home owner can do that.';
   if (text.includes('already belongs')) {

@@ -66,6 +66,31 @@ function clean(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+const ADDRESS_WORDS: [RegExp, string][] = [
+  [/\b(street|st)\b/g, 'st'],
+  [/\b(avenue|ave)\b/g, 'ave'],
+  [/\b(road|rd)\b/g, 'rd'],
+  [/\b(drive|dr)\b/g, 'dr'],
+  [/\b(lane|ln)\b/g, 'ln'],
+  [/\b(boulevard|blvd)\b/g, 'blvd'],
+  [/\b(court|ct)\b/g, 'ct'],
+  [/\b(apartment|apt)\b/g, 'apt'],
+  [/\b(suite|ste)\b/g, 'ste'],
+];
+
+/** Same folding as household.normalize_address. The server key is authoritative. */
+export function normalizeAddress(address: string): string {
+  const cleaned = address
+    .toLowerCase()
+    .replace(/#/g, ' apt ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return ADDRESS_WORDS.reduce((value, [pattern, next]) => value.replace(pattern, next), cleaned)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function formatPostalAddress(address: PostalAddress): string {
   const line1 = clean(address.line1);
   const line2 = clean(address.line2);

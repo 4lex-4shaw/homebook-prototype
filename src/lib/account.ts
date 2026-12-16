@@ -1,3 +1,4 @@
+import { friendlyHomeError } from './household';
 import { AUTH_REDIRECT, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -89,5 +90,5 @@ export async function acceptInvites(): Promise<AcceptedInvite[]> {
 
 export async function claimHome(key: string): Promise<void> {
   const { error } = await supabase.rpc('claim_home', { p_key: key });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyHomeError(error.message));
 }

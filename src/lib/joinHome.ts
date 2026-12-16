@@ -1,0 +1,92 @@
+import type { PostalAddress } from './address';
+import { friendlyHomeError } from './household';
+import { supabase } from './supabaseClient';
+
+export type JoinStatus = 'pending' | 'approved' | 'denied' | 'cancelled' | 'already_member' | 'already_pending';
+
+export interface OwnJoinRequest {
+  id: string;
+  status: string;
+  note: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface OwnerJoinRequest {
+  id: string;
+  status: string;
+  note: string;
+  created_at: string;
+  email: string;
+}
+
+export const ADDRESS_OWNED_COPY = 'Someone already manages this address.';
+export const HOME_CLAIMED_COPY = 'This home now belongs to an account. Sign in to that account or request to join.';
+
+export function startHomeStep(input: { signedIn: boolean; existsOwned: boolean }): 'local' | 'request' | 'create' {
+  if (!input.signedIn) return 'local';
+  if (input.existsOwned) return 'request';
+  return 'create';
+}
+
+export function joinRequestSentence(status: string): string {
+  if (status === 'pending' || status === 'already_pending') return 'Request sent. The person who manages this address can approve it. Homebook did not tell you who that is.';
+  if (status === 'already_member') return 'You already have this home on your account.';
+  if (status === 'approved') return 'Approved. Open the home from your account.';
+  if (status === 'denied') return 'Denied.';
+  return 'The request was saved.';
+}
+
+function parts(address: PostalAddress) {
+  return {
+    p_line1: address.line1,
+    p_line2: address.line2,
+    p_city: address.city,
+    p_state: address.state,
+    p_zip: address.zip,
+  };
+}
+
+export async function findHomeByAddress(address: PostalAddress): Promise<boolean> {
+  const { data, error } = await supabase.rpc('find_home_by_address', parts(address));
+  if (error) throw new Error(friendlyHomeError(error.message));
+  return Boolean(data && typeof data === 'object' && (data as { exists_owned?: boolean }).exists_owned);
+}
+
+export async function requestJoinHome(address: PostalAddress, note: string): Promise<string> {
+  const { data, error } = await supabase.rpc('request_join_home', { ...parts(address), p_note: note });
+  if (error) throw new Error(friendlyHomeError(error.message));
+  const status = data && typeof data === 'object' && 'status' in data ? String((data as { status: string }).status) : 'pending';
+  return joinRequestSentence(status);
+}
+
+export async function myJoinRequests(): Promise<OwnJoinRequest[]> {
+  const { data, error } = await supabase.rpc('my_join_requests');
+  if (error) throw new Error(friendlyHomeError(error.message));
+  return Array.isArray(data) ? (data as OwnJoinRequest[]) : [];
+}
+
+export async function listJoinRequests(homeId: string): Promise<OwnerJoinRequest[]> {
+  const { data, error } = await supabase.rpc('list_join_requests', { p_home_id: homeId });
+  if (error) throw new Error(friendlyHomeError(error.message));
+  return Array.isArray(data) ? (data as OwnerJoinRequest[]) : [];
+}
+
+export async function approveJoinRequest(id: string): Promise<void> {
+  const { error } = await supabase.rpc('approve_join_request', { p_id: id });
+  if (error) throw new Error(friendlyHomeError(error.message));
+}
+
+export async function denyJoinRequest(id: string): Promise<void> {
+  const { error } = await supabase.rpc('deny_join_request', { p_id: id });
+  if (error) throw new Error(friendlyHomeError(error.message));
+}
+
+export async function transferHome(homeId: string, email: string): Promise<void> {
+  const { error } = await supabase.rpc('transfer_home', {
+    p_home_id: homeId,
+    p_new_owner_email: email,
+    p_requester: null,
+  });
+  if (error) throw new Error(friendlyHomeError(error.message));
+}
