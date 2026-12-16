@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { claimHome, passwordProblem, signInAccount, signUpAccount } from '../lib/account';
+import { CONFIRM_EMAIL_COPY, claimHome, isExistingAccountError, isUnconfirmedAuthError, passwordProblem, requestPasswordReset, signInAccount, signUpAccount } from '../lib/account';
+import { ResendConfirmation } from './ResendConfirmation';
 import { PasswordField, passwordEntry } from './PasswordField';
 import { useHousehold } from '../lib/householdContext';
 import { deliverUnsent, loadThreadGate, threadNotice, type ThreadGate } from '../lib/homeMessages';
@@ -16,6 +17,8 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
   const [purpose, setPurpose] = useState<'sign-in' | 'create'>('sign-in');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [existingAccount, setExistingAccount] = useState(false);
 
   const refresh = () => {
     const messages = state.messages.filter((message) => {
@@ -52,9 +55,15 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
   const run = (task: () => Promise<string>) => {
     setBusy(true);
     setNote('');
+    setNeedsConfirm(false);
+    setExistingAccount(false);
     void task()
       .then((line) => setNote(line))
-      .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : 'That did not work.'))
+      .catch((caught: unknown) => {
+        setNote(caught instanceof Error ? caught.message : 'That did not work.');
+        setNeedsConfirm(isUnconfirmedAuthError(caught));
+        setExistingAccount(isExistingAccountError(caught));
+      })
       .finally(() => setBusy(false));
   };
 
@@ -110,11 +119,29 @@ export function ThreadAccess({ provider }: { provider: Provider }) {
               onClick={() => {
                 setPurpose(purpose === 'sign-in' ? 'create' : 'sign-in');
                 setNote('');
+                setNeedsConfirm(false);
+                setExistingAccount(false);
               }}
             >
               {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}
             </button>
+            {existingAccount ? (
+              <button
+                className="btn btn-small btn-ghost"
+                type="button"
+                disabled={busy || !email.trim()}
+                onClick={() => {
+                  run(async () => {
+                    await requestPasswordReset(email);
+                    return 'If an account uses that email, the reset link is in that inbox.';
+                  });
+                }}
+              >
+                Forgot password
+              </button>
+            ) : null}
           </div>
+          {note === CONFIRM_EMAIL_COPY || needsConfirm ? <ResendConfirmation email={email} disabled={busy} /> : null}
         </form>
       ) : null}
       {notice.action === 'claim' && recoveryKey ? (

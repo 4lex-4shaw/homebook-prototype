@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { cleanPhone, phoneProblem } from '../lib/providers';
-import { MIN_PASSWORD_LENGTH, acceptInvites, claimHome, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
+import { CONFIRM_EMAIL_COPY, MIN_PASSWORD_LENGTH, acceptInvites, claimHome, isUnconfirmedAuthError, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
@@ -13,6 +13,7 @@ import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, ownRequestLine, 
 import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { ResendConfirmation } from '../components/ResendConfirmation';
 import { InstallApp } from '../components/InstallApp';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
@@ -122,6 +123,8 @@ export function Onboarding() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [signError, setSignError] = useState('');
+  const [confirmPending, setConfirmPending] = useState(false);
+  const [needsConfirm, setNeedsConfirm] = useState(false);
   const [claimError, setClaimError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -209,6 +212,9 @@ export function Onboarding() {
             onSubmit={(event) => {
               event.preventDefault();
               setSignError('');
+              setNotice('');
+              setConfirmPending(false);
+              setNeedsConfirm(false);
               if (purpose === 'create') {
                 const problem = passwordProblem(password);
                 if (problem) {
@@ -217,14 +223,23 @@ export function Onboarding() {
                 }
                 setBusy(true);
                 void signUpAccount(email, password)
-                  .then((message) => setNotice(message))
-                  .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not create the account.'))
+                  .then((message) => {
+                    setNotice(message);
+                    setConfirmPending(message === CONFIRM_EMAIL_COPY);
+                  })
+                  .catch((caught: unknown) => {
+                    setSignError(caught instanceof Error ? caught.message : 'Could not create the account.');
+                    setNeedsConfirm(isUnconfirmedAuthError(caught));
+                  })
                   .finally(() => setBusy(false));
                 return;
               }
               setBusy(true);
               void signInAccount(email, password)
-                .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not sign in.'))
+                .catch((caught: unknown) => {
+                  setSignError(caught instanceof Error ? caught.message : 'Could not sign in.');
+                  setNeedsConfirm(isUnconfirmedAuthError(caught));
+                })
                 .finally(() => setBusy(false));
             }}
           >
@@ -242,6 +257,7 @@ export function Onboarding() {
             />
             {signError ? <p className="notice">{signError}</p> : null}
             {notice ? <p className="notice">{notice}</p> : null}
+            {confirmPending || needsConfirm ? <ResendConfirmation email={email} disabled={busy} /> : null}
             <div className="cluster">
               <button className="btn" type="submit" disabled={busy}>
                 {purpose === 'create' ? (busy ? 'Creating account…' : 'Create account') : (busy ? 'Signing in…' : 'Sign in')}
@@ -253,6 +269,9 @@ export function Onboarding() {
                 onClick={() => {
                   setPurpose(purpose === 'sign-in' ? 'create' : 'sign-in');
                   setSignError('');
+                  setNotice('');
+                  setConfirmPending(false);
+                  setNeedsConfirm(false);
                 }}
               >
                 {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}
@@ -265,6 +284,9 @@ export function Onboarding() {
                   onClick={() => {
                     setBusy(true);
                     setSignError('');
+                    setNotice('');
+                    setConfirmPending(false);
+                    setNeedsConfirm(false);
                     void requestPasswordReset(email)
                       .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
                       .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))

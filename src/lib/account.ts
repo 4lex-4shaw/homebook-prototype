@@ -2,10 +2,110 @@ import { friendlyHomeError } from './household';
 import { AUTH_REDIRECT, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
+export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then sign in.';
+export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
+export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
+export const RESEND_SENT_COPY = 'Confirmation email sent.';
+export const RESEND_COOLDOWN_MS = 60_000;
 
 export function passwordProblem(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
   return null;
+}
+
+export interface AuthErrorInfo {
+  message?: string;
+  status?: number;
+  code?: string | null;
+}
+
+export class AccountAuthError extends Error {
+  readonly unconfirmed: boolean;
+  readonly existingAccount: boolean;
+
+  constructor(message: string, flags?: { unconfirmed?: boolean; existingAccount?: boolean }) {
+    super(message);
+    this.name = 'AccountAuthError';
+    this.unconfirmed = flags?.unconfirmed ?? false;
+    this.existingAccount = flags?.existingAccount ?? false;
+  }
+}
+
+export function isUnconfirmedAuthError(error: unknown): boolean {
+  return error instanceof AccountAuthError && error.unconfirmed;
+}
+
+export function isExistingAccountError(error: unknown): boolean {
+  return error instanceof AccountAuthError && error.existingAccount;
+}
+
+/** A confirmed account comes back from sign-up as a user with no identities and no session. */
+export function isExistingConfirmedSignup(
+  user: { identities?: readonly unknown[] | null } | null | undefined,
+): boolean {
+  if (!user) return false;
+  return !user.identities || user.identities.length === 0;
+}
+
+export function resendCooldownRemaining(sentAt: number | null, now: number): number {
+  if (sentAt == null) return 0;
+  const left = RESEND_COOLDOWN_MS - (now - sentAt);
+  return left > 0 ? left : 0;
+}
+
+function logAuthFailure(error: AuthErrorInfo): void {
+  console.error('auth', error.status ?? '', error.code ?? '', error.message ?? '');
+}
+
+export function friendlyAuthError(error: AuthErrorInfo): string {
+  const message = error.message ?? '';
+  const code = error.code ?? '';
+  logAuthFailure(error);
+  if (
+    code === 'over_email_send_rate_limit' ||
+    /email rate limit exceeded/i.test(message) ||
+    (error.status === 429 && /email rate limit/i.test(message))
+  ) {
+    return EMAIL_RATE_LIMIT_COPY;
+  }
+  if (error.status === 429 || code === 'over_request_rate_limit' || code === 'over_sms_send_rate_limit' || /rate limit/i.test(message)) {
+    return 'Too many attempts. Please try again in a little while.';
+  }
+  if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
+    return 'Confirm your email, then sign in.';
+  }
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
+    return 'That email and password did not match.';
+  }
+  if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(message)) {
+    return EXISTING_ACCOUNT_COPY;
+  }
+  if (code === 'weak_password' || /password should be at least/i.test(message) || /password is too short/i.test(message)) {
+    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  }
+  if (code === 'email_address_invalid' || /invalid email/i.test(message) || /unable to validate email/i.test(message)) {
+    return 'That email doesn’t look right.';
+  }
+  if (code === 'email_address_not_authorized') return 'That email cannot receive mail from this project yet.';
+  if (code === 'signup_disabled' || code === 'email_provider_disabled' || /signups not allowed/i.test(message)) {
+    return 'New accounts are not available right now.';
+  }
+  if (code === 'otp_expired' || code === 'flow_state_expired' || /email link is invalid|has expired/i.test(message)) {
+    return 'That link has expired. Request a new one.';
+  }
+  if (code === 'same_password' || /should be different from the old password/i.test(message)) {
+    return 'Choose a different password.';
+  }
+  if (code === 'session_not_found' || /auth session missing/i.test(message)) return 'Sign in, then try again.';
+  if (/failed to fetch|network request failed|load failed/i.test(message)) {
+    return 'Could not reach the account service. Check your connection and try again.';
+  }
+  return 'That did not work. Please try again.';
+}
+
+function authFailure(error: AuthErrorInfo): AccountAuthError {
+  const unconfirmed = (error.code ?? '') === 'email_not_confirmed' || /email not confirmed/i.test(error.message ?? '');
+  return new AccountAuthError(friendlyAuthError(error), { unconfirmed });
 }
 
 export interface AccountHome {
@@ -25,39 +125,59 @@ export async function sessionEmail(): Promise<string | null> {
 
 export async function signInAccount(email: string, password: string): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new Error(error.message);
+  if (error) throw authFailure(error);
 }
 
 export async function signUpAccount(email: string, password: string): Promise<string> {
   const problem = passwordProblem(password);
   if (problem) throw new Error(problem);
+  const trimmed = email.trim();
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
+    email: trimmed,
     password,
     options: { emailRedirectTo: AUTH_REDIRECT },
   });
-  if (error) throw new Error(error.message);
-  if (!data.session) return 'Check your email to confirm the account, then sign in.';
+  if (error) throw authFailure(error);
+  if (isExistingConfirmedSignup(data.user)) {
+    try {
+      const signedIn = await supabase.auth.signInWithPassword({ email: trimmed, password });
+      if (!signedIn.error) return '';
+      logAuthFailure(signedIn.error);
+    } catch (caught) {
+      logAuthFailure({ message: caught instanceof Error ? caught.message : '' });
+    }
+    throw new AccountAuthError(EXISTING_ACCOUNT_COPY, { existingAccount: true });
+  }
+  if (!data.session) return CONFIRM_EMAIL_COPY;
   return '';
+}
+
+export async function resendConfirmation(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: email.trim(),
+    options: { emailRedirectTo: AUTH_REDIRECT },
+  });
+  if (error) throw authFailure(error);
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: `${AUTH_REDIRECT}?next=reset`,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw authFailure(error);
 }
 
 export async function updatePassword(password: string): Promise<void> {
   const problem = passwordProblem(password);
   if (problem) throw new Error(problem);
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) throw new Error(error.message);
+  if (error) throw authFailure(error);
 }
 
 export async function signOutAccount(): Promise<void> {
   const { error } = await supabase.auth.signOut();
-  if (error) throw new Error(error.message);
+  if (error) throw authFailure(error);
 }
 
 export async function listAccountHomes(): Promise<AccountHome[]> {
