@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META_KEY, readMeta, writeMeta } from './householdCache';
+import { chunkRecords } from './household';
 import {
   customerPhoneKnownOnLoad,
   homeCanPullPhone,
   phoneAfterPull,
+  planHomePush,
   savedCustomerPhone,
   showCustomerPhonePrompt,
 } from './customerPhone';
@@ -105,5 +107,91 @@ describe('customer phone prompt', () => {
     expect(adopted.useRemoteProfile).toBe(false);
     expect(adopted.phone).toBe('917-555-0100');
     expect(showCustomerPhonePrompt({ phone: adopted.phone, known: true })).toBe(false);
+  });
+});
+
+describe('customer phone push', () => {
+  it('pushes a home that holds only a phone', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '  212-555-0184 ', profileUpdatedAt: '2026-06-02T00:00:00.000Z' },
+      remote: { phone: null, updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: true, phone: '212-555-0184' });
+    expect(chunkRecords([])).toEqual([[]]);
+  });
+
+  it('pushes an edited phone when the server still has the previous number', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '917-555-0100', profileUpdatedAt: '2026-06-03T00:00:00.000Z' },
+      remote: { phone: '212-555-0184', updated_at: '2026-06-02T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: true, phone: '917-555-0100' });
+  });
+
+  it('does not push again when the server already has this phone and nothing else changed', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '212-555-0184', profileUpdatedAt: '2026-06-02T00:00:00.000Z' },
+      remote: { phone: '212-555-0184', updated_at: '2026-06-02T00:00:00.000Z' },
+    });
+    expect(plan.push).toBe(false);
+    expect(plan.phone).toBeUndefined();
+  });
+
+  it('does not push a blank phone over a saved server phone on a fresh device', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '', profileUpdatedAt: '2026-07-01T00:00:00.000Z' },
+      remote: { phone: '212-555-0184', updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: false });
+  });
+
+  it('does not push an invalid phone over a saved server phone', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '555', profileUpdatedAt: '2026-07-01T00:00:00.000Z' },
+      remote: { phone: '212-555-0184', updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: false });
+  });
+
+  it('leaves a saved server phone in place when other changes push with a blank number', () => {
+    const plan = planHomePush({
+      hasLocalChanges: true,
+      local: { phone: '', profileUpdatedAt: '2026-07-01T00:00:00.000Z' },
+      remote: { phone: '212-555-0184', updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan.push).toBe(true);
+    expect(plan.phone ?? '212-555-0184').toBe('212-555-0184');
+  });
+
+  it('omits an invalid phone when other changes push and the server has no number', () => {
+    const plan = planHomePush({
+      hasLocalChanges: true,
+      local: { phone: '555', profileUpdatedAt: '2026-07-01T00:00:00.000Z' },
+      remote: { phone: null, updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: true });
+  });
+
+  it('sends a saved phone along with a note', () => {
+    const plan = planHomePush({
+      hasLocalChanges: true,
+      local: { phone: '212-555-0184', profileUpdatedAt: '2026-06-02T00:00:00.000Z' },
+      remote: { phone: null, updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: true, phone: '212-555-0184' });
+  });
+
+  it('does not treat a missing server phone key as a blank number to overwrite', () => {
+    const plan = planHomePush({
+      hasLocalChanges: false,
+      local: { phone: '', profileUpdatedAt: '2026-07-01T00:00:00.000Z' },
+      remote: { updated_at: '2026-06-01T00:00:00.000Z' },
+    });
+    expect(plan).toEqual({ push: false });
   });
 });
