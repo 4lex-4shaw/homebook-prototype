@@ -62,7 +62,7 @@ create index if not exists homes_address_key_idx
   where address_key <> '';
 
 comment on column household.homes.address_key is
-  'Normalized postal address. At most one home with a customer membership may share a non-empty key. Enforced in functions, not a cross-table unique index.';
+  'Normalized postal address. A new customer ownership is refused when another home already has a customer at this key. Rows that already share a key stay valid. Enforced in functions, not a cross-table unique index.';
 
 create table if not exists household.home_join_requests (
   id uuid primary key default gen_random_uuid(),
