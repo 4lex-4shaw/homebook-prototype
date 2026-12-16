@@ -11,6 +11,23 @@ export function showPhoneCard(input: { ask: boolean; syncPhase: string; syncWarn
   return input.syncWarning !== ADDRESS_OWNED_COPY && input.syncWarning !== HOME_CLAIMED_COPY;
 }
 
+/**
+ * A refused backup has no server home (address_owned) or a key this phone cannot open
+ * (home_claimed). The local code is not a backup to copy.
+ */
+export function showRecoveryTools(input: { syncPhase: string; syncWarning: string }): boolean {
+  if (input.syncPhase !== 'blocked') return true;
+  return input.syncWarning !== ADDRESS_OWNED_COPY && input.syncWarning !== HOME_CLAIMED_COPY;
+}
+
+/** When the status line and the notice are the same sentence, keep the notice only. */
+export function backupSyncLines(input: { syncLabel: string; syncPhase: string; syncWarning: string }): { status: string; notice: string } {
+  if (input.syncPhase === 'blocked' && input.syncWarning && input.syncLabel === input.syncWarning) {
+    return { status: '', notice: input.syncWarning };
+  }
+  return { status: input.syncLabel, notice: input.syncWarning };
+}
+
 export type SyncFailureKind = 'address_owned' | 'home_claimed' | 'access_ended' | 'retry';
 
 export interface SyncFailure {

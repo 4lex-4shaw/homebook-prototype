@@ -10,7 +10,7 @@ import {
   transferErrorMessage,
 } from './joinHome';
 import { droppedCachedHome, noticeAfterAccountList, TRANSFERRED_COPY } from './homeNotice';
-import { classifySyncFailure, LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
+import { backupSyncLines, classifySyncFailure, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
 
 describe('address claim follow-up', () => {
   it('stops retrying when a signed-out start hits an owned address', () => {
@@ -118,6 +118,24 @@ describe('address claim follow-up', () => {
     const home = readFileSync(new URL('../pages/home.tsx', import.meta.url), 'utf8');
     expect(home).toContain('listAccountHomes');
     expect(home).toContain('ownedHomeIds');
+  });
+
+  it('shows the owned-address sentence once and hides a recovery code the server never created', () => {
+    const owned = 'Someone already manages this address.';
+    const lines = backupSyncLines({ syncLabel: owned, syncPhase: 'blocked', syncWarning: owned });
+    expect(lines.status).toBe('');
+    expect(lines.notice).toBe(owned);
+    expect([lines.status, lines.notice].filter(Boolean)).toEqual([owned]);
+    expect(showRecoveryTools({ syncPhase: 'blocked', syncWarning: owned })).toBe(false);
+    const claimed = 'This home now belongs to an account. Sign in to that account or request to join.';
+    expect(showRecoveryTools({ syncPhase: 'blocked', syncWarning: claimed })).toBe(false);
+    expect(showRecoveryTools({ syncPhase: 'backed-up', syncWarning: '' })).toBe(true);
+    const separate = backupSyncLines({ syncLabel: 'Backed up', syncPhase: 'backed-up', syncWarning: 'A very long note stayed on this phone. Photos stay on this phone too.' });
+    expect(separate.status).toBe('Backed up');
+    expect(separate.notice).toMatch(/long note/);
+    const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
+    expect(backup).toContain('backupSyncLines');
+    expect(backup).toContain('showRecoveryTools');
   });
 
   it('hides the phone card when the address is owned or the home is claimed', () => {

@@ -10,7 +10,7 @@ import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice, TRANSFERRED_COPY } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, findHomeByAddress, myJoinRequests, ownRequestLine, requestJoinHome, startHomeStep, transferHome, type OwnJoinRequest } from '../lib/joinHome';
-import { LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
+import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InstallApp } from '../components/InstallApp';
@@ -624,6 +624,8 @@ export function BackupPage() {
   }
 
   const link = recoveryKey ? recoveryLink(recoveryKey) : '';
+  const lines = backupSyncLines({ syncLabel, syncPhase, syncWarning });
+  const recoveryTools = Boolean(recoveryKey) && showRecoveryTools({ syncPhase, syncWarning });
   const copy = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -639,12 +641,14 @@ export function BackupPage() {
         <p className="kicker">Back up</p>
         <h1 className="page-title">Open this home on another phone</h1>
         <p className="lede">
-          {recoveryKey
+          {recoveryTools
             ? 'Save the recovery link. On another phone, open that link. If this home is on an account, sign in there too. Pasting the code needs a signed-in account.'
-            : 'This home is shared with you. The recovery code stays with the customer.'}
+            : recoveryKey
+              ? 'This phone cannot open a backup for this home.'
+              : 'This home is shared with you. The recovery code stays with the customer.'}
         </p>
-        <p data-testid="sync-status">{syncLabel}</p>
-        {syncWarning ? <p className="notice">{syncWarning}</p> : null}
+        {lines.status ? <p data-testid="sync-status">{lines.status}</p> : null}
+        {lines.notice ? <p className="notice" data-testid={lines.status ? undefined : 'sync-status'}>{lines.notice}</p> : null}
       </header>
       {recoveryKey && showPhoneCard({ ask: true, syncPhase, syncWarning }) ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-settings">
@@ -672,27 +676,29 @@ export function BackupPage() {
           </button>
         </div>
       </section>
-      {recoveryKey ? <section className="card stack">
-        <h2 style={{ margin: 0 }}>Recovery code</h2>
-        <p className="recovery-code" data-testid="recovery-code">
-          {recoveryKey ? formatKey(recoveryKey) : 'The code appears once this phone has a home.'}
-        </p>
-        <div className="cluster">
-          <button className="btn" type="button" onClick={() => void copy(link, 'Link copied')} disabled={!link}>
-            Copy recovery link
-          </button>
-          <button className="btn btn-ghost" type="button" onClick={() => void copy(recoveryKey, 'Code copied')} disabled={!recoveryKey}>
-            Copy code
-          </button>
-        </div>
-        {copied ? <p className="muted">{copied}</p> : null}
-        {link ? <p className="faint">Treat the link like a password.</p> : null}
-      </section> : (
+      {recoveryTools ? (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>Recovery code</h2>
+          <p className="recovery-code" data-testid="recovery-code">
+            {formatKey(recoveryKey)}
+          </p>
+          <div className="cluster">
+            <button className="btn" type="button" onClick={() => void copy(link, 'Link copied')} disabled={!link}>
+              Copy recovery link
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={() => void copy(recoveryKey, 'Code copied')} disabled={!recoveryKey}>
+              Copy code
+            </button>
+          </div>
+          {copied ? <p className="muted">{copied}</p> : null}
+          {link ? <p className="faint">Treat the link like a password.</p> : null}
+        </section>
+      ) : !recoveryKey ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Shared with you</h2>
           <p className="muted">The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.</p>
         </section>
-      )}
+      ) : null}
       <HomeSwitcher />
       <section className="card stack">
         <h2 style={{ margin: 0 }}>What is saved</h2>
