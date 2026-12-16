@@ -165,7 +165,7 @@ describe('message read policy', () => {
 });
 
 describe('address claim migration', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261216030000_address_claim.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216015350_address_claim.sql', import.meta.url), 'utf8');
 
   it('normalizes the address and refuses a second owned home', () => {
     expect(sql).toContain('household.normalize_address');
