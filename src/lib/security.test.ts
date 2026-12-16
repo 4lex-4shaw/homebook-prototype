@@ -149,7 +149,7 @@ describe('anon execute', () => {
 });
 
 describe('message read policy', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261216020000_message_read.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/20261216011604_message_read.sql', import.meta.url), 'utf8');
 
   it('lets Realtime check membership without a select grant', () => {
     expect(sql).toContain('security definer');
