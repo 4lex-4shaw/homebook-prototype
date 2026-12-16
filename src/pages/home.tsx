@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
+import { showCustomerPhonePrompt } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
@@ -27,7 +28,8 @@ export function CustomerHome() {
 
 function OwnHome() {
   const { state } = useStore();
-  const { name, address, phone, syncLabel, syncWarning } = useHousehold();
+  const { name, address, phone, phoneKnown, syncLabel, syncWarning } = useHousehold();
+  const askForPhone = showCustomerPhonePrompt({ phone, known: phoneKnown });
   const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
   const upcomingVisits = state.visits
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
@@ -47,6 +49,8 @@ function OwnHome() {
         {phone ? (
           <p className="lede">
             <a href={telHref(phone)} data-testid="customer-phone-display">{phone}</a>
+            {' · '}
+            <Link to="/backup" data-testid="customer-phone-edit">Edit</Link>
           </p>
         ) : null}
         <p data-testid="sync-status">{syncLabel}</p>
@@ -66,10 +70,12 @@ function OwnHome() {
           </Link>
         </div>
       </section>
-      <section className="card stack" id="your-phone">
-        <h2 style={{ margin: 0 }}>Your phone</h2>
-        <CustomerPhoneForm />
-      </section>
+      {askForPhone ? (
+        <section className="card stack" id="your-phone" data-testid="customer-phone-prompt">
+          <h2 style={{ margin: 0 }}>Your phone</h2>
+          <CustomerPhoneForm />
+        </section>
+      ) : null}
       <section className="card stack">
         <h2 style={{ margin: 0 }}>My home</h2>
         <p className="muted" style={{ margin: 0 }}>

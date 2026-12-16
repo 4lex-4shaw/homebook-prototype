@@ -550,7 +550,7 @@ export function BackupPage() {
         {syncWarning ? <p className="notice">{syncWarning}</p> : null}
       </header>
       {recoveryKey ? (
-        <section className="card stack" id="your-phone">
+        <section className="card stack" id="your-phone" data-testid="customer-phone-settings">
           <h2 style={{ margin: 0 }}>Your phone</h2>
           <CustomerPhoneForm />
         </section>

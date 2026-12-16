@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
-import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState, resolvedHomePhone } from './household';
+import { phoneAfterPull, savedCustomerPhone } from './customerPhone';
+import { cleanPhone } from './providers';
+import { applyProviderView, chunkRecords, collectTombstones, friendlyHomeError, homeSignature, mergeHousehold, recordsFromState } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
@@ -60,7 +62,7 @@ async function deliverPending(state: State): Promise<State> {
 
 export function HomeSync() {
   const { state, replaceState } = useStore();
-  const { mode, setSync, setProfile, profileTick } = useHousehold();
+  const { mode, setSync, setProfile, profileTick, markPhoneKnown } = useHousehold();
   const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
   const [accessToken, setAccessToken] = useState('');
   const stateRef = useRef(state);
@@ -95,15 +97,16 @@ export function HomeSync() {
             stateRef.current = next;
             replaceState(next);
           }
-          const phone = resolvedHomePhone(pulled.home, meta.phone);
+          const current = readMeta() ?? meta;
+          const adopted = phoneAfterPull(current, pulled.home);
           writeMeta({
-            ...meta,
+            ...current,
             name: pulled.home.name,
             address: pulled.home.address,
-            phone,
-            profileUpdatedAt: pulled.home.updated_at,
+            phone: adopted.phone,
+            profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
           });
-          setProfile(pulled.home.name, pulled.home.address, phone);
+          setProfile(pulled.home.name, pulled.home.address, adopted.phone);
           setSync('backed-up');
           setHomeListen(meta.homeId);
           continue;
@@ -145,27 +148,34 @@ export function HomeSync() {
         const built = recordsFromState(stateRef.current, tombs, now);
         if (hadLocal || confirmChanged || tombs.length > 0) {
           for (const chunk of chunkRecords(built.records)) {
+            const current = readMeta() ?? latest;
+            const adopted = phoneAfterPull(current, pulled.home);
+            const phone = savedCustomerPhone(current.phone) ? cleanPhone(current.phone ?? '') : adopted.phone;
             await homePush(latest.key, chunk, {
-              name: latest.name,
-              address: latest.address,
-              phone: latest.phone ?? '',
-              updated_at: latest.profileUpdatedAt,
+              name: current.name,
+              address: current.address,
+              updated_at: current.profileUpdatedAt,
+              ...(savedCustomerPhone(phone) ? { phone } : {}),
             });
           }
           forgetTombstones(tombs);
         }
         setHomeListen(latest.homeId);
-        if (Date.parse(pulled.home.updated_at) > Date.parse(latest.profileUpdatedAt)) {
-          const phone = resolvedHomePhone(pulled.home, latest.phone);
+        const current = readMeta() ?? latest;
+        const adopted = phoneAfterPull(current, pulled.home);
+        if (adopted.useRemoteProfile) {
           writeMeta({
-            ...latest,
+            ...current,
             homeId: pulled.home.id,
             name: pulled.home.name,
             address: pulled.home.address,
-            phone,
+            phone: adopted.phone,
             profileUpdatedAt: pulled.home.updated_at,
           });
-          setProfile(pulled.home.name, pulled.home.address, phone);
+          setProfile(pulled.home.name, pulled.home.address, adopted.phone);
+        } else if (adopted.phone !== cleanPhone(current.phone ?? '')) {
+          writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone });
+          setProfile(current.name, current.address, adopted.phone);
         }
         setSync('backed-up', built.skippedLarge ? 'A very long note stayed on this phone. Photos stay on this phone too.' : '');
       } while (again.current);
@@ -174,6 +184,7 @@ export function HomeSync() {
       setSync('offline', message);
     } finally {
       running.current = false;
+      markPhoneKnown();
     }
   };
 
