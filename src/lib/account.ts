@@ -70,6 +70,15 @@ export interface AcceptedInvite {
   sp_id: string | null;
 }
 
+export function pickInvitedProviderHome<T extends { id: string; role: string; sp_id?: string | null }>(
+  homes: T[],
+  accepted: AcceptedInvite[],
+): T | undefined {
+  const wanted = new Set(accepted.filter((row) => row.sp_id).map((row) => row.home_id));
+  const providers = homes.filter((home) => home.role === 'provider' && home.sp_id);
+  return providers.find((home) => wanted.has(home.id)) ?? providers[0];
+}
+
 export async function acceptInvites(): Promise<AcceptedInvite[]> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return [];

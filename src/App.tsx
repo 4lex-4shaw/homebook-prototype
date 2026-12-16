@@ -7,10 +7,10 @@ import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
-import { acceptInvites, listAccountHomes } from './lib/account';
+import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/account';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { loadHomeState, readMeta } from './lib/householdCache';
-import { threadIdFor } from './lib/inbox';
+import { inviteThreadPath } from './lib/inbox';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { SearchPage, NotificationsPage } from './pages/find';
@@ -72,20 +72,18 @@ function InviteArrival() {
       void (async () => {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
-        await acceptInvites();
+        const accepted = await acceptInvites();
         if (cancel) return;
         const homes = await listAccountHomes();
         if (cancel) return;
-        const home = homes.find((row) => row.role === 'provider' && row.sp_id);
+        const home = pickInvitedProviderHome(homes, accepted);
         if (!home?.sp_id) return;
         const meta = readMeta();
         const open = mode === 'home' && meta?.homeId === home.id && meta.role === 'provider';
-        if (!open) {
-          await openAccountHome(home);
-          return;
-        }
+        if (!open) await openAccountHome(home);
+        if (cancel) return;
         clearInviteFlag();
-        navigate(`/messages/${threadIdFor(home.sp_id)}`, { replace: true });
+        navigate(inviteThreadPath(home.sp_id), { replace: true });
       })().catch(() => undefined);
     }, 0);
     return () => {

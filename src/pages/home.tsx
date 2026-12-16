@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
@@ -11,7 +11,11 @@ import { PrivacyNote } from './onboarding';
 
 export function HomeSwitch() {
   const { state } = useStore();
-  if (state.persona === 'provider') return <Navigate to="/sp" replace />;
+  const location = useLocation();
+  const invite = new URLSearchParams(location.search).get('next') === 'invite'
+    || new URLSearchParams((location.hash.split('?')[1] ?? '')).get('next') === 'invite';
+  if (state.persona === 'provider' && !invite) return <Navigate to="/sp" replace />;
+  if (state.persona === 'provider') return null;
   return <CustomerHome />;
 }
 
