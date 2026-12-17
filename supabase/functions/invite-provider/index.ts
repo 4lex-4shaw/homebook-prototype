@@ -97,11 +97,10 @@ Deno.serve(async (req) => {
   const admin = createClient(url, service, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  let account: 'created' | 'existing' = 'created';
+  let account: 'sent' = 'sent';
   let mailError = '';
   const invited = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: REDIRECT });
   if (invited.error && alreadyRegistered(invited.error)) {
-    account = 'existing';
     const magic = await admin.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: REDIRECT, shouldCreateUser: false },

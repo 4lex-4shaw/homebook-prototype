@@ -24,7 +24,7 @@ export interface InviteEmailResult {
   ok: boolean;
   status: 'invited' | 'resent' | 'already_member' | 'already_sent' | 'failed';
   error: string;
-  account: 'created' | 'existing' | 'none';
+  account: 'created' | 'existing' | 'sent' | 'none';
 }
 
 export interface DeliveryUpdate {
@@ -143,13 +143,7 @@ export function inviteSentence(name: string, email: string, result: InviteEmailR
   const who = name.trim() || 'This person';
   if (result.status === 'already_member') return `${who} already has access to this home. No new email was sent.`;
   if (result.status === 'already_sent') return `An invite email was already sent to ${email}.`;
-  if (result.ok && result.account === 'created') {
-    return `Homebook emailed ${email} an invite. ${who} can open that link, set a password, and then see this thread.`;
-  }
-  if (result.ok && result.account === 'existing') {
-    return `Homebook emailed ${email} a sign-in link. ${who} sees this thread after signing in.`;
-  }
-  if (result.ok) return `Homebook emailed ${email}.`;
+  if (result.ok) return `Homebook emailed ${email}. ${who} opens the link to see this thread.`;
   return `Homebook could not email ${email}. ${result.error || 'The mailer returned no details.'}`;
 }
 

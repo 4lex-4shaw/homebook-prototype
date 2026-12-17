@@ -6,6 +6,7 @@ import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { fileToStoredImage, previewObjectUrl } from '../lib/images';
 import { detectInstruction } from '../lib/instructions';
 import { googleCalendarUrl, venmoHandleLabel, venmoUrl } from '../lib/links';
+import { handoffBody, shareAudience } from '../lib/homeNotes';
 import { effective, extractThemes } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
@@ -83,12 +84,11 @@ export function RelevanceEditor({
   onChange: (next: { mode: 'auto' | 'override'; audience: Audience[] }) => void;
 }) {
   const auto = classify(category, text);
-  const shown: Audience[] =
-    mode === 'auto' || audience.includes('all') || audience.length === 0 ? (mode === 'auto' ? auto.audience : ['all']) : audience;
+  const shown: Audience[] = mode === 'auto' ? auto.audience : audience;
   const toggleKind = (kind: SpKind) => {
     const current: Audience[] = shown.includes('all') ? [] : shown.filter((item) => item !== 'all');
     const next = current.includes(kind) ? current.filter((item) => item !== kind) : [...current, kind];
-    onChange({ mode: 'override', audience: next.length ? next : ['all'] });
+    onChange({ mode: 'override', audience: next });
   };
   return (
     <div className="stack">
@@ -100,10 +100,11 @@ export function RelevanceEditor({
         {mode === 'override' ? `You set these tags yourself. The guess was ${audienceLabel(auto.audience)}. ` : ''}
         {auto.why}
       </p>
-      <div className="cluster">
+      <div className="cluster" role="group" aria-label="Relevant to">
         <button
           type="button"
           className={`chip-button${shown.includes('all') ? ' chip-on' : ''}`}
+          aria-pressed={shown.includes('all')}
           onClick={() => onChange({ mode: 'override', audience: ['all'] })}
         >
           All providers
@@ -113,6 +114,7 @@ export function RelevanceEditor({
             type="button"
             key={kind.id}
             className={`chip-button${shown.includes(kind.id) ? ' chip-on' : ''}`}
+            aria-pressed={shown.includes(kind.id)}
             onClick={() => toggleKind(kind.id)}
           >
             {kind.label}
@@ -130,8 +132,10 @@ export function RelevanceEditor({
   );
 }
 
-export function KbCard({ item }: { item: KbItem }) {
-  const info = effective(item);
+export function KbCard({ item, handoff = false }: { item: KbItem; handoff?: boolean }) {
+  const { state } = useStore();
+  const tags = shareAudience(item, state.providers);
+  const preview = handoff ? handoffBody(item) : item.body;
   return (
     <article className={`card kb-card cat-${item.category}`}>
       <Link to={`/knowledge/${item.id}`} className="card-link" style={{ display: 'block', boxShadow: 'none', border: 'none', background: 'transparent', padding: 0 }}>
@@ -146,12 +150,12 @@ export function KbCard({ item }: { item: KbItem }) {
         <h2 style={{ fontSize: 22, margin: '6px 0' }}>{item.title}</h2>
         {contributedByLine(item) ? <p className="muted" style={{ margin: '0 0 8px' }}>{contributedByLine(item)}</p> : null}
         <p className="muted" style={{ margin: '0 0 10px' }}>
-          {item.body.replace(/\s+/g, ' ').slice(0, 140)}
-          {item.body.length > 140 ? '…' : ''}
+          {preview.replace(/\s+/g, ' ').slice(0, 140)}
+          {preview.length > 140 ? '…' : ''}
         </p>
       </Link>
       <div className="cluster">
-        <AudienceTags audience={info.audience} />
+        {tags.length ? <AudienceTags audience={tags} /> : <span className="chip">Only you</span>}
         <WhyBlock item={item} />
       </div>
     </article>

@@ -54,15 +54,33 @@ export function ownRequestLine(row: { status: string; note?: string; address?: s
 export const TRANSFER_REFUSED_COPY = 'That transfer could not be completed.';
 export const RECIPIENT_IS_PROVIDER_COPY = 'That person is already a provider for this home. Choose another account so their provider access stays.';
 
+export const TRANSFER_REQUESTED_COPY = 'Transfer requested. They can accept it from Your homes. You keep this home until they do.';
+
 export function transferErrorMessage(message: string): string {
   const text = message.toLowerCase();
   if (text.includes('recipient_is_provider')) return RECIPIENT_IS_PROVIDER_COPY;
+  if (text.includes('acceptance_required')) return 'That transfer needs the other person to accept it. The home stays with you until then.';
   if (text.includes('not allowed') || text.includes('account not found') || text.includes('only the home owner')) return TRANSFER_REFUSED_COPY;
   return friendlyHomeError(message);
 }
 
+export interface TransferOffer {
+  id: string;
+  home_id: string;
+  home_name?: string;
+  email: string;
+  created_at: string;
+}
+
+function readOffers(data: unknown): TransferOffer[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter((row): row is TransferOffer => Boolean(row) && typeof row === 'object' && typeof (row as TransferOffer).id === 'string');
+}
+
 export function joinRequestSentence(status: string): string {
-  if (status === 'pending' || status === 'already_pending') return 'Request sent. The person who manages this address can approve it. Homebook did not tell you who that is.';
+  if (status === 'pending' || status === 'already_pending' || status === 'received') {
+    return 'Request sent. If someone already manages this address, they can approve it. Homebook did not tell you whether they do.';
+  }
   if (status === 'already_member') return 'You already have this home on your account.';
   if (status === 'approved') return 'Approved. Open the home from your account.';
   if (status === 'denied') return 'Denied.';
@@ -117,11 +135,33 @@ export async function denyJoinRequest(id: string): Promise<void> {
   if (error) throw new Error(friendlyHomeError(error.message));
 }
 
-export async function transferHome(homeId: string, email: string): Promise<void> {
-  const { error } = await supabase.rpc('transfer_home', {
+export async function transferHome(homeId: string, email: string): Promise<string> {
+  const { error } = await supabase.rpc('request_home_transfer', {
     p_home_id: homeId,
-    p_new_owner_email: email,
-    p_requester: null,
+    p_email: email.trim(),
   });
+  if (error) throw new Error(transferErrorMessage(error.message));
+  return TRANSFER_REQUESTED_COPY;
+}
+
+export async function myTransferOffers(): Promise<TransferOffer[]> {
+  const { data, error } = await supabase.rpc('my_transfer_offers');
+  if (error) throw new Error(transferErrorMessage(error.message));
+  return readOffers(data);
+}
+
+export async function myOutgoingTransfers(homeId: string): Promise<TransferOffer[]> {
+  const { data, error } = await supabase.rpc('my_outgoing_transfers', { p_home_id: homeId });
+  if (error) throw new Error(transferErrorMessage(error.message));
+  return readOffers(data);
+}
+
+export async function acceptHomeTransfer(id: string): Promise<void> {
+  const { error } = await supabase.rpc('accept_home_transfer', { p_id: id });
+  if (error) throw new Error(transferErrorMessage(error.message));
+}
+
+export async function cancelHomeTransfer(id: string): Promise<void> {
+  const { error } = await supabase.rpc('cancel_home_transfer', { p_id: id });
   if (error) throw new Error(transferErrorMessage(error.message));
 }

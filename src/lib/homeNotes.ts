@@ -1,12 +1,31 @@
 import { effective } from './packet';
 import type { KbItem, Provider } from './types';
 
+/** Named people win. "All" follows the trade tags. An empty list stays with the owner. */
 export function noteAppliesTo(item: KbItem, provider: Provider): boolean {
-  const ids = item.providerIds?.filter(Boolean) ?? [];
-  if (ids.includes('all')) return true;
-  if (ids.length > 0) return ids.includes(provider.id);
-  const audience = effective(item).audience;
+  const raw = item.providerIds?.filter(Boolean) ?? [];
+  const named = raw.filter((id) => id !== 'all');
+  if (item.providerIds && item.providerIds.length === 0) return false;
+  if (named.length > 0) return named.includes(provider.id);
+  const audience = item.audience?.length ? item.audience : effective(item).audience;
   return audience.includes('all') || audience.includes(provider.kind);
+}
+
+/** Tags follow the people who were chosen, then the saved trade tags, not a fresh guess from the wording. */
+export function shareAudience(item: KbItem, providers: Provider[]): KbItem['audience'] {
+  const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
+  if (item.providerIds && item.providerIds.length === 0) return [];
+  if (named.length > 0) {
+    const kinds = [...new Set(providers.filter((provider) => named.includes(provider.id)).map((provider) => provider.kind))];
+    if (kinds.length) return kinds;
+  }
+  if (item.audience?.length) return item.audience.includes('all') ? ['all'] : item.audience;
+  return effective(item).audience;
+}
+
+export function handoffBody(item: KbItem): string {
+  if (item.deviceOnly || item.category === 'apartment_access') return 'Title only. The code stays on this phone.';
+  return item.body;
 }
 
 export function instructionsFor(items: KbItem[], provider: Provider): KbItem[] {

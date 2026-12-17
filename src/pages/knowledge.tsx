@@ -396,13 +396,17 @@ function ProviderAssignment({
   onChange: (ids: string[]) => void;
 }) {
   const picked = value?.filter((id) => id && id !== 'all') ?? [];
-  const all = !value || value.length === 0 || value.includes('all');
-  const selected = new Set(all ? [] : picked);
+  const onlyMe = value?.length === 0;
+  const all = !onlyMe && (!value || value.includes('all'));
+  const selected = new Set(all || onlyMe ? [] : picked);
   return (
     <div className="stack">
-      <span className="field-label">Who should follow this</span>
-      <div className="cluster">
-        <button type="button" className={`chip-button${all ? ' chip-on' : ''}`} onClick={() => onChange(['all'])}>
+      <span className="field-label" id="note-followers">Who should follow this</span>
+      <div className="cluster" role="group" aria-labelledby="note-followers">
+        <button type="button" className={`chip-button${onlyMe ? ' chip-on' : ''}`} aria-pressed={onlyMe} onClick={() => onChange([])}>
+          Only me
+        </button>
+        <button type="button" className={`chip-button${all ? ' chip-on' : ''}`} aria-pressed={all} onClick={() => onChange(['all'])}>
           All providers
         </button>
         {providers.map((provider) => (
@@ -410,21 +414,24 @@ function ProviderAssignment({
             key={provider.id}
             type="button"
             className={`chip-button${selected.has(provider.id) ? ' chip-on' : ''}`}
+            aria-pressed={selected.has(provider.id)}
             onClick={() => {
               const next = new Set(selected);
               if (next.has(provider.id)) next.delete(provider.id);
               else next.add(provider.id);
-              onChange(next.size ? [...next] : ['all']);
+              onChange(next.size ? [...next] : []);
             }}
           >
             {provider.name}
           </button>
         ))}
       </div>
-      {providers.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>Add a provider when you know who this is for. Until then it is for everyone.</p>
+      {onlyMe ? (
+        <p className="muted" style={{ margin: 0 }}>Only you can see this note. It is not sent to a provider.</p>
+      ) : all ? (
+        <p className="muted" style={{ margin: 0 }}>The trade tags below decide which providers receive it. All providers does not override those tags.</p>
       ) : (
-        <p className="muted" style={{ margin: 0 }}>Pick one or more people, or leave it on everyone. It shows on each chosen provider’s page.</p>
+        <p className="muted" style={{ margin: 0 }}>These people receive it. Removing the last person keeps the note as only yours.</p>
       )}
     </div>
   );

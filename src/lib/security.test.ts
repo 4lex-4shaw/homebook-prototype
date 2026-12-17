@@ -33,6 +33,8 @@ describe('security helpers', () => {
     const sent: InviteEmailResult = { ok: true, status: 'invited', error: '', account: 'created' };
     const failed: InviteEmailResult = { ok: false, status: 'failed', error: 'rate limit exceeded', account: 'none' };
     expect(inviteSentence('Ana', 'a@b.co', sent)).toMatch(/emailed a@b.co/);
+    expect(inviteSentence('Ana', 'a@b.co', sent)).not.toMatch(/set a password|sign-in link/);
+    expect(inviteSentence('Ana', 'a@b.co', { ...sent, account: 'existing' })).toBe(inviteSentence('Ana', 'a@b.co', sent));
     expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/could not email a@b.co/);
     expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/rate limit exceeded/);
     expect(inviteSentence('Ana', 'a@b.co', { ok: true, status: 'already_member', error: '', account: 'existing' })).toMatch(/already has access/);
@@ -201,6 +203,41 @@ describe('address claim migration', () => {
     expect(claim).toContain('not exists');
     expect(claim).toContain('address_owned');
     expect(sql).toContain('Apply after 20261216011604_message_read.sql');
+  });
+});
+
+describe('privacy notes and transfer', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261217180000_privacy_notes_and_transfer.sql', import.meta.url), 'utf8');
+
+  it('hides owner notes and follows trade tags instead of a blanket all', () => {
+    expect(sql).toContain('household.note_visible_to_provider');
+    expect(sql).toContain("assigned.id <> 'all'");
+    expect(sql).toContain("r.payload - 'notes' - 'rate' - 'venmo' - 'zelle' - 'bio'");
+    expect(sql).toContain('deviceOnly');
+    expect(sql).toContain("code', 'not_allowed'");
+    expect(sql).not.toContain("'claim'");
+    const finder = sql.slice(sql.indexOf('function public.find_home_by_address'), sql.indexOf('function public.request_join_home'));
+    expect(finder).toContain("'exists_owned', false");
+    expect(finder).not.toContain('address_is_owned');
+    const request = sql.slice(sql.indexOf('function public.request_join_home'), sql.indexOf('create table if not exists household.home_transfers'));
+    expect(request).toContain("'status', 'received'");
+    expect(request).not.toContain('address_not_owned');
+  });
+
+  it('stores a transfer until the recipient accepts', () => {
+    const instant = sql.slice(sql.indexOf('function public.transfer_home'), sql.indexOf('function public.request_home_transfer'));
+    expect(instant).toContain("raise exception 'acceptance_required'");
+    expect(instant).not.toContain('insert into household.memberships');
+    expect(sql).toContain('function public.request_home_transfer');
+    expect(sql).toContain('function public.accept_home_transfer');
+    expect(sql).toContain('function public.cancel_home_transfer');
+    expect(sql).toContain("raise exception 'recipient_is_provider'");
+    expect(sql).toContain('enable row level security');
+    expect(sql).toContain('revoke all on household.home_transfers from public, anon, authenticated');
+    expect(sql).not.toContain('p_requester :=');
+    const accept = sql.slice(sql.indexOf('function public.accept_home_transfer'), sql.indexOf('comment on function public.accept_home_transfer'));
+    expect(accept).toContain('household.key_hash(v_key)');
+    expect(accept).toContain('delete from household.memberships');
   });
 });
 

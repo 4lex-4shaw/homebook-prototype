@@ -1,3 +1,4 @@
+import { clearDeviceHome } from './householdCache';
 import { friendlyHomeError } from './household';
 import { AUTH_REDIRECT, supabase } from './supabaseClient';
 
@@ -176,6 +177,7 @@ export async function updatePassword(password: string): Promise<void> {
 }
 
 export async function signOutAccount(): Promise<void> {
+  clearDeviceHome();
   const { error } = await supabase.auth.signOut();
   if (error) throw authFailure(error);
 }

@@ -16,11 +16,14 @@ import {
 } from '../lib/feedbackRemote';
 import { COMPARE_WIDTH, QUEUE_SECTIONS, previewScreen, productionScreen, ticketShortId, type ReviewerDecision } from '../lib/ticketPipeline';
 import { csvLine } from '../lib/csv';
+import { signOutAccount } from '../lib/account';
+import { useHousehold } from '../lib/householdContext';
 import { supabase } from '../lib/supabaseClient';
 import { formatDayTime } from '../lib/time';
 
 export function ReviewPage() {
   const toast = useToast();
+  const { closeHome } = useHousehold();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
@@ -160,7 +163,7 @@ export function ReviewPage() {
         <div className="notice notice-warn" role="status">
           Signed in as {sessionEmail}. You don’t have reviewer access.
           <div className="cluster" style={{ marginTop: 8 }}>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => void supabase.auth.signOut()}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => { void signOutAccount().finally(() => closeHome()); }}>
               Sign out
             </button>
           </div>
@@ -189,7 +192,7 @@ export function ReviewPage() {
                 Upload my local tickets ({localCount})
               </button>
             ) : null}
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => void supabase.auth.signOut()}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => { void signOutAccount().finally(() => closeHome()); }}>
               Sign out
             </button>
           </div>

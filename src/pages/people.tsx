@@ -11,7 +11,7 @@ import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { googleCalendarUrl } from '../lib/links';
-import { instructionsFor } from '../lib/homeNotes';
+import { handoffBody, instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { averageRating } from '../lib/packet';
@@ -143,7 +143,7 @@ export function ProviderPage() {
           instructionsFor(state.items, provider).map((item) => (
             <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link">
               <strong>{item.title || 'Untitled note'}</strong>
-              <div className="muted">{item.body}</div>
+              <div className="muted">{handoffBody(item)}</div>
             </Link>
           ))
         )}

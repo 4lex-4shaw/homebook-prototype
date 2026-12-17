@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyHomeState } from '../data/load';
 import { mergeHousehold, recordsFromState } from './household';
-import { instructionsFor } from './homeNotes';
+import { handoffBody, instructionsFor, shareAudience } from './homeNotes';
 import type { KbItem, Provider } from './types';
 
 const ada = { id: 'sp-ada', name: 'Ada', kind: 'cleaner' } as Provider;
@@ -29,7 +29,16 @@ describe('instructions for a provider', () => {
       note({ id: 'ada-only', providerIds: ['sp-ada'], audience: ['all'] }),
     ];
     expect(instructionsFor(items, ada).map((item) => item.id)).toEqual(['kind-only', 'everyone', 'ada-only']);
-    expect(instructionsFor(items, rio).map((item) => item.id)).toEqual(['everyone']);
+    expect(instructionsFor(items, rio).map((item) => item.id)).toEqual([]);
+  });
+
+  it('keeps an empty assignment with the owner and shows the chosen person, not a wording guess', () => {
+    const secret = note({ id: 'private', providerIds: [], audience: ['all'], body: 'Door code is 4821' });
+    expect(instructionsFor([secret], ada)).toEqual([]);
+    expect(instructionsFor([secret], rio)).toEqual([]);
+    const assigned = note({ id: 'cleaner-note', title: 'Swarm for cleaner only', providerIds: ['sp-ada'], audience: ['plumber'] });
+    expect(shareAudience(assigned, [ada, rio])).toEqual(['cleaner']);
+    expect(handoffBody(note({ category: 'apartment_access', body: 'Door code is 4821' }))).toBe('Title only. The code stays on this phone.');
   });
 
   it('syncs the assignment and leaves the photo on the phone', () => {
