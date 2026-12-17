@@ -59,9 +59,10 @@ export function ReviewPage() {
   }, []);
 
   useEffect(() => {
-    void refresh();
     const { data } = supabase.auth.onAuthStateChange(() => void refresh());
-    const timer = window.setInterval(() => void refresh(), 20000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, 60000);
     return () => {
       data.subscription.unsubscribe();
       window.clearInterval(timer);
@@ -76,7 +77,7 @@ export function ReviewPage() {
   });
   const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
   const history = selected ? eventsFor(events, selected.id) : [];
-  const pending = tickets.filter((ticket) => ticket.status === 'pending').length;
+  const pending = tickets.filter((ticket) => ticket.status === 'pending' || ticket.status === 'reopened').length;
 
   const exportQueue = async (kind: 'json' | 'csv') => {
     const full = await loadReviewQueue({ context: true });

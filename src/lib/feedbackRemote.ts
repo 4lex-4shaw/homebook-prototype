@@ -139,7 +139,7 @@ export async function loadReviewQueue(options?: { context?: boolean }): Promise<
 export async function countPendingTickets(): Promise<number | null> {
   const who = await reviewerStatus();
   if (!who.reviewer) return null;
-  const result = await supabase.from('ticket_status').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  const result = await supabase.from('ticket_status').select('id', { count: 'exact', head: true }).in('status', ['pending', 'reopened']);
   if (result.error) return null;
   return result.count ?? 0;
 }

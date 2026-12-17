@@ -30,6 +30,13 @@ export function ProviderFormPage() {
     notes: existing?.notes || existing?.bio || '',
   }));
 
+  if (!demo && state.persona === 'provider') {
+    return (
+      <div className="stack-lg">
+        <PageHeader kicker="People" title="Only the homeowner can add someone" lede="You can read the notes and messages that were shared with you." back={{ to: '/providers', label: 'People' }} />
+      </div>
+    );
+  }
   if (!isNew && !existing) return <PageHeader title="That provider isn’t in the file" />;
 
   const set = (patch: Partial<ProviderDraft>) => setDraft((current) => ({ ...current, ...patch }));

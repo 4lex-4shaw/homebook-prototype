@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader, highlight } from '../components/ui';
 import { providerById } from '../data/load';
 import { providerSearchText } from '../lib/providers';
+import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { formatDayTime } from '../lib/time';
 
@@ -85,10 +86,11 @@ export function SearchPage() {
 
 export function NotificationsPage() {
   const { state, markNotificationRead, markAllNotificationsRead } = useStore();
+  const { demo } = useHousehold();
   const notes = notificationsFor(state);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Notifications" title="What’s waiting" lede="Bookings and payments in this demo. Not a real push.">
+      <PageHeader kicker="Notifications" title="What’s waiting" lede={demo ? 'Bookings and payments in this demo. Not a real push.' : 'Updates for this home. These are not phone alerts.'}>
         <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>
           Mark all read
         </button>
@@ -109,7 +111,7 @@ export function NotificationsPage() {
             <span className="faint">{formatDayTime(note.createdAt)}</span>
           </Link>
         ))}
-        {notes.length === 0 ? <p className="empty">Nothing for this persona.</p> : null}
+        {notes.length === 0 ? <p className="empty">{demo ? 'Nothing for this persona.' : 'Nothing new.'}</p> : null}
       </div>
     </div>
   );

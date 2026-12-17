@@ -38,6 +38,8 @@ describe('message timestamps', () => {
 describe('delivery status', () => {
   it('labels a server row as sent and a local row as only on this device', () => {
     expect(deliveryWord(message({ pending: false }), true)).toBe('Sent');
+    expect(deliveryWord(message({ pending: false, from: 'provider' }), true, 'customer')).toBe('');
+    expect(deliveryWord(message({ pending: false, from: 'customer' }), true, 'customer')).toBe('Sent');
     expect(deliveryWord(message({ pending: true }), true)).toBe('Only on this device');
     expect(deliveryWord(message(), true)).toBe('Only on this device');
     expect(deliveryWord(message({ id: 'sent-visit' }), true)).toBe('');

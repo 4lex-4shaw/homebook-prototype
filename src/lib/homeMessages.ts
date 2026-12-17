@@ -44,9 +44,33 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
   return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-export function deliveryWord(message: Message, homeMode: boolean): string {
+const SEEN_MESSAGES_KEY = 'homebook.seenMessages.v1';
+
+function seenMessageIds(): Set<string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEEN_MESSAGES_KEY) ?? '[]') as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markMessagesSeen(ids: string[]): void {
+  if (!ids.length) return;
+  const seen = seenMessageIds();
+  for (const id of ids) seen.add(id);
+  localStorage.setItem(SEEN_MESSAGES_KEY, JSON.stringify([...seen]));
+}
+
+export function messageIsUnread(message: Message, viewer: Message['from']): boolean {
+  return message.from !== viewer && message.pending === false && !seenMessageIds().has(message.id);
+}
+
+export function deliveryWord(message: Message, homeMode: boolean, viewer?: Message['from']): string {
   if (!homeMode || message.id.startsWith('sent-')) return '';
-  return message.pending === false ? 'Sent' : 'Only on this device';
+  if (message.pending !== false) return 'Only on this device';
+  if (viewer && message.from !== viewer) return '';
+  return 'Sent';
 }
 
 export function gateFromRow(row: unknown): ThreadGate {

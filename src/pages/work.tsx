@@ -14,7 +14,7 @@ import { dayLegs } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { addDays, formatRange, formatTime, money, sameDay, startOfDay } from '../lib/time';
-import { GOOGLE_DISTANCE_MATRIX, URBAN_KMH } from '../lib/travel';
+import { URBAN_KMH } from '../lib/travel';
 import { kindLabel } from '../lib/types';
 
 export function SpGate({ children }: { children: ReactNode }) {
@@ -112,9 +112,7 @@ export function SpToday() {
         <div className="card map-card stack">
           <DayMap points={points} />
           <p className="faint" style={{ margin: 0 }}>
-            Map tiles © OpenStreetMap. Travel is not live traffic: straight-line distance × {URBAN_KMH} km/h, plus 5 minutes to get in the
-            building. A Google Maps Distance Matrix call ({GOOGLE_DISTANCE_MATRIX.endpoint}, mode {GOOGLE_DISTANCE_MATRIX.mode}) would
-            replace `estimateTravel` in src/lib/travel.ts.
+            Map tiles © OpenStreetMap. Travel is a straight-line estimate at {URBAN_KMH} km/h, plus 5 minutes to get in the building. It is not live traffic.
           </p>
         </div>
       </div>

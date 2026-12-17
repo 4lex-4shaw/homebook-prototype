@@ -742,7 +742,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {messages.map((message) => {
           const mine = message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
-          const status = deliveryWord(message, !demo);
+          const status = deliveryWord(message, !demo, state.persona);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>

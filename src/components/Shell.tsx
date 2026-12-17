@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { HOME_CLIENT_ID, alex, providerById } from '../data/load';
 import { packetLinkLabel } from '../lib/honest';
@@ -227,7 +227,9 @@ function ShellFrame() {
           </div>
         </header>
         <main className="main">
-          <Outlet />
+          <Suspense fallback={<p className="muted">Loading…</p>}>
+            <Outlet />
+          </Suspense>
         </main>
         <AppFeedback />
       </div>
