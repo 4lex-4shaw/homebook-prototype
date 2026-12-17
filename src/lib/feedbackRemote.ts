@@ -9,7 +9,7 @@ import {
   type OutboxItem,
   type TicketInsert,
 } from './feedbackSync';
-import type { ReviewerDecision, TicketStatus } from './ticketPipeline';
+import { CLOSED_TICKET_STATUSES, type ReviewerDecision, type TicketStatus } from './ticketPipeline';
 import { supabase } from './supabaseClient';
 
 const OUTBOX_KEY = 'homebook.feedbackOutbox.v1';
@@ -135,13 +135,23 @@ export async function loadReviewQueue(options?: { context?: boolean }): Promise<
   };
 }
 
-/** Badge count. Does not download ticket bodies. */
-export async function countPendingTickets(): Promise<number | null> {
+export interface TicketAccess {
+  /** all: reviewer sees every ticket. own: signed-in author. none: signed out, so there is no count to show. */
+  scope: 'all' | 'own' | 'none';
+  /** Open tickets inside that scope. Row security decides which rows exist; this does not filter by hand. */
+  count: number;
+}
+
+/** Open-ticket count for the signed-in scope. Does not download ticket bodies. */
+export async function countOpenTickets(): Promise<TicketAccess> {
   const who = await reviewerStatus();
-  if (!who.reviewer) return null;
-  const result = await supabase.from('ticket_status').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-  if (result.error) return null;
-  return result.count ?? 0;
+  if (!who.signedIn) return { scope: 'none', count: 0 };
+  const result = await supabase
+    .from('ticket_status')
+    .select('id', { count: 'exact', head: true })
+    .not('status', 'in', `(${CLOSED_TICKET_STATUSES.map((status) => `"${status}"`).join(',')})`);
+  if (result.error) return { scope: who.reviewer ? 'all' : 'own', count: 0 };
+  return { scope: who.reviewer ? 'all' : 'own', count: result.count ?? 0 };
 }
 
 export async function submitDecision(ticketId: string, decision: ReviewerDecision, note: string): Promise<string | null> {

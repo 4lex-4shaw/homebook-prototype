@@ -2,6 +2,44 @@ import { FEEDBACK_KEY, feedbackKind, readMuted, shouldPlayFeedback, vibrationPat
 
 const TAP_SELECTOR = 'button, a, [role="button"], summary, .chip-button, .slot, .cal-day';
 
+/** Text entry. Checkboxes, radios, and submit inputs are controls, not typing. */
+export function isTextEntry(node: EventTarget | null): boolean {
+  if (!(node instanceof Element)) return false;
+  if (node.closest('[contenteditable="true"]')) return true;
+  const field = node.closest('textarea, select, input');
+  if (field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) return true;
+  if (field instanceof HTMLInputElement) {
+    const type = field.type;
+    if (
+      type === 'button' ||
+      type === 'submit' ||
+      type === 'reset' ||
+      type === 'checkbox' ||
+      type === 'radio' ||
+      type === 'file' ||
+      type === 'range' ||
+      type === 'color' ||
+      type === 'hidden'
+    ) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Space and Enter activate a control once. They are not taps while someone is typing. */
+export function keystrokeIsTap(input: { key: string; repeat: boolean; targetIsText: boolean; focusIsText: boolean }): boolean {
+  if (input.repeat || input.targetIsText || input.focusIsText) return false;
+  return input.key === 'Enter' || input.key === ' ';
+}
+
+export function labelWrapsFocus(target: EventTarget | null, focus: EventTarget | null): boolean {
+  if (!(target instanceof Element) || !(focus instanceof Element)) return false;
+  const label = target.closest('label');
+  return Boolean(label && label.contains(focus));
+}
+
 export function tapTarget(node: EventTarget | null): Element | null {
   if (!(node instanceof Element)) return null;
   if (node.closest('input, textarea, select, option, [contenteditable="true"]')) return null;
@@ -103,10 +141,19 @@ export function watchTaps() {
     if (!control) return;
     playFeedback(feedbackKind(control.className, control.getAttribute('data-feedback')));
   };
-  document.addEventListener('click', (event) => fire(event.target));
+  document.addEventListener('click', (event) => {
+    const focus = document.activeElement;
+    if (isTextEntry(focus) && (isTextEntry(event.target) || labelWrapsFocus(event.target, focus))) return;
+    fire(event.target);
+  });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    if (event.repeat) return;
+    if (event.isComposing) return;
+    if (!keystrokeIsTap({
+      key: event.key,
+      repeat: event.repeat,
+      targetIsText: isTextEntry(event.target),
+      focusIsText: isTextEntry(document.activeElement),
+    })) return;
     fire(event.target);
   });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decisionRow } from './feedbackSync';
-import { previewScreen, productionScreen, queueSection, ticketBranch, ticketShortId, ticketShortIds } from './ticketPipeline';
+import { isOpenTicketStatus, openTicketLabel, previewScreen, productionScreen, queueSection, ticketBranch, ticketListLabel, ticketShortId, ticketShortIds, ticketStatusLabel } from './ticketPipeline';
 
 describe('ticket pipeline', () => {
   it('names the branch and preview from the first 8 characters', () => {
@@ -23,6 +23,23 @@ describe('ticket pipeline', () => {
       'ccf16b62',
       'demo',
     ]);
+  });
+
+  it('counts unfinished tickets and names the list a person can open', () => {
+    expect(isOpenTicketStatus('pending')).toBe(true);
+    expect(isOpenTicketStatus('approved')).toBe(true);
+    expect(isOpenTicketStatus('reopened')).toBe(true);
+    expect(isOpenTicketStatus('shipped')).toBe(false);
+    expect(isOpenTicketStatus('disapproved')).toBe(false);
+    expect(isOpenTicketStatus('discarded')).toBe(false);
+    expect(openTicketLabel(17)).toBe('17 open tickets');
+    expect(openTicketLabel(1)).toBe('1 open ticket');
+    expect(ticketListLabel('none', 17)).toBeNull();
+    expect(ticketListLabel('all', 17)).toBe('17 open tickets');
+    expect(ticketListLabel('own', 0)).toBe('Your tickets');
+    expect(ticketListLabel('all', 0)).toBe('Review tickets');
+    expect(ticketStatusLabel('pending')).toBe('Open');
+    expect(ticketStatusLabel('shipped')).toBe('Shipped');
   });
 
   it('writes a ship request without an id column', () => {

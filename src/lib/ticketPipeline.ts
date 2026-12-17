@@ -54,6 +54,41 @@ export function previewHome(shortId: string): string {
   return `${SITE_ORIGIN}/preview/${shortId}/`;
 }
 
+/** Still in flight. Shipped, disapproved, and discarded are finished. */
+export const CLOSED_TICKET_STATUSES = ['disapproved', 'discarded', 'shipped'] as const;
+
+export function isOpenTicketStatus(status: string): boolean {
+  return !(CLOSED_TICKET_STATUSES as readonly string[]).includes(status);
+}
+
+export function openTicketLabel(count: number): string {
+  return `${count} open ${count === 1 ? 'ticket' : 'tickets'}`;
+}
+
+/** Text for the link that opens the same tickets the count describes. Null when there is no signed-in scope. */
+export function ticketListLabel(scope: 'all' | 'own' | 'none', count: number): string | null {
+  if (scope === 'none') return null;
+  if (count > 0) return openTicketLabel(count);
+  return scope === 'all' ? 'Review tickets' : 'Your tickets';
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Open',
+  reopened: 'Open',
+  approved: 'Queued',
+  in_progress: 'In progress',
+  changes_requested: 'Changes requested',
+  ship_requested: 'Shipping',
+  preview_ready: 'Ready to review',
+  shipped: 'Shipped',
+  disapproved: 'Closed',
+  discarded: 'Closed',
+};
+
+export function ticketStatusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status.replaceAll('_', ' ');
+}
+
 export function queueSection(status: string): QueueSectionId {
   const found = QUEUE_SECTIONS.find((section) => section.statuses.includes(status as TicketStatus));
   return found?.id ?? 'needs';

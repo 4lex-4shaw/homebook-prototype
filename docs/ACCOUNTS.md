@@ -17,4 +17,6 @@ select id from auth.users where email = 'alex@example.com';
 
 `public.is_reviewer()` is true only for rows in `app_admins`. That is the admin gate for the feedback queue. There is no household-manager role.
 
+The open-ticket count is the unfinished rows in `ticket_status` (anything that is not shipped, disapproved, or discarded). A reviewer sees every ticket. A signed-in person sees only rows whose `submitter_id` is their account, stamped on insert from `auth.uid()`. A signed-out note has a null `submitter_id` and only a reviewer can read it. The count on the Feedback control links to that list.
+
 The recovery key is stored in `household.home_keys` so the same account can open the home on another phone. It is readable only through `my_homes`, which checks `auth.uid()`.

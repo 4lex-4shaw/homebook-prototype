@@ -14,7 +14,7 @@ import {
   type RemoteTicket,
   type TicketBuild,
 } from '../lib/feedbackRemote';
-import { COMPARE_WIDTH, QUEUE_SECTIONS, previewScreen, productionScreen, ticketShortId, type ReviewerDecision } from '../lib/ticketPipeline';
+import { COMPARE_WIDTH, QUEUE_SECTIONS, isOpenTicketStatus, openTicketLabel, previewScreen, productionScreen, ticketShortId, ticketStatusLabel, type ReviewerDecision } from '../lib/ticketPipeline';
 import { csvLine } from '../lib/csv';
 import { supabase } from '../lib/supabaseClient';
 import { formatDayTime } from '../lib/time';
@@ -41,16 +41,30 @@ export function ReviewPage() {
     const who = await reviewerStatus();
     setSessionEmail(who.email);
     setReviewer(who.reviewer);
-    if (who.error && !who.reviewer) setError(who.error);
-    if (!who.reviewer) return;
-    const [queue, built] = await Promise.all([loadReviewQueue(), loadTicketBuilds()]);
-    if (queue.error) {
-      setError(`Could not load tickets. ${queue.error}`);
+    if (!who.signedIn) {
+      setTickets([]);
+      setEvents([]);
+      setBuilds([]);
+      if (who.error) setError(who.error);
       return;
     }
-    setError(built.error ? `Tickets loaded. Build info is unavailable. ${built.error}` : '');
+    const queue = await loadReviewQueue();
+    if (queue.error) {
+      setError(`Could not load tickets. ${queue.error}`);
+      setTickets([]);
+      setEvents([]);
+      return;
+    }
     setTickets(queue.tickets);
     setEvents(queue.events);
+    if (!who.reviewer) {
+      setBuilds([]);
+      setError('');
+      window.dispatchEvent(new Event('homebook-review'));
+      return;
+    }
+    const built = await loadTicketBuilds();
+    setError(built.error ? `Tickets loaded. Build info is unavailable. ${built.error}` : '');
     setBuilds(built.builds);
     window.dispatchEvent(new Event('homebook-review'));
   }, []);
@@ -73,7 +87,9 @@ export function ReviewPage() {
   });
   const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
   const history = selected ? eventsFor(events, selected.id) : [];
-  const pending = tickets.filter((ticket) => ticket.status === 'pending').length;
+  const openCount = tickets.filter((ticket) => isOpenTicketStatus(ticket.status)).length;
+  const ownOpen = tickets.filter((ticket) => isOpenTicketStatus(ticket.status));
+  const ownClosed = tickets.filter((ticket) => !isOpenTicketStatus(ticket.status));
 
   const exportQueue = async (kind: 'json' | 'csv') => {
     const full = await loadReviewQueue({ context: true });
@@ -127,11 +143,17 @@ export function ReviewPage() {
   return (
     <div className="stack-lg">
       <PageHeader
-        kicker="Owner"
-        title="Feedback tickets"
-        lede={reviewer ? 'Approve to queue a preview. Ship is what changes the live site.' : 'Only reviewers can read the queue.'}
+        kicker={reviewer ? 'Owner' : 'Feedback'}
+        title={sessionEmail && !reviewer ? 'Your tickets' : 'Feedback tickets'}
+        lede={
+          reviewer
+            ? `${openTicketLabel(openCount)}. Approve to queue a preview. Ship is what changes the live site.`
+            : sessionEmail
+              ? 'Notes you sent while signed in, with the latest status. Other people’s tickets stay with reviewers.'
+              : 'Sign in to see your tickets. Reviewers see every ticket.'
+        }
       >
-        {reviewer ? <span className="chip">{pending} pending</span> : null}
+        {reviewer ? <span className="chip">{openTicketLabel(openCount)}</span> : null}
       </PageHeader>
       {!sessionEmail ? (
         <form
@@ -141,8 +163,8 @@ export function ReviewPage() {
             void signIn();
           }}
         >
-          <h2 style={{ margin: 0 }}>Sign in to review</h2>
-          <p className="muted">Only reviewers can read the queue.</p>
+          <h2 style={{ margin: 0 }}>Sign in to see tickets</h2>
+          <p className="muted">You see the notes you sent. Reviewers see every ticket.</p>
           <label className="field">
             <span className="field-label">Email</span>
             <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
@@ -157,14 +179,24 @@ export function ReviewPage() {
         </form>
       ) : null}
       {sessionEmail && !reviewer ? (
-        <div className="notice notice-warn" role="status">
-          Signed in as {sessionEmail}. You don’t have reviewer access.
-          <div className="cluster" style={{ marginTop: 8 }}>
+        <section className="stack">
+          <div className="cluster">
+            <button type="button" className="btn btn-small" onClick={() => void refresh()}>
+              Refresh
+            </button>
             <button type="button" className="btn btn-small btn-ghost" onClick={() => void supabase.auth.signOut()}>
               Sign out
             </button>
           </div>
-        </div>
+          {tickets.length === 0 ? <p className="empty">No tickets yet. Send one from Feedback while you are signed in.</p> : <h2 style={{ margin: 0, fontSize: 22 }}>{openTicketLabel(ownOpen.length)}</h2>}
+          {ownOpen.map((ticket) => (
+            <TicketSummary key={ticket.id} ticket={ticket} />
+          ))}
+          {ownClosed.length > 0 ? <h2 style={{ margin: 0, fontSize: 22 }}>Finished</h2> : null}
+          {ownClosed.map((ticket) => (
+            <TicketSummary key={ticket.id} ticket={ticket} />
+          ))}
+        </section>
       ) : null}
       {error ? <p className="notice notice-bad" role="alert">{error}</p> : null}
       {reviewer ? (
@@ -330,6 +362,19 @@ export function ReviewPage() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function TicketSummary({ ticket }: { ticket: RemoteTicket }) {
+  return (
+    <article className="card stack">
+      <div className="split">
+        <strong>{ticket.title}</strong>
+        <span className="chip">{ticketStatusLabel(ticket.status)}</span>
+      </div>
+      <p className="ticket-body">{ticket.body}</p>
+      <p className="faint" style={{ margin: 0 }}>{formatDayTime(ticket.created_at)}</p>
+    </article>
   );
 }
 
