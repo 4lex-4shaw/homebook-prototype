@@ -18,7 +18,7 @@ export function VoicePage() {
       />
       <VoiceFeedbackForm spId={provider?.id ?? ''} heading={provider ? `Feedback for ${provider.name.split(' ')[0]}` : 'Voice note'} />
       <p className="faint">
-        Written notes still live in the <Link to="/knowledge/new">house file</Link>.
+        Written notes still live in the <Link className="tap-inline" to="/knowledge/new">house file</Link>.
         {demo ? '' : ' Clips stay on this phone. Type the note to keep the words.'}
       </p>
     </div>

@@ -64,7 +64,7 @@ export function DayMap({ points }: { points: MapPoint[] }) {
 
   return (
     <div className="map-frame">
-      <div ref={ref} className="map-canvas" role="img" aria-label="Map of today’s stops" />
+      <div ref={ref} className="map-canvas" aria-label="Map of today’s stops" />
       {tileError ? (
         <p className="map-fallback">Map tiles didn’t load. The stops and travel estimates below still work offline.</p>
       ) : null}

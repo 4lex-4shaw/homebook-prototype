@@ -66,6 +66,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   return (
     <div className="stack-lg">
       <PageHeader
+        level={providerId ? 2 : 1}
         kicker="Calendar"
         title={providerId ? `${names(providerId) || 'Provider'}’s calendar` : demo ? 'Apartment calendar' : 'Home calendar'}
         lede="Visits, plus anything else you add. Download an .ics file."
@@ -84,7 +85,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       </PageHeader>
       <div className="cluster">
         {(['month', 'week', 'agenda'] as const).map((item) => (
-          <button key={item} type="button" className={`chip-button${mode === item ? ' chip-on' : ''}`} onClick={() => setMode(item)}>
+          <button key={item} type="button" className={`chip-button${mode === item ? ' chip-on' : ''}`} aria-pressed={mode === item} onClick={() => setMode(item)}>
             {item === 'month' ? 'Month' : item === 'week' ? 'Week' : 'Agenda'}
           </button>
         ))}

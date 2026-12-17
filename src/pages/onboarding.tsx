@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
@@ -129,6 +129,7 @@ export function Onboarding() {
   const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
+  const emailRef = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState('');
   const [purpose, setPurpose] = useState<'sign-in' | 'create'>('sign-in');
   const [session, setSession] = useState<string | null>(null);
@@ -258,16 +259,26 @@ export function Onboarding() {
               }
               setBusy(true);
               void signInAccount(email, password)
-                .catch((caught: unknown) => {
-                  setSignError(caught instanceof Error ? caught.message : 'Could not sign in.');
-                  setNeedsConfirm(isUnconfirmedAuthError(caught));
-                })
+                  .catch((caught: unknown) => {
+                    setSignError(caught instanceof Error ? caught.message : 'Could not sign in.');
+                    setNeedsConfirm(isUnconfirmedAuthError(caught));
+                    emailRef.current?.focus();
+                  })
                 .finally(() => setBusy(false));
             }}
           >
             <label className="field">
               <span className="field-label">Email</span>
-              <input type="email" value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} required />
+              <input
+                ref={emailRef}
+                type="email"
+                value={email}
+                autoComplete="username"
+                aria-invalid={signError ? true : undefined}
+                aria-describedby={signError ? 'sign-error' : undefined}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
             </label>
             <PasswordField
               key={purpose}
@@ -277,7 +288,7 @@ export function Onboarding() {
               required
               {...passwordEntry(purpose)}
             />
-            {signError ? <p className="notice">{signError}</p> : null}
+            {signError ? <p className="notice" id="sign-error" role="alert">{signError}</p> : null}
             {notice ? <p className="notice">{notice}</p> : null}
             {confirmPending || needsConfirm ? <ResendConfirmation email={email} disabled={busy} /> : null}
             <div className="cluster">
@@ -289,11 +300,13 @@ export function Onboarding() {
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  setPurpose(purpose === 'sign-in' ? 'create' : 'sign-in');
+                  const next = purpose === 'sign-in' ? 'create' : 'sign-in';
+                  setPurpose(next);
                   setSignError('');
                   setNotice('');
                   setConfirmPending(false);
                   setNeedsConfirm(false);
+                  if (next === 'create') emailRef.current?.focus();
                 }}
               >
                 {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}

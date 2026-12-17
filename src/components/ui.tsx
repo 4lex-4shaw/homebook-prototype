@@ -64,14 +64,17 @@ export function PageHeader({
   lede,
   back,
   children,
+  level = 1,
 }: {
   title: string;
   kicker?: string;
   lede?: string;
   back?: { to: string; label: string };
   children?: ReactNode;
+  level?: 1 | 2;
 }) {
   usePageTitle(title);
+  const Title = level === 2 ? 'h2' : 'h1';
   return (
     <header className="page-head">
       <div>
@@ -82,7 +85,7 @@ export function PageHeader({
         ) : kicker ? (
           <p className="kicker">{kicker}</p>
         ) : null}
-        <h1 className="page-title">{title}</h1>
+        <Title className="page-title">{title}</Title>
         {lede ? <p className="lede">{lede}</p> : null}
       </div>
       {children ? <div className="cluster">{children}</div> : null}

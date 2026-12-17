@@ -122,7 +122,7 @@ export function JoinRequestsPage() {
           </p>
         ))}
       </section>
-      <Link to="/backup">Back up and transfer</Link>
+      <Link className="tap-inline" to="/backup">Back up and transfer</Link>
     </div>
   );
 }

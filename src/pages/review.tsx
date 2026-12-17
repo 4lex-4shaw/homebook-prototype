@@ -352,8 +352,8 @@ function PreviewCompare({
   return (
     <div className="stack">
       <div className="cluster">
-        <button type="button" className={`chip-button${frame === 'desktop' ? ' chip-on' : ''}`} onClick={() => onFrame('desktop')}>Desktop</button>
-        <button type="button" className={`chip-button${frame === 'phone' ? ' chip-on' : ''}`} onClick={() => onFrame('phone')}>iPhone</button>
+        <button type="button" className={`chip-button${frame === 'desktop' ? ' chip-on' : ''}`} aria-pressed={frame === 'desktop'} onClick={() => onFrame('desktop')}>Desktop</button>
+        <button type="button" className={`chip-button${frame === 'phone' ? ' chip-on' : ''}`} aria-pressed={frame === 'phone'} onClick={() => onFrame('phone')}>iPhone</button>
         {build?.pr_url ? <a className="btn btn-small btn-ghost" href={build.pr_url}>Pull request</a> : <span className="faint">Branch ticket/{shortId}</span>}
       </div>
       {build?.summary ? <p style={{ margin: 0 }}>{build.summary}</p> : <p className="muted">No change summary yet.</p>}

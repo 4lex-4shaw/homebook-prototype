@@ -102,6 +102,7 @@ function AppRoutes() {
       <ToastProvider>
         <FlowProvider>
           <InviteArrival />
+          <main>
           <Routes>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<Suspense fallback={<p className="muted">Loading…</p>}><ReviewPage /></Suspense>} />
@@ -110,6 +111,7 @@ function AppRoutes() {
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
+          </main>
           <AppFeedback dock="page" />
           <FeedbackThanks />
         </FlowProvider>

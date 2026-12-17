@@ -85,7 +85,7 @@ export function SharePage() {
       />
       <div className="cluster">
         {SP_KINDS.map((row) => (
-          <button key={row.id} type="button" className={`chip-button${kind === row.id ? ' chip-on' : ''}`} onClick={() => setKind(row.id)}>
+          <button key={row.id} type="button" className={`chip-button${kind === row.id ? ' chip-on' : ''}`} aria-pressed={kind === row.id} onClick={() => setKind(row.id)}>
             {row.label}
           </button>
         ))}
