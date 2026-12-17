@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { passwordProblem } from './account';
 import { csvCell } from './csv';
 import { friendlyHomeError } from './household';
-import { inviteSentence, mergeRemoteMessages, type InviteEmailResult } from './homeMessages';
+import { inviteSentence, inviteWaitMessage, mergeRemoteMessages, type InviteEmailResult } from './homeMessages';
 import type { Message } from './types';
 
 describe('security helpers', () => {
@@ -26,6 +26,7 @@ describe('security helpers', () => {
 
   it('requires a longer password than the project default of 6', () => {
     expect(passwordProblem('abc')).toMatch(/8/);
+    expect(passwordProblem('password')).toMatch(/too easy to guess/);
     expect(passwordProblem('abcdefgh')).toBeNull();
   });
 
@@ -38,6 +39,9 @@ describe('security helpers', () => {
     expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/could not email a@b.co/);
     expect(inviteSentence('Ana', 'a@b.co', failed)).toMatch(/rate limit exceeded/);
     expect(inviteSentence('Ana', 'a@b.co', { ok: true, status: 'already_member', error: '', account: 'existing' })).toMatch(/already has access/);
+    const wait = 'For security purposes, you can only request this after 57 seconds.';
+    expect(inviteWaitMessage(wait)).toBe('An invite was already sent. You can send another in 57 s.');
+    expect(inviteSentence('Ana', 'a@b.co', { ok: false, status: 'failed', error: wait, account: 'none' })).not.toMatch(/For security purposes/);
   });
 
   it('keeps an unsent message pending when the server does not have it', () => {

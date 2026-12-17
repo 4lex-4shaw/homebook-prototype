@@ -21,6 +21,27 @@ export const supabase = createClient(url, key, {
   },
 });
 
+const EMAIL_CONFIRMED_KEY = 'homebook.emailConfirmed';
+
+/** The confirmation link can succeed in a browser that does not hold the PKCE verifier. */
+export function takeEmailConfirmedNotice(): boolean {
+  try {
+    const value = sessionStorage.getItem(EMAIL_CONFIRMED_KEY);
+    sessionStorage.removeItem(EMAIL_CONFIRMED_KEY);
+    return value === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberEmailConfirmed(): void {
+  try {
+    sessionStorage.setItem(EMAIL_CONFIRMED_KEY, '1');
+  } catch {
+    /* Private mode can refuse storage. The sign-in screen still loads. */
+  }
+}
+
 /** Pull a confirmation link's session in before the hash router rewrites the URL. */
 export async function completeAuthRedirect(): Promise<void> {
   const search = new URLSearchParams(window.location.search);
@@ -37,6 +58,11 @@ export async function completeAuthRedirect(): Promise<void> {
     const path = authReturnUrl({ pathname: window.location.pathname, search: window.location.search, next });
     window.history.replaceState({}, '', path);
   } catch {
-    /* The email link can confirm the account even when this page cannot finish the session. */
+    if (!code && !(accessToken && refreshToken)) return;
+    rememberEmailConfirmed();
+    const url = new URL(window.location.href);
+    url.searchParams.delete('code');
+    const hashPath = url.hash.split('?')[0] || '#/';
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${hashPath}`);
   }
 }

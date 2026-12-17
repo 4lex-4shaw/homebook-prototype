@@ -170,7 +170,7 @@ export function ProviderPage() {
               void inviteProviderNow(provider, true).then((sentence) => toast(sentence));
             }}
           >
-            Invite to this home
+            Resend invite
           </button>
         ) : null}
         {provider.website ? <a className="btn btn-ghost" href={websiteHref(provider.website)} target="_blank" rel="noreferrer">Website</a> : null}

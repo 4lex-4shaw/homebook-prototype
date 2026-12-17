@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { cleanPhone, phoneProblem } from '../lib/providers';
-import { CONFIRM_EMAIL_COPY, MIN_PASSWORD_LENGTH, acceptInvites, claimHome, isUnconfirmedAuthError, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
-import { supabase } from '../lib/supabaseClient';
+import { CONFIRM_EMAIL_COPY, EMAIL_CONFIRMED_COPY, MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, claimHome, isUnconfirmedAuthError, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
+import { supabase, takeEmailConfirmedNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
@@ -133,6 +133,7 @@ export function Onboarding() {
   const [purpose, setPurpose] = useState<'sign-in' | 'create'>('sign-in');
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
+  const [homesReady, setHomesReady] = useState(false);
   const [notice, setNotice] = useState('');
   const [ownedAddress, setOwnedAddress] = useState(false);
   const [joinNote, setJoinNote] = useState('');
@@ -142,13 +143,22 @@ export function Onboarding() {
 
   useEffect(() => {
     let stop = false;
-    const load = async () => {
+    let flight: Promise<void> | null = null;
+    const load = () => {
+      if (flight) return flight;
+      flight = loadHomes().finally(() => {
+        flight = null;
+      });
+      return flight;
+    };
+    const loadHomes = async () => {
       const who = await sessionEmail();
       if (stop) return;
       setSession(who);
       if (!who) {
         setHomes([]);
         setMine([]);
+        setHomesReady(true);
         return;
       }
       await acceptInvites();
@@ -164,12 +174,17 @@ export function Onboarding() {
           setHomeNotice(readHomeNotice());
         }
         setHomes(rows);
+        setHomesReady(true);
         setMine(await myJoinRequests());
         setOffers(await myTransferOffers().catch(() => []));
       } catch (caught) {
-        if (!stop) setNotice(caught instanceof Error ? caught.message : 'Homes could not be listed.');
+        if (!stop) {
+          setHomesReady(true);
+          setNotice(caught instanceof Error ? caught.message : 'Homes could not be listed.');
+        }
       }
     };
+    if (takeEmailConfirmedNotice()) setNotice(EMAIL_CONFIRMED_COPY);
     void load();
     const { data } = supabase.auth.onAuthStateChange(() => void load());
     return () => {
@@ -213,6 +228,11 @@ export function Onboarding() {
             className="card stack"
             onSubmit={(event) => {
               event.preventDefault();
+              if (purpose === 'create' && confirmPending) {
+                setNotice(CONFIRM_EMAIL_COPY);
+                setSignError('Use the first confirmation email. Another tap replaces the sign-in code, and the account keeps the first password.');
+                return;
+              }
               setSignError('');
               setNotice('');
               setConfirmPending(false);
@@ -278,26 +298,24 @@ export function Onboarding() {
               >
                 {purpose === 'sign-in' ? 'Create an account' : 'Sign in instead'}
               </button>
-              {purpose === 'sign-in' ? (
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  disabled={busy || !email.trim()}
-                  onClick={() => {
-                    setBusy(true);
-                    setSignError('');
-                    setNotice('');
-                    setConfirmPending(false);
-                    setNeedsConfirm(false);
-                    void requestPasswordReset(email)
-                      .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
-                      .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Forgot password
-                </button>
-              ) : null}
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={busy || !email.trim()}
+                onClick={() => {
+                  setBusy(true);
+                  setSignError('');
+                  setNotice('');
+                  setConfirmPending(false);
+                  setNeedsConfirm(false);
+                  void requestPasswordReset(email)
+                    .then(() => setNotice('If an account uses that email, the reset link is in that inbox.'))
+                    .catch((caught: unknown) => setSignError(caught instanceof Error ? caught.message : 'Could not send a reset link.'))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Forgot password
+              </button>
             </div>
             <p className="faint">Passwords need at least {MIN_PASSWORD_LENGTH} characters. The project email service sends the reset link.</p>
           </form>
@@ -305,7 +323,8 @@ export function Onboarding() {
         {session ? (
           <section className="card stack">
             <h2 style={{ margin: 0 }}>Open a home</h2>
-            {homes.length === 0 ? <p className="muted">No homes on this account yet.</p> : null}
+            {!homesReady ? <p className="muted">Loading homes…</p> : null}
+            {homesReady && homes.length === 0 ? <p className="muted">No homes on this account yet.</p> : null}
             {homes.map((home) => (
               <button
                 key={home.id}
@@ -906,6 +925,17 @@ export function SetPasswordPage() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const openHome = async () => {
+    const accepted = await acceptInvites();
+    const homes = await listAccountHomes();
+    const home = pickInvitedProviderHome(homes, accepted);
+    if (!home?.sp_id) {
+      setMessage('This invite did not open a thread.');
+      return;
+    }
+    await openAccountHome(home);
+    navigate(inviteThreadPath(home.sp_id), { replace: true });
+  };
   useEffect(() => {
     void sessionEmail().then((email) => setSignedIn(Boolean(email)));
   }, []);
@@ -941,26 +971,28 @@ export function SetPasswordPage() {
             return;
           }
           void updatePassword(password)
-            .then(async () => {
-              const accepted = await acceptInvites();
-              const homes = await listAccountHomes();
-              const home = pickInvitedProviderHome(homes, accepted);
-              if (!home?.sp_id) {
-                setMessage('This invite did not open a thread.');
+            .then(() => openHome())
+            .catch((caught: unknown) => {
+              const text = caught instanceof Error ? caught.message : 'Could not set the password.';
+              if (text === SAME_PASSWORD_COPY) {
+                void openHome();
                 return;
               }
-              await openAccountHome(home);
-              navigate(inviteThreadPath(home.sp_id), { replace: true });
-            })
-            .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not set the password.'));
+              setMessage(text);
+            });
         }}
       >
         <p className="kicker">Homebook</p>
         <h1 className="page-title">Choose a password</h1>
-        <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. You can sign in later with this email and password.</p>
+        <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. If you already chose a password, keep it and open the home.</p>
         <PasswordField label="Password" value={password} onChange={setPassword} required {...passwordEntry('setup')} />
         {message ? <p className="notice">{message}</p> : null}
-        <button className="btn" type="submit">Save password</button>
+        <div className="cluster">
+          <button className="btn" type="submit">Save password</button>
+          <button className="btn btn-ghost" type="button" onClick={() => void openHome().catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not open the home.'))}>
+            I already have a password
+          </button>
+        </div>
       </form>
     </div>
   );

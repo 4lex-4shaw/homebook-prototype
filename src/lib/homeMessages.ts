@@ -144,7 +144,16 @@ export function inviteSentence(name: string, email: string, result: InviteEmailR
   if (result.status === 'already_member') return `${who} already has access to this home. No new email was sent.`;
   if (result.status === 'already_sent') return `An invite email was already sent to ${email}.`;
   if (result.ok) return `Homebook emailed ${email}. ${who} opens the link to see this thread.`;
+  const wait = inviteWaitMessage(result.error);
+  if (wait) return wait;
   return `Homebook could not email ${email}. ${result.error || 'The mailer returned no details.'}`;
+}
+
+/** Supabase refuses a second mail to the same address for about a minute. */
+export function inviteWaitMessage(error: string): string | null {
+  const match = /after (\d+) seconds/i.exec(error);
+  if (!match && !/for security purposes/i.test(error)) return null;
+  return `An invite was already sent. You can send another in ${match?.[1] ?? '60'} s.`;
 }
 
 async function publishOne(input: {

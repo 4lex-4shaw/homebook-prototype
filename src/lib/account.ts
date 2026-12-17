@@ -4,13 +4,32 @@ import { AUTH_REDIRECT, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then sign in.';
+export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password.';
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
+export const SAME_PASSWORD_COPY = 'Choose a different password.';
+export const WEAK_PASSWORD_COPY = 'That password is too easy to guess. Choose another.';
 export const RESEND_COOLDOWN_MS = 60_000;
+
+const COMMON_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  '12345678',
+  '123456789',
+  'qwertyui',
+  'qwerty123',
+  'letmein1',
+  'changeme',
+  'welcome1',
+  'admin123',
+  'abcd1234',
+]);
 
 export function passwordProblem(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) return WEAK_PASSWORD_COPY;
   return null;
 }
 
@@ -95,7 +114,7 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
     return 'That link has expired. Request a new one.';
   }
   if (code === 'same_password' || /should be different from the old password/i.test(message)) {
-    return 'Choose a different password.';
+    return SAME_PASSWORD_COPY;
   }
   if (code === 'session_not_found' || /auth session missing/i.test(message)) return 'Sign in, then try again.';
   if (/failed to fetch|network request failed|load failed/i.test(message)) {
