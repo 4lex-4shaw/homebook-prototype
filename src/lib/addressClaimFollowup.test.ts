@@ -6,8 +6,11 @@ import {
   quietJoinError,
   RECIPIENT_IS_PROVIDER_COPY,
   shouldListJoinRequests,
+  TRANSFER_EMAIL_COPY,
   TRANSFER_REFUSED_COPY,
+  TRANSFER_SELF_COPY,
   transferErrorMessage,
+  transferProblem,
 } from './joinHome';
 import { droppedCachedHome, noticeAfterAccountList, TRANSFERRED_COPY } from './homeNotice';
 import { backupSyncLines, classifySyncFailure, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
@@ -56,6 +59,7 @@ describe('address claim follow-up', () => {
     expect(shouldListJoinRequests({ signedIn: true, role: 'provider', homeId: 'home-1' })).toBe(false);
     expect(shouldListJoinRequests({ signedIn: true, role: 'customer', homeId: null })).toBe(false);
     expect(shouldListJoinRequests({ signedIn: true, role: 'customer', homeId: 'home-1' })).toBe(true);
+    expect(shouldListJoinRequests({ signedIn: true, role: 'customer', homeId: 'home-1', isOwner: false })).toBe(false);
     expect(quietJoinError('not allowed')).toBe(true);
     expect(quietJoinError('Only the home owner can do that.')).toBe(true);
     expect(quietJoinError('sign in first')).toBe(true);
@@ -68,6 +72,15 @@ describe('address claim follow-up', () => {
     expect(transferErrorMessage('account not found')).toBe(transferErrorMessage('not allowed'));
     expect(transferErrorMessage('recipient_is_provider')).toBe(RECIPIENT_IS_PROVIDER_COPY);
     expect(RECIPIENT_IS_PROVIDER_COPY).not.toBe(TRANSFER_REFUSED_COPY);
+    expect(transferErrorMessage('invalid email')).toBe(TRANSFER_EMAIL_COPY);
+    expect(transferErrorMessage('already_owner')).toBe(TRANSFER_SELF_COPY);
+    expect(transferErrorMessage('23514')).toBe(TRANSFER_EMAIL_COPY);
+    const leaked = 'Failing row contains (9b1c, d651c80a, a@, pending)';
+    expect(transferErrorMessage(leaked)).toBe(TRANSFER_EMAIL_COPY);
+    expect(transferErrorMessage(leaked)).not.toMatch(/d651c80a|a@/);
+    expect(transferProblem('a@', 'owner@example.com')).toBe(TRANSFER_EMAIL_COPY);
+    expect(transferProblem('Owner@Example.com', 'owner@example.com')).toBe(TRANSFER_SELF_COPY);
+    expect(transferProblem('friend@example.com', 'owner@example.com')).toBeNull();
   });
 
   it('shows the address the requester submitted', () => {

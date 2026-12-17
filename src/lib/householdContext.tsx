@@ -15,7 +15,7 @@ import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
 import { rememberHomeNotice } from './homeNotice';
-import { homeDelete, homePull, providerPull } from './householdRemote';
+import { homeDelete, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
@@ -186,6 +186,31 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openAccountHome = useCallback(
     async (home: AccountHome) => {
+      if (home.role === 'customer' && home.is_owner === false && !home.recovery_key) {
+        const pulled = await memberPull(home.id);
+        const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
+        const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
+        const phone = resolvedHomePhone(pulled.home, home.phone ?? '');
+        localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
+        writeMeta({
+          key: '',
+          homeId: pulled.home.id,
+          role: 'customer',
+          isOwner: false,
+          spId: null,
+          name: pulled.home.name,
+          address: pulled.home.address,
+          phone,
+          profileUpdatedAt: pulled.home.updated_at,
+          tombstones: [],
+        });
+        setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
+        setPhoneKnown(true);
+        setSyncPhase('backed-up');
+        setSyncWarning('');
+        bump('home');
+        return;
+      }
       if (home.role === 'provider' || !home.recovery_key) {
         const pulled = await providerPull(home.id);
         const spId = home.sp_id || '';

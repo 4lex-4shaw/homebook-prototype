@@ -18,7 +18,15 @@ export interface HomeMeta {
   tombstones: Tombstone[];
   /** Customer homes sync with the recovery key. Provider homes sync by membership. */
   role?: 'customer' | 'provider';
+  /** False when this account was approved and does not hold the recovery key. */
+  isOwner?: boolean;
   spId?: string | null;
+}
+
+function metaCanOpen(meta: HomeMeta): boolean {
+  if (meta.key) return true;
+  if (meta.role === 'provider' && meta.homeId) return true;
+  return meta.role === 'customer' && meta.isOwner === false && Boolean(meta.homeId);
 }
 
 export function readMode(): HouseholdMode {
@@ -26,7 +34,7 @@ export function readMode(): HouseholdMode {
     const mode = localStorage.getItem(MODE_KEY);
     if (mode === 'demo') return 'demo';
     const meta = readMeta();
-    if (mode === 'home' && meta && (meta.key || (meta.role === 'provider' && meta.homeId))) return 'home';
+    if (mode === 'home' && meta && metaCanOpen(meta)) return 'home';
   } catch {
     /* private mode can throw */
   }
@@ -45,7 +53,9 @@ export function readMeta(): HomeMeta | null {
     const parsed = JSON.parse(raw) as HomeMeta;
     if (!parsed || !Array.isArray(parsed.tombstones)) return null;
     if (typeof parsed.key !== 'string') parsed.key = '';
-    if (!parsed.key && parsed.role !== 'provider') return null;
+    if (parsed.isOwner !== false) parsed.isOwner = parsed.role === 'provider' ? false : true;
+    if (!parsed.key && parsed.role !== 'provider' && parsed.isOwner !== false) return null;
+    if (!parsed.key && parsed.isOwner === false && !parsed.homeId) return null;
     if (typeof parsed.phone !== 'string') parsed.phone = '';
     if (parsed.role !== 'provider') parsed.role = 'customer';
     return parsed;

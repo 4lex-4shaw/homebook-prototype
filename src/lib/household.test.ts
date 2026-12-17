@@ -205,6 +205,46 @@ describe('household keys and sync', () => {
     expect(JSON.stringify(petPacked)).not.toContain('deviceOnly');
   });
 
+  it('keeps gate codes, spoken codes, passwords, and spare-key notes on the device', () => {
+    const secrets = [
+      'Front door 4821 then turn left.',
+      'Alarm 4 8 2 1 then wait for the beep.',
+      'Network HomeNet, password Sunflower2024',
+      'Spare key is under the blue flowerpot by the back door.',
+      'Garage opener 7395, hold for two seconds.',
+      'Alarm code is seven three nine five.',
+    ];
+    for (const body of secrets) {
+      const local = emptyHomeState();
+      local.items = [{
+        id: 'kb-secret',
+        title: 'House note',
+        body,
+        category: 'general',
+        audienceMode: 'auto',
+        audience: ['all'],
+        images: [],
+        createdAt: '2026-04-01T00:00:00.000Z',
+      }];
+      const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
+      expect(packed.records[0]?.payload).toMatchObject({ deviceOnly: true, body: '' });
+      expect(JSON.stringify(packed.records[0]?.payload)).not.toContain(body);
+    }
+    const ordinary = emptyHomeState();
+    ordinary.items = [{
+      id: 'kb-door-paint',
+      title: 'Paint',
+      body: 'The door was painted in 2019.',
+      category: 'general',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [],
+      createdAt: '2026-04-01T00:00:00.000Z',
+    }];
+    const painted = recordsFromState(ordinary, [], '2026-04-01T00:00:00.000Z');
+    expect(painted.records[0]?.payload).toMatchObject({ body: 'The door was painted in 2019.' });
+  });
+
   it('keeps the persona that opened the home', () => {
     const local = emptyHomeState();
     local.persona = 'provider';

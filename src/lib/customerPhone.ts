@@ -8,9 +8,10 @@ export function savedCustomerPhone(phone: string | null | undefined): boolean {
   return cleaned.length > 0 && phoneProblem(cleaned) === null;
 }
 
-export function homeCanPullPhone(meta: { key?: string; homeId?: string | null; role?: string } | null): boolean {
+export function homeCanPullPhone(meta: { key?: string; homeId?: string | null; role?: string; isOwner?: boolean } | null): boolean {
   if (!meta) return false;
   if (meta.role === 'provider') return Boolean(meta.homeId);
+  if (meta.isOwner === false) return Boolean(meta.homeId);
   return Boolean(meta.key);
 }
 

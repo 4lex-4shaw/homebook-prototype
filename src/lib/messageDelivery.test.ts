@@ -71,6 +71,8 @@ describe('delivery status', () => {
   it('keeps the server error instead of hiding it', () => {
     expect(explainDatabaseError('provider not invited')).toMatch(/not been invited/);
     expect(explainDatabaseError('unexpected boom')).toBe('unexpected boom');
+    expect(explainDatabaseError('thread mismatch')).toMatch(/does not match this person/);
+    expect(explainDatabaseError('empty message')).toMatch(/Write a message/);
     expect(blockFromDatabaseError('claim this home')).toBe('claim');
     expect(blockFromDatabaseError('provider not invited')).toBe('invite');
     expect(gateFromRow({ code: 'invite', email: 'a@b.co', email_error: 'nope', email_sent: false, member: false })).toMatchObject({

@@ -174,7 +174,9 @@ export function collectTombstones(prev: State, next: State, now: string): Tombst
   return out;
 }
 
-const DOOR_WORD = /\b(lockboxes?|lock\s*boxes?|buzzers?|keypads?|passcodes?|pass\s*codes?|combinations?|doorcodes?|door\s*codes?|gate\s*codes?)\b/i;
+const DOOR_WORD = /\b(lockboxes?|lock\s*boxes?|buzzers?|keypads?|passcodes?|pass\s*codes?|combinations?|doorcodes?|door\s*codes?|gate\s*codes?|passwords?|pass\s*phrases?|wi-?fi|spare\s*keys?|hide-?a-?keys?|hidden\s*keys?)\b/i;
+const SECRET_NEAR = /\b(codes?|pins?|alarms?|doors?|gates?|garages?|openers?|passwords?|locks?)\b/gi;
+const SPELLED_DIGIT = /^(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)$/;
 
 /** Text scanned for a door secret. Zip, area, and postal codes are not secrets. */
 export function doorCodeText(item: { title?: string; body?: string; images?: { caption?: string }[] }): string {
@@ -182,14 +184,41 @@ export function doorCodeText(item: { title?: string; body?: string; images?: { c
   return `${item.title ?? ''}\n${item.body ?? ''}\n${captions}`.replace(/\b(?:zip|area|bar|postal|country)\s+codes?\b/gi, ' ');
 }
 
-/** A keyword from the privacy list, or digits followed by #. */
+function secretDigitRun(slice: string): boolean {
+  if (/\d{2,}(?:[-–]\d{2}){1,3}/.test(slice)) return true;
+  if (/(?:^|[^\d])\d(?:[ \t]+\d){3,7}(?!\d)/.test(slice)) return true;
+  return [...slice.matchAll(/(?:^|[^\d])(\d{3,8})(?!\d)/g)].some((match) => {
+    const run = match[1] ?? '';
+    if (run.length === 4) {
+      const year = Number(run);
+      if (year >= 1900 && year <= 2099) return false;
+    }
+    return true;
+  });
+}
+
+function spelledDigitRun(slice: string): boolean {
+  let run = 0;
+  for (const word of slice.toLowerCase().split(/[^a-z]+/)) {
+    if (!word) continue;
+    if (SPELLED_DIGIT.test(word)) {
+      run += 1;
+      if (run >= 4) return true;
+    } else if (word !== 'and') {
+      run = 0;
+    }
+  }
+  return false;
+}
+
+/** A keyword from the privacy list, a nearby code, or digits followed by #. */
 export function mentionsDoorSecret(text: string): boolean {
   if (/(?:^|[^\d])\d{3,8}\s*#/.test(text)) return true;
   if (DOOR_WORD.test(text)) return true;
-  for (const match of text.matchAll(/\b(codes?|pins?|alarms?)\b/gi)) {
+  for (const match of text.matchAll(SECRET_NEAR)) {
     const at = match.index ?? 0;
-    const slice = text.slice(Math.max(0, at - 24), Math.min(text.length, at + match[0].length + 24));
-    if (/\d{2,}(?:[-–]\d{2}){1,3}|\d{3,8}/.test(slice)) return true;
+    const slice = text.slice(Math.max(0, at - 48), Math.min(text.length, at + match[0].length + 48));
+    if (secretDigitRun(slice) || spelledDigitRun(slice)) return true;
   }
   return false;
 }
@@ -211,7 +240,9 @@ export function redactedDoorTitle(title: string): string {
     .replace(/\b\d{3,8}\b/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return cleaned || 'Door code';
+  if (!cleaned) return 'Door code';
+  if (mentionsDoorSecret(cleaned)) return 'Private note';
+  return cleaned;
 }
 
 function notePayload(item: KbItem): Record<string, unknown> {

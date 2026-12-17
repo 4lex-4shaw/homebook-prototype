@@ -104,6 +104,8 @@ export function explainDatabaseError(message: string): string {
   if (text.includes('invalid email')) return 'That email does not look right.';
   if (text.includes('invite not found')) return 'The invite was not saved, so no email was sent.';
   if (text.includes('too many requests')) return 'Too many attempts. Wait a bit and try again.';
+  if (text.includes('thread mismatch')) return 'That message does not match this person.';
+  if (text.includes('empty message')) return 'Write a message before sending.';
   const trimmed = message.trim();
   return trimmed || 'The server returned no details.';
 }
