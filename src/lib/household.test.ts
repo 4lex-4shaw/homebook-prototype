@@ -7,6 +7,7 @@ import {
   keyOk,
   mergeHousehold,
   recordsFromState,
+  recordsNeedPush,
   resolvedHomePhone,
   stampState,
 } from './household';
@@ -243,6 +244,21 @@ describe('household keys and sync', () => {
     }];
     const painted = recordsFromState(ordinary, [], '2026-04-01T00:00:00.000Z');
     expect(painted.records[0]?.payload).toMatchObject({ body: 'The door was painted in 2019.' });
+  });
+
+  it('does not push a home that already matches the server', () => {
+    const remote = [{
+      kind: 'note' as const,
+      id: 'kb-1',
+      payload: { id: 'kb-1', title: 'Paint', body: 'Blue', updatedAt: '2026-04-01T00:00:00.000Z' },
+      updated_at: '2026-04-01T00:00:00.000Z',
+      deleted_at: null,
+    }];
+    const same = [{ ...remote[0], payload: { body: 'Blue', title: 'Paint', id: 'kb-1', updatedAt: '2026-04-02T00:00:00.000Z' } }];
+    expect(recordsNeedPush(same, remote)).toBe(false);
+    expect(recordsNeedPush([{ ...remote[0], payload: { ...remote[0].payload, body: 'Green' } }], remote)).toBe(true);
+    expect(recordsNeedPush([{ ...remote[0], deleted_at: '2026-04-03T00:00:00.000Z' }], remote)).toBe(true);
+    expect(recordsNeedPush([{ ...remote[0], id: 'kb-new' }], remote)).toBe(true);
   });
 
   it('keeps the persona that opened the home', () => {

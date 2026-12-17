@@ -14,7 +14,7 @@ import {
   signInAccount,
   signUpAccount,
 } from './account';
-import { AUTH_REDIRECT, supabase } from './supabaseClient';
+import { AUTH_REDIRECT, emailConfirmedAfterExchange, supabase } from './supabaseClient';
 
 const password = 'correct-horse';
 
@@ -167,5 +167,16 @@ describe('resend cooldown', () => {
     expect(resendCooldownRemaining(sentAt, sentAt + 59_999)).toBe(1);
     expect(resendCooldownRemaining(sentAt, sentAt + 60_000)).toBe(0);
     expect(resendCooldownRemaining(sentAt, sentAt + 90_000)).toBe(0);
+  });
+});
+
+describe('confirmation link without the PKCE verifier', () => {
+  it('shows Email confirmed when the client returns the verifier error instead of throwing', () => {
+    const error = { message: 'invalid request: both auth code and code verifier should be non-empty' };
+    expect(emailConfirmedAfterExchange({ next: null, error, hasSession: false })).toBe(true);
+    expect(emailConfirmedAfterExchange({ next: null, error: null, hasSession: false })).toBe(true);
+    expect(emailConfirmedAfterExchange({ next: null, error: null, hasSession: true })).toBe(false);
+    expect(emailConfirmedAfterExchange({ next: 'reset', error, hasSession: false })).toBe(false);
+    expect(emailConfirmedAfterExchange({ next: 'invite', error, hasSession: false })).toBe(false);
   });
 });

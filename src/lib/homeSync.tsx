@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState } from './household';
+import { applyProviderView, chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState, recordsNeedPush } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
@@ -73,7 +73,6 @@ export function HomeSync() {
   const running = useRef(false);
   const again = useRef(false);
   const halted = useRef(false);
-  const pushedSignature = useRef('');
   stateRef.current = state;
 
   const syncNow = useRef<() => Promise<void>>(async () => undefined);
@@ -171,12 +170,9 @@ export function HomeSync() {
         }
         const now = new Date().toISOString();
         const tombs = readMeta()?.tombstones ?? [];
-        const confirmChanged = settled !== before;
-        const signature = `${homeSignature(stateRef.current)}:${tombs.map((row) => row.id).join(',')}`;
-        const dirty = pushedSignature.current !== signature || confirmChanged;
         const built = recordsFromState(stateRef.current, tombs, now);
         const plan = planHomePush({
-          hasLocalChanges: dirty,
+          hasLocalChanges: recordsNeedPush(built.records, pulled.records),
           local: readMeta() ?? latest,
           remote: pulled.home,
         });
@@ -197,7 +193,6 @@ export function HomeSync() {
           }
           forgetTombstones(tombs);
         }
-        pushedSignature.current = signature;
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
         const adopted = phoneAfterPull(current, pulled.home);

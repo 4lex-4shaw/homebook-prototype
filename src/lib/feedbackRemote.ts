@@ -108,7 +108,19 @@ export async function retryOutbox(): Promise<{ sent: number; left: number; error
   };
 }
 
-export async function reviewerStatus(): Promise<{ signedIn: boolean; email: string | null; reviewer: boolean; error?: string }> {
+/** Collapse parallel callers into one request. A later call after it finishes asks again. */
+export function shareInFlight<T>(load: () => Promise<T>): () => Promise<T> {
+  let flight: Promise<T> | null = null;
+  return () => {
+    if (flight) return flight;
+    flight = load().finally(() => {
+      flight = null;
+    });
+    return flight;
+  };
+}
+
+async function fetchReviewerStatus(): Promise<{ signedIn: boolean; email: string | null; reviewer: boolean; error?: string }> {
   const { data, error } = await supabase.auth.getSession();
   if (error) return { signedIn: false, email: null, reviewer: false, error: error.message };
   const email = data.session?.user.email ?? null;
@@ -116,6 +128,12 @@ export async function reviewerStatus(): Promise<{ signedIn: boolean; email: stri
   const check = await supabase.rpc('is_reviewer');
   if (check.error) return { signedIn: true, email, reviewer: false, error: check.error.message };
   return { signedIn: true, email, reviewer: check.data === true };
+}
+
+const reviewerLookup = shareInFlight(fetchReviewerStatus);
+
+export async function reviewerStatus(): Promise<{ signedIn: boolean; email: string | null; reviewer: boolean; error?: string }> {
+  return reviewerLookup();
 }
 
 const TICKET_LIST = 'id,created_at,title,body,type,severity,flow,step,screen,route,role,tester_name,app_version,status';
