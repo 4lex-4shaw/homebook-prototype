@@ -25,7 +25,7 @@ import { firstContactProfile } from '../lib/inviteProfile';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
-import { CONFIRM_ON_PHONE } from '../lib/honest';
+import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -39,6 +39,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const [editing, setEditing] = useState<null | { id?: string; date: string }>(null);
   useOverlayStep(editing ? 'appointment-form' : null);
 
+  const maintain = canMaintainHome({ demo, persona: state.persona });
   const names = (id: string) => state.providers.find((provider) => provider.id === id)?.name ?? '';
   const rangeStart = mode === 'week' ? startOfWeek(cursor) : startOfMonth(cursor);
   const rangeEnd = mode === 'week' ? addDays(rangeStart, 6) : addDays(addMonths(cursor, 1), -1);
@@ -90,9 +91,11 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             {item === 'month' ? 'Month' : item === 'week' ? 'Week' : 'Agenda'}
           </button>
         ))}
-        <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
-          New event
-        </button>
+        {maintain ? (
+          <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
+            New event
+          </button>
+        ) : null}
         {!providerId ? (
           <Link className="btn btn-small btn-ghost" to="/visits">
             Visits
@@ -128,7 +131,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <div className="cal-week">
           {weekDays(cursor).map((day) => (
             <section key={dateKey(day)} className="cal-week-col">
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => { setSelected(day); openNew(day); }}>
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => { setSelected(day); if (maintain) openNew(day); }}>
                 {day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
               </button>
               {eventsOnDay(events, day).map((event) => (
@@ -157,7 +160,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       <section className="stack">
         <div className="split">
           <h2 style={{ margin: 0, fontSize: 22 }}>{selected.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
-          <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>Add</button>
+          {maintain ? <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>Add</button> : null}
         </div>
         {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
         {eventsOnDay(events, selected).map((event) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIRM_ON_PHONE, authLandingHash, authReturnUrl, desktopPlacements, emptyThreadCopy, exportHeader, missingPageCopy, packetLinkLabel, packetSave, replyFieldLabel } from './honest';
+import { CONFIRM_ON_PHONE, authLandingHash, authReturnUrl, canMaintainHome, desktopPlacements, emptyThreadCopy, exportHeader, missingPageCopy, packetLinkLabel, packetSave, replyFieldLabel } from './honest';
 import { messagePath } from './inbox';
 
 describe('message links', () => {
@@ -94,6 +94,14 @@ describe('thread and invite copy', () => {
     expect(authLandingHash('invite')).toBe('#/set-password');
     expect(authLandingHash('reset')).toBe('#/reset-password');
     expect(authReturnUrl({ pathname: '/homebook-prototype/', search: '?next=invite&code=abc', next: 'invite' })).toBe('/homebook-prototype/#/set-password');
+  });
+});
+
+describe('provider home controls', () => {
+  it('keeps owner forms off a provider in a real home', () => {
+    expect(canMaintainHome({ demo: false, persona: 'provider' })).toBe(false);
+    expect(canMaintainHome({ demo: false, persona: 'customer' })).toBe(true);
+    expect(canMaintainHome({ demo: true, persona: 'provider' })).toBe(true);
   });
 });
 

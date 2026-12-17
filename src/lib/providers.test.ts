@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -78,5 +78,17 @@ describe('provider contacts', () => {
     expect(duplicateProviderEmail(people, 'fv5z2nvm+e2eprovdesk@mail.grokbot.com', 'sp-1')).toBeNull();
     expect(duplicateProviderEmail(people, 'pat@example.com')).toBeNull();
     expect(duplicateProviderEmail(people, '')).toBeNull();
+  });
+
+  it('keeps a removed provider id when the same email comes back', () => {
+    expect(removeProviderCopy('Pat')).toBe('Remove Pat? They lose access to this home.');
+    expect(REMOVED_THREAD_COPY).toMatch(/conversation stays here/);
+    const people = [
+      { id: 'sp-pat', email: 'pat@example.com', removedAt: '2026-12-17T00:00:00.000Z' },
+      { id: 'sp-ada', email: 'ada@example.com' },
+    ];
+    expect(providerIdForSave(people, 'Pat@Example.com')).toBe('sp-pat');
+    expect(providerIdForSave(people, 'ada@example.com')).toBeUndefined();
+    expect(providerIdForSave(people, 'pat@example.com', 'sp-new')).toBe('sp-new');
   });
 });

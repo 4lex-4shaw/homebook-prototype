@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decisionRow } from './feedbackSync';
-import { previewScreen, productionScreen, queueSection, ticketBranch, ticketShortId, ticketShortIds } from './ticketPipeline';
+import { pendingHeaderCount, previewScreen, productionScreen, queueSection, ticketBranch, ticketShortId, ticketShortIds } from './ticketPipeline';
 
 describe('ticket pipeline', () => {
   it('names the branch and preview from the first 8 characters', () => {
@@ -23,6 +23,19 @@ describe('ticket pipeline', () => {
       'ccf16b62',
       'demo',
     ]);
+  });
+
+  it('counts pending tickets inside the Flow and Type filters', () => {
+    const tickets = [
+      { status: 'pending', flow: 'notes', type: 'idea' },
+      { status: 'reopened', flow: 'notes', type: 'bug' },
+      { status: 'pending', flow: 'calendar', type: 'idea' },
+      { status: 'approved', flow: 'notes', type: 'idea' },
+    ];
+    expect(pendingHeaderCount(tickets, { flow: 'all', type: 'all' })).toBe(3);
+    expect(pendingHeaderCount(tickets, { flow: 'all', type: 'idea' })).toBe(2);
+    expect(pendingHeaderCount(tickets, { flow: 'notes', type: 'bug' })).toBe(1);
+    expect(pendingHeaderCount(tickets, { flow: 'calendar', type: 'bug' })).toBe(0);
   });
 
   it('writes a ship request without an id column', () => {

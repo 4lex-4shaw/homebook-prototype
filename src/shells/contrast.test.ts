@@ -29,5 +29,7 @@ describe('visual tokens', () => {
   it('uses 44px targets for chips and small buttons', () => {
     expect(css).toMatch(/\.btn-small \{ min-height: 44px/);
     expect(css).toMatch(/\.chip, \.chip-button \{[^}]*min-height: 44px/);
+    expect(css).toMatch(/\.bubble \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.split > \* \{[^}]*overflow-wrap: anywhere/);
   });
 });

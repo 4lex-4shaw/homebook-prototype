@@ -92,6 +92,14 @@ export function shouldEmail(gate: ThreadGate, resend: boolean): boolean {
   return false;
 }
 
+export const MESSAGE_MAX = 4000;
+export const MESSAGE_LIMIT_COPY = 'Messages can be up to 4,000 characters.';
+
+export function messageLengthProblem(body: string): string | null {
+  if (body.trim().length > MESSAGE_MAX) return MESSAGE_LIMIT_COPY;
+  return null;
+}
+
 export function explainDatabaseError(message: string): string {
   const text = message.toLowerCase();
   if (text.includes('provider not invited')) return 'This person has not been invited, so the message stayed on this device.';
@@ -106,6 +114,7 @@ export function explainDatabaseError(message: string): string {
   if (text.includes('too many requests')) return 'Too many attempts. Wait a bit and try again.';
   if (text.includes('thread mismatch')) return 'That message does not match this person.';
   if (text.includes('empty message')) return 'Write a message before sending.';
+  if (text.includes('invalid message')) return MESSAGE_LIMIT_COPY;
   const trimmed = message.trim();
   return trimmed || 'The server returned no details.';
 }

@@ -193,7 +193,8 @@ a.kicker, .tap-inline {
 .stack-lg { display: grid; gap: 18px; }
 .stack > *, .stack-lg > * { min-width: 0; }
 .cluster { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.split { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.split { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-width: 0; }
+.split > * { min-width: 0; overflow-wrap: anywhere; }
 .grid-2 { display: grid; gap: 12px; }
 @media (min-width: 800px) {
   .grid-2 { grid-template-columns: 1.2fr 0.8fr; align-items: start; }
@@ -281,7 +282,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .avatar.lg { width: 56px; height: 56px; font-size: 18px; }
 
-.bubble { max-width: min(100%, 520px); padding: 10px 12px; border-radius: 16px; background: white; border: 1px solid var(--line); }
+.bubble { max-width: min(100%, 520px); min-width: 0; padding: 10px 12px; border-radius: 16px; background: white; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .bubble.mine { margin-left: auto; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .bubble .meta { display: block; margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--faint); }
 .bubble time { white-space: nowrap; }

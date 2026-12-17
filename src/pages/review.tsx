@@ -14,7 +14,7 @@ import {
   type RemoteTicket,
   type TicketBuild,
 } from '../lib/feedbackRemote';
-import { COMPARE_WIDTH, QUEUE_SECTIONS, previewScreen, productionScreen, ticketShortId, type ReviewerDecision } from '../lib/ticketPipeline';
+import { COMPARE_WIDTH, QUEUE_SECTIONS, pendingHeaderCount, previewScreen, productionScreen, ticketShortId, type ReviewerDecision } from '../lib/ticketPipeline';
 import { csvLine } from '../lib/csv';
 import { signOutAccount } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
@@ -77,7 +77,7 @@ export function ReviewPage() {
   });
   const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
   const history = selected ? eventsFor(events, selected.id) : [];
-  const pending = tickets.filter((ticket) => ticket.status === 'pending' || ticket.status === 'reopened').length;
+  const pending = pendingHeaderCount(tickets, { flow, type });
 
   const exportQueue = async (kind: 'json' | 'csv') => {
     const full = await loadReviewQueue({ context: true });

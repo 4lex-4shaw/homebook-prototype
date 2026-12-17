@@ -14,7 +14,7 @@ export function SearchPage() {
   const items = needle
     ? state.items.filter((item) => `${item.title} ${item.body}`.toLowerCase().includes(needle))
     : [];
-  const providers = needle ? state.providers.filter((provider) => providerSearchText(provider).includes(needle)) : [];
+  const providers = needle ? state.providers.filter((provider) => !provider.removedAt && providerSearchText(provider).includes(needle)) : [];
   const messages = needle
     ? state.messages.filter((message) => message.body.toLowerCase().includes(needle))
     : [];

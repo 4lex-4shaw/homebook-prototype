@@ -28,6 +28,18 @@ export const QUEUE_SECTIONS: { id: QueueSectionId; title: string; statuses: Tick
   { id: 'closed', title: 'Closed', statuses: ['disapproved', 'discarded'] },
 ];
 
+/** Header count follows the Flow and Type filters, including reopened tickets. */
+export function pendingHeaderCount(
+  tickets: { status: string; flow: string; type: string }[],
+  filter: { flow: string; type: string },
+): number {
+  return tickets.filter((ticket) => {
+    if (filter.flow !== 'all' && ticket.flow !== filter.flow) return false;
+    if (filter.type !== 'all' && ticket.type !== filter.type) return false;
+    return ticket.status === 'pending' || ticket.status === 'reopened';
+  }).length;
+}
+
 export function ticketShortId(id: string): string {
   return id.replace(/-/g, '').slice(0, 8);
 }

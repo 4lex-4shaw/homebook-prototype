@@ -30,6 +30,11 @@ export function packetSave(input: { name: string; noteCount: number }): { ok: tr
 export const CONFIRM_ON_PHONE =
   'Waiting for them to confirm in Homebook. Nothing was texted.';
 
+/** Providers in a real home can read the calendar and people. They do not get owner forms that do not save. */
+export function canMaintainHome(input: { demo: boolean; persona: string }): boolean {
+  return input.demo || input.persona !== 'provider';
+}
+
 export function emptyThreadCopy(demo: boolean): string {
   if (demo) return 'No texts yet. Write one below. The sample stays on this phone.';
   return 'No texts yet. Write one below. It is stored for this home when the other person can read it.';

@@ -6,7 +6,8 @@ import { useOverlayStep } from '../lib/useFlowStep';
 import { Avatar, PageHeader, Stars, copyText, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
-import { mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
+import { isListedProvider, mailHref, telHref, tradeFromKind, tradeLabel, websiteHref } from '../lib/providers';
+import { canMaintainHome } from '../lib/honest';
 import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { inviteProviderNow } from '../lib/homeMessages';
@@ -25,7 +26,7 @@ export function ProvidersPage() {
   const { demo } = useHousehold();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.length ? `${state.providers.length} ${state.providers.length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
+      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.filter(isListedProvider).length ? `${state.providers.filter(isListedProvider).length} ${state.providers.filter(isListedProvider).length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
         {state.persona === 'customer' ? (
           <Link className="btn" to="/providers/new">Add a provider</Link>
         ) : null}
@@ -39,8 +40,8 @@ export function ProvidersPage() {
           <Link className="btn" to="/knowledge">Open My home</Link>
         </section>
       ) : null}
-      {state.providers.length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
-      {state.providers.map((provider) => {
+      {state.providers.filter(isListedProvider).length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
+      {state.providers.filter(isListedProvider).map((provider) => {
         const rating = averageRating(state.visits, provider.id);
         const next = state.visits
           .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
@@ -75,11 +76,11 @@ export function ProvidersPage() {
                   Message
                 </Link>
               ) : null}
-              {provider.bookable ? (
+              {provider.bookable && canMaintainHome({ demo, persona: state.persona }) ? (
                 <Link className="btn btn-soft" to={demo ? `/book/${provider.id}` : '/visits'}>
                   {demo ? 'Book a visit' : 'Log a visit'}
                 </Link>
-              ) : (
+              ) : provider.bookable ? null : (
                 <Link className="btn btn-soft" to={`/packet/${provider.kind}`}>
                   Open their packet
                 </Link>
@@ -122,11 +123,11 @@ export function ProviderPage() {
             Message
           </Link>
         ) : null}
-        {provider.bookable ? (
+        {provider.bookable && canMaintainHome({ demo, persona: state.persona }) ? (
           <Link className="btn btn-small btn-soft" to={`/book/${provider.id}`}>
             Book a visit
           </Link>
-        ) : (
+        ) : provider.bookable ? null : (
           <Link className="btn btn-small btn-soft" to={`/packet/${provider.kind}`}>
             Open their packet
           </Link>
