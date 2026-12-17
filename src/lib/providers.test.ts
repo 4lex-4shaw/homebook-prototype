@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPhone, emailOk, kindForTrade, phoneOk, phoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -64,5 +64,19 @@ describe('provider contacts', () => {
     expect(kindForTrade('dog_walker')).toBe('dog_walker');
     expect(kindForTrade('pet_sitter')).toBe('pet_sitter');
     expect(kindForTrade('babysitter')).toBe('babysitter');
+  });
+
+  it('refuses a second active provider with the same email', () => {
+    const people = [
+      { id: 'sp-1', name: 'E2E Provider e2eprovdesk', email: 'fv5z2nvm+e2eprovdesk@mail.grokbot.com' },
+      { id: 'sp-old', name: 'Pat', email: 'pat@example.com', removedAt: '2026-12-17T00:00:00.000Z' },
+    ];
+    expect(duplicateProviderEmail(people, 'FV5Z2NVM+e2eprovdesk@mail.grokbot.com')).toEqual({
+      id: 'sp-1',
+      name: 'E2E Provider e2eprovdesk',
+    });
+    expect(duplicateProviderEmail(people, 'fv5z2nvm+e2eprovdesk@mail.grokbot.com', 'sp-1')).toBeNull();
+    expect(duplicateProviderEmail(people, 'pat@example.com')).toBeNull();
+    expect(duplicateProviderEmail(people, '')).toBeNull();
   });
 });

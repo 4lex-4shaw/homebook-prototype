@@ -29,7 +29,8 @@ import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders
 import { readMode } from './householdCache';
 import { revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
-import { validateProvider, type ProviderDraft } from './providers';
+import { duplicateProviderEmail, validateProvider, type ProviderDraft } from './providers';
+import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
 
 type Updater = (state: State) => State;
 
@@ -38,12 +39,12 @@ export interface StoreApi {
   reset: () => void;
   setPersona: (persona: Persona, spId?: string) => void;
   dismissOffer: (messageId: string) => void;
-  saveItem: (item: KbItem) => void;
+  saveItem: (item: KbItem) => boolean;
   deleteItem: (id: string) => void;
   setAudience: (id: string, audience: Audience[]) => void;
   useAutoAudience: (id: string) => void;
-  addImage: (id: string, image: KbImage) => boolean;
-  setImageSrc: (itemId: string, imageId: string, src: string) => void;
+  addImage: (id: string, image: KbImage) => 'added' | 'limit' | 'full';
+  setImageSrc: (itemId: string, imageId: string, src: string) => boolean;
   setCaption: (itemId: string, imageId: string, caption: string) => void;
   removeImage: (itemId: string, imageId: string) => void;
   sendMessage: (threadId: string, body: string) => Message | null;
@@ -136,23 +137,31 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
   const ref = useRef(state);
   ref.current = state;
 
+  const persisted = useRef(state);
   useEffect(() => {
     const key = bootRef.current?.storageKey ?? STORAGE_KEY;
-    try {
-      localStorage.setItem(key, JSON.stringify(state));
-    } catch {
-      /* A very large photo can miss the quota. The in-memory copy still works. */
+    if (tryStoreJson(localStorage, key, state)) {
+      persisted.current = state;
+      return;
+    }
+    if (persisted.current !== state) {
+      ref.current = persisted.current;
+      setState(persisted.current);
     }
   }, [state]);
 
   const api = useMemo<Omit<StoreApi, 'state'>>(() => {
-    const update = (fn: Updater) => {
+    const update = (fn: Updater): boolean => {
       const prev = ref.current;
       const drafted = fn(prev);
+      if (drafted === prev) return true;
       const next = bootRef.current?.trackUpdates ? stampState(prev, drafted) : drafted;
+      const key = bootRef.current?.storageKey ?? STORAGE_KEY;
+      if (!tryStoreJson(localStorage, key, next)) return false;
+      persisted.current = next;
       ref.current = next;
       setState(next);
-      return next;
+      return true;
     };
     const clientId = () => bootRef.current?.clientId ?? ALEX_ID;
     const ensureThread = (current: State, spId: string): { threads: Thread[]; thread: Thread } => {
@@ -192,7 +201,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         );
       },
       saveItem: (item) => {
-        update((current) => {
+        return update((current) => {
           const audience =
             item.audienceMode === 'auto' ? classify(item.category, itemText(item)).audience : normalizeAudience(item.audience);
           const nextItem = { ...item, audience };
@@ -226,15 +235,15 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       addImage: (id, image) => {
         const item = ref.current.items.find((row) => row.id === id);
-        if (!item || item.images.length >= 6) return false;
-        update((current) => ({
+        if (!item || item.images.length >= 6) return 'limit';
+        const stored = update((current) => ({
           ...current,
           items: current.items.map((row) => (row.id === id ? { ...row, images: [...row.images, image] } : row)),
         }));
-        return true;
+        return stored ? 'added' : 'full';
       },
       setImageSrc: (itemId, imageId, src) => {
-        update((current) => ({
+        return update((current) => ({
           ...current,
           items: current.items.map((item) =>
             item.id === itemId
@@ -839,6 +848,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const built = validateProvider(draft);
         if (!built.ok) return built;
         const existing = draft.id ? ref.current.providers.find((provider) => provider.id === draft.id) : undefined;
+        const duplicate = duplicateProviderEmail(ref.current.providers, built.provider.email ?? '', existing?.id);
+        if (duplicate) return { ok: false, reason: `${duplicate.name} already uses that email.` };
         const provider = existing
           ? {
               ...existing,
@@ -855,12 +866,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               bio: built.provider.notes || existing.bio,
             }
           : built.provider;
-        update((current) => ({
+        const stored = update((current) => ({
           ...current,
           providers: existing
             ? current.providers.map((row) => (row.id === provider.id ? provider : row))
             : [provider, ...current.providers],
         }));
+        if (!stored) return { ok: false, reason: STORAGE_FULL_COPY };
         return { ok: true, id: provider.id, provider };
       },
       removeProvider: (spId) => {

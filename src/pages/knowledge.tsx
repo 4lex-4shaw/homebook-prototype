@@ -12,6 +12,7 @@ import { liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecogni
 import { useStore } from '../lib/store';
 import { markSubmit } from '../lib/tap';
 import { isDoorCode } from '../lib/household';
+import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
@@ -180,7 +181,7 @@ export function KnowledgeItem() {
   const persistAudience = (next: { mode: 'auto' | 'override'; audience: Audience[] }) => {
     const updated = { ...draft, audienceMode: next.mode, audience: next.mode === 'auto' ? live.audience : next.audience };
     setDraft(updated);
-    if (!isNew) saveItem(updated);
+    if (!isNew && !saveItem(updated)) toast(STORAGE_FULL_COPY);
   };
 
   return (
@@ -224,7 +225,11 @@ export function KnowledgeItem() {
               body: draft.body.trim(),
               audience: draft.audienceMode === 'auto' ? live.audience : draft.audience,
             };
-            saveItem(item);
+            if (!saveItem(item)) {
+              markSubmit(event, 'error');
+              toast(STORAGE_FULL_COPY);
+              return;
+            }
             toast('Note saved');
             navigate(`/knowledge/${item.id}`);
           }}

@@ -90,6 +90,21 @@ export interface ProviderDraft {
   notes: string;
 }
 
+/** Another active provider in this home already uses the address. Blank emails do not collide. */
+export function duplicateProviderEmail(
+  providers: { id: string; name: string; email?: string; removedAt?: string }[],
+  email: string,
+  exceptId?: string,
+): { id: string; name: string } | null {
+  const needle = email.trim().toLowerCase();
+  if (!needle) return null;
+  const found = providers.find((provider) => {
+    if (provider.id === exceptId || provider.removedAt) return false;
+    return (provider.email ?? '').trim().toLowerCase() === needle;
+  });
+  return found ? { id: found.id, name: found.name } : null;
+}
+
 export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };

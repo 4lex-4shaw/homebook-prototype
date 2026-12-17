@@ -9,6 +9,7 @@ import {
   appointmentEvents,
   dateKey,
   eventIcs,
+  icsFilename,
   eventsOnDay,
   monthGrid,
   sameDay,
@@ -234,7 +235,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${event.title.replace(/\s+/g, '-').toLowerCase()}.ics`;
+    link.download = icsFilename(event.title);
     link.click();
     URL.revokeObjectURL(url);
   };
