@@ -50,13 +50,13 @@ export function PacketPage() {
         <h2 style={{ margin: 0 }}>
           For {meta.plural} · {packet.specific.length}
         </h2>
-        {packet.specific.length ? packet.specific.map((item) => <KbCard key={item.id} item={item} />) : <p className="empty">Nothing is tagged only for {meta.plural}.</p>}
+        {packet.specific.length ? packet.specific.map((item) => <KbCard key={item.id} item={item} handoff />) : <p className="empty">Nothing is tagged only for {meta.plural}.</p>}
       </section>
       <section className="stack">
         <h2 style={{ margin: 0 }}>For every provider · {packet.universal.length}</h2>
         <p className="muted">Door, Wi-Fi, emergencies, and house rules. These ride along with every handoff.</p>
         {packet.universal.map((item) => (
-          <KbCard key={item.id} item={item} />
+          <KbCard key={item.id} item={item} handoff />
         ))}
       </section>
     </div>

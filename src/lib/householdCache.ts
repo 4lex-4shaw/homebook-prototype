@@ -1,4 +1,5 @@
 import { HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
+import { clearSeenAccountHomes } from './homeNotice';
 import type { Tombstone } from './household';
 import type { State } from './types';
 
@@ -61,6 +62,12 @@ export function clearHomeCache() {
   localStorage.removeItem(META_KEY);
   localStorage.removeItem(HOME_STORAGE_KEY);
   localStorage.removeItem(MODE_KEY);
+}
+
+/** Sign-out removes the recovery key and the cached home from this device. */
+export function clearDeviceHome() {
+  clearHomeCache();
+  clearSeenAccountHomes();
 }
 
 export function rememberTombstones(rows: Tombstone[]) {

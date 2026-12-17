@@ -79,10 +79,13 @@ describe('address claim follow-up', () => {
     expect(ownRequestLine({ status: 'denied', address: '4 Test Way, New York, NY 10001' })).toBe('4 Test Way, New York, NY 10001 · denied');
   });
 
-  it('leaves the transferring phone and keeps a one-time notice for a home that left the account', () => {
+  it('keeps the home until the recipient accepts, and still notices when it later leaves the account', () => {
     expect(TRANSFERRED_COPY).toBe('You transferred this home.');
     const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
-    expect(backup).toContain('leaveHome(TRANSFERRED_COPY)');
+    expect(backup).toContain('Send transfer request');
+    expect(backup).toContain('Cancel transfer');
+    expect(backup).toContain('acceptHomeTransfer');
+    expect(backup).not.toContain('leaveHome(TRANSFERRED_COPY)');
     expect(backup).toContain('ownRequestLine');
     expect(backup).toContain('data-testid="home-notice"');
     expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: ['home-1'], currentIds: [] })).toBe(true);

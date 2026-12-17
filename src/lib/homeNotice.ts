@@ -35,6 +35,11 @@ export function rememberAccountHomes(ids: string[]) {
   localStorage.setItem(SEEN_KEY, JSON.stringify(ids));
 }
 
+export function clearSeenAccountHomes() {
+  localStorage.removeItem(SEEN_KEY);
+  localStorage.removeItem(NOTICE_KEY);
+}
+
 /** True when this device had listed the cached home on the account and the account no longer has it. */
 export function droppedCachedHome(input: { cachedHomeId: string | null; seenIds: string[]; currentIds: string[] }): boolean {
   if (!input.cachedHomeId) return false;

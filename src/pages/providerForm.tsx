@@ -111,6 +111,7 @@ export function ProviderFormPage() {
         <label className="field">
           <span className="field-label">Notes</span>
           <textarea value={draft.notes} onChange={(event) => set({ notes: event.target.value })} />
+          <span className="faint">Only you see these notes. The provider does not.</span>
         </label>
         <FormActions label={isNew ? 'Add provider' : 'Save changes'} />
       </form>

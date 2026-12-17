@@ -99,6 +99,7 @@ export function friendlyHomeError(message: string): string {
   if (text.includes('address_owned')) return 'Someone already manages this address.';
   if (text.includes('home_claimed')) return 'This home now belongs to an account. Sign in to that account or request to join.';
   if (text.includes('address_not_owned')) return 'No account manages that address yet.';
+  if (text.includes('acceptance_required')) return 'That transfer needs the other person to accept it. The home stays with you until then.';
   if (text.includes('account not found')) return 'That email does not have a Homebook account yet.';
   if (text.includes('request not found')) return 'That request is no longer waiting.';
   if (text.includes('sign in first')) return 'Sign in, then try again.';
@@ -321,9 +322,19 @@ function mergeKind<T extends Stampable>(
   return [...map.values()];
 }
 
+/** Drop the owner's private notes and pay details before a provider's screen can show them. */
+export function providerVisibleToMember(provider: Provider): Provider {
+  return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '' };
+}
+
 /** A provider view replaces the household lists with the rows the server allows. */
 export function applyProviderView(local: State, remote: RemoteRecord[]): State {
-  return mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
+  const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
+  return {
+    ...merged,
+    providers: merged.providers.map(providerVisibleToMember),
+    items: merged.items.map((item) => (item.deviceOnly || item.category === 'apartment_access' ? { ...item, body: '' } : item)),
+  };
 }
 
 export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments'>): string {
