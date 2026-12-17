@@ -122,7 +122,7 @@ export function JoinRequestsPage() {
           </p>
         ))}
       </section>
-      <Link className="tap-inline" to="/backup">Back up and transfer</Link>
+      {owner ? <Link className="tap-inline" to="/backup">Back up and transfer</Link> : <p className="muted">Only the homeowner can transfer this home.</p>}
     </div>
   );
 }

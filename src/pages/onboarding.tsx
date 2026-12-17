@@ -6,7 +6,7 @@ import { cleanPhone, phoneProblem } from '../lib/providers';
 import { CONFIRM_EMAIL_COPY, EMAIL_CONFIRMED_COPY, MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, claimHome, isUnconfirmedAuthError, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
 import { supabase, takeEmailConfirmedNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
-import { clearHomeCache, readMeta } from '../lib/householdCache';
+import { clearHomeCache, readMeta, writeMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, acceptHomeTransfer, cancelHomeTransfer, myJoinRequests, myOutgoingTransfers, myTransferOffers, ownRequestLine, requestJoinHome, transferHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
@@ -659,12 +659,15 @@ export function RecoverPage() {
 }
 
 export function BackupPage() {
-  const { demo, recoveryKey, syncLabel, syncPhase, syncWarning, deleteHome, leaveDemo, closeHome, name } = useHousehold();
+  const { demo, recoveryKey, syncLabel, syncPhase, syncWarning, deleteHome, leaveDemo, closeHome, name, address, phone, setProfile } = useHousehold();
   const [transferEmail, setTransferEmail] = useState('');
   const [transferConfirm, setTransferConfirm] = useState(false);
   const [transferMessage, setTransferMessage] = useState('');
   const [transferBusy, setTransferBusy] = useState(false);
   const [outgoing, setOutgoing] = useState<TransferOffer[]>([]);
+  const [homeName, setHomeName] = useState(name);
+  const [homeAddress, setHomeAddress] = useState(address);
+  const [homeMessage, setHomeMessage] = useState('');
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -764,6 +767,47 @@ export function BackupPage() {
         {lines.status ? <p data-testid="sync-status">{lines.status}</p> : null}
         {lines.notice ? <p className="notice" data-testid={lines.status ? undefined : 'sync-status'}>{lines.notice}</p> : null}
       </header>
+      {recoveryKey ? (
+        <form
+          className="card stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const meta = readMeta();
+            if (!meta?.key) {
+              setHomeMessage('Open the home on this phone first.');
+              return;
+            }
+            const nextName = homeName.trim();
+            const nextAddress = homeAddress.trim();
+            if (!nextName && !nextAddress) {
+              setHomeMessage('Add a name or an address.');
+              return;
+            }
+            const label = nextName || nextAddress;
+            setBusy(true);
+            void homePush(meta.key, [], { name: label, address: nextAddress, phone, updated_at: new Date().toISOString() })
+              .then(() => {
+                writeMeta({ ...meta, name: label, address: nextAddress });
+                setProfile(label, nextAddress, phone);
+                setHomeMessage('Saved.');
+              })
+              .catch((caught: unknown) => setHomeMessage(caught instanceof Error ? caught.message : 'Could not save the home.'))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Home name and address</h2>
+          <label className="field">
+            <span className="field-label">Home name</span>
+            <input value={homeName} onChange={(event) => setHomeName(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">Address</span>
+            <input value={homeAddress} onChange={(event) => setHomeAddress(event.target.value)} />
+          </label>
+          {homeMessage ? <p className="notice">{homeMessage}</p> : null}
+          <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save home'}</button>
+        </form>
+      ) : null}
       {recoveryKey && showPhoneCard({ ask: true, syncPhase, syncWarning }) ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-settings">
           <h2 style={{ margin: 0 }}>Your phone</h2>

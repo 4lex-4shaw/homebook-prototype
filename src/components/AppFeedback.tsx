@@ -87,15 +87,19 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
 
   useEffect(() => {
     let stop = false;
+    let reviewerKnown = false;
     const countPending = async () => {
       const count = await countPendingTickets();
+      reviewerKnown = count !== null;
       if (!stop) {
         setReviewer(count !== null);
         setPending(count ?? 0);
       }
     };
     void countPending();
-    const timer = window.setInterval(() => void countPending(), 20000);
+    const timer = window.setInterval(() => {
+      if (reviewerKnown && document.visibilityState === 'visible') void countPending();
+    }, 60000);
     window.addEventListener('homebook-review', countPending);
     return () => {
       stop = true;
@@ -251,8 +255,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
           </div>
           <div className="app-feedback-scroll">
             <p className="faint" style={{ margin: 0 }}>
-              About {flow.flow} · {flow.step}
-              {flow.screen ? ` · ${flow.screen}` : ''}. This is about Homebook itself, not a cleaner or walker. No account needed.
+              This note is about Homebook itself, not a cleaner or walker. No account needed.
             </p>
             {notice ? (
               <p className={notice.startsWith('Queued') ? 'notice notice-warn' : 'notice'} role="status">

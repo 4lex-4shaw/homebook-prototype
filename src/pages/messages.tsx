@@ -6,7 +6,7 @@ import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { deliveryWord } from '../lib/homeMessages';
+import { deliveryWord, markMessagesSeen, messageIsUnread } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
 
@@ -44,7 +44,7 @@ export function MessagesPage() {
                 <span className="muted" style={{ display: 'block' }}>
                   {last ? `${last.body.slice(0, 90)}${last.body.length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
                 </span>
-                {last ? <span className="faint">{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{deliveryWord(last, !demo) ? ` · ${deliveryWord(last, !demo)}` : ''}</span> : null}
+                {last ? <span className={messageIsUnread(last, state.persona) ? '' : 'faint'}>{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{messageIsUnread(last, state.persona) ? ' · Unread' : deliveryWord(last, !demo, state.persona) ? ` · ${deliveryWord(last, !demo, state.persona)}` : ''}</span> : null}
               </span>
             </Link>
           );
@@ -67,10 +67,11 @@ export function ThreadPage() {
   const provider = thread ? providerById(thread.spId) : undefined;
   usePageTitle(provider ? provider.name : 'Message');
   useEffect(() => {
+    markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));
     const id = params.get('message');
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });
-  }, [params, threadId, state.messages.length]);
+  }, [params, threadId, state.messages]);
   return (
     <div className="stack">
       <Link to="/messages" className="kicker">

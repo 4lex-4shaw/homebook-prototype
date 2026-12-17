@@ -47,14 +47,18 @@ export function KnowledgeList() {
         title={demo ? 'Everything the apartment knows' : 'My home'}
         lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Details, photos, and instructions for this home. Photos stay on this phone. The words sync.'}
       >
-        <Link to="/knowledge/new" className="btn">
-          Add an instruction
-        </Link>
-        <Link to="/knowledge/proposals" className="btn btn-ghost">
-          Pending from providers{proposalsWaitingOnHomeowner(state.kbProposals).length ? ` (${proposalsWaitingOnHomeowner(state.kbProposals).length})` : ''}
-        </Link>
+        {demo || state.persona !== 'provider' ? (
+          <>
+            <Link to="/knowledge/new" className="btn">
+              Add an instruction
+            </Link>
+            <Link to="/knowledge/proposals" className="btn btn-ghost">
+              Pending from providers{proposalsWaitingOnHomeowner(state.kbProposals).length ? ` (${proposalsWaitingOnHomeowner(state.kbProposals).length})` : ''}
+            </Link>
+          </>
+        ) : null}
       </PageHeader>
-      {!demo && state.items.length === 0 ? (
+      {!demo && state.persona !== 'provider' && state.items.length === 0 ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Add the apartment, then choose who it is for</h2>
           <ol className="stack">
@@ -187,7 +191,11 @@ export function KnowledgeItem() {
         back={{ to: '/knowledge', label: 'My home' }}
       />
       {readOnly ? (
-        <div className="notice">You’re viewing Alex’s note as a provider. Switch persona to Alex to edit it.</div>
+        <div className="notice">
+          {demo
+            ? 'You’re viewing Alex’s note as a provider. Switch persona to Alex to edit it.'
+            : 'Only the homeowner can edit notes in this home.'}
+        </div>
       ) : null}
       {readOnly ? (
         <article className="card stack">

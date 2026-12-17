@@ -65,6 +65,7 @@ export function PacketPage() {
 
 export function SharePage() {
   const { state, sendPacket } = useStore();
+  const { demo } = useHousehold();
   const [params] = useSearchParams();
   const initial = isKind(params.get('kind')) ? (params.get('kind') as SpKind) : 'dog_walker';
   const [kind, setKind] = useState<SpKind>(initial);
@@ -75,6 +76,13 @@ export function SharePage() {
   const packet = splitPacket(state.items, kind);
   const items = [...packet.specific, ...packet.universal];
   const sent = state.sentPackets.find((row) => row.id === sentId);
+  if (!demo && state.persona === 'provider') {
+    return (
+      <div className="stack-lg">
+        <PageHeader kicker="Portability" title="Only the homeowner can share notes" lede="You can read the notes that were shared with you." back={{ to: '/', label: 'Home' }} />
+      </div>
+    );
+  }
 
   return (
     <div className="stack-lg">

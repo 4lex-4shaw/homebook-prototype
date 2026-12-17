@@ -73,6 +73,7 @@ export function HomeSync() {
   const running = useRef(false);
   const again = useRef(false);
   const halted = useRef(false);
+  const pushedSignature = useRef('');
   stateRef.current = state;
 
   const syncNow = useRef<() => Promise<void>>(async () => undefined);
@@ -115,9 +116,6 @@ export function HomeSync() {
           continue;
         }
         const before = stateRef.current;
-        const hadLocal =
-          before.providers.length + before.items.length + before.visits.length + before.appointments.length > 0
-          || (readMeta()?.tombstones.length ?? 0) > 0;
         let latest = readMeta() ?? meta;
         if (!latest.homeId) {
           const created = await homeCreate(latest.key, latest.name, latest.address);
@@ -148,9 +146,11 @@ export function HomeSync() {
         const now = new Date().toISOString();
         const tombs = readMeta()?.tombstones ?? [];
         const confirmChanged = settled !== before;
+        const signature = `${homeSignature(stateRef.current)}:${tombs.map((row) => row.id).join(',')}`;
+        const dirty = pushedSignature.current !== signature || confirmChanged;
         const built = recordsFromState(stateRef.current, tombs, now);
         const plan = planHomePush({
-          hasLocalChanges: hadLocal || confirmChanged || tombs.length > 0,
+          hasLocalChanges: dirty,
           local: readMeta() ?? latest,
           remote: pulled.home,
         });
@@ -171,6 +171,7 @@ export function HomeSync() {
           }
           forgetTombstones(tombs);
         }
+        pushedSignature.current = signature;
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
         const adopted = phoneAfterPull(current, pulled.home);
