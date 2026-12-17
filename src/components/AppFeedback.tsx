@@ -3,10 +3,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { useHousehold } from '../lib/householdContext';
 import { useOptionalStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
-import { feedbackSheetFrame } from '../lib/feedbackSheet';
+import { feedbackSheetFrame, sheetFrameChanged } from '../lib/feedbackSheet';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
-import { countPendingTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
+import { countOpenTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName, type TicketAccess } from '../lib/feedbackRemote';
+import { ticketListLabel } from '../lib/ticketPipeline';
+import { supabase } from '../lib/supabaseClient';
 import type { FeedbackSeverity, FeedbackType } from '../lib/tickets';
 import { useResolvedFlow } from '../lib/useFlowStep';
 import { useToast } from './ui';
@@ -36,8 +38,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         }
       : routed;
   const toast = useToast();
-  const [pending, setPending] = useState(0);
-  const [reviewer, setReviewer] = useState(false);
+  const [access, setAccess] = useState<TicketAccess>({ scope: 'none', count: 0 });
   const [queued, setQueued] = useState(() => readOutbox().length);
   const [testerName, setTesterName] = useState(() => readTesterName());
   const [notice, setNotice] = useState('');
@@ -88,32 +89,35 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
   useEffect(() => {
     let stop = false;
     const countPending = async () => {
-      const count = await countPendingTickets();
-      if (!stop) {
-        setReviewer(count !== null);
-        setPending(count ?? 0);
-      }
+      const next = await countOpenTickets();
+      if (!stop) setAccess(next);
     };
     void countPending();
     const timer = window.setInterval(() => void countPending(), 20000);
     window.addEventListener('homebook-review', countPending);
+    const { data } = supabase.auth.onAuthStateChange(() => void countPending());
     return () => {
       stop = true;
       window.clearInterval(timer);
       window.removeEventListener('homebook-review', countPending);
+      data.subscription.unsubscribe();
     };
   }, []);
 
   useEffect(() => {
     const root = document.documentElement;
-    const apply = () => {
+    const frameRef = { current: null as { top: number; height: number } | null };
+    const apply = (reason: 'init' | 'resize' | 'scroll') => {
       const vv = window.visualViewport;
       const frame = feedbackSheetFrame({
         width: window.innerWidth,
         visualHeight: vv?.height ?? window.innerHeight,
         visualOffsetTop: vv?.offsetTop ?? 0,
       });
+      const next = { top: frame.top, height: frame.height };
       const useSheet = open && frame.mode === 'sheet';
+      if (useSheet && !sheetFrameChanged(frameRef.current, next, reason)) return;
+      frameRef.current = next;
       setSheet(useSheet);
       if (!useSheet) {
         root.style.removeProperty('--vv-top');
@@ -123,15 +127,17 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       root.style.setProperty('--vv-top', `${frame.top}px`);
       root.style.setProperty('--vv-height', `${frame.height}px`);
     };
-    apply();
+    apply('init');
     const vv = window.visualViewport;
-    vv?.addEventListener('resize', apply);
-    vv?.addEventListener('scroll', apply);
-    window.addEventListener('resize', apply);
+    const onResize = () => apply('resize');
+    const onScroll = () => apply('scroll');
+    vv?.addEventListener('resize', onResize);
+    vv?.addEventListener('scroll', onScroll);
+    window.addEventListener('resize', onResize);
     return () => {
-      vv?.removeEventListener('resize', apply);
-      vv?.removeEventListener('scroll', apply);
-      window.removeEventListener('resize', apply);
+      vv?.removeEventListener('resize', onResize);
+      vv?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
       root.style.removeProperty('--vv-top');
       root.style.removeProperty('--vv-height');
     };
@@ -179,6 +185,8 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       setDictating(false);
     }
   };
+
+  const listLabel = ticketListLabel(access.scope, access.count);
 
   const submit = async () => {
     const built = buildTicketInsert({
@@ -237,8 +245,19 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         })}
       >
         <span>Feedback</span>
-        {pending > 0 ? <span className="app-feedback-count">{pending}</span> : null}
       </button>
+      {listLabel ? (
+        <Link
+          to="/review"
+          className="app-feedback-open"
+          onClick={() => {
+            setNotice('');
+            setOpen(false);
+          }}
+        >
+          {listLabel}
+        </Link>
+      ) : null}
       {open ? (
         <div className="app-feedback-panel" ref={panelRef} role="dialog" aria-labelledby={titleId}>
           <div className="split">
@@ -284,11 +303,6 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
                 <option value="high">High</option>
               </select>
             </label>
-            {reviewer ? (
-              <Link to="/review" className="btn btn-ghost" onClick={() => { setNotice(''); setOpen(false); }}>
-                Review tickets{pending ? ` (${pending})` : ''}
-              </Link>
-            ) : null}
           </div>
           <label className="field app-feedback-note" htmlFor={textId}>
             <span className="field-label">What should change?</span>

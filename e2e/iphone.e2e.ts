@@ -137,18 +137,55 @@ test('a visitor’s feedback is posted to the review queue', async ({ page }) =>
       headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
     });
   });
+  await page.addInitScript(() => {
+    let vibes = 0;
+    let nudges = 0;
+    const vibrate = () => {
+      vibes += 1;
+      return true;
+    };
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoViewPatched(this: Element, arg?: boolean | ScrollIntoViewOptions) {
+      nudges += 1;
+      return original.call(this, arg);
+    };
+    Object.assign(window, {
+      __homebookVibes: () => vibes,
+      __homebookNudges: () => nudges,
+    });
+  });
   await page.goto('/homebook-prototype/');
+  await expect(page.getByRole('link', { name: /open ticket/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Feedback' }).click();
   const dialog = page.getByRole('dialog', { name: 'Feedback for the app' });
-  await dialog.getByLabel('What should change?').fill('The start screen should keep this note.');
+  const note = dialog.getByLabel('What should change?');
+  await note.click();
+  const before = await page.evaluate(() => ({
+    vibes: (window as unknown as { __homebookVibes: () => number }).__homebookVibes(),
+    nudges: (window as unknown as { __homebookNudges: () => number }).__homebookNudges(),
+  }));
+  await note.pressSequentially('The start screen should keep this note.');
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    for (let step = 0; step < 8; step += 1) viewport.dispatchEvent(new Event('scroll'));
+  });
+  const after = await page.evaluate(() => ({
+    vibes: (window as unknown as { __homebookVibes: () => number }).__homebookVibes(),
+    nudges: (window as unknown as { __homebookNudges: () => number }).__homebookNudges(),
+  }));
+  expect(after.vibes).toBe(before.vibes);
+  expect(after.nudges).toBe(before.nudges);
   await dialog.getByRole('button', { name: 'Send feedback' }).click();
   await expect(dialog.getByText('Sent to the review queue.')).toBeVisible();
   expect(posted).toContain('The start screen should keep this note.');
   expect(posted).toContain('"flow":"account"');
   expect(prefer).not.toContain('return=representation');
-  await dialog.getByRole('link', { name: /Review tickets/ }).click();
+  await expect(dialog.getByRole('link', { name: /open ticket/i })).toHaveCount(0);
+  await page.goto('/homebook-prototype/#/review');
   await expect(page.getByRole('heading', { name: 'Feedback tickets' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sign in to review' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to see tickets' })).toBeVisible();
 });
 
 test('iPhone install steps point at Safari’s own menu', async ({ page }) => {

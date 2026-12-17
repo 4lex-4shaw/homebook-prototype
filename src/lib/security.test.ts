@@ -204,6 +204,20 @@ describe('address claim migration', () => {
   });
 });
 
+describe('own feedback tickets', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261217160000_feedback_own_tickets.sql', import.meta.url), 'utf8');
+
+  it('stamps the signed-in author and lets only that person read the row', () => {
+    expect(sql).toContain('new.submitter_id := auth.uid()');
+    expect(sql).toContain('submitter_id = (select auth.uid())');
+    expect(sql).toContain('tickets_read_own');
+    expect(sql).toContain('events_read_own');
+    expect(sql).toContain('ticket.submitter_id = (select auth.uid())');
+    expect(sql).not.toContain('using (true)');
+    expect(sql).not.toContain('grant select on table public.feedback_tickets to anon');
+  });
+});
+
 describe('address claim follow-up', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261216021311_address_claim_followup.sql', import.meta.url), 'utf8');
 
