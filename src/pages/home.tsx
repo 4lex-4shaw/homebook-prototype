@@ -71,6 +71,7 @@ function OwnHome() {
         signedIn: true,
         role: meta?.role,
         homeId: cachedHomeId,
+        isOwner: meta?.isOwner,
         ownedHomeIds: ownedIds,
       })) return;
       try {

@@ -245,6 +245,43 @@ describe('privacy notes and transfer', () => {
   });
 });
 
+describe('member owner and message checks', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261217200000_member_owner_and_message_checks.sql', import.meta.url), 'utf8');
+
+  it('withholds the recovery key, delete, and transfer from an approved member', () => {
+    expect(sql).toContain('is_owner');
+    expect(sql).toContain('memberships_one_owner');
+    const homes = sql.slice(sql.indexOf('function public.my_homes'), sql.indexOf('function public.member_pull'));
+    expect(homes).toContain('when m.role = \'customer\' and m.is_owner then household.reveal_recovery_key');
+    expect(homes).toContain('else null');
+    const deleted = sql.slice(sql.indexOf('function public.home_delete'), sql.indexOf('function public.list_join_requests'));
+    expect(deleted).toContain('household.caller_is_owner');
+    expect(deleted).toContain("raise exception 'not allowed'");
+    const approve = sql.slice(sql.indexOf('function public.approve_join_request'), sql.indexOf('function public.deny_join_request'));
+    expect(approve).toContain("'customer', false");
+    expect(approve).not.toContain('reveal_recovery_key');
+    expect(sql).toContain('function public.list_home_members');
+    expect(sql).toContain('function public.remove_home_member');
+    const transfer = sql.slice(sql.indexOf('function public.request_home_transfer'), sql.indexOf('function public.my_outgoing_transfers'));
+    expect(transfer).toContain('household.caller_is_owner');
+    expect(transfer).toContain("raise exception 'invalid email'");
+    expect(transfer).toContain("raise exception 'already_owner'");
+    expect(transfer).toContain('household.transfer_email_ok');
+    const outgoing = sql.slice(sql.indexOf('function public.my_outgoing_transfers'), sql.indexOf('function public.cancel_home_transfer'));
+    expect(outgoing).not.toContain('t.from_user = v_uid');
+    expect(outgoing).toContain("t.status = 'pending'");
+  });
+
+  it('refuses a mismatched thread and a whitespace-only message', () => {
+    const post = sql.slice(sql.indexOf('function public.post_home_message'), sql.indexOf('comment on function public.post_home_message'));
+    expect(post).toContain("'thread-' || p_sp_id");
+    expect(post).toContain("raise exception 'thread mismatch'");
+    expect(post).toContain("raise exception 'empty message'");
+    expect(post).toContain('[[:space:]]');
+    expect(sql).toContain('p_role is ignored');
+  });
+});
+
 describe('address claim follow-up', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261216021311_address_claim_followup.sql', import.meta.url), 'utf8');
 

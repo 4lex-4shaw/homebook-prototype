@@ -9,11 +9,14 @@ import { useHousehold } from '../lib/householdContext';
 import {
   approveJoinRequest,
   denyJoinRequest,
+  listHomeMembers,
   listJoinRequests,
   myJoinRequests,
   ownRequestLine,
   quietJoinError,
+  removeHomeMember,
   shouldListJoinRequests,
+  type HomeMember,
   type OwnJoinRequest,
   type OwnerJoinRequest,
 } from '../lib/joinHome';
@@ -21,11 +24,13 @@ import {
 export function JoinRequestsPage() {
   const { demo, leaveHome } = useHousehold();
   const [pending, setPending] = useState<OwnerJoinRequest[]>([]);
+  const [members, setMembers] = useState<HomeMember[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [confirmMember, setConfirmMember] = useState('');
   const homeId = readMeta()?.homeId ?? '';
-  const owner = readMeta()?.role !== 'provider' && Boolean(homeId);
+  const owner = readMeta()?.role !== 'provider' && readMeta()?.isOwner !== false && Boolean(homeId);
 
   const load = () => {
     setError('');
@@ -34,6 +39,7 @@ export function JoinRequestsPage() {
       if (!email) {
         setMine([]);
         setPending([]);
+        setMembers([]);
         return;
       }
       void myJoinRequests()
@@ -58,7 +64,10 @@ export function JoinRequestsPage() {
         setPending([]);
         return;
       }
-      if (!shouldListJoinRequests({ signedIn: true, role: meta?.role, homeId: cachedHomeId, ownedHomeIds: ownedIds })) return;
+      if (!shouldListJoinRequests({ signedIn: true, role: meta?.role, homeId: cachedHomeId, isOwner: meta?.isOwner, ownedHomeIds: ownedIds })) return;
+      void listHomeMembers(cachedHomeId ?? '')
+        .then(setMembers)
+        .catch(() => setMembers([]));
       void listJoinRequests(cachedHomeId ?? '')
         .then(setPending)
         .catch((caught: unknown) => {
@@ -94,7 +103,7 @@ export function JoinRequestsPage() {
       <PageHeader
         kicker="Home"
         title="Address requests"
-        lede="A request does not include a way to open the home. Approve adds that person as a customer."
+        lede="Approve lets them open this home. They cannot see the recovery code, delete the home, or transfer it. You can remove them later."
         back={{ to: '/', label: 'Home' }}
       />
       {error ? <p className="notice">{error}</p> : null}
@@ -113,6 +122,44 @@ export function JoinRequestsPage() {
           </div>
         ))}
       </section>
+      {owner ? (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>People in this home</h2>
+          {members.length === 0 ? <p className="muted">Only you, so far.</p> : null}
+          {members.map((member) => (
+            <div key={member.user_id} className="stack">
+              <strong>{member.email}</strong>
+              <p className="muted" style={{ margin: 0 }}>{member.is_owner ? 'Owner' : 'Can use this home'}</p>
+              {!member.is_owner && confirmMember === member.user_id ? (
+                <div className="cluster">
+                  <p className="notice" style={{ margin: 0 }}>Remove {member.email}? They lose access to this home.</p>
+                  <button
+                    className="btn btn-small btn-danger"
+                    type="button"
+                    disabled={busy === member.user_id}
+                    onClick={() => {
+                      setBusy(member.user_id);
+                      void removeHomeMember(homeId, member.user_id)
+                        .then(load)
+                        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not remove that person.'))
+                        .finally(() => {
+                          setBusy('');
+                          setConfirmMember('');
+                        });
+                    }}
+                  >
+                    Remove access
+                  </button>
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => setConfirmMember('')}>Keep</button>
+                </div>
+              ) : null}
+              {!member.is_owner && confirmMember !== member.user_id ? (
+                <button className="btn btn-small btn-ghost" type="button" onClick={() => setConfirmMember(member.user_id)}>Remove</button>
+              ) : null}
+            </div>
+          ))}
+        </section>
+      ) : null}
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Requests you sent</h2>
         {mine.length === 0 ? <p className="muted">None yet.</p> : null}

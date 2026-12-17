@@ -135,6 +135,8 @@ export interface AccountHome {
   phone?: string | null;
   role: 'customer' | 'provider';
   sp_id?: string | null;
+  /** False for an approved household member. Absent on older responses. */
+  is_owner?: boolean;
   recovery_key: string | null;
 }
 

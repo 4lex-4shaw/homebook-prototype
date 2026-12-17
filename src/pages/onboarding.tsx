@@ -9,7 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { clearHomeCache, readMeta, writeMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
-import { ADDRESS_OWNED_COPY, acceptHomeTransfer, cancelHomeTransfer, myJoinRequests, myOutgoingTransfers, myTransferOffers, ownRequestLine, requestJoinHome, transferHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
+import { ADDRESS_OWNED_COPY, acceptHomeTransfer, cancelHomeTransfer, myJoinRequests, myOutgoingTransfers, myTransferOffers, ownRequestLine, requestJoinHome, transferHome, transferProblem, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
@@ -854,7 +854,11 @@ export function BackupPage() {
       ) : !recoveryKey ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Shared with you</h2>
-          <p className="muted">The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.</p>
+          <p className="muted">
+            {readMeta()?.role === 'provider'
+              ? 'The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.'
+              : 'The recovery code stays with the owner. You can use this home. You cannot delete it or transfer it.'}
+          </p>
         </section>
       ) : null}
       <HomeSwitcher />
@@ -918,7 +922,14 @@ export function BackupPage() {
                   return;
                 }
                 setTransferBusy(true);
-                void transferHome(homeId, transferEmail.trim())
+                void sessionEmail().then((self) => {
+                  const problem = transferProblem(transferEmail, self ?? '');
+                  if (problem) {
+                    setTransferMessage(problem);
+                    setTransferBusy(false);
+                    return;
+                  }
+                  return transferHome(homeId, transferEmail.trim(), self ?? '')
                   .then((sentence) => {
                     setTransferMessage(sentence);
                     setTransferConfirm(false);
@@ -927,6 +938,7 @@ export function BackupPage() {
                   })
                   .catch((caught: unknown) => setTransferMessage(caught instanceof Error ? caught.message : 'Could not transfer the home.'))
                   .finally(() => setTransferBusy(false));
+                });
               }}
             >
               {transferBusy ? 'Sending…' : 'Send transfer request'}
@@ -934,7 +946,20 @@ export function BackupPage() {
             <button className="btn btn-ghost" type="button" onClick={() => setTransferConfirm(false)}>Keep my home</button>
           </div>
         ) : (
-          <button className="btn btn-soft" type="button" disabled={!transferEmail.trim()} onClick={() => setTransferConfirm(true)}>
+          <button
+            className="btn btn-soft"
+            type="button"
+            disabled={!transferEmail.trim()}
+            onClick={() => {
+              const problem = transferProblem(transferEmail);
+              if (problem) {
+                setTransferMessage(problem);
+                return;
+              }
+              setTransferMessage('');
+              setTransferConfirm(true);
+            }}
+          >
             Review transfer
           </button>
         )}

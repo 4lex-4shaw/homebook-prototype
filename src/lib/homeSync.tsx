@@ -8,7 +8,7 @@ import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
-import { HomeRequestError, homeCreate, homePull, homePush, providerPull } from './householdRemote';
+import { HomeRequestError, homeCreate, homePull, homePush, memberPull, providerPull } from './householdRemote';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { useStore } from './store';
@@ -89,7 +89,33 @@ export function HomeSync() {
       do {
         again.current = false;
         const meta = readMeta();
-        if (!meta || (!meta.key && meta.role !== 'provider')) return;
+        if (!meta || (!meta.key && meta.role !== 'provider' && meta.isOwner !== false)) return;
+        if (!meta.key && meta.role !== 'provider' && meta.isOwner === false) {
+          if (!meta.homeId) return;
+          const pulled = await memberPull(meta.homeId);
+          let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
+          next = await absorbMessages(next);
+          next = await deliverPending(next);
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
+            skip.current = true;
+            stateRef.current = next;
+            replaceState(next);
+          }
+          const current = readMeta() ?? meta;
+          const adopted = phoneAfterPull(current, pulled.home);
+          writeMeta({
+            ...current,
+            isOwner: false,
+            name: pulled.home.name,
+            address: pulled.home.address,
+            phone: adopted.phone,
+            profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
+          });
+          setProfile(pulled.home.name, pulled.home.address, adopted.phone);
+          setSync('backed-up');
+          setHomeListen(meta.homeId);
+          continue;
+        }
         if (meta.role === 'provider') {
           if (!meta.homeId) return;
           const pulled = await providerPull(meta.homeId);
