@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
-import { fileToStoredImage, previewObjectUrl } from '../lib/images';
+import { fileToStoredImage, photoOnThisDevice, remotePhotoLine } from '../lib/images';
+import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
 import { googleCalendarUrl, venmoHandleLabel, venmoUrl } from '../lib/links';
 import { handoffBody, shareAudience } from '../lib/homeNotes';
@@ -197,22 +198,18 @@ export function PhotoEditor({
       return;
     }
     const id = uid('img');
-    const preview = previewObjectUrl(file);
-    const temp = { id, src: preview, caption: '' };
     setBusy(true);
     try {
-      if (onChange) onChange([...item.images, temp]);
-      else if (!store.addImage(item.id, temp)) {
-        URL.revokeObjectURL(preview);
-        toast('This note holds up to 6 photos in the demo.');
+      const src = await fileToStoredImage(file);
+      const image = { id, src, caption: '' };
+      if (onChange) {
+        onChange([...item.images, image]);
         return;
       }
-      const src = await fileToStoredImage(file);
-      if (onChange) onChange([...item.images, { ...temp, src }]);
-      else store.setImageSrc(item.id, id, src);
-      window.setTimeout(() => URL.revokeObjectURL(preview), 400);
+      const added = store.addImage(item.id, image);
+      if (added === 'limit') toast('This note holds up to 6 photos in the demo.');
+      else if (added === 'full') toast(STORAGE_FULL_COPY);
     } catch (error) {
-      URL.revokeObjectURL(preview);
       toast(error instanceof Error ? error.message : 'Could not add that photo.');
     } finally {
       setBusy(false);
@@ -221,8 +218,9 @@ export function PhotoEditor({
 
   return (
     <div className="stack">
+      {remotePhotoLine(item.images) ? <p className="notice">{remotePhotoLine(item.images)}</p> : null}
       <div className="photo-grid">
-        {item.images.map((image) => (
+        {item.images.filter((image) => photoOnThisDevice(image.src)).map((image) => (
           <figure className="photo card" key={image.id} style={{ margin: 0 }}>
             <img src={asset(image.src)} alt={image.caption || item.title} />
             <Field label="Annotation">

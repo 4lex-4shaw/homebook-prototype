@@ -172,14 +172,42 @@ export function validateAppointment(input: {
 
 function icsStamp(date: Date): string {
   const pad = (value: number) => `${value}`.padStart(2, '0');
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}00`;
+  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
 }
 
 function icsText(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
 }
 
-export function eventIcs(event: CalendarEvent): string {
+/** RFC 5545 folds a content line at 75 octets. Continuation lines start with a space. */
+export function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  const parts: string[] = [];
+  let chunk = '';
+  let size = 0;
+  let budget = 75;
+  for (const ch of line) {
+    const chSize = encoder.encode(ch).length;
+    if (chunk && size + chSize > budget) {
+      parts.push(chunk);
+      chunk = ch;
+      size = chSize;
+      budget = 74;
+    } else {
+      chunk += ch;
+      size += chSize;
+    }
+  }
+  if (chunk) parts.push(chunk);
+  return parts.map((part, index) => (index === 0 ? part : ` ${part}`)).join('\r\n');
+}
+
+export function icsFilename(title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return `${slug || 'event'}.ics`;
+}
+
+export function eventIcs(event: CalendarEvent, stampedAt = new Date()): string {
   const rule =
     event.recurrence === 'weekly'
       ? 'RRULE:FREQ=WEEKLY'
@@ -188,11 +216,13 @@ export function eventIcs(event: CalendarEvent): string {
         : event.recurrence === 'monthly'
           ? 'RRULE:FREQ=MONTHLY'
           : '';
-  return [
+  const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Homebook//Calendar//EN',
     'BEGIN:VEVENT',
+    `UID:${icsText(event.id)}@homebook`,
+    `DTSTAMP:${icsStamp(stampedAt)}`,
     `DTSTART:${icsStamp(event.start)}`,
     `DTEND:${icsStamp(event.end)}`,
     `SUMMARY:${icsText(event.title)}`,
@@ -201,7 +231,6 @@ export function eventIcs(event: CalendarEvent): string {
     rule,
     'END:VEVENT',
     'END:VCALENDAR',
-  ]
-    .filter(Boolean)
-    .join('\r\n');
+  ].filter(Boolean);
+  return lines.map(foldIcsLine).join('\r\n');
 }

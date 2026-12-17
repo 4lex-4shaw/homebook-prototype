@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appointmentEvents, dateKey, eventIcs, monthGrid, validateAppointment, type CalendarEvent } from './calendar';
+import { appointmentEvents, dateKey, eventIcs, foldIcsLine, icsFilename, monthGrid, validateAppointment, type CalendarEvent } from './calendar';
 import type { Appointment } from './types';
 
 const weekly: Appointment = {
@@ -50,10 +50,46 @@ describe('calendar', () => {
       notes: 'Bring a wrench',
       recurrence: 'none',
     };
-    const ics = eventIcs(event);
+    const stamped = new Date(Date.UTC(2026, 10, 27, 14, 0, 0));
+    const ics = eventIcs(event, stamped);
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain('SUMMARY:Boiler check');
-    expect(ics).toContain('DTSTART:20261127T093000');
+    expect(ics).toContain(`UID:${event.id}@homebook`);
+    expect(ics).toContain('DTSTAMP:20261127T140000Z');
+    expect(ics).toContain(`DTSTART:${utcStamp(event.start)}`);
+    expect(ics).toContain(`DTEND:${utcStamp(event.end)}`);
+    expect(ics).not.toMatch(/DTSTART:\d{8}T\d{6}(?!Z)/);
     expect(ics).toContain('LOCATION:412 West 22nd Street');
+    for (const line of ics.split('\r\n')) {
+      expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    }
+  });
+
+  it('folds a long summary and keeps the download name short', () => {
+    const title = `w${'w'.repeat(399)}`;
+    const event: CalendarEvent = {
+      id: 'e-long',
+      kind: 'appointment',
+      title,
+      start: new Date(Date.UTC(2026, 11, 17, 16, 0, 0)),
+      end: new Date(Date.UTC(2026, 11, 17, 17, 0, 0)),
+      providerId: '',
+      location: '',
+      notes: '',
+      recurrence: 'none',
+    };
+    const ics = eventIcs(event, new Date(Date.UTC(2026, 11, 17, 15, 0, 0)));
+    const summary = ics.split('\r\n').filter((line) => line.startsWith('SUMMARY:') || line.startsWith(' '));
+    expect(summary.length).toBeGreaterThan(1);
+    expect(ics.replace(/\r\n /g, '')).toContain(`SUMMARY:${title}`);
+    expect(foldIcsLine(`SUMMARY:${title}`).split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75)).toBe(true);
+    expect(icsFilename(title).endsWith('.ics')).toBe(true);
+    expect(icsFilename(title).length).toBeLessThanOrEqual(44);
+    expect(icsFilename('   ')).toBe('event.ics');
   });
 });
+
+function utcStamp(date: Date): string {
+  const pad = (value: number) => `${value}`.padStart(2, '0');
+  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
+}
