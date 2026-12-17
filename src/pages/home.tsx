@@ -117,9 +117,9 @@ function OwnHome() {
         <p className="lede">{address || 'Add a person, a note, or a visit.'}</p>
         {phone ? (
           <p className="lede">
-            <a href={telHref(phone)} data-testid="customer-phone-display">{phone}</a>
+            <a className="tap-inline" href={telHref(phone)} data-testid="customer-phone-display">{phone}</a>
             {' · '}
-            <Link to="/backup" data-testid="customer-phone-edit">Edit</Link>
+            <Link className="tap-inline" to="/backup" data-testid="customer-phone-edit">Edit</Link>
           </p>
         ) : null}
         <p data-testid="sync-status">{syncLabel}</p>

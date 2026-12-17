@@ -439,7 +439,7 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
       </Field>
       <div className="cluster">
         {THEME_SUGGESTIONS.map((theme) => (
-          <button type="button" key={theme} className={`chip-button${themes.includes(theme) ? ' chip-on' : ''}`} onClick={() => toggle(theme)}>
+          <button type="button" key={theme} className={`chip-button${themes.includes(theme) ? ' chip-on' : ''}`} aria-pressed={themes.includes(theme)} onClick={() => toggle(theme)}>
             {theme}
           </button>
         ))}

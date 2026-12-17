@@ -142,7 +142,7 @@ export function SpSchedule() {
     <div className="stack-lg">
       <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
       {phone ? null : <CalendarPage providerId={provider.id} />}
-      <div className="week">
+      <div className="week" tabIndex={0} aria-label="Next seven days">
         {days.map((day) => {
           const visits = state.visits
             .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))

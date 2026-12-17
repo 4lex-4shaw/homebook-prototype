@@ -67,7 +67,7 @@ export function KnowledgeList() {
         </section>
       ) : null}
       <div className="cluster">
-        <button type="button" className={`chip-button${category === '' ? ' chip-on' : ''}`} onClick={() => setParams(kind ? { kind } : {})}>
+        <button type="button" className={`chip-button${category === '' ? ' chip-on' : ''}`} aria-pressed={category === ''} onClick={() => setParams(kind ? { kind } : {})}>
           All rooms
         </button>
         {CATEGORIES.map((row) => (
@@ -75,6 +75,7 @@ export function KnowledgeList() {
             type="button"
             key={row.id}
             className={`chip-button${category === row.id ? ' chip-on' : ''}`}
+            aria-pressed={category === row.id}
             onClick={() => setParams({ ...(kind ? { kind } : {}), category: row.id })}
           >
             {row.label}
