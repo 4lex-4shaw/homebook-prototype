@@ -90,6 +90,29 @@ export interface ProviderDraft {
   notes: string;
 }
 
+export function isListedProvider(provider: { removedAt?: string }): boolean {
+  return !provider.removedAt;
+}
+
+export function removeProviderCopy(name: string): string {
+  const who = name.trim() || 'This provider';
+  return `Remove ${who}? They lose access to this home.`;
+}
+
+export const REMOVED_THREAD_COPY = 'This person was removed from this home. The conversation stays here.';
+
+/** A new provider with an email we already removed keeps that id so the old thread stays attached. */
+export function providerIdForSave(
+  providers: { id: string; email?: string; removedAt?: string }[],
+  email: string,
+  draftId?: string,
+): string | undefined {
+  if (draftId) return draftId;
+  const needle = email.trim().toLowerCase();
+  if (!needle) return undefined;
+  return providers.find((provider) => provider.removedAt && (provider.email ?? '').trim().toLowerCase() === needle)?.id;
+}
+
 /** Another active provider in this home already uses the address. Blank emails do not collide. */
 export function duplicateProviderEmail(
   providers: { id: string; name: string; email?: string; removedAt?: string }[],

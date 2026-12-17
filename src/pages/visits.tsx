@@ -9,7 +9,7 @@ import { Field, Modal, PageHeader, copyText, useToast } from '../components/ui';
 import { ALEX_ID, alex, clientById, providerById } from '../data/load';
 import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
-import { telHref } from '../lib/providers';
+import { isListedProvider, telHref } from '../lib/providers';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
@@ -39,7 +39,7 @@ export function VisitsPage() {
       <PageHeader
         kicker="Calendar"
         title={state.persona === 'customer' ? 'Visits' : 'All jobs'}
-        lede={demo ? (state.persona === 'customer' ? 'Upcoming work, and the notes afterward.' : 'Every stop on the sample calendar.') : 'Log a visit. The list starts empty.'}
+        lede={demo ? (state.persona === 'customer' ? 'Upcoming work, and the notes afterward.' : 'Every stop on the sample calendar.') : state.persona === 'customer' ? 'Log a visit. The list starts empty.' : 'Visits shared with you.'}
       />
       {!demo && state.persona === 'customer' ? (
         <form
@@ -80,7 +80,7 @@ export function VisitsPage() {
             <span className="field-label">Provider</span>
             <select value={spId} onChange={(event) => setSpId(event.target.value)}>
               <option value="">Choose</option>
-              {state.providers.map((provider) => (
+              {state.providers.filter(isListedProvider).map((provider) => (
                 <option key={provider.id} value={provider.id}>{provider.name}</option>
               ))}
             </select>

@@ -6,7 +6,7 @@ import { useHousehold } from '../lib/householdContext';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
-import { TRADES, tradeFromKind, type ProviderDraft } from '../lib/providers';
+import { TRADES, removeProviderCopy, tradeFromKind, type ProviderDraft } from '../lib/providers';
 import type { PreferredContact, TradeId } from '../lib/types';
 
 export function ProviderFormPage() {
@@ -17,6 +17,7 @@ export function ProviderFormPage() {
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
     id: existing?.id,
     name: existing?.name ?? '',
@@ -122,16 +123,27 @@ export function ProviderFormPage() {
         </label>
         <FormActions label={isNew ? 'Add provider' : 'Save changes'} />
       </form>
-      {!isNew && existing ? (
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            removeProvider(existing.id);
-            toast('Provider removed');
-            navigate('/providers');
-          }}
-        >
+      {!isNew && existing && confirmRemove ? (
+        <div className="notice stack">
+          <p style={{ margin: 0 }}>{removeProviderCopy(existing.name)}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                removeProvider(existing.id);
+                toast('Provider removed');
+                navigate('/providers');
+              }}
+            >
+              Remove
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmRemove(false)}>Keep</button>
+          </div>
+        </div>
+      ) : null}
+      {!isNew && existing && !confirmRemove ? (
+        <button type="button" className="btn btn-danger" onClick={() => setConfirmRemove(true)}>
           Remove provider
         </button>
       ) : null}

@@ -27,9 +27,9 @@ import type {
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
 import { readMode } from './householdCache';
-import { revokeProviderAccess } from './homeMessages';
+import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
-import { duplicateProviderEmail, validateProvider, type ProviderDraft } from './providers';
+import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
 import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
 
 type Updater = (state: State) => State;
@@ -272,7 +272,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       sendMessage: (threadId, body) => {
         const text = body.trim();
-        if (!text) return null;
+        if (!text || messageLengthProblem(text)) return null;
         const id = uid('msg');
         let saved = false;
         update((current) => {
@@ -847,7 +847,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveProvider: (draft) => {
         const built = validateProvider(draft);
         if (!built.ok) return built;
-        const existing = draft.id ? ref.current.providers.find((provider) => provider.id === draft.id) : undefined;
+        const revivedId = providerIdForSave(ref.current.providers, built.provider.email ?? '', draft.id);
+        const existing = revivedId ? ref.current.providers.find((provider) => provider.id === revivedId) : undefined;
         const duplicate = duplicateProviderEmail(ref.current.providers, built.provider.email ?? '', existing?.id);
         if (duplicate) return { ok: false, reason: `${duplicate.name} already uses that email.` };
         const provider = existing
@@ -864,6 +865,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               preferredContact: built.provider.preferredContact,
               notes: built.provider.notes,
               bio: built.provider.notes || existing.bio,
+              active: true,
+              removedAt: undefined,
             }
           : built.provider;
         const stored = update((current) => ({
@@ -876,9 +879,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return { ok: true, id: provider.id, provider };
       },
       removeProvider: (spId) => {
+        const removedAt = new Date().toISOString();
         update((current) => ({
           ...current,
-          providers: current.providers.filter((provider) => provider.id !== spId),
+          providers: current.providers.map((provider) => (
+            provider.id === spId ? { ...provider, active: false, removedAt } : provider
+          )),
         }));
         void revokeProviderAccess(spId);
       },

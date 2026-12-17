@@ -6,6 +6,8 @@ import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { fileToStoredImage, photoOnThisDevice, remotePhotoLine } from '../lib/images';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
+import { REMOVED_THREAD_COPY } from '../lib/providers';
+import { MESSAGE_LIMIT_COPY, MESSAGE_MAX, messageLengthProblem } from '../lib/homeMessages';
 import { googleCalendarUrl, venmoHandleLabel, venmoUrl } from '../lib/links';
 import { handoffBody, shareAudience } from '../lib/homeNotes';
 import { effective, extractThemes } from '../lib/packet';
@@ -194,7 +196,7 @@ export function PhotoEditor({
   const add = async (file: File | null) => {
     if (!file) return;
     if (item.images.length >= 6) {
-      toast('This note holds up to 6 photos in the demo.');
+      toast('A note holds up to 6 photos.');
       return;
     }
     const id = uid('img');
@@ -207,7 +209,7 @@ export function PhotoEditor({
         return;
       }
       const added = store.addImage(item.id, image);
-      if (added === 'limit') toast('This note holds up to 6 photos in the demo.');
+      if (added === 'limit') toast('A note holds up to 6 photos.');
       else if (added === 'full') toast(STORAGE_FULL_COPY);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Could not add that photo.');
@@ -715,7 +717,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
   const provider = spId ? providerById(spId) : undefined;
   const messages = spId ? conversationFor(state, spId).messages : [];
-  if (!provider) return <p>That person isn’t in this home.</p>;
+  if (!provider) return <p>{REMOVED_THREAD_COPY}</p>;
   if (state.persona === 'provider' && spId !== state.activeSpId) {
     return (
       <div className="notice">
@@ -731,11 +733,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
         <div>
           <h1 className="page-title" style={{ fontSize: 32 }}>{provider.name}</h1>
           <p className="muted" style={{ margin: 0 }}>
-            {kindLabel(provider.kind)} · {provider.active ? 'Active' : 'Past provider'}
+            {kindLabel(provider.kind)} · {provider.removedAt ? 'Removed' : provider.active ? 'Active' : 'Past provider'}
           </p>
         </div>
       </div>
-      {demo ? null : <ThreadAccess provider={provider} />}
+      {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
+      {demo || provider.removedAt ? null : <ThreadAccess provider={provider} />}
       <div className="stack">
         {messages.map((message) => {
           const mine = message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
@@ -764,10 +767,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
         })}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
+      {provider.removedAt ? null : (
       <form
         className="composer"
         onSubmit={(event) => {
           event.preventDefault();
+          const problem = messageLengthProblem(text);
+          if (problem) {
+            toast(problem);
+            return;
+          }
           const message = sendMessage(thread?.id ?? threadId, text);
           if (!message) return;
           setText('');
@@ -782,8 +791,14 @@ export function ThreadView({ threadId }: { threadId: string }) {
         }}
       >
         <Field label={replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}>
-          <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message" />
+          <textarea
+            value={text}
+            maxLength={MESSAGE_MAX}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Write a message"
+          />
         </Field>
+        <p className="faint" style={{ margin: 0 }}>{text.trim().length.toLocaleString('en-US')} / 4,000{text.trim().length > MESSAGE_MAX ? ` · ${MESSAGE_LIMIT_COPY}` : ''}</p>
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
@@ -791,6 +806,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           Send
         </button>
       </form>
+      )}
     </div>
   );
 }

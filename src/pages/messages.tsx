@@ -8,6 +8,7 @@ import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { deliveryWord, markMessagesSeen, messageIsUnread } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
+import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
@@ -15,7 +16,7 @@ export function MessagesPage() {
   const { demo } = useHousehold();
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
-    : [...state.providers].sort((a, b) => {
+    : [...state.providers].filter((provider) => isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0).sort((a, b) => {
         const latest = (id: string) => {
           const { messages } = conversationFor(state, id);
           const last = messages[messages.length - 1];
@@ -39,7 +40,7 @@ export function MessagesPage() {
               <Avatar name={provider.name} color={provider.color} />
               <span>
                 <strong>
-                  {provider.name} · {kindLabel(provider.kind)}
+                  {provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
                 </strong>
                 <span className="muted" style={{ display: 'block' }}>
                   {last ? `${last.body.slice(0, 90)}${last.body.length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}

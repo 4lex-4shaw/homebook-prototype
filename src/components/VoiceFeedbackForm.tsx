@@ -304,7 +304,7 @@ export function VoiceFeedbackForm({
   };
 
   if (state.persona !== 'customer') {
-    return <div className="notice">Switch to Alex to leave a voice note. Providers can play the ones already saved.</div>;
+    return <div className="notice">Only the homeowner can add voice notes. Providers can play the ones already saved.</div>;
   }
 
   return (
@@ -384,7 +384,7 @@ export function VoiceFeedbackForm({
         <span className="field-label">Provider</span>
         <select value={spId} onChange={(event) => setSpId(event.target.value)}>
           <option value="">Choose a provider</option>
-          {state.providers.map((provider) => (
+          {state.providers.filter((provider) => !provider.removedAt).map((provider) => (
             <option key={provider.id} value={provider.id}>
               {provider.name} · {provider.service}
             </option>

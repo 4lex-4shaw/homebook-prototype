@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   blockFromDatabaseError,
   deliveryWord,
+  MESSAGE_LIMIT_COPY,
   explainDatabaseError,
+  messageLengthProblem,
   gateFromRow,
   shouldEmail,
   threadNotice,
@@ -73,6 +75,9 @@ describe('delivery status', () => {
     expect(explainDatabaseError('unexpected boom')).toBe('unexpected boom');
     expect(explainDatabaseError('thread mismatch')).toMatch(/does not match this person/);
     expect(explainDatabaseError('empty message')).toMatch(/Write a message/);
+    expect(explainDatabaseError('invalid message')).toBe(MESSAGE_LIMIT_COPY);
+    expect(messageLengthProblem('a'.repeat(4000))).toBeNull();
+    expect(messageLengthProblem(` ${'a'.repeat(4001)} `)).toBe(MESSAGE_LIMIT_COPY);
     expect(blockFromDatabaseError('claim this home')).toBe('claim');
     expect(blockFromDatabaseError('provider not invited')).toBe('invite');
     expect(gateFromRow({ code: 'invite', email: 'a@b.co', email_error: 'nope', email_sent: false, member: false })).toMatchObject({

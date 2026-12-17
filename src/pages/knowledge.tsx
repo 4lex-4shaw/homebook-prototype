@@ -387,7 +387,7 @@ export function KnowledgeProposals() {
       >
         <span className="chip">{waiting.length} pending</span>
       </PageHeader>
-      {!homeowner ? <div className="notice">Switch to Alex to approve, request changes, or decline. Nothing is published from this side.</div> : null}
+      {!homeowner ? <div className="notice">Only the homeowner can approve, request changes, or decline.</div> : null}
       {waiting.length === 0 ? <p className="empty">Nothing is waiting on you.</p> : null}
       {waiting.map((proposal) => (
         <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
@@ -423,7 +423,7 @@ function ProviderAssignment({
         <button type="button" className={`chip-button${all ? ' chip-on' : ''}`} aria-pressed={all} onClick={() => onChange(['all'])}>
           All providers
         </button>
-        {providers.map((provider) => (
+        {providers.filter((provider) => !provider.removedAt).map((provider) => (
           <button
             key={provider.id}
             type="button"

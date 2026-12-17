@@ -259,7 +259,7 @@ function ShellFrame() {
               </span>
               {state.persona === 'customer' ? <span className="chip">Current</span> : null}
             </button>
-            {state.providers.map((person) => (
+            {state.providers.filter((person) => !person.removedAt).map((person) => (
               <button type="button" className="card person" key={person.id} onClick={() => choose('provider', person.id)}>
                 <Avatar name={person.name} color={person.color} />
                 <span>

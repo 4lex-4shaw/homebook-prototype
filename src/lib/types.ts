@@ -108,6 +108,8 @@ export interface Provider {
   preferredContact?: PreferredContact;
   notes?: string;
   invitedAt?: string;
+  /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
+  removedAt?: string;
   updatedAt?: string;
 }
 
