@@ -104,6 +104,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <strong>{title}</strong>
       </div>
       {mode === 'month' ? (
+        <div className="cal-scroll">
         <div className="cal-month">
           {WEEKDAYS.map((day) => (
             <div key={day} className="cal-dow">{day}</div>
@@ -125,6 +126,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               </button>
             );
           })}
+        </div>
         </div>
       ) : null}
       {mode === 'week' ? (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { feedbackKind, readMuted, shouldPlayFeedback, vibrationPattern } from './feedback';
+import { shareInFlight } from './feedbackRemote';
 
 describe('feedback map', () => {
   it('treats navigation as a light selection and a filled button as success', () => {
@@ -24,5 +25,22 @@ describe('feedback map', () => {
     expect(readMuted({ getItem: () => 'off' })).toBe(true);
     expect(readMuted({ getItem: () => 'on' })).toBe(false);
     expect(readMuted(null)).toBe(false);
+  });
+});
+
+describe('reviewer lookup', () => {
+  it('runs one request when the shell and the feedback button ask together', async () => {
+    let calls = 0;
+    const lookup = shareInFlight(async () => {
+      calls += 1;
+      await Promise.resolve();
+      return 'reviewer';
+    });
+    const [first, second] = await Promise.all([lookup(), lookup()]);
+    expect(calls).toBe(1);
+    expect(first).toBe('reviewer');
+    expect(second).toBe(first);
+    await lookup();
+    expect(calls).toBe(2);
   });
 });

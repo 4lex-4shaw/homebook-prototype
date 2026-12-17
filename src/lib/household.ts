@@ -368,6 +368,34 @@ export function applyProviderView(local: State, remote: RemoteRecord[]): State {
   };
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** True when the local backup differs from the server. updatedAt alone does not count. */
+export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): boolean {
+  const remoteById = new Map(remote.map((row) => [`${row.kind}:${row.id}`, row]));
+  for (const row of local) {
+    const other = remoteById.get(`${row.kind}:${row.id}`);
+    if (!other) return true;
+    if (Boolean(row.deleted_at) !== Boolean(other.deleted_at)) return true;
+    if (row.deleted_at) continue;
+    const localPayload = { ...row.payload };
+    const remotePayload = { ...other.payload };
+    delete localPayload.updatedAt;
+    delete remotePayload.updatedAt;
+    if (stableJson(localPayload) !== stableJson(remotePayload)) return true;
+  }
+  return false;
+}
+
 export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments'>): string {
   const ids = (rows: Stampable[]) => rows.map((row) => `${row.id}:${row.updatedAt ?? ''}`).sort().join('|');
   return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments)].join('~');
