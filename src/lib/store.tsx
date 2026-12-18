@@ -4,7 +4,7 @@ import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
-import { residentLabelNow, stampState } from './household';
+import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { overlapProblem, travelProblem } from './schedule';
 import { formatRange, uid } from './time';
 import type {
@@ -204,7 +204,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return update((current) => {
           const audience =
             item.audienceMode === 'auto' ? classify(item.category, itemText(item)).audience : normalizeAudience(item.audience);
-          const nextItem = { ...item, audience };
+          const nextItem = noteReadyToSave({ ...item, audience });
           const exists = current.items.some((row) => row.id === item.id);
           return {
             ...current,
