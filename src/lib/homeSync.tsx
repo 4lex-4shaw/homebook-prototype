@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, chunkRecords, collectTombstones, homeSignature, mergeHousehold, recordsFromState, recordsNeedPush } from './household';
+import { applyProviderView, collectTombstones, homeSignature, mergeHousehold, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
@@ -171,13 +171,14 @@ export function HomeSync() {
         const now = new Date().toISOString();
         const tombs = readMeta()?.tombstones ?? [];
         const built = recordsFromState(stateRef.current, tombs, now);
+        const stamped = stampPrivacySync(built.records, pulled.records, now);
         const plan = planHomePush({
-          hasLocalChanges: recordsNeedPush(built.records, pulled.records),
+          hasLocalChanges: recordsNeedPush(stamped, pulled.records),
           local: readMeta() ?? latest,
           remote: pulled.home,
         });
         if (plan.push) {
-          for (const chunk of chunkRecords(built.records)) {
+          for (const chunk of privacyPushBatches(stamped)) {
             const current = readMeta() ?? latest;
             const chunkPlan = planHomePush({
               hasLocalChanges: true,

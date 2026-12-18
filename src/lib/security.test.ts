@@ -245,6 +245,36 @@ describe('privacy notes and transfer', () => {
   });
 });
 
+describe('stored secret note scrub', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261218140000_scrub_stored_secret_notes.sql', import.meta.url), 'utf8');
+
+  it('clears pre-fix secret bodies without moving updated_at', () => {
+    expect(sql).toContain('household.note_holds_device_secret');
+    expect(sql).toContain('household.scrub_device_note');
+    expect(sql).toContain('v_existing_at = v_updated');
+    expect(sql).toContain("payload->>'deviceOnly' = 'true'");
+    expect(sql).toContain('coalesce(v_old, 0) + 256');
+    expect(sql).toContain('Leave updated_at alone');
+    const backfill = sql.slice(sql.lastIndexOf('update household.records'), sql.lastIndexOf('update household.stats'));
+    expect(backfill).toContain('set payload = household.scrub_device_note(payload)');
+    expect(backfill).not.toContain('updated_at =');
+    expect(sql).toContain("set search_path = ''");
+    expect(sql).toContain('revoke all on function household.scrub_device_note(jsonb) from public, anon, authenticated');
+    expect(sql).not.toContain('grant execute on function household.note_holds_device_secret');
+  });
+
+  it('hides a stored secret from provider_pull and accepts a same-timestamp scrub', () => {
+    const pull = sql.slice(sql.indexOf('function public.provider_pull'));
+    expect(pull).toContain('household.scrub_device_note(r.payload)');
+    expect(pull).toContain('household.note_holds_device_secret(r.payload)');
+    expect(pull).toContain('grant execute on function public.provider_pull(uuid) to authenticated');
+    const push = sql.slice(sql.indexOf('function public.home_push'), sql.indexOf('comment on function public.home_push'));
+    expect(push).toContain('household.scrub_device_note(v_payload)');
+    expect(push).toContain('A newer row still wins');
+    expect(sql).toContain('grant execute on function public.home_push(text, jsonb, jsonb) to anon, authenticated');
+  });
+});
+
 describe('member owner and message checks', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261217200000_member_owner_and_message_checks.sql', import.meta.url), 'utf8');
 

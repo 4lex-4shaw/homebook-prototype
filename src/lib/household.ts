@@ -232,7 +232,11 @@ export function isDoorCode(item: { category?: string; title?: string; body?: str
   return mentionsDoorSecret(doorCodeText(item));
 }
 
-/** Drop digit runs so a title can sync without the secret. */
+/**
+ * Drop digit runs so a title can sync without the secret.
+ * "Door code" and "Private note" are the finished labels. Checking them again
+ * would turn "Door code" into "Private note" and the backup would never match.
+ */
 export function redactedDoorTitle(title: string): string {
   const cleaned = title
     .replace(/\d{3,8}\s*#/g, '')
@@ -240,21 +244,48 @@ export function redactedDoorTitle(title: string): string {
     .replace(/\b\d{3,8}\b/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (cleaned === 'Door code' || cleaned === 'Private note') return cleaned;
   if (!cleaned) return 'Door code';
   if (mentionsDoorSecret(cleaned)) return 'Private note';
   return cleaned;
 }
 
+/**
+ * A secret stays on the phone. deviceOnly never travels with the words it is
+ * hiding: a storage-full save used to upload the flag and the body together.
+ * Saving a note that no longer reads as a secret drops the stale flag.
+ */
+export function noteReadyToSave(item: KbItem): KbItem {
+  if (!item.deviceOnly || isDoorCode(item)) return item;
+  const { deviceOnly: _stale, ...rest } = item;
+  return rest;
+}
+
 function notePayload(item: KbItem): Record<string, unknown> {
   const images = item.images.map((image) => ({ id: image.id, caption: image.caption, src: '' }));
-  if (!isDoorCode(item)) return { ...item, images };
+  if (!isDoorCode(item) && !item.deviceOnly) return { ...item, images };
   return {
     ...item,
-    title: redactedDoorTitle(item.title),
+    title: isDoorCode(item) ? redactedDoorTitle(item.title) : item.title,
     body: '',
     images: images.map((image) => ({ ...image, caption: '' })),
     deviceOnly: true,
   };
+}
+
+function minimalSecretPayload(item: KbItem, updatedAt: string): Record<string, unknown> {
+  const compact = {
+    id: item.id,
+    title: redactedDoorTitle(item.title),
+    body: '',
+    deviceOnly: true,
+    updatedAt,
+    category: item.category,
+    audience: item.audience,
+    audienceMode: item.audienceMode,
+  };
+  if (payloadBytes(compact) <= RECORD_BYTE_CAP) return compact;
+  return { id: item.id, title: 'Private note', body: '', deviceOnly: true, updatedAt };
 }
 
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
@@ -262,10 +293,15 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   let skippedLarge = false;
   const push = (kind: RecordKind, row: Stampable, payload: Record<string, unknown>) => {
     const updated_at = row.updatedAt || now;
-    const body = { ...payload, id: row.id, updatedAt: updated_at };
+    let body: Record<string, unknown> = { ...payload, id: row.id, updatedAt: updated_at };
     if (payloadBytes(body) > RECORD_BYTE_CAP) {
-      skippedLarge = true;
-      return;
+      if (payload.deviceOnly === true && kind === 'note') {
+        body = minimalSecretPayload(row as KbItem, updated_at);
+      }
+      if (payloadBytes(body) > RECORD_BYTE_CAP) {
+        skippedLarge = true;
+        return;
+      }
     }
     records.push({ kind, id: row.id, payload: body, updated_at, deleted_at: null });
   };
@@ -292,6 +328,65 @@ export function chunkRecords(records: RemoteRecord[], size = 40): RemoteRecord[]
   return chunks;
 }
 
+function isPrivacyScrub(row: RemoteRecord): boolean {
+  return row.kind === 'note' && !row.deleted_at && row.payload.deviceOnly === true && (row.payload.body ?? '') === '';
+}
+
+function payloadShape(row: RemoteRecord): string {
+  const payload = { ...row.payload };
+  delete payload.updatedAt;
+  return stableJson(payload);
+}
+
+function withRecordStamp(row: RemoteRecord, updatedAt: string): RemoteRecord {
+  return { ...row, updated_at: updatedAt, payload: { ...row.payload, updatedAt } };
+}
+
+/** A stamp strictly after the server row, so a same-timestamp scrub is not ignored. */
+function laterStamp(remoteUpdatedAt: string, now: string): string {
+  const remoteTime = Date.parse(remoteUpdatedAt);
+  const nowTime = Date.parse(now);
+  if (Number.isFinite(nowTime) && (!Number.isFinite(remoteTime) || nowTime > remoteTime)) return now;
+  const base = Number.isFinite(remoteTime) ? remoteTime : Date.now();
+  return new Date(base + 1).toISOString();
+}
+
+/**
+ * Pre-fix secret notes share the server's updated_at, and home_push ignores that
+ * write. Bump only the scrub that still differs. A newer server row is left
+ * alone. A server scrub of a note this phone does not treat as secret is pushed
+ * back so a year next to "door" is not stuck blank.
+ */
+export function stampPrivacySync(local: RemoteRecord[], remote: RemoteRecord[], now: string): RemoteRecord[] {
+  const remoteById = new Map(remote.map((row) => [`${row.kind}:${row.id}`, row]));
+  return local.map((row) => {
+    const other = remoteById.get(`${row.kind}:${row.id}`);
+    if (!other || other.deleted_at) return row;
+    const localScrub = isPrivacyScrub(row);
+    const remoteScrub = isPrivacyScrub(other);
+    if (!localScrub && !remoteScrub) return row;
+    if (localScrub === remoteScrub && payloadShape(row) === payloadShape(other)) return row;
+    const remoteTime = Date.parse(other.updated_at);
+    const localTime = Date.parse(row.updated_at);
+    if (Number.isFinite(remoteTime) && Number.isFinite(localTime) && remoteTime > localTime) return row;
+    return withRecordStamp(row, laterStamp(other.updated_at, now));
+  });
+}
+
+/**
+ * Secret scrubs go out first so a later storage-full chunk cannot roll them back.
+ * An empty list still yields one empty batch, so a phone-only save can push the profile.
+ */
+export function privacyPushBatches(records: RemoteRecord[]): RemoteRecord[][] {
+  const scrubs = records.filter(isPrivacyScrub);
+  const rest = records.filter((row) => !isPrivacyScrub(row));
+  const batches = [
+    ...(scrubs.length ? chunkRecords(scrubs) : []),
+    ...(rest.length ? chunkRecords(rest) : []),
+  ];
+  return batches.length ? batches : [[]];
+}
+
 function timeOf(value: string | null | undefined): number {
   const parsed = Date.parse(value ?? '');
   return Number.isFinite(parsed) ? parsed : 0;
@@ -303,8 +398,26 @@ function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
     ...incoming,
     images: images.map((image) => ({ ...image, src: image.src || prev?.images.find((row) => row.id === image.id)?.src || '' })),
   };
-  if (incoming.deviceOnly && prev?.body) return { ...withImages, body: prev.body };
-  return withImages;
+  if (!incoming.deviceOnly || !prev) return withImages;
+  const seen = new Set<string>();
+  const kept = withImages.images.map((image) => {
+    seen.add(image.id);
+    const prior = prev.images.find((row) => row.id === image.id);
+    return {
+      ...image,
+      src: image.src || prior?.src || '',
+      caption: prior?.caption ?? image.caption,
+    };
+  });
+  for (const image of prev.images) {
+    if (!seen.has(image.id)) kept.push(image);
+  }
+  return {
+    ...withImages,
+    title: prev.title,
+    body: prev.body,
+    images: kept,
+  };
 }
 
 export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones: Tombstone[] = []): State {
