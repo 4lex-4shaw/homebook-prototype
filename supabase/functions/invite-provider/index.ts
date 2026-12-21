@@ -3,6 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
 
 const REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/?next=invite';
+// Magic links land on the passwordless helper page. No password setup wall.
 
 interface InviteBody {
   homeId?: string;

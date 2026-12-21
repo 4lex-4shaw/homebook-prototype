@@ -9,6 +9,7 @@ import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
+import { QuickSetupCard } from '../components/QuickSetup';
 import { listAccountHomes, sessionEmail } from '../lib/account';
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
@@ -138,6 +139,7 @@ function OwnHome() {
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
+      <QuickSetupCard demo={false} />
       {askForPhone ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-prompt">
           <h2 style={{ margin: 0 }}>Your phone</h2>
@@ -234,6 +236,7 @@ function DemoHome() {
           <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
       </section>
+      <QuickSetupCard demo />
       <section className="grid-2">
         <div className="stack">
           <h2 style={{ margin: 0 }}>Coming up</h2>

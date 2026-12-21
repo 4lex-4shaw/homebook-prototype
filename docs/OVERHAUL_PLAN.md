@@ -98,7 +98,7 @@ Do **not** apply from this agent. Apply in the Supabase SQL editor or CLI after 
 
 ---
 
-## Phase 2 (next — not in this PR)
+## Phase 2 (this PR)
 
 | File | Action |
 | --- | --- |

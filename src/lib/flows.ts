@@ -66,6 +66,9 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/voice', flow: 'voice-feedback', step: 'compose', screen: 'VoiceRedirect' },
   { path: '/voice/:spId', flow: 'voice-feedback', step: 'compose-for-provider', screen: 'VoiceRedirect' },
   { path: '/yes/:token', flow: 'booking', step: 'provider-yes', screen: 'ConfirmYes' },
+  { path: '/pass/:token', flow: 'handoff', step: 'vendor-pass', screen: 'VendorPassPublicPage' },
+  { path: '/invite/:token', flow: 'account', step: 'magic-invite', screen: 'HelperInvitePage' },
+  { path: '/invite', flow: 'account', step: 'magic-invite-open', screen: 'HelperInvitePage' },
   { path: '*', flow: 'system', step: 'not-found', screen: 'NotFound' },
 ];
 

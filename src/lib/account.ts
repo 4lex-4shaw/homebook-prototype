@@ -133,7 +133,7 @@ export interface AccountHome {
   name: string;
   address: string;
   phone?: string | null;
-  role: 'customer' | 'provider';
+  role: 'customer' | 'provider' | 'co_owner';
   sp_id?: string | null;
   /** False for an approved household member. Absent on older responses. */
   is_owner?: boolean;
@@ -147,6 +147,40 @@ export async function sessionEmail(): Promise<string | null> {
 
 export async function signInAccount(email: string, password: string): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw authFailure(error);
+}
+
+export async function requestEmailOtp(email: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithOtp({
+    email: email.trim(),
+    options: { emailRedirectTo: AUTH_REDIRECT, shouldCreateUser: true },
+  });
+  if (error) throw authFailure(error);
+}
+
+export async function verifyEmailOtp(email: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
+  if (error) throw authFailure(error);
+}
+
+export async function requestPhoneOtp(phone: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithOtp({
+    phone: phone.trim(),
+    options: { shouldCreateUser: true },
+  });
+  if (error) throw authFailure(error);
+}
+
+export async function verifyPhoneOtp(phone: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: token.trim(), type: 'sms' });
+  if (error) throw authFailure(error);
+}
+
+export async function signInWithProvider(provider: 'apple' | 'google'): Promise<void> {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: AUTH_REDIRECT },
+  });
   if (error) throw authFailure(error);
 }
 

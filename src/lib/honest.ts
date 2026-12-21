@@ -54,11 +54,11 @@ export function packetLinkLabel(demo: boolean, homeName: string): string {
 
 export function authLandingHash(next: string | null): string {
   if (next === 'reset') return '#/reset-password';
-  if (next === 'invite') return '#/set-password';
+  if (next === 'invite') return '#/invite';
   return '#/';
 }
 
-/** Keep the invite flag off the address until a password is chosen. */
+/** Invite links land on the passwordless helper page. */
 export function authReturnUrl(input: { pathname: string; search: string; next: string | null }): string {
   const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
   params.delete('code');

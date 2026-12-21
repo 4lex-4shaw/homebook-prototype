@@ -90,10 +90,10 @@ describe('thread and invite copy', () => {
     expect(packetLinkLabel(true, 'Riverside')).toBe('Alex’s packet');
   });
 
-  it('sends an invite link to the set-password page', () => {
-    expect(authLandingHash('invite')).toBe('#/set-password');
+  it('sends an invite link to the passwordless helper page', () => {
+    expect(authLandingHash('invite')).toBe('#/invite');
     expect(authLandingHash('reset')).toBe('#/reset-password');
-    expect(authReturnUrl({ pathname: '/homebook-prototype/', search: '?next=invite&code=abc', next: 'invite' })).toBe('/homebook-prototype/#/set-password');
+    expect(authReturnUrl({ pathname: '/homebook-prototype/', search: '?next=invite&code=abc', next: 'invite' })).toBe('/homebook-prototype/#/invite');
   });
 });
 

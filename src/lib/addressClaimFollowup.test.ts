@@ -95,12 +95,13 @@ describe('address claim follow-up', () => {
   it('keeps the home until the recipient accepts, and still notices when it later leaves the account', () => {
     expect(TRANSFERRED_COPY).toBe('You transferred this home.');
     const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
+    const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
     expect(backup).toContain('Send transfer request');
     expect(backup).toContain('Cancel transfer');
-    expect(backup).toContain('acceptHomeTransfer');
+    expect(welcome).toContain('acceptHomeTransfer');
     expect(backup).not.toContain('leaveHome(TRANSFERRED_COPY)');
-    expect(backup).toContain('ownRequestLine');
-    expect(backup).toContain('data-testid="home-notice"');
+    expect(welcome).toContain('ownRequestLine');
+    expect(welcome).toContain('data-testid="home-notice"');
     expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: ['home-1'], currentIds: [] })).toBe(true);
     expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: [], currentIds: [] })).toBe(false);
     expect(droppedCachedHome({ cachedHomeId: 'home-1', seenIds: ['home-1'], currentIds: ['home-1'] })).toBe(false);

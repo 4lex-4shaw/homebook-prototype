@@ -7,6 +7,7 @@ import { helperSeesVault } from '../lib/permissions';
 import { demoVault } from '../lib/vault';
 import { useStore } from '../lib/store';
 import { CATEGORIES } from '../lib/types';
+import { VendorPassManager } from './vendorPass';
 
 export function HouseHome() {
   const { state } = useStore();
@@ -83,6 +84,8 @@ export function HouseHome() {
         ))}
         {rooms.length === 0 ? <p className="empty">No notes yet.</p> : null}
       </section>
+
+      {state.persona !== 'provider' ? <VendorPassManager /> : null}
 
       <section className="card stack">
         <div className="split">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ThemeList, VisitSummary } from '../components/blocks';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
@@ -20,17 +20,32 @@ import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
+import { MagicInviteSheet } from '../components/MagicInviteSheet';
+import { CoOwnerPanel } from '../components/CoOwnerPanel';
+import { VendorPassManager } from './vendorPass';
 
 export function ProvidersPage() {
   const { state } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name, address } = useHousehold();
+  const [params, setParams] = useSearchParams();
+  const inviteOpen = params.get('invite') === '1';
   return (
     <div className="stack-lg">
       <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.filter(isListedProvider).length ? `${state.providers.filter(isListedProvider).length} ${state.providers.filter(isListedProvider).length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
         {state.persona === 'customer' ? (
-          <Link className="btn" to="/providers/new">Add a provider</Link>
+          <button className="btn" type="button" onClick={() => setParams({ invite: '1' })}>Invite helper</button>
         ) : null}
       </PageHeader>
+      {state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
+      {state.persona === 'customer' ? <VendorPassManager /> : null}
+      {inviteOpen && state.persona === 'customer' ? (
+        <MagicInviteSheet
+          homeName={name || (demo ? 'Chelsea apartment' : 'Home')}
+          address={address}
+          onClose={() => setParams({})}
+          onSent={() => undefined}
+        />
+      ) : null}
       {!demo ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>My home</h2>

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('voice capture stays inline on a new house note', async ({ page }) => {
   await page.goto('/homebook-prototype/');
-  await page.getByRole('button', { name: 'Try the demo' }).click();
+  await page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' }).click();
   await page.goto('/homebook-prototype/#/knowledge/new');
   await expect(page.getByLabel('Title')).toBeVisible();
   await expect(page.getByTestId('visible-to')).toBeVisible();

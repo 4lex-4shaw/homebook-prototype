@@ -8,7 +8,7 @@ import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
-import { HomeRequestError, homeCreate, homePull, homePush, memberPull, providerPull } from './householdRemote';
+import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { useStore } from './store';
@@ -88,8 +88,8 @@ export function HomeSync() {
       do {
         again.current = false;
         const meta = readMeta();
-        if (!meta || (!meta.key && meta.role !== 'provider' && meta.isOwner !== false)) return;
-        if (!meta.key && meta.role !== 'provider' && meta.isOwner === false) {
+        if (!meta || (!meta.key && meta.role !== 'provider' && meta.role !== 'co_owner' && meta.isOwner !== false)) return;
+        if (!meta.key && meta.role !== 'provider' && (meta.role === 'co_owner' || meta.isOwner === false)) {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
@@ -101,6 +101,20 @@ export function HomeSync() {
             replaceState(next);
           }
           const current = readMeta() ?? meta;
+          if (current.role === 'co_owner' || current.coOwner) {
+            const now = new Date().toISOString();
+            const tombs = current.tombstones ?? [];
+            const built = recordsFromState(stateRef.current, tombs, now);
+            if (recordsNeedPush(built.records, pulled.records)) {
+              await memberPush(meta.homeId, built.records, {
+                name: current.name,
+                address: current.address,
+                phone: current.phone,
+                updated_at: current.profileUpdatedAt || now,
+              });
+              forgetTombstones(tombs);
+            }
+          }
           const adopted = phoneAfterPull(current, pulled.home);
           writeMeta({
             ...current,
