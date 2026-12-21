@@ -135,7 +135,7 @@ function OwnHome() {
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
           <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
@@ -241,7 +241,7 @@ function DemoHome() {
           {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
           <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
