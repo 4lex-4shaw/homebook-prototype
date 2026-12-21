@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { isCoOwnerInvite, magicInviteCall } from '../../supabase/functions/magic-invite/plan';
+
+describe('co-owner magic invite', () => {
+  it('calls invite_co_owner and still sends mail for an email address', () => {
+    expect(isCoOwnerInvite({ role: 'co_owner', contact: 'jamie@example.com' })).toBe(true);
+    expect(isCoOwnerInvite({ kind: 'co-owner', contact: 'jamie@example.com' })).toBe(true);
+    expect(magicInviteCall({
+      homeId: 'home-1',
+      helperName: 'Jamie Chen',
+      role: 'co_owner',
+      kind: 'co_owner',
+      contact: 'jamie@example.com',
+    })).toEqual({
+      rpc: 'invite_co_owner',
+      args: {
+        p_home_id: 'home-1',
+        p_email: 'jamie@example.com',
+        p_name: 'Jamie Chen',
+      },
+    });
+    const source = readFileSync(new URL('../../supabase/functions/magic-invite/index.ts', import.meta.url), 'utf8');
+    expect(source).toContain('inviteUserByEmail');
+    expect(source).toContain('signInWithOtp');
+    expect(source).toContain('emailed');
+    expect(source).toContain('isCoOwnerInvite');
+  });
+});
+
+describe('my_homes volatility', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261221220000_my_homes_volatile.sql', import.meta.url), 'utf8');
+
+  it('alters my_homes to volatile and leaves read-only stable RPCs alone', () => {
+    expect(sql.toLowerCase()).toContain('alter function public.my_homes() volatile');
+    expect(sql).toContain('hit_limit');
+    expect(sql).toContain('public.open_magic_invite');
+    expect(sql).toContain('public.peek_magic_invite');
+    expect(sql).toContain('public.open_vendor_pass');
+    expect(sql).not.toMatch(/alter function public\.open_magic_invite/i);
+  });
+});
+
+describe('invite URL wrapping', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+
+  it('wraps long invite and pass URLs inside the modal', () => {
+    const block = css.slice(css.indexOf('.invite-url-text'), css.indexOf('.invite-url-text') + 240);
+    expect(block).toContain('overflow-wrap: anywhere');
+    expect(block).toContain('word-break: break-word');
+    const sheet = readFileSync(new URL('../components/MagicInviteSheet.tsx', import.meta.url), 'utf8');
+    const coOwner = readFileSync(new URL('../components/CoOwnerPanel.tsx', import.meta.url), 'utf8');
+    const pass = readFileSync(new URL('../pages/vendorPass.tsx', import.meta.url), 'utf8');
+    expect(sheet).toContain('invite-url-text');
+    expect(coOwner).toContain('invite-url-text');
+    expect(coOwner).toContain('Email sent to');
+    expect(pass).toContain('invite-url-text');
+  });
+});

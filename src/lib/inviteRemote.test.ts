@@ -16,7 +16,7 @@ vi.mock('./householdCache', () => ({
   readMeta: () => ({ homeId: 'home-1', key: 'k', name: 'Chelsea apartment', address: '412 West 22nd Street', phone: '', profileUpdatedAt: '', tombstones: [] }),
 }));
 
-import { createLiveMagicInvite, lookupMagicInvite } from './inviteRemote';
+import { createLiveMagicInvite, inviteLiveCoOwner, lookupMagicInvite } from './inviteRemote';
 import { findMagicInvite } from './magicInvite';
 
 function memoryStorage() {
@@ -118,5 +118,36 @@ describe('live magic invites', () => {
     expect(invite?.helperName).toBe('Maria Alvarez');
     expect(invite?.contact).toBe('maria@example.com');
     expect(findMagicInvite('cross-device-token')?.homeName).toBe('Chelsea apartment');
+  });
+
+  it('sends a co-owner email through magic-invite instead of the raw invite_co_owner RPC', async () => {
+    invoke.mockResolvedValue({
+      data: {
+        ok: true,
+        emailed: true,
+        token: 'co-token',
+        url: 'https://example.test/#/invite/co-token',
+      },
+      error: null,
+    });
+    const result = await inviteLiveCoOwner({ name: 'Jamie Chen', contact: ' Jamie@Example.com ' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledWith('magic-invite', {
+      body: {
+        homeId: 'home-1',
+        helperName: 'Jamie Chen',
+        name: 'Jamie Chen',
+        role: 'co_owner',
+        kind: 'co_owner',
+        language: 'en',
+        contact: 'Jamie@Example.com',
+      },
+    });
+    expect(result).toMatchObject({
+      token: 'co-token',
+      url: 'https://example.test/#/invite/co-token',
+      emailed: true,
+      emailError: '',
+    });
   });
 });

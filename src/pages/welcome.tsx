@@ -22,6 +22,7 @@ import { useHousehold } from '../lib/householdContext';
 import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
 import { formatPostalAddress } from '../lib/address';
 import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress, nextOnboardingStep, oneStepHomeProblem, otpProblem } from '../lib/onboarding';
+import { MAGIC_LINK_COPY, OTP_ALTERNATE_LABEL } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
@@ -34,6 +35,7 @@ export function Onboarding() {
   const [contact, setContact] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>('welcome');
+  const [showCode, setShowCode] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [address, setAddress] = useState('');
@@ -138,7 +140,7 @@ export function Onboarding() {
           <p className="lede">
             {signedIn
               ? 'One address is enough. You can add notes after you land on Today.'
-              : 'A code by email or phone. No password to invent.'}
+              : 'A sign-in link by email, or a code by phone. No password to invent.'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -164,6 +166,8 @@ export function Onboarding() {
             onSubmit={(event) => {
               event.preventDefault();
               setError('');
+              const kind = contactKind(contact);
+              if (step === 'code' && kind === 'email' && !showCode) return;
               setNotice('');
               if (step === 'code') {
                 const problem = otpProblem(code);
@@ -171,7 +175,6 @@ export function Onboarding() {
                   setError(problem);
                   return;
                 }
-                const kind = contactKind(contact);
                 setBusy(true);
                 const verify = kind === 'phone' ? verifyPhoneOtp(contact, code) : verifyEmailOtp(contact, code);
                 void verify
@@ -179,7 +182,6 @@ export function Onboarding() {
                   .finally(() => setBusy(false));
                 return;
               }
-              const kind = contactKind(contact);
               if (!kind) {
                 setError('Use an email or a phone number.');
                 return;
@@ -189,7 +191,8 @@ export function Onboarding() {
               void send
                 .then(() => {
                   setStep('code');
-                  setNotice(kind === 'phone' ? 'Check your texts for the code.' : 'Check your email for the code.');
+                  setShowCode(kind === 'phone');
+                  setNotice(kind === 'phone' ? 'Check your texts for the code.' : MAGIC_LINK_COPY);
                 })
                 .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a code.'))
                 .finally(() => setBusy(false));
@@ -204,15 +207,22 @@ export function Onboarding() {
                 inputMode="email"
               />
             </label>
-            {step === 'code' || current === 'code' ? (
+            {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
+            {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
               <label className="field">
                 <span className="field-label">6-digit code</span>
-                <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" />
+                <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" data-testid="email-otp-code" />
               </label>
             ) : null}
+            {step === 'code' && contactKind(contact) === 'email' && !showCode ? (
+              <button className="btn btn-ghost" type="button" data-testid="show-email-code" onClick={() => setShowCode(true)}>
+                {OTP_ALTERNATE_LABEL}
+              </button>
+            ) : null}
             {error ? <p className="notice">{error}</p> : null}
-            {notice ? <p className="notice">{notice}</p> : null}
-            <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send code')} />
+            {step === 'code' && contactKind(contact) === 'email' && !showCode ? null : (
+              <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send code')} />
+            )}
             <div className="cluster">
               <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void signInWithProvider('apple').catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Apple sign-in did not start.'))}>
                 Apple

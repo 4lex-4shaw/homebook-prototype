@@ -176,19 +176,32 @@ export async function revokeLiveVendorPass(passId: string): Promise<void> {
   if (revoked.error) throw new Error(revoked.error.message);
 }
 
-export async function inviteLiveCoOwner(input: { name: string; contact: string }): Promise<{ token: string; url: string }> {
+export async function inviteLiveCoOwner(input: { name: string; contact: string }): Promise<{ token: string; url: string; emailed: boolean; emailError: string }> {
   const homeId = await signedInHomeId();
-  const created = await supabase.rpc('invite_co_owner', {
-    p_home_id: homeId,
-    p_email: input.contact,
-    p_name: input.name,
+  const contact = input.contact.trim();
+  const result = await supabase.functions.invoke('magic-invite', {
+    body: {
+      homeId,
+      helperName: input.name,
+      name: input.name,
+      role: 'co_owner',
+      kind: 'co_owner',
+      language: 'en',
+      contact,
+    },
   });
-  const row = asRecord(created.data);
-  const token = text(row?.token);
-  if (created.error || !token) {
-    throw new Error(created.error?.message || 'The co-owner invite could not be saved.');
+  const payload = asRecord(result.data);
+  const token = text(payload?.token);
+  if (!payload || payload.ok !== true || !token) {
+    const message = text(payload?.error) || result.error?.message || 'The co-owner invite could not be saved.';
+    throw new Error(message);
   }
-  return { token, url: inviteUrl(token) };
+  return {
+    token,
+    url: text(payload.url) || inviteUrl(token),
+    emailed: payload.emailed === true,
+    emailError: text(payload.emailError),
+  };
 }
 
 export async function acceptLiveCoOwner(token: string): Promise<void> {

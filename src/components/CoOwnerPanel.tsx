@@ -15,6 +15,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
   const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
 
   return (
@@ -42,23 +43,34 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           }
           setBusy(true);
           setError('');
-          const finish = (url: string, noticeContact: string) => {
+          const finish = (url: string, noticeContact: string, line: string) => {
             setRows(demo ? [...demoCoOwners(), ...readCoOwners()] : readCoOwners());
             setShare({
               contact: noticeContact,
               url,
               text: `${name.trim()}, ${homeName || 'this home'} invited you to share Homebook as a co-owner.`,
             });
+            setNotice(line);
             setName('');
             setContact('');
           };
           if (demo) {
-            finish(inviteUrl(`demo-co-${local.id}`), local.contact);
+            finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.');
             setBusy(false);
             return;
           }
           void inviteLiveCoOwner({ name: local.name, contact: local.contact })
-            .then((live) => finish(live.url, local.contact))
+            .then((live) => {
+              const email = channel === 'email' || local.contact.includes('@');
+              const line = !email
+                ? 'Invite saved. Text the link, or copy it if Messages does not open.'
+                : live.emailed
+                  ? `Email sent to ${local.contact.trim()}`
+                  : live.emailError
+                    ? `Invite saved. Email did not send: ${live.emailError}`
+                    : 'Invite saved. Copy the link or open Mail to send it.';
+              finish(live.url, local.contact, line);
+            })
             .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.'))
             .finally(() => setBusy(false));
         }}
@@ -82,8 +94,8 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       </form>
       {share ? (
         <div className="stack" data-testid="co-owner-share">
-          {demo ? <p className="notice">Demo invite stays on this phone. Sign in to send a live co-owner link.</p> : <p className="notice">Co-owner invite saved. Send the link by text or email.</p>}
-          <p className="muted" style={{ margin: 0 }}>{share.url}</p>
+          {notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
+          <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
           <ShareActions contact={share.contact} subject="Homebook co-owner invite" text={share.text} url={share.url} />
         </div>
       ) : null}

@@ -71,6 +71,17 @@ test('email invite path offers mail and copy fallback', async ({ page }, testInf
   await expect(page.getByTestId('invite-email-ready')).toBeVisible();
   await expect(page.getByTestId('share-email')).toHaveText('Open in Mail');
   await expect(page.getByTestId('share-copy')).toHaveText('Copy link');
+  const url = page.getByTestId('invite-url-text');
+  await expect(url).toBeVisible();
+  const fit = await url.evaluate((node) => {
+    const modal = node.closest('.modal');
+    return {
+      text: node.scrollWidth <= node.clientWidth,
+      modal: modal ? modal.scrollWidth <= modal.clientWidth : false,
+    };
+  });
+  expect(fit.text).toBe(true);
+  expect(fit.modal).toBe(true);
   await page.getByTestId('share-copy').click();
   await expect(page.getByTestId('share-copy')).toHaveText('Copied!');
   if (testInfo.project.name.includes('iphone')) {
