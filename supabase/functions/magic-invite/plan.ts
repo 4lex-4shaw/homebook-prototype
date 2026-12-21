@@ -1,4 +1,5 @@
-// Pure planning and Twilio SMS dispatch for the magic-invite function.
+// Pure planning and SMS dispatch for the magic-invite function.
+// Pingram is the default provider; Twilio stays available as a fallback.
 // No Deno.serve or service-role access, so unit tests can import this file.
 
 export interface MagicInviteRequest {
@@ -99,10 +100,35 @@ export interface TwilioEnv {
   fromNumber: string;
 }
 
+export type SmsProviderName = 'pingram' | 'twilio';
+
+export interface SmsEnv {
+  provider: string;
+  pingramApiKey: string;
+  twilio: TwilioEnv | null;
+}
+
 export interface SmsDelivery {
   texted: boolean;
-  sms_sid?: string;
+  sms_provider?: SmsProviderName;
+  sms_sid?: string | null;
   sms_error?: string;
+}
+
+export function readSmsEnv(get: (key: string) => string | undefined): SmsEnv {
+  return {
+    provider: (get('SMS_PROVIDER') ?? '').trim().toLowerCase(),
+    pingramApiKey: (get('PINGRAM_API_KEY') ?? '').trim(),
+    twilio: readTwilioEnv(get),
+  };
+}
+
+/** SMS_PROVIDER wins when it is pingram or twilio. Otherwise prefer Pingram, then Twilio. */
+export function selectSmsProvider(env: SmsEnv): SmsProviderName | null {
+  if (env.provider === 'pingram' || env.provider === 'twilio') return env.provider;
+  if (env.pingramApiKey) return 'pingram';
+  if (env.twilio) return 'twilio';
+  return null;
 }
 
 export function readTwilioEnv(get: (key: string) => string | undefined): TwilioEnv | null {
@@ -161,24 +187,80 @@ export async function sendTwilioSms(input: {
   }
 }
 
-/** Send an invite SMS when Twilio is configured. Invite creation still succeeds if the text fails. */
+export function readablePingramError(status: number, payload: unknown): string {
+  const row = payload && typeof payload === 'object' ? payload as { message?: unknown; error?: unknown } : {};
+  const message = typeof row.message === 'string' ? row.message.trim() : typeof row.error === 'string' ? row.error.trim() : '';
+  if (message) return shorten(message);
+  if (status) return `Pingram returned ${status}.`;
+  return 'Pingram could not send the text.';
+}
+
+export async function sendPingramSms(input: {
+  apiKey: string;
+  to: string;
+  message: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; sid: string | null } | { ok: false; error: string }> {
+  if (!input.apiKey) return { ok: false, error: 'PINGRAM_API_KEY is not set.' };
+  const fetchImpl = input.fetchImpl ?? fetch;
+  try {
+    const response = await fetchImpl('https://api.pingram.io/sms', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${input.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'homebook_invite',
+        to: input.to,
+        message: input.message,
+      }),
+    });
+    const payload = await response.json().catch(() => null) as { trackingId?: unknown } | null;
+    if (response.ok) {
+      const sid = payload && typeof payload.trackingId === 'string' ? payload.trackingId : null;
+      return { ok: true, sid };
+    }
+    return { ok: false, error: readablePingramError(response.status, payload) };
+  } catch {
+    return { ok: false, error: 'The text could not reach Pingram.' };
+  }
+}
+
+/** Send an invite SMS with Pingram or Twilio. Invite creation still succeeds if the text fails. */
 export async function deliverInviteSms(input: {
   body: MagicInviteRequest;
   homeName: string;
   inviteUrl: string;
-  env: TwilioEnv | null;
+  env: SmsEnv | null;
   fetchImpl?: typeof fetch;
 }): Promise<SmsDelivery> {
   if (!isSmsInvite(input.body)) return { texted: false };
   if (!input.env) return { texted: false };
+  const provider = selectSmsProvider(input.env);
+  if (!provider) return { texted: false };
   const to = normalizeE164(input.body.contact ?? '');
-  if (!to) return { texted: false, sms_error: 'That phone number could not be used for a text.' };
+  if (!to) return { texted: false, sms_provider: provider, sms_error: 'That phone number could not be used for a text.' };
+  const message = inviteSmsBody(input.homeName, input.inviteUrl);
+  if (provider === 'pingram') {
+    const sent = await sendPingramSms({
+      apiKey: input.env.pingramApiKey,
+      to,
+      message,
+      fetchImpl: input.fetchImpl,
+    });
+    if (sent.ok) return { texted: true, sms_provider: 'pingram', sms_sid: sent.sid };
+    return { texted: false, sms_provider: 'pingram', sms_error: sent.error };
+  }
+  if (!input.env.twilio) {
+    return { texted: false, sms_provider: 'twilio', sms_error: 'Twilio is not configured.' };
+  }
   const sent = await sendTwilioSms({
-    env: input.env,
+    env: input.env.twilio,
     to,
-    body: inviteSmsBody(input.homeName, input.inviteUrl),
+    body: message,
     fetchImpl: input.fetchImpl,
   });
-  if (sent.ok) return { texted: true, sms_sid: sent.sid };
-  return { texted: false, sms_error: sent.error };
+  if (sent.ok) return { texted: true, sms_provider: 'twilio', sms_sid: sent.sid };
+  return { texted: false, sms_provider: 'twilio', sms_error: sent.error };
 }
