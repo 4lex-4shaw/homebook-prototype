@@ -26,6 +26,7 @@ import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
+import { liveVisitLabel } from '../lib/visitLive';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -227,6 +228,8 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 }
 
 function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; providerName: string; onEdit: () => void }) {
+  const { state } = useStore();
+  const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === event.id.split('::')[0]) : undefined;
   const download = () => {
     const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
@@ -240,7 +243,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.waiting ? 'Waiting on confirmation' : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}

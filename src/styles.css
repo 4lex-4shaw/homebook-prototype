@@ -322,14 +322,14 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .avatar.lg { width: 56px; height: 56px; font-size: 18px; }
 
-.bubble { max-width: min(100%, 520px); min-width: 0; padding: 10px 12px; border-radius: 16px; background: white; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.bubble { max-width: min(100%, 520px); min-width: 0; padding: 10px 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .bubble.mine { margin-left: auto; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .bubble .meta { display: block; margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--faint); }
 .bubble time { white-space: nowrap; }
 .bubble.mine .meta { color: rgba(246, 241, 231, 0.75); }
 .composer { display: grid; gap: 8px; }
 .hint { margin: 0; color: var(--accent); font-size: 14px; }
-.offer, .proposal { border: 1px dashed #c9b89a; background: #fffaf2; border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+.offer, .proposal { border: 1px dashed var(--line); background: var(--bg-deep); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
 .proposal.accepted { border-style: solid; background: var(--accent-soft); }
 
 .notice { padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); }
@@ -701,3 +701,20 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   font-size: 15px;
 }
 .status-banner { display: flex; gap: 10px; align-items: center; }
+.waveform { display: inline-flex; align-items: flex-end; gap: 3px; min-height: 28px; }
+.waveform i { display: block; width: 4px; border-radius: 99px; background: currentColor; opacity: 0.85; }
+.waveform.is-live i { background: var(--clay); }
+.voice-bubble, .photo-bubble, .chat-card { display: grid; gap: 6px; }
+.photo-bubble img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; background: var(--bg-deep); }
+.markup-canvas { width: 100%; border-radius: 14px; touch-action: none; background: var(--bg-deep); }
+.task-row {
+  display: flex; gap: 10px; align-items: center; width: 100%;
+  min-height: 48px; padding: 0 12px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--card); text-align: left;
+}
+.task-row.is-done { background: var(--ok-soft); color: var(--ok); }
+.queue-row { padding-top: 8px; border-top: 1px solid var(--line); }
+.composer-tools { justify-content: flex-start; }
+.reaction-row { margin-top: -4px; }
+.pay-sheet { padding-top: 4px; }
+.bubble.mine .waveform i { background: var(--accent-ink); }

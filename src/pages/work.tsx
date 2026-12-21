@@ -16,6 +16,10 @@ import { useHousehold } from '../lib/householdContext';
 import { addDays, formatRange, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { URBAN_KMH } from '../lib/travel';
 import { kindLabel } from '../lib/types';
+import { RestockSheet } from '../components/RestockSheet';
+import { ReimbursePanel } from '../components/ReimbursePanel';
+import { PayHandoff } from '../components/PayHandoff';
+import { liveVisitLabel } from '../lib/visitLive';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -42,6 +46,7 @@ export function SpToday() {
   const { name, address } = useHousehold();
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
+  const [flagOpen, setFlagOpen] = useState(false);
   if (!provider) return <PageHeader title="Pick a provider" />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))
@@ -92,6 +97,11 @@ export function SpToday() {
           </div>
         </section>
       ) : null}
+      <div className="cluster" data-testid="helper-flags">
+        <button type="button" className="btn btn-soft" onClick={() => setFlagOpen(true)}>Running low</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
+      </div>
+      {flagOpen ? <RestockSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}
@@ -108,7 +118,7 @@ export function SpToday() {
                       {formatTime(visit.start)}–{formatTime(visit.end)} · {client.name}
                     </strong>
                     <span className="muted" style={{ display: 'block' }}>
-                      {client.address} · {client.neighborhood} · {money(visit.amount)}
+                      {client.address} · {client.neighborhood} · {money(visit.amount)} · {liveVisitLabel(visit)}
                     </span>
                   </span>
                 </Link>
@@ -168,7 +178,7 @@ export function SpSchedule() {
                 return (
                   <Link key={visit.id} to={`/visits/${visit.id}`} className="slot">
                     <div>{formatTime(visit.start)}</div>
-                    <div className="faint">{client?.shortName}</div>
+                    <div className="faint">{client?.shortName} · {liveVisitLabel(visit)}</div>
                   </Link>
                 );
               })}
@@ -280,6 +290,25 @@ export function SpPayments() {
         title={provider ? `${provider.name.split(' ')[0]}’s payments` : 'Payments'}
         lede="Open balances, receipt notes, and settlement."
       />
+      <ReimbursePanel />
+      {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
+        <section className="stack" data-testid="pay-history">
+          <h2 style={{ margin: 0 }}>History</h2>
+          {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).map((row) => (
+            <div key={row.id} className="card split">
+              <span>{row.memo}</span>
+              <span>{money(row.amount)} · {row.status === 'paid' ? 'Paid' : 'Open'}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {provider ? (
+        <PayHandoff
+          handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash || provider.phone }}
+          amount={unpaid[0]?.amount ?? 0}
+          memo={`Homebook · ${provider.service}`}
+        />
+      ) : null}
       <section className="stack">
         <h2 style={{ margin: 0 }}>Open</h2>
         {unpaid.map((visit) => (

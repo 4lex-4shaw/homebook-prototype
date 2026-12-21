@@ -67,6 +67,7 @@ export function messageIsUnread(message: Message, viewer: Message['from']): bool
 }
 
 export function deliveryWord(message: Message, homeMode: boolean, viewer?: Message['from']): string {
+  if (viewer && message.from === viewer && message.seenAt) return 'Seen';
   if (!homeMode || message.id.startsWith('sent-')) return '';
   if (message.pending !== false) return 'Only on this device';
   if (viewer && message.from !== viewer) return '';

@@ -23,6 +23,7 @@ import { kindLabel } from '../lib/types';
 import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { VendorPassManager } from './vendorPass';
+import { ReimbursePanel } from '../components/ReimbursePanel';
 
 export function ProvidersPage() {
   const { state } = useStore();
@@ -37,6 +38,7 @@ export function ProvidersPage() {
         ) : null}
       </PageHeader>
       {state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
+      {state.persona === 'customer' ? <ReimbursePanel /> : null}
       {state.persona === 'customer' ? <VendorPassManager /> : null}
       {inviteOpen && state.persona === 'customer' ? (
         <MagicInviteSheet

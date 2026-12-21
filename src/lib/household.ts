@@ -429,7 +429,7 @@ function mergeKind<T extends Stampable>(
 
 /** Drop the owner's private notes and pay details before a provider's screen can show them. */
 export function providerVisibleToMember(provider: Provider): Provider {
-  return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '' };
+  return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '', appleCash: '' };
 }
 
 /** A provider view replaces the household lists with the rows the server allows. */

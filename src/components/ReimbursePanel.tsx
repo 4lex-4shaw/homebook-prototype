@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { capturePhoto } from '../lib/native';
+import { cacheMedia, mediaSrc } from '../lib/media';
+import { writeMediaFile } from '../lib/native/filesystem';
+import { statusLabel, visibleReimbursements } from '../lib/pay';
+import { useStore } from '../lib/store';
+import { uid } from '../lib/time';
+import { money } from '../lib/time';
+import { PayHandoff } from './PayHandoff';
+import { providerById } from '../data/load';
+
+export function ReimbursePanel() {
+  const { state, submitReimbursement, reviewReimbursement } = useStore();
+  const [amount, setAmount] = useState('12.40');
+  const [note, setNote] = useState('');
+  const rows = visibleReimbursements(state);
+  const helper = state.persona === 'provider';
+
+  return (
+    <section className="card stack" data-testid="reimburse-panel">
+      <h2 style={{ margin: 0 }}>Expense receipts</h2>
+      {helper ? (
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitReimbursement({ amount: Number(amount), note: note || 'Household receipt' });
+            setNote('');
+          }}
+        >
+          <label className="field">
+            <span className="field-label">Amount</span>
+            <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">Note</span>
+            <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="What was this for?" />
+          </label>
+          <div className="cluster">
+            <button className="btn" type="submit">Send receipt</button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  const photo = await capturePhoto().catch(() => null);
+                  if (!photo) return;
+                  const mediaId = uid('rcpt');
+                  await writeMediaFile(mediaId, photo.blob, photo.mimeType);
+                  await cacheMedia(mediaId, photo.blob, photo.mimeType);
+                  submitReimbursement({ amount: Number(amount), note: note || 'Household receipt', receiptSrc: mediaSrc(mediaId), mediaId });
+                  setNote('');
+                })();
+              }}
+            >
+              Add photo
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {rows.map((row) => {
+        const provider = providerById(row.spId);
+        return (
+          <article key={row.id} className="stack queue-row">
+            <div className="split">
+              <strong>{money(row.amount)}</strong>
+              <span className="chip">{statusLabel(row.status)}</span>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>{provider?.name.split(' ')[0]} · {row.note}</p>
+            {!helper && row.status === 'submitted' ? (
+              <div className="cluster">
+                <button type="button" className="btn btn-small" onClick={() => reviewReimbursement(row.id, 'approved')}>Approve</button>
+                <button type="button" className="btn btn-small btn-ghost" onClick={() => reviewReimbursement(row.id, 'declined')}>Decline</button>
+              </div>
+            ) : null}
+            {!helper && row.status === 'approved' ? (
+              <>
+                <PayHandoff
+                  handles={{ venmo: provider?.venmo ?? '', zelle: provider?.zelle ?? '', appleCash: provider?.appleCash || provider?.phone || '' }}
+                  amount={row.amount}
+                  memo={`Homebook receipt · ${row.note}`}
+                />
+                <button type="button" className="btn btn-soft" onClick={() => reviewReimbursement(row.id, 'paid')}>Mark paid</button>
+              </>
+            ) : null}
+          </article>
+        );
+      })}
+    </section>
+  );
+}

@@ -19,6 +19,8 @@ import { formatRange, money } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
+import { LiveVisitPanel } from '../components/LiveVisitPanel';
+import { liveVisitLabel } from '../lib/visitLive';
 
 export function VisitsPage() {
   const { state, saveVisit, markInvited, logSentText } = useStore();
@@ -166,7 +168,7 @@ export function VisitPage() {
         lede={
           visit.status === 'awaiting'
             ? 'Waiting on confirmation.'
-            : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
+            : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${liveVisitLabel(visit)}`
         }
         back={{ to: state.persona === 'provider' ? '/sp' : '/schedule', label: state.persona === 'provider' ? 'Today' : 'Schedule' }}
       />
@@ -216,6 +218,7 @@ export function VisitPage() {
         ) : null}
       </div>
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
+      {visit.status !== 'cancelled' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
       <PaymentBox visit={visit} />
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>

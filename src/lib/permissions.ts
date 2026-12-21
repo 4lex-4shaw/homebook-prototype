@@ -59,3 +59,23 @@ export function roleManagesHome(role: HouseholdRole): boolean {
 export function roleHelperScope(role: HouseholdRole): 'own-visits' | 'household' {
   return helperScope(role);
 }
+
+export function helperCanCheckIn(helperId: string, visit: Pick<Visit, 'spId'>): boolean {
+  return visit.spId === helperId;
+}
+
+export function helperCanSeeIssue(helperId: string, issue: { spId: string }): boolean {
+  return issue.spId === helperId;
+}
+
+export function roleCanResolveIssue(role: HouseholdRole): boolean {
+  return canManageHousehold(role);
+}
+
+export function roleCanReviewReimbursement(role: HouseholdRole): boolean {
+  return canManageHousehold(role);
+}
+
+export function helperSeesReimbursementPay(helperId: string, row: { spId: string }): boolean {
+  return row.spId === helperId;
+}

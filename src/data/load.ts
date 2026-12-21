@@ -24,6 +24,7 @@ import type {
 import { persistableSrc } from '../lib/media';
 import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
+import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
 
 interface SeedWhen {
   dayOffset?: number;
@@ -255,11 +256,12 @@ export function emptyHomeState(): State {
     kbProposals: [],
     providers: [],
     appointments: [],
+    ...emptyPhase4(),
   };
 }
 
 export function freshState(): State {
-  return {
+  return ensurePhase4State({
     version: STATE_VERSION,
     persona: 'customer',
     activeSpId: 'sp-maria',
@@ -274,7 +276,8 @@ export function freshState(): State {
     kbProposals: [],
     providers: providers.map((provider) => ({ ...provider, slotTemplates: provider.slotTemplates.map((slot) => ({ ...slot })) })),
     appointments: [],
-  };
+    ...emptyPhase4(),
+  }, true);
 }
 
 /** Seeded demo providers take Venmo from seed.json. Zelle stays as stored. STATE_VERSION also gates real homes, so a handle change does not bump it. */
@@ -312,7 +315,7 @@ export function loadState(): State {
     }
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
     if (!Array.isArray(parsed.visits)) parsed.visits = [];
-    return stripPersistedPhotos(migrateAppointments(parsed, ALEX_ID));
+    return ensurePhase4State(stripPersistedPhotos(migrateAppointments(parsed, ALEX_ID)), true);
   } catch {
     return freshState();
   }

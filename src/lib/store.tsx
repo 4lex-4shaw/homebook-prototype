@@ -2,6 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { clearClips } from './audioStore';
 import { persistableSrc } from './media';
 import { migrateAppointments } from './visit';
+import { markThreadSeen, saveMessageAsHouseRule, toggleReaction } from './inboxRich';
+import { addVisitProof, checkInVisit, checkOutVisit, toggleVisitTask } from './visitLive';
+import { flagIssue, ownerCanResolve, setIssueStatus } from './restock';
+import { helperCanSubmitPay, ownerCanReviewPay, reimbursementProblem, reviewReimbursement } from './pay';
+import { ensurePhase4State } from './phase4State';
 import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
@@ -16,16 +21,26 @@ import type {
   InviteProfile,
   CategoryId,
   KbImage,
+  HouseIssue,
+  IssueKind,
+  IssueStatus,
+  IssueUrgency,
   KbItem,
   Message,
+  MessageCard,
+  MessageMedia,
   PaymentStatus,
+  PayMethod,
   Provider,
+  ReactionEmoji,
+  Reimbursement,
   Thread,
   Persona,
   Proposal,
   SpKind,
   State,
   Visit,
+  VisitProof,
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
 import { readMode } from './householdCache';
@@ -49,7 +64,19 @@ export interface StoreApi {
   setImageSrc: (itemId: string, imageId: string, src: string) => boolean;
   setCaption: (itemId: string, imageId: string, caption: string) => void;
   removeImage: (itemId: string, imageId: string) => void;
-  sendMessage: (threadId: string, body: string) => Message | null;
+  sendMessage: (threadId: string, body: string, extra?: { kind?: Message['kind']; media?: MessageMedia; card?: MessageCard }) => Message | null;
+  reactToMessage: (messageId: string, emoji: ReactionEmoji) => void;
+  markThreadSeen: (threadId: string) => void;
+  saveAsHouseRule: (messageId: string) => string | null;
+  checkInVisit: (visitId: string) => void;
+  checkOutVisit: (visitId: string) => void;
+  toggleVisitTask: (visitId: string, taskId: string, leave?: boolean) => void;
+  addVisitProof: (visitId: string, proof: VisitProof) => void;
+  flagHouseIssue: (input: { kind: IssueKind; room: string; urgency: IssueUrgency; note?: string; photoSrc?: string; mediaId?: string; visitId?: string }) => HouseIssue | null;
+  setHouseIssueStatus: (issueId: string, status: IssueStatus) => void;
+  submitReimbursement: (input: { amount: number; note: string; receiptSrc?: string; mediaId?: string }) => Reimbursement | null;
+  reviewReimbursement: (id: string, action: 'approved' | 'declined' | 'paid') => void;
+  recordPayHandoff: (input: { spId: string; amount: number; memo: string; method: PayMethod; visitId?: string; reimbursementId?: string }) => void;
   markDelivery: (rows: { id: string; pending: boolean; sendError: string }[]) => void;
   logSentText: (spId: string, body: string) => { threadId: string; messageId: string } | null;
   saveInstructionFromMessage: (messageId: string, draft: { title: string; category: CategoryId }) => string | null;
@@ -135,7 +162,7 @@ export function notificationsFor(state: State): AppNotification[] {
 export function StoreProvider({ children, boot }: { children: ReactNode; boot?: StoreBoot }) {
   const bootRef = useRef(boot);
   bootRef.current = boot;
-  const [state, setState] = useState<State>(() => migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID));
+  const [state, setState] = useState<State>(() => ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true));
   const ref = useRef(state);
   ref.current = state;
 
@@ -289,8 +316,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ),
         }));
       },
-      sendMessage: (threadId, body) => {
-        const text = body.trim();
+      sendMessage: (threadId, body, extra) => {
+        const text = body.trim() || extra?.media?.transcript?.trim() || extra?.card?.title || (extra?.kind === 'photo' ? 'Photo' : extra?.kind === 'voice' ? 'Voice memo' : '');
         if (!text || messageLengthProblem(text)) return null;
         const id = uid('msg');
         let saved = false;
@@ -312,6 +339,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             body: text,
             createdAt: new Date().toISOString(),
             pending: readMode() === 'home' ? true : undefined,
+            kind: extra?.kind,
+            media: extra?.media,
+            card: extra?.card,
           };
           const spId = thread.spId;
           const provider = providerById(spId);
@@ -949,6 +979,147 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ...current,
           visits: current.visits.filter((row) => row.id !== id),
           appointments: current.appointments.filter((row) => row.id !== id),
+        }));
+      },
+      reactToMessage: (messageId, emoji) => {
+        update((current) => ({
+          ...current,
+          messages: current.messages.map((message) =>
+            message.id === messageId
+              ? { ...message, reactions: toggleReaction(message.reactions, emoji, current.persona === 'customer' ? 'customer' : 'provider') }
+              : message,
+          ),
+        }));
+      },
+      markThreadSeen: (threadId) => {
+        update((current) => ({
+          ...current,
+          messages: markThreadSeen(current.messages, threadId, current.persona === 'customer' ? 'customer' : 'provider'),
+        }));
+      },
+      saveAsHouseRule: (messageId) => {
+        let itemId: string | null = null;
+        update((current) => {
+          const saved = saveMessageAsHouseRule(current, messageId);
+          if (!saved) return current;
+          itemId = saved.itemId;
+          return saved.state;
+        });
+        return itemId;
+      },
+      checkInVisit: (visitId) => {
+        update((current) => {
+          const visit = current.visits.find((row) => row.id === visitId);
+          if (!visit) return current;
+          if (current.persona === 'provider' && visit.spId !== current.activeSpId) return current;
+          const next = checkInVisit(visit);
+          const provider = providerById(visit.spId);
+          return {
+            ...current,
+            visits: current.visits.map((row) => (row.id === visitId ? next : row)),
+            notifications: pushNote(current, {
+              persona: 'customer',
+              title: `${provider?.name.split(' ')[0] ?? 'Helper'} checked in`,
+              body: 'The visit is underway.',
+              href: `/visits/${visitId}`,
+            }),
+          };
+        });
+      },
+      checkOutVisit: (visitId) => {
+        update((current) => {
+          const visit = current.visits.find((row) => row.id === visitId);
+          if (!visit) return current;
+          if (current.persona === 'provider' && visit.spId !== current.activeSpId) return current;
+          return {
+            ...current,
+            visits: current.visits.map((row) => (row.id === visitId ? checkOutVisit(row) : row)),
+          };
+        });
+      },
+      toggleVisitTask: (visitId, taskId, leave) => {
+        update((current) => ({
+          ...current,
+          visits: current.visits.map((row) => (row.id === visitId ? toggleVisitTask(row, taskId, leave) : row)),
+        }));
+      },
+      addVisitProof: (visitId, proof) => {
+        update((current) => ({
+          ...current,
+          visits: current.visits.map((row) => (row.id === visitId ? addVisitProof(row, proof) : row)),
+        }));
+      },
+      flagHouseIssue: (input) => {
+        if (ref.current.persona !== 'provider' || !ref.current.activeSpId) return null;
+        const issue = flagIssue({ ...input, spId: ref.current.activeSpId });
+        update((current) => ({
+          ...current,
+          issues: [issue, ...(current.issues ?? [])],
+          notifications: pushNote(current, {
+            persona: 'customer',
+            title: issue.kind === 'restock' ? 'Running low' : 'Issue reported',
+            body: issue.title,
+            href: '/',
+          }),
+        }));
+        return issue;
+      },
+      setHouseIssueStatus: (issueId, status) => {
+        if (!ownerCanResolve(ref.current.persona)) return;
+        update((current) => ({
+          ...current,
+          issues: (current.issues ?? []).map((row) => (row.id === issueId ? setIssueStatus(row, status) : row)),
+        }));
+      },
+      submitReimbursement: (input) => {
+        if (!helperCanSubmitPay(ref.current.persona, ref.current.activeSpId, ref.current.activeSpId)) return null;
+        if (reimbursementProblem(input.amount, input.note)) return null;
+        const row: Reimbursement = {
+          id: uid('rei'),
+          spId: ref.current.activeSpId,
+          amount: input.amount,
+          note: input.note.trim(),
+          receiptSrc: input.receiptSrc,
+          mediaId: input.mediaId,
+          status: 'submitted',
+          createdAt: new Date().toISOString(),
+        };
+        update((current) => ({
+          ...current,
+          reimbursements: [row, ...(current.reimbursements ?? [])],
+          notifications: pushNote(current, {
+            persona: 'customer',
+            title: 'Receipt to review',
+            body: `${row.note} · $${row.amount.toFixed(2)}`,
+            href: '/people',
+          }),
+        }));
+        return row;
+      },
+      reviewReimbursement: (id, action) => {
+        if (!ownerCanReviewPay(ref.current.persona)) return;
+        update((current) => ({
+          ...current,
+          reimbursements: (current.reimbursements ?? []).map((row) => (row.id === id ? reviewReimbursement(row, action) : row)),
+        }));
+      },
+      recordPayHandoff: (input) => {
+        update((current) => ({
+          ...current,
+          payRecords: [
+            {
+              id: uid('pay'),
+              spId: input.spId,
+              visitId: input.visitId,
+              reimbursementId: input.reimbursementId,
+              amount: input.amount,
+              method: input.method,
+              memo: input.memo,
+              status: 'requested',
+              createdAt: new Date().toISOString(),
+            },
+            ...(current.payRecords ?? []),
+          ],
         }));
       },
       markInvited: (spId) => {

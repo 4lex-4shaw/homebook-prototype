@@ -4,6 +4,7 @@ import { ThreadView } from '../components/blocks';
 import { Avatar, PageHeader, usePageTitle } from '../components/ui';
 import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
+import { richPreview } from '../lib/inboxRich';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { deliveryWord, markMessagesSeen, messageIsUnread } from '../lib/homeMessages';
@@ -43,7 +44,7 @@ export function MessagesPage() {
                   {provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
                 </strong>
                 <span className="muted" style={{ display: 'block' }}>
-                  {last ? `${last.body.slice(0, 90)}${last.body.length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
+                  {last ? `${richPreview(last).slice(0, 90)}${richPreview(last).length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
                 </span>
                 {last ? <span className={messageIsUnread(last, state.persona) ? '' : 'faint'}>{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{messageIsUnread(last, state.persona) ? ' · Unread' : deliveryWord(last, !demo, state.persona) ? ` · ${deliveryWord(last, !demo, state.persona)}` : ''}</span> : null}
               </span>
@@ -63,16 +64,17 @@ export function MessagesPage() {
 export function ThreadPage() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
-  const { state } = useStore();
+  const { state, markThreadSeen } = useStore();
   const thread = state.threads.find((row) => row.id === threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
   usePageTitle(provider ? provider.name : 'Message');
   useEffect(() => {
     markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));
+    markThreadSeen(threadId);
     const id = params.get('message');
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });
-  }, [params, threadId, state.messages]);
+  }, [params, threadId, state.messages, markThreadSeen]);
   return (
     <div className="stack">
       <Link to="/messages" className="kicker">

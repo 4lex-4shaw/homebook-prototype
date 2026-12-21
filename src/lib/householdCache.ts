@@ -2,6 +2,7 @@ import { HOME_CLIENT_ID, HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from 
 import { clearSeenAccountHomes } from './homeNotice';
 import type { Tombstone } from './household';
 import { persistableSrc } from './media';
+import { ensurePhase4State } from './phase4State';
 import { migrateAppointments } from './visit';
 import type { State } from './types';
 
@@ -125,7 +126,7 @@ export function loadHomeState(): State {
     if (!Array.isArray(parsed.dismissedOffers)) parsed.dismissedOffers = [];
     if (!Array.isArray(parsed.voiceNotes)) parsed.voiceNotes = [];
     if (!Array.isArray(parsed.kbProposals)) parsed.kbProposals = [];
-    const migrated = migrateAppointments(parsed, HOME_CLIENT_ID);
+    const migrated = ensurePhase4State(migrateAppointments(parsed, HOME_CLIENT_ID), false);
     return {
       ...migrated,
       items: migrated.items.map((item) => ({

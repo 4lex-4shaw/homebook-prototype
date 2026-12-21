@@ -18,6 +18,7 @@ import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
 import { CATEGORIES } from '../lib/types';
 import { VendorPassManager } from './vendorPass';
+import { RestockQueue } from '../components/RestockQueue';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -94,6 +95,8 @@ export function HouseHome() {
           <Link to="/house/print" className="btn btn-small btn-ghost">Print</Link>
         ) : null}
       </PageHeader>
+
+      {state.persona !== 'provider' ? <RestockQueue /> : null}
 
       <VaultPanel
         demo={demo}
