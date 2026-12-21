@@ -16,7 +16,8 @@ vi.mock('./householdCache', () => ({
   readMeta: () => ({ homeId: 'home-1', key: 'k', name: 'Chelsea apartment', address: '412 West 22nd Street', phone: '', profileUpdatedAt: '', tombstones: [] }),
 }));
 
-import { createLiveMagicInvite, inviteLiveCoOwner, lookupMagicInvite } from './inviteRemote';
+import { createLiveMagicInvite, inviteLiveCoOwner, listLiveCoOwnerInvites, lookupMagicInvite, revokeLiveCoOwnerInvite } from './inviteRemote';
+import { CO_OWNER_KEY, writeCoOwners, readCoOwners } from './coOwner';
 import { findMagicInvite } from './magicInvite';
 
 function memoryStorage() {
@@ -190,5 +191,26 @@ describe('live magic invites', () => {
       smsSid: 'SM-co',
       smsError: '',
     });
+  });
+
+  it('lists live co-owner invites and clears stale localStorage rows', async () => {
+    writeCoOwners([
+      { id: 'stale', name: 'Gone', contact: 'gone@example.com', status: 'pending', createdAt: '2026-12-01T00:00:00.000Z' },
+    ]);
+    rpc.mockResolvedValue({
+      data: [{ id: 'live-2', name: 'Riley Chen', contact: 'riley@example.com', created_at: '2026-12-21T15:00:00.000Z', expires_at: '2027-01-04T15:00:00.000Z' }],
+      error: null,
+    });
+    const rows = await listLiveCoOwnerInvites();
+    expect(rpc).toHaveBeenCalledWith('list_co_owner_invites', { p_home_id: 'home-1' });
+    expect(rows[0]?.name).toBe('Riley Chen');
+    expect(readCoOwners()).toEqual([]);
+    expect(localStorage.getItem(CO_OWNER_KEY)).toBeNull();
+  });
+
+  it('revokes a live co-owner invite by id', async () => {
+    rpc.mockResolvedValue({ data: { ok: true }, error: null });
+    await revokeLiveCoOwnerInvite('live-2');
+    expect(rpc).toHaveBeenCalledWith('revoke_co_owner_invite', { p_invite_id: 'live-2' });
   });
 });

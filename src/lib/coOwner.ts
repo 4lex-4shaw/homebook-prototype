@@ -52,22 +52,62 @@ export function writeCoOwners(rows: CoOwnerInvite[], storage: Pick<Storage, 'set
   storage.setItem(CO_OWNER_KEY, JSON.stringify(rows));
 }
 
-export function inviteCoOwner(input: { name: string; contact: string; channel?: InviteChannel }, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite | string {
+export function coOwnerInviteProblem(input: { name: string; contact: string; channel?: InviteChannel }): string | null {
   const name = input.name.trim();
   const contact = input.contact.trim();
   if (name.length < 2) return 'Add their name.';
   const channel = input.channel ?? (contact.includes('@') ? 'email' : 'sms');
-  const contactProblem = inviteContactProblem(channel, contact);
-  if (contactProblem) return contactProblem;
+  return inviteContactProblem(channel, contact);
+}
+
+export function inviteCoOwner(input: { name: string; contact: string; channel?: InviteChannel }, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite | string {
+  const problem = coOwnerInviteProblem(input);
+  if (problem) return problem;
   const row: CoOwnerInvite = {
     id: `co-${Date.now().toString(36)}`,
-    name,
-    contact,
+    name: input.name.trim(),
+    contact: input.contact.trim(),
     status: 'pending',
     createdAt: new Date().toISOString(),
   };
   writeCoOwners([row, ...readCoOwners(storage)], storage);
   return row;
+}
+
+export function clearCoOwners(storage: Pick<Storage, 'removeItem'> = localStorage): void {
+  storage.removeItem(CO_OWNER_KEY);
+}
+
+export function cancelLocalCoOwner(id: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite[] {
+  const next = readCoOwners(storage).filter((row) => row.id !== id);
+  writeCoOwners(next, storage);
+  return next;
+}
+
+function remoteText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {
+  if (!row || typeof row !== 'object') return null;
+  const record = row as Record<string, unknown>;
+  const id = remoteText(record.id);
+  if (!id) return null;
+  return {
+    id,
+    name: remoteText(record.name) || 'Co-owner',
+    contact: remoteText(record.contact),
+    status: 'pending',
+    createdAt: remoteText(record.created_at) || new Date().toISOString(),
+  };
+}
+
+export function pendingCoOwnersFromRemote(data: unknown): CoOwnerInvite[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((row) => {
+    const invite = coOwnerInviteFromRemote(row);
+    return invite ? [invite] : [];
+  });
 }
 
 export function demoCoOwners(): CoOwnerInvite[] {
