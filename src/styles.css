@@ -570,6 +570,19 @@ input, textarea, select {
   padding: calc(28px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px));
 }
 .onboard-card { width: min(560px, 100%); }
+.suggest-list { display: grid; gap: 8px; }
+.quick-setup .chip { min-height: 32px; }
+.demo-link {
+  display: inline;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+}
 .field-pair { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 8px; }
 .install-steps { margin: 0 0 14px; padding-left: 1.2em; display: grid; gap: 8px; }
 .install-note { margin: 0 0 12px; }

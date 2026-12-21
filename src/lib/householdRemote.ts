@@ -59,6 +59,15 @@ export async function memberPull(homeId: string): Promise<HomePull> {
   return row;
 }
 
+export async function memberPush(
+  homeId: string,
+  records: RemoteRecord[],
+  profile: { name: string; address: string; phone?: string; updated_at: string } | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('member_push', { p_home_id: homeId, p_records: records, p_profile: profile });
+  unwrap(true, error);
+}
+
 export async function providerPull(homeId: string): Promise<HomePull> {
   const { data, error } = await supabase.rpc('provider_pull', { p_home_id: homeId });
   const row = unwrap(data as HomePull | null, error);

@@ -12,6 +12,8 @@ import { inviteThreadPath } from './lib/inbox';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { HelperInvitePage } from './pages/helperInvite';
+import { VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
 import { devReviewEnabled } from './lib/devReview';
 
@@ -125,6 +127,9 @@ function AppRoutes() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
+            <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+            <Route path="/invite/:token" element={<HelperInvitePage />} />
+            <Route path="/invite" element={<HelperInvitePage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
@@ -162,6 +167,9 @@ function AppRoutes() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/set-password" element={<SetPasswordPage />} />
           <Route path="/recover/:code" element={<RecoverPage />} />
+          <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+          <Route path="/invite/:token" element={<HelperInvitePage />} />
+          <Route path="/invite" element={<HelperInvitePage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />

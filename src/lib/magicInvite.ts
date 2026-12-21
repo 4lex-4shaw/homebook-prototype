@@ -1,0 +1,128 @@
+import { isHelperLanguage, type HelperLanguage } from './languages';
+
+export const MAGIC_INVITE_KEY = 'homebook.magicInvites.v1';
+export const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+export interface MagicInvite {
+  token: string;
+  homeName: string;
+  address: string;
+  helperName: string;
+  role: string;
+  language: HelperLanguage;
+  contact: string;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt?: string;
+}
+
+export function randomToken(bytes = 18): string {
+  const buffer = new Uint8Array(bytes);
+  crypto.getRandomValues(buffer);
+  return [...buffer].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+export function inviteUrl(token: string, origin = typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${window.location.pathname}`): string {
+  const base = origin.endsWith('/') ? origin : `${origin}/`;
+  return `${base}#/invite/${token}`;
+}
+
+export function inviteProblem(input: { name: string; role: string; language: string; contact: string }): string | null {
+  if (input.name.trim().length < 2) return 'Add their name.';
+  if (!input.role.trim()) return 'Choose a role.';
+  if (!isHelperLanguage(input.language)) return 'Choose a language.';
+  const contact = input.contact.trim();
+  if (!contact) return 'Add a phone or email.';
+  if (contact.includes('@')) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return 'That email doesn’t look right.';
+  } else if (contact.replace(/\D/g, '').length < 7) {
+    return 'That phone number looks short.';
+  }
+  return null;
+}
+
+export function makeMagicInvite(input: {
+  homeName: string;
+  address: string;
+  helperName: string;
+  role: string;
+  language: string;
+  contact: string;
+  now?: number;
+  token?: string;
+}): MagicInvite {
+  const now = input.now ?? Date.now();
+  const language = isHelperLanguage(input.language) ? input.language : 'en';
+  return {
+    token: input.token ?? randomToken(),
+    homeName: input.homeName.trim() || 'Home',
+    address: input.address.trim(),
+    helperName: input.helperName.trim(),
+    role: input.role.trim(),
+    language,
+    contact: input.contact.trim(),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + INVITE_TTL_MS).toISOString(),
+  };
+}
+
+export function inviteIsOpen(invite: MagicInvite, now = Date.now()): boolean {
+  return Date.parse(invite.expiresAt) > now;
+}
+
+export function readMagicInvites(storage: Pick<Storage, 'getItem'> = localStorage): MagicInvite[] {
+  try {
+    const parsed = JSON.parse(storage.getItem(MAGIC_INVITE_KEY) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((row): row is MagicInvite => Boolean(row && typeof row === 'object' && typeof (row as MagicInvite).token === 'string')) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeMagicInvites(rows: MagicInvite[], storage: Pick<Storage, 'setItem'> = localStorage): void {
+  storage.setItem(MAGIC_INVITE_KEY, JSON.stringify(rows));
+}
+
+export function saveMagicInvite(invite: MagicInvite, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): MagicInvite {
+  const rows = readMagicInvites(storage).filter((row) => row.token !== invite.token);
+  writeMagicInvites([invite, ...rows], storage);
+  return invite;
+}
+
+export function findMagicInvite(token: string, storage: Pick<Storage, 'getItem'> = localStorage): MagicInvite | null {
+  return readMagicInvites(storage).find((row) => row.token === token) ?? demoInvite(token);
+}
+
+export function demoInvite(token: string): MagicInvite | null {
+  if (token === 'demo-helper-maria') {
+    return {
+      token,
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street, Apt 4B',
+      helperName: 'Maria Alvarez',
+      role: 'Cleaner',
+      language: 'es',
+      contact: 'maria@example.com',
+      createdAt: '2026-12-21T00:00:00.000Z',
+      expiresAt: '2027-12-21T00:00:00.000Z',
+    };
+  }
+  if (token === 'demo-helper-expired') {
+    return {
+      token,
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street, Apt 4B',
+      helperName: 'Maria Alvarez',
+      role: 'Cleaner',
+      language: 'es',
+      contact: 'maria@example.com',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      expiresAt: '2026-01-02T00:00:00.000Z',
+    };
+  }
+  return null;
+}
+
+export function inviteShareText(invite: MagicInvite): string {
+  return `${invite.helperName}, ${invite.homeName} invited you to Homebook. Open this link to see the home packet. No password needed.`;
+}

@@ -186,7 +186,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openAccountHome = useCallback(
     async (home: AccountHome) => {
-      if (home.role === 'customer' && home.is_owner === false && !home.recovery_key) {
+      if (home.role === 'co_owner' || (home.role === 'customer' && home.is_owner === false && !home.recovery_key)) {
         const pulled = await memberPull(home.id);
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
         const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
@@ -195,8 +195,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         writeMeta({
           key: '',
           homeId: pulled.home.id,
-          role: 'customer',
+          role: home.role === 'co_owner' ? 'co_owner' : 'customer',
           isOwner: false,
+          coOwner: home.role === 'co_owner',
           spId: null,
           name: pulled.home.name,
           address: pulled.home.address,

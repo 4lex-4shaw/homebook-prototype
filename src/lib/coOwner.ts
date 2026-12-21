@@ -1,0 +1,73 @@
+export const CO_OWNER_KEY = 'homebook.coOwners.v1';
+
+export type HouseholdRole = 'owner' | 'co_owner' | 'member' | 'helper';
+
+export interface CoOwnerInvite {
+  id: string;
+  name: string;
+  contact: string;
+  status: 'pending' | 'active';
+  createdAt: string;
+}
+
+export function householdRole(input: { role?: string | null; isOwner?: boolean; coOwner?: boolean }): HouseholdRole {
+  if (input.role === 'provider' || input.role === 'helper') return 'helper';
+  if (input.role === 'co_owner' || input.coOwner) return 'co_owner';
+  if (input.isOwner === false) return 'member';
+  return 'owner';
+}
+
+export function canManageHousehold(role: HouseholdRole): boolean {
+  return role === 'owner' || role === 'co_owner';
+}
+
+export function canTransferOrDelete(role: HouseholdRole): boolean {
+  return role === 'owner';
+}
+
+export function helperScope(role: HouseholdRole): 'own-visits' | 'household' {
+  return role === 'helper' ? 'own-visits' : 'household';
+}
+
+export function coOwnerSeesPrivateNotes(role: HouseholdRole): boolean {
+  return role === 'owner' || role === 'co_owner';
+}
+
+export function coOwnerSeesVault(role: HouseholdRole): boolean {
+  return role === 'owner' || role === 'co_owner';
+}
+
+export function readCoOwners(storage: Pick<Storage, 'getItem'> = localStorage): CoOwnerInvite[] {
+  try {
+    const parsed = JSON.parse(storage.getItem(CO_OWNER_KEY) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((row): row is CoOwnerInvite => Boolean(row && typeof row === 'object' && typeof (row as CoOwnerInvite).id === 'string')) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeCoOwners(rows: CoOwnerInvite[], storage: Pick<Storage, 'setItem'> = localStorage): void {
+  storage.setItem(CO_OWNER_KEY, JSON.stringify(rows));
+}
+
+export function inviteCoOwner(input: { name: string; contact: string }, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite | string {
+  const name = input.name.trim();
+  const contact = input.contact.trim();
+  if (name.length < 2) return 'Add their name.';
+  if (!contact) return 'Add a phone or email.';
+  const row: CoOwnerInvite = {
+    id: `co-${Date.now().toString(36)}`,
+    name,
+    contact,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  writeCoOwners([row, ...readCoOwners(storage)], storage);
+  return row;
+}
+
+export function demoCoOwners(): CoOwnerInvite[] {
+  return [
+    { id: 'co-jamie', name: 'Jamie Chen', contact: 'jamie@example.com', status: 'active', createdAt: '2026-12-01T00:00:00.000Z' },
+  ];
+}

@@ -15,6 +15,7 @@
     "@capacitor/core": "^7.6.11",
     "@capacitor/haptics": "^7.0.5",
     "@capacitor/ios": "^7.6.11",
+    "@capacitor/share": "^7.0.4",
     "@fontsource/fraunces": "^5.2.8",
     "@fontsource/manrope": "^5.2.8",
     "@fontsource/newsreader": "^5.2.8",

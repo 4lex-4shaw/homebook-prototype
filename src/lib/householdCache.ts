@@ -19,15 +19,17 @@ export interface HomeMeta {
   profileUpdatedAt: string;
   tombstones: Tombstone[];
   /** Customer homes sync with the recovery key. Provider homes sync by membership. */
-  role?: 'customer' | 'provider';
+  role?: 'customer' | 'provider' | 'co_owner';
   /** False when this account was approved and does not hold the recovery key. */
   isOwner?: boolean;
+  coOwner?: boolean;
   spId?: string | null;
 }
 
 function metaCanOpen(meta: HomeMeta): boolean {
   if (meta.key) return true;
   if (meta.role === 'provider' && meta.homeId) return true;
+  if (meta.role === 'co_owner' && meta.homeId) return true;
   return meta.role === 'customer' && meta.isOwner === false && Boolean(meta.homeId);
 }
 
@@ -55,11 +57,16 @@ export function readMeta(): HomeMeta | null {
     const parsed = JSON.parse(raw) as HomeMeta;
     if (!parsed || !Array.isArray(parsed.tombstones)) return null;
     if (typeof parsed.key !== 'string') parsed.key = '';
-    if (parsed.isOwner !== false) parsed.isOwner = parsed.role === 'provider' ? false : true;
-    if (!parsed.key && parsed.role !== 'provider' && parsed.isOwner !== false) return null;
-    if (!parsed.key && parsed.isOwner === false && !parsed.homeId) return null;
+    if (parsed.role === 'co_owner') {
+      parsed.isOwner = false;
+      parsed.coOwner = true;
+    } else if (parsed.isOwner !== false) {
+      parsed.isOwner = parsed.role === 'provider' ? false : true;
+    }
+    if (!parsed.key && parsed.role !== 'provider' && parsed.role !== 'co_owner' && parsed.isOwner !== false) return null;
+    if (!parsed.key && (parsed.isOwner === false || parsed.role === 'co_owner') && !parsed.homeId) return null;
     if (typeof parsed.phone !== 'string') parsed.phone = '';
-    if (parsed.role !== 'provider') parsed.role = 'customer';
+    if (parsed.role !== 'provider' && parsed.role !== 'co_owner') parsed.role = 'customer';
     return parsed;
   } catch {
     return null;
