@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
-import { inviteLiveCoOwner } from '../lib/inviteRemote';
+import { inviteLiveCoOwner, listLiveCoOwnerInvites, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
-import { demoCoOwners, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { coOwnerInviteProblem, demoCoOwners, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { smsInviteNotice } from '../lib/inviteSms';
 import { inviteUrl } from '../lib/magicInvite';
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const { name: homeName } = useHousehold();
-  const [rows, setRows] = useState<CoOwnerInvite[]>(() => (demo ? [...demoCoOwners(), ...readCoOwners()] : readCoOwners()));
+  const [rows, setRows] = useState<CoOwnerInvite[]>(() => (demo ? [...demoCoOwners(), ...readCoOwners()] : []));
   const [name, setName] = useState('');
   const [channel, setChannel] = useState<InviteChannel>('email');
   const [contact, setContact] = useState('');
@@ -21,6 +21,27 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [texted, setTexted] = useState(false);
   const [smsError, setSmsError] = useState('');
   const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
+  const [cancelling, setCancelling] = useState('');
+
+  const loadLiveInvites = () => listLiveCoOwnerInvites().then((live) => {
+    setRows(live);
+    return live;
+  });
+
+  useEffect(() => {
+    if (demo) return;
+    let cancelled = false;
+    void listLiveCoOwnerInvites()
+      .then((live) => {
+        if (!cancelled) setRows(live);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Pending co-owner invites could not be loaded.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [demo]);
 
   return (
     <section className="card stack" data-testid="co-owner-panel">
@@ -33,6 +54,23 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             <strong>{row.name}</strong>
             <div className="muted">{row.contact} · {row.status === 'active' ? 'Co-owner' : 'Invite sent'}</div>
           </div>
+          {!demo && row.status === 'pending' ? (
+            <button
+              type="button"
+              className="btn btn-small btn-ghost co-owner-cancel"
+              disabled={cancelling === row.id}
+              onClick={() => {
+                setCancelling(row.id);
+                setError('');
+                void revokeLiveCoOwnerInvite(row.id)
+                  .then(() => loadLiveInvites())
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be cancelled.'))
+                  .finally(() => setCancelling(''));
+              }}
+            >
+              Cancel
+            </button>
+          ) : null}
         </div>
       ))}
       <form
@@ -40,15 +78,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const local = inviteCoOwner({ name, contact, channel });
-          if (typeof local === 'string') {
-            setError(local);
-            return;
-          }
-          setBusy(true);
-          setError('');
           const finish = (url: string, noticeContact: string, line: string, sentText = false, sendError = '') => {
-            setRows(demo ? [...demoCoOwners(), ...readCoOwners()] : readCoOwners());
             setShare({
               contact: noticeContact,
               url,
@@ -61,21 +91,39 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             setContact('');
           };
           if (demo) {
+            const local = inviteCoOwner({ name, contact, channel });
+            if (typeof local === 'string') {
+              setError(local);
+              return;
+            }
+            setBusy(true);
+            setError('');
+            setRows([...demoCoOwners(), ...readCoOwners()]);
             finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.');
             setBusy(false);
             return;
           }
-          void inviteLiveCoOwner({ name: local.name, contact: local.contact, homeName })
-            .then((live) => {
-              const email = channel === 'email' || local.contact.includes('@');
+          const problem = coOwnerInviteProblem({ name, contact, channel });
+          if (problem) {
+            setError(problem);
+            return;
+          }
+          const inviteName = name.trim();
+          const inviteContact = contact.trim();
+          setBusy(true);
+          setError('');
+          void inviteLiveCoOwner({ name: inviteName, contact: inviteContact, homeName })
+            .then(async (live) => {
+              const email = channel === 'email' || inviteContact.includes('@');
               const line = !email
-                ? smsInviteNotice({ texted: live.texted, smsError: live.smsError, phone: local.contact.trim() })
+                ? smsInviteNotice({ texted: live.texted, smsError: live.smsError, phone: inviteContact })
                 : live.emailed
-                  ? `Email sent to ${local.contact.trim()}`
+                  ? `Email sent to ${inviteContact}`
                   : live.emailError
                     ? `Invite saved. Email did not send: ${live.emailError}`
                     : 'Invite saved. Copy the link or open Mail to send it.';
-              finish(live.url, local.contact, line, !email && live.texted, !email ? live.smsError : '');
+              await loadLiveInvites();
+              finish(live.url, inviteContact, line, !email && live.texted, !email ? live.smsError : '');
             })
             .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.'))
             .finally(() => setBusy(false));

@@ -1,3 +1,4 @@
+import { clearCoOwners, pendingCoOwnersFromRemote, type CoOwnerInvite } from './coOwner';
 import { isHelperLanguage } from './languages';
 import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
 import { readMeta } from './householdCache';
@@ -220,4 +221,19 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
 export async function acceptLiveCoOwner(token: string): Promise<void> {
   const accepted = await supabase.rpc('accept_co_owner', { p_token: token });
   if (accepted.error) throw new Error(accepted.error.message);
+}
+
+export async function listLiveCoOwnerInvites(): Promise<CoOwnerInvite[]> {
+  const homeId = await signedInHomeId();
+  const listed = await supabase.rpc('list_co_owner_invites', { p_home_id: homeId });
+  if (listed.error) throw new Error(listed.error.message);
+  const rows = pendingCoOwnersFromRemote(listed.data);
+  clearCoOwners();
+  return rows;
+}
+
+export async function revokeLiveCoOwnerInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  const revoked = await supabase.rpc('revoke_co_owner_invite', { p_invite_id: inviteId });
+  if (revoked.error) throw new Error(revoked.error.message);
 }
