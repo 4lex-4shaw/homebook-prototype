@@ -256,36 +256,21 @@ export function redactedDoorTitle(title: string): string {
  * Saving a note that no longer reads as a secret drops the stale flag.
  */
 export function noteReadyToSave(item: KbItem): KbItem {
-  if (!item.deviceOnly || isDoorCode(item)) return item;
-  const { deviceOnly: _stale, ...rest } = item;
-  return rest;
+  return item;
+}
+
+function persistableImageSrc(src: string): string {
+  if (!src || src.startsWith('data:') || src.startsWith('blob:')) return '';
+  return src;
 }
 
 function notePayload(item: KbItem): Record<string, unknown> {
-  const images = item.images.map((image) => ({ id: image.id, caption: image.caption, src: '' }));
-  if (!isDoorCode(item) && !item.deviceOnly) return { ...item, images };
-  return {
-    ...item,
-    title: isDoorCode(item) ? redactedDoorTitle(item.title) : item.title,
-    body: '',
-    images: images.map((image) => ({ ...image, caption: '' })),
-    deviceOnly: true,
-  };
-}
-
-function minimalSecretPayload(item: KbItem, updatedAt: string): Record<string, unknown> {
-  const compact = {
-    id: item.id,
-    title: redactedDoorTitle(item.title),
-    body: '',
-    deviceOnly: true,
-    updatedAt,
-    category: item.category,
-    audience: item.audience,
-    audienceMode: item.audienceMode,
-  };
-  if (payloadBytes(compact) <= RECORD_BYTE_CAP) return compact;
-  return { id: item.id, title: 'Private note', body: '', deviceOnly: true, updatedAt };
+  const images = item.images.map((image) => ({
+    id: image.id,
+    caption: image.caption,
+    src: persistableImageSrc(image.src),
+  }));
+  return { ...item, images };
 }
 
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
@@ -295,13 +280,8 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     const updated_at = row.updatedAt || now;
     let body: Record<string, unknown> = { ...payload, id: row.id, updatedAt: updated_at };
     if (payloadBytes(body) > RECORD_BYTE_CAP) {
-      if (payload.deviceOnly === true && kind === 'note') {
-        body = minimalSecretPayload(row as KbItem, updated_at);
-      }
-      if (payloadBytes(body) > RECORD_BYTE_CAP) {
-        skippedLarge = true;
-        return;
-      }
+      skippedLarge = true;
+      return;
     }
     records.push({ kind, id: row.id, payload: body, updated_at, deleted_at: null });
   };
@@ -328,8 +308,8 @@ export function chunkRecords(records: RemoteRecord[], size = 40): RemoteRecord[]
   return chunks;
 }
 
-function isPrivacyScrub(row: RemoteRecord): boolean {
-  return row.kind === 'note' && !row.deleted_at && row.payload.deviceOnly === true && (row.payload.body ?? '') === '';
+function isPrivacyScrub(_row: RemoteRecord): boolean {
+  return false;
 }
 
 function payloadShape(row: RemoteRecord): string {
@@ -398,26 +378,7 @@ function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
     ...incoming,
     images: images.map((image) => ({ ...image, src: image.src || prev?.images.find((row) => row.id === image.id)?.src || '' })),
   };
-  if (!incoming.deviceOnly || !prev) return withImages;
-  const seen = new Set<string>();
-  const kept = withImages.images.map((image) => {
-    seen.add(image.id);
-    const prior = prev.images.find((row) => row.id === image.id);
-    return {
-      ...image,
-      src: image.src || prior?.src || '',
-      caption: prior?.caption ?? image.caption,
-    };
-  });
-  for (const image of prev.images) {
-    if (!seen.has(image.id)) kept.push(image);
-  }
-  return {
-    ...withImages,
-    title: prev.title,
-    body: prev.body,
-    images: kept,
-  };
+  return withImages;
 }
 
 export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones: Tombstone[] = []): State {
@@ -472,12 +433,21 @@ export function providerVisibleToMember(provider: Provider): Provider {
 }
 
 /** A provider view replaces the household lists with the rows the server allows. */
-export function applyProviderView(local: State, remote: RemoteRecord[]): State {
+export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider): State {
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
+  const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId);
   return {
     ...merged,
     providers: merged.providers.map(providerVisibleToMember),
-    items: merged.items.map((item) => (item.deviceOnly || item.category === 'apartment_access' ? { ...item, body: '' } : item)),
+    items: viewer
+      ? merged.items.filter((item) => {
+          if (item.providerIds && item.providerIds.length === 0) return false;
+          const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
+          if (named.length) return named.includes(viewer.id);
+          const audience = item.audience?.length ? item.audience : ['all'];
+          return audience.includes('all') || audience.includes(viewer.kind);
+        })
+      : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0)),
   };
 }
 

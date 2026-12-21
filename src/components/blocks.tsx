@@ -15,10 +15,9 @@ import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { contributedByLine } from './KbSuggestions';
 import { formatMessageTime, formatRange, money, uid, upcomingDays } from '../lib/time';
-import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { askForYes } from '../lib/confirmVisit';
 import { conversationFor } from '../lib/inbox';
 import { deliverUnsent, deliveryWord } from '../lib/homeMessages';
-import { ThreadAccess } from './ThreadAccess';
 import { firstContactProfile } from '../lib/inviteProfile';
 import {
   CATEGORIES,
@@ -159,7 +158,6 @@ export function KbCard({ item, handoff = false }: { item: KbItem; handoff?: bool
       </Link>
       <div className="cluster">
         {tags.length ? <AudienceTags audience={tags} /> : <span className="chip">Only you</span>}
-        <WhyBlock item={item} />
       </div>
     </article>
   );
@@ -202,7 +200,7 @@ export function PhotoEditor({
     const id = uid('img');
     setBusy(true);
     try {
-      const src = await fileToStoredImage(file);
+      const src = await fileToStoredImage(file, id);
       const image = { id, src, caption: '' };
       if (onChange) {
         onChange([...item.images, image]);
@@ -313,7 +311,7 @@ export function PaymentBox({ visit }: { visit: Visit }) {
           {visit.paymentStatus === 'unpaid'
             ? `${provider.name} hasn’t requested payment yet.`
             : visit.paymentStatus === 'paid'
-              ? 'Marked paid on this phone. No payment was collected here.'
+              ? 'Marked paid.'
               : `${provider.name} will see the request on this phone. Venmo and Zelle open outside Homebook.`}
         </p>
       )}
@@ -566,7 +564,6 @@ export function ProposalCard({ message }: { message: Message }) {
                         if (ask && ask.ok) {
                           if (profile && provider) markInvited(provider.id);
                           if (provider) logSentText(provider.id, ask.message);
-                          deliverYesRequest(ask.href);
                           toast(CONFIRM_ON_PHONE);
                         } else toast('Time accepted');
                         navigate(`/visits/${result.visitId}`);
@@ -738,7 +735,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
         </div>
       </div>
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
-      {demo || provider.removedAt ? null : <ThreadAccess provider={provider} />}
       <div className="stack">
         {messages.map((message) => {
           const mine = message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');

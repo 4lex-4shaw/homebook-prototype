@@ -136,7 +136,7 @@ describe('household keys and sync', () => {
     ).toMatch(/overlaps/);
   });
 
-  it('does not put a door code in the backup, and keeps the local wording', () => {
+  it('syncs a door code with the note so another device can show it', () => {
     const local = emptyHomeState();
     const note: KbItem = {
       id: 'kb-code',
@@ -151,16 +151,16 @@ describe('household keys and sync', () => {
     };
     local.items = [note];
     const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
-    expect(JSON.stringify(packed.records)).not.toContain('1948');
-    expect(packed.records[0]?.payload).toMatchObject({ deviceOnly: true, body: '' });
+    expect(JSON.stringify(packed.records)).toContain('1948');
+    expect(packed.records[0]?.payload).toMatchObject({ body: 'The code is 1948#.' });
     const merged = mergeHousehold(
       local,
-      [{ kind: 'note', id: 'kb-code', payload: { ...note, body: '', deviceOnly: true }, updated_at: '2026-04-02T00:00:00.000Z', deleted_at: null }],
+      [{ kind: 'note', id: 'kb-code', payload: { ...note, body: 'The code is 1948#.' }, updated_at: '2026-04-02T00:00:00.000Z', deleted_at: null }],
     );
     expect(merged.items[0]?.body).toBe('The code is 1948#.');
   });
 
-  it('keeps door secrets off the backup in every category, including titles and captions', () => {
+  it('syncs access notes, including titles and captions, without a deviceOnly blank', () => {
     const cases = [
       { category: 'apartment_access' as const, title: 'Front door 7391#', body: 'Press the buzzer', caption: '' },
       { category: 'apartment_access' as const, title: 'Keypad', body: 'see title', caption: 'keypad code 9911' },
@@ -184,15 +184,9 @@ describe('household keys and sync', () => {
         createdAt: '2026-04-01T00:00:00.000Z',
       }];
       const packed = JSON.stringify(recordsFromState(local, [], '2026-04-01T00:00:00.000Z'));
-      expect(packed).not.toContain('7391');
-      expect(packed).not.toContain('9911');
-      expect(packed).not.toContain('4821');
-      expect(packed).not.toContain('2580');
-      expect(packed).not.toContain('5826');
-      expect(packed).not.toContain('1357');
-      expect(packed).not.toContain('12-34-56');
-      expect(packed).not.toContain('4729');
-      expect(packed).toContain('"deviceOnly":true');
+      expect(packed).toContain(sample.body);
+      expect(packed).not.toContain('"deviceOnly":true');
+      expect(packed).not.toContain('data:x');
     }
     const pets = emptyHomeState();
     pets.items = [{
@@ -210,7 +204,7 @@ describe('household keys and sync', () => {
     expect(JSON.stringify(petPacked)).not.toContain('deviceOnly');
   });
 
-  it('keeps gate codes, spoken codes, passwords, and spare-key notes on the device', () => {
+  it('syncs gate codes, passwords, and spare-key notes with the home', () => {
     const secrets = [
       'Front door 4821 then turn left.',
       'Alarm 4 8 2 1 then wait for the beep.',
@@ -232,8 +226,7 @@ describe('household keys and sync', () => {
         createdAt: '2026-04-01T00:00:00.000Z',
       }];
       const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
-      expect(packed.records[0]?.payload).toMatchObject({ deviceOnly: true, body: '' });
-      expect(JSON.stringify(packed.records[0]?.payload)).not.toContain(body);
+      expect(packed.records[0]?.payload).toMatchObject({ body });
     }
     const ordinary = emptyHomeState();
     ordinary.items = [{
@@ -272,7 +265,7 @@ describe('household keys and sync', () => {
     expect(merged.persona).toBe('provider');
   });
 
-  it('scrubs a pre-fix secret once, then an idle open does not need another push', () => {
+  it('keeps a previously blanked secret body on the phone when the server still has the words', () => {
     const savedAt = '2026-04-01T00:00:00.000Z';
     const now = '2026-05-01T00:00:00.000Z';
     const local = emptyHomeState();
@@ -296,33 +289,23 @@ describe('household keys and sync', () => {
       deleted_at: null,
     };
     const built = recordsFromState(local, [], now);
+    expect(built.records[0]?.payload).toMatchObject({ body: 'Front door 4821 then turn left.' });
+    expect(JSON.stringify(built.records[0]?.payload)).not.toContain('data:image');
     const stamped = stampPrivacySync(built.records, [plain], now);
-    expect(stamped[0]?.updated_at).toBe(now);
-    expect(stamped[0]?.payload).toMatchObject({ deviceOnly: true, body: '', title: 'House note' });
-    expect(JSON.stringify(stamped[0]?.payload)).not.toContain('4821');
-    expect(JSON.stringify(stamped[0]?.payload)).not.toContain('9991');
-    expect(recordsNeedPush(stamped, [plain])).toBe(true);
-
-    const stored = { ...stamped[0], updated_at: stamped[0]?.updated_at ?? now };
-    const again = stampPrivacySync(recordsFromState(local, [], '2026-06-01T00:00:00.000Z').records, [stored], '2026-06-01T00:00:00.000Z');
-    expect(recordsNeedPush(again, [stored])).toBe(false);
-    expect(again[0]?.updated_at).toBe(savedAt);
+    expect(stamped[0]?.payload).toMatchObject({ body: 'Front door 4821 then turn left.' });
 
     const merged = mergeHousehold(local, [{
       kind: 'note',
       id: note.id,
       updated_at: now,
       deleted_at: null,
-      payload: stored.payload ?? {},
+      payload: { ...note, images: [{ id: 'img', src: '', caption: 'gate code 9991' }] },
     }]);
     expect(merged.items[0]?.body).toBe(note.body);
-    expect(merged.items[0]?.title).toBe(note.title);
-    expect(merged.items[0]?.images[0]?.caption).toBe('gate code 9991');
     expect(merged.items[0]?.images[0]?.src).toBe('data:image/jpeg;base64,local');
-    expect(merged.items[0]?.deviceOnly).toBe(true);
   });
 
-  it('does not upload a body alongside deviceOnly, including after a full save', () => {
+  it('uploads the note body and drops a stale local-only flag', () => {
     const secret: KbItem = {
       id: 'kb-flagged',
       title: 'Desk',
@@ -332,31 +315,16 @@ describe('household keys and sync', () => {
       audience: ['all'],
       images: [],
       createdAt: '2026-04-01T00:00:00.000Z',
-      deviceOnly: true,
     };
     const local = emptyHomeState();
     local.items = [secret];
     const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
-    expect(packed.records[0]?.payload).toMatchObject({ deviceOnly: true, body: '' });
-    expect(JSON.stringify(packed.records[0]?.payload)).not.toContain('7395');
-
-    const corrected = noteReadyToSave({
-      ...secret,
-      body: 'The door was painted in 2019.',
-    });
-    expect(corrected.deviceOnly).toBeUndefined();
-    const year = emptyHomeState();
-    year.items = [corrected];
-    expect(recordsFromState(year, [], '2026-04-02T00:00:00.000Z').records[0]?.payload).toMatchObject({
-      body: 'The door was painted in 2019.',
-    });
+    expect(packed.records[0]?.payload).toMatchObject({ body: 'Garage opener 7395, hold for two seconds.' });
+    expect(noteReadyToSave(secret).body).toBe(secret.body);
     expect(redactedDoorTitle('4821')).toBe('Door code');
-    expect(redactedDoorTitle(redactedDoorTitle('4821'))).toBe('Door code');
-    expect(redactedDoorTitle('Gate code')).toBe('Private note');
-    expect(redactedDoorTitle('Private note')).toBe('Private note');
   });
 
-  it('still scrubs a secret that is too large to upload whole, and sends that scrub before other rows', () => {
+  it('skips a note that is too large to upload whole', () => {
     const local = emptyHomeState();
     local.providers = [provider('sp-a', 'Ada', '2026-04-01T00:00:00.000Z')];
     local.items = [{
@@ -370,17 +338,12 @@ describe('household keys and sync', () => {
       createdAt: '2026-04-01T00:00:00.000Z',
     }];
     const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
-    const secret = packed.records.find((row) => row.id === 'kb-huge');
-    expect(secret?.payload).toMatchObject({ deviceOnly: true, body: '', title: 'Private note' });
-    expect(JSON.stringify(secret?.payload)).not.toContain('1234');
-    expect(packed.skippedLarge).toBe(false);
-    const batches = privacyPushBatches(packed.records);
-    expect(batches[0]?.map((row) => row.id)).toEqual(['kb-huge']);
-    expect(batches[1]?.map((row) => row.id)).toEqual(['sp-a']);
+    expect(packed.records.find((row) => row.id === 'kb-huge')).toBeUndefined();
+    expect(packed.skippedLarge).toBe(true);
     expect(privacyPushBatches([])).toEqual([[]]);
   });
 
-  it('does not let an older scrub replace a newer note, and restores a year the server blanked', () => {
+  it('lets a newer local note replace an older blank server copy', () => {
     const savedAt = '2026-04-01T00:00:00.000Z';
     const newer = '2026-08-01T00:00:00.000Z';
     const local = emptyHomeState();
@@ -393,42 +356,16 @@ describe('household keys and sync', () => {
       audience: ['all'],
       images: [],
       createdAt: savedAt,
-      updatedAt: savedAt,
-    }, {
-      id: 'kb-old',
-      title: 'House note',
-      body: 'Front door 4821 then turn left.',
-      category: 'general',
-      audienceMode: 'auto',
-      audience: ['all'],
-      images: [],
-      createdAt: savedAt,
-      updatedAt: savedAt,
+      updatedAt: newer,
     }];
-    const built = recordsFromState(local, [], newer);
-    const remote = [
-      {
-        kind: 'note' as const,
-        id: 'kb-year',
-        payload: { id: 'kb-year', title: 'Paint', body: '', deviceOnly: true, updatedAt: savedAt },
-        updated_at: savedAt,
-        deleted_at: null,
-      },
-      {
-        kind: 'note' as const,
-        id: 'kb-old',
-        payload: { id: 'kb-old', title: 'House note', body: 'Front door 4821 then turn left.', updatedAt: newer },
-        updated_at: newer,
-        deleted_at: null,
-      },
-    ];
-    const stamped = stampPrivacySync(built.records, remote, newer);
-    const year = stamped.find((row) => row.id === 'kb-year');
-    const secret = stamped.find((row) => row.id === 'kb-old');
-    expect(year?.updated_at).toBe(newer);
-    expect(year?.payload).toMatchObject({ body: 'The door was painted in 2019.' });
-    expect(year?.payload).not.toHaveProperty('deviceOnly');
-    expect(secret?.updated_at).toBe(savedAt);
+    const merged = mergeHousehold(local, [{
+      kind: 'note',
+      id: 'kb-year',
+      payload: { id: 'kb-year', title: 'Paint', body: '', updatedAt: savedAt },
+      updated_at: savedAt,
+      deleted_at: null,
+    }]);
+    expect(merged.items[0]?.body).toBe('The door was painted in 2019.');
   });
 });
 

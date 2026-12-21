@@ -151,7 +151,7 @@ describe('address claim follow-up', () => {
     expect(separate.notice).toMatch(/long note/);
     const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
     expect(backup).toContain('backupSyncLines');
-    expect(backup).toContain('showRecoveryTools');
+    expect(backup).not.toContain('data-testid="recovery-code"');
   });
 
   it('hides the phone card when the address is owned or the home is claimed', () => {

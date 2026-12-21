@@ -114,7 +114,7 @@ export function ConfirmYesPage() {
         {error ? <p className="notice notice-bad">{error}</p> : null}
         {confirmed && !profile ? (
           <div className="stack">
-            <p className="muted">This visit is booked. Sign in to see it again in Homebook. Nothing was texted.</p>
+            <p className="muted">This visit is booked. Sign in to see it again in Homebook.</p>
             <Link className="btn" to="/">Sign in</Link>
           </div>
         ) : null}

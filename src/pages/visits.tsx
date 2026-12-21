@@ -5,7 +5,7 @@ import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { Field, Modal, PageHeader, copyText, useToast } from '../components/ui';
+import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, alex, clientById, providerById } from '../data/load';
 import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
@@ -68,10 +68,8 @@ export function VisitsPage() {
               return;
             }
             if (profile && provider) markInvited(provider.id);
-            if (provider) logSentText(provider.id, `Confirmation link, not sent as a text: ${ask.link}`);
-            void copyText(ask.link).then((copied) => {
-              toast(copied ? `${CONFIRM_ON_PHONE} The link is copied.` : CONFIRM_ON_PHONE);
-            });
+            if (provider) logSentText(provider.id, `Please confirm: ${ask.summary}`);
+            toast(CONFIRM_ON_PHONE);
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
@@ -106,7 +104,7 @@ export function VisitsPage() {
       {waiting.length ? (
         <section className="stack">
           <h2 style={{ margin: 0 }}>Waiting on confirmation</h2>
-          <p className="muted">These are not booked yet. Copy the confirmation link from the visit and send it yourself. Nothing was texted.</p>
+          <p className="muted">These visits are waiting on confirmation.</p>
           {waiting.map((visit) => (
             <VisitSummary key={visit.id} visit={visit} />
           ))}
@@ -167,10 +165,10 @@ export function VisitPage() {
         title={`${provider.name} · ${formatRange(visit.start, visit.end)}`}
         lede={
           visit.status === 'awaiting'
-            ? 'Not booked yet. Copy the confirmation link and send it yourself. Nothing was texted.'
+            ? 'Waiting on confirmation.'
             : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${visit.status}`
         }
-        back={{ to: state.persona === 'provider' ? '/sp' : '/visits', label: state.persona === 'provider' ? 'Today' : 'Visits' }}
+        back={{ to: state.persona === 'provider' ? '/sp' : '/schedule', label: state.persona === 'provider' ? 'Today' : 'Schedule' }}
       />
       <div className="card stack">
         <div>
@@ -192,19 +190,7 @@ export function VisitPage() {
             </Link>
           ) : null}
         </div>
-        {visit.status === 'awaiting' && visit.confirmToken ? (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const link = `${window.location.origin}${import.meta.env.BASE_URL || '/'}#/yes/${visit.confirmToken}`;
-              void copyText(link).then((copied) => toast(copied ? 'Confirmation link copied. Nothing was texted.' : 'Select the link from the visit and copy it.'));
-            }}
-          >
-            Copy confirmation link
-          </button>
-        ) : null}
-        {visit.status === 'awaiting' ? <p className="muted">Not booked yet. Nothing was texted. Send the copied link yourself.</p> : null}
+        {visit.status === 'awaiting' ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
         {visit.status === 'scheduled' || visit.status === 'awaiting' ? (
           <div className="cluster">
             {visit.status === 'scheduled' ? (

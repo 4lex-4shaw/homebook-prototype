@@ -66,7 +66,7 @@ export function SpToday() {
       <PageHeader
         kicker={kindLabel(provider.kind)}
         title={dayLabel(day)}
-        lede={`${provider.name} · ${visits.length} stop${visits.length === 1 ? '' : 's'}. Travel time is an estimate.`}
+        lede={`${provider.name} · ${visits.length} stop${visits.length === 1 ? '' : 's'}.`}
       >
         <button type="button" className="btn btn-small btn-ghost" onClick={() => setDay((current) => addDays(current, -1))}>
           Previous day
@@ -78,8 +78,19 @@ export function SpToday() {
           Next day
         </button>
       </PageHeader>
-      <Link className="btn btn-ghost phone-only" to="/sp/payments">Pay</Link>
       {!provider.active ? <div className="notice">Sam is a past provider. This is a historical day, not a live route.</div> : null}
+      {visits[0] ? (
+        <section className="card hero" data-testid="helper-hero">
+          <p className="kicker" style={{ color: '#d7ecdf' }}>Next stop</p>
+          <h2 style={{ margin: 0 }}>{clientById(visits[0].clientId)?.name ?? name ?? 'This home'}</h2>
+          <p className="lede">{formatTime(visits[0].start)} · {clientById(visits[0].clientId)?.address ?? address}</p>
+          <div className="cluster" style={{ marginTop: 12 }}>
+            <a className="btn" href={googleMapsDirUrl([{ lat: clientById(visits[0].clientId)?.lat ?? 0, lng: clientById(visits[0].clientId)?.lng ?? 0, address: clientById(visits[0].clientId)?.address ?? address }])} target="_blank" rel="noreferrer">Open Maps</a>
+            <Link className="btn btn-ghost" to={`/visits/${visits[0].id}`}>I’ve arrived</Link>
+            <Link className="btn btn-ghost" to="/house">Entry & Wi-Fi</Link>
+          </div>
+        </section>
+      ) : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}
@@ -179,7 +190,7 @@ export function SpClients() {
     : [HOME_CLIENT_ID];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Clients" title="Households on your route" lede={demo ? 'Alex has the full file. Other stops have an access note.' : 'Notes and visits for this home.'} />
+      <PageHeader kicker="Homes" title="Homes" lede={demo ? 'Alex has the full file. Other stops have an access note.' : 'Notes and visits for this home.'} />
       {ids.map((id) => {
         const client = clientById(id) ?? (!demo && id === HOME_CLIENT_ID ? householdClient({ id, name, address, phone }) : undefined);
         if (!client) return null;
@@ -214,7 +225,7 @@ export function SpClient() {
         kicker={client.neighborhood}
         title={client.name}
         lede={`${client.address}, ${client.cityLine}`}
-        back={{ to: '/sp/clients', label: 'Clients' }}
+        back={{ to: '/sp/homes', label: 'Homes' }}
       />
       <a className="btn" href={googleMapsDirUrl([client])} target="_blank" rel="noreferrer">
         Open in Google Maps
@@ -266,7 +277,7 @@ export function SpPayments() {
       <PageHeader
         kicker="Payments"
         title={provider ? `${provider.name.split(' ')[0]}’s payments` : 'Payments'}
-        lede="Request payment opens a Venmo link and shows the Zelle address. Paid and unpaid are tracked only in this browser."
+        lede="Open balances, receipt notes, and settlement."
       />
       <section className="stack">
         <h2 style={{ margin: 0 }}>Open</h2>

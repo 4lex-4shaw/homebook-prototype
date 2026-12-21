@@ -30,8 +30,8 @@ export function PacketPage() {
         title={`What a ${meta.label.toLowerCase()} receives`}
         lede={`Notes for a ${meta.label.toLowerCase()}, plus anything the whole home shares.`}
       >
-        <Link to={`/share?kind=${raw}`} className="btn">
-          Share with new provider
+        <Link to="/people" className="btn">
+          People
         </Link>
       </PageHeader>
       {prior.map((sent) => {

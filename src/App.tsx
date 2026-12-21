@@ -1,7 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AppFeedback } from './components/AppFeedback';
-import { FeedbackThanks } from './components/FeedbackThanks';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
@@ -15,13 +13,13 @@ import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { ConfirmYesPage } from './pages/confirmYes';
+import { devReviewEnabled } from './lib/devReview';
 
 const SearchPage = lazy(() => import('./pages/find').then((mod) => ({ default: mod.SearchPage })));
 const NotificationsPage = lazy(() => import('./pages/find').then((mod) => ({ default: mod.NotificationsPage })));
 const HomeSwitch = lazy(() => import('./pages/home').then((mod) => ({ default: mod.HomeSwitch })));
-const ExportPage = lazy(() => import('./pages/house').then((mod) => ({ default: mod.ExportPage })));
 const PacketPage = lazy(() => import('./pages/house').then((mod) => ({ default: mod.PacketPage })));
-const SharePage = lazy(() => import('./pages/house').then((mod) => ({ default: mod.SharePage })));
+const HouseHome = lazy(() => import('./pages/houseHome').then((mod) => ({ default: mod.HouseHome })));
 const KnowledgeItem = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeItem })));
 const KnowledgeList = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeList })));
 const KnowledgeProposals = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeProposals })));
@@ -32,18 +30,26 @@ const BookPage = lazy(() => import('./pages/people').then((mod) => ({ default: m
 const ProviderPage = lazy(() => import('./pages/people').then((mod) => ({ default: mod.ProviderPage })));
 const ProvidersPage = lazy(() => import('./pages/people').then((mod) => ({ default: mod.ProvidersPage })));
 const ProviderFormPage = lazy(() => import('./pages/providerForm').then((mod) => ({ default: mod.ProviderFormPage })));
-const CalendarPage = lazy(() => import('./pages/calendar').then((mod) => ({ default: mod.CalendarPage })));
+const SchedulePage = lazy(() => import('./pages/schedule').then((mod) => ({ default: mod.SchedulePage })));
 const VisitPage = lazy(() => import('./pages/visits').then((mod) => ({ default: mod.VisitPage })));
-const VisitsPage = lazy(() => import('./pages/visits').then((mod) => ({ default: mod.VisitsPage })));
+const SettingsPage = lazy(() => import('./pages/settings').then((mod) => ({ default: mod.SettingsPage })));
 
 const ReviewPage = lazy(() => import('./pages/review').then((mod) => ({ default: mod.ReviewPage })));
-const VoicePage = lazy(() => import('./pages/voice').then((mod) => ({ default: mod.VoicePage })));
 const SpToday = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpToday })));
 const SpSchedule = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpSchedule })));
 const SpClients = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpClients })));
 const SpClient = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpClient })));
 const SpPayments = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpPayments })));
 const SpGate = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpGate })));
+
+function ReviewGate() {
+  if (!devReviewEnabled()) return <NotFound />;
+  return (
+    <Suspense fallback={<div className="skeleton" aria-busy="true" />}>
+      <ReviewPage />
+    </Suspense>
+  );
+}
 
 export default function App() {
   return (
@@ -115,15 +121,13 @@ function AppRoutes() {
           <main>
           <Routes>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
-            <Route path="/review" element={<Suspense fallback={<p className="muted">Loading…</p>}><ReviewPage /></Suspense>} />
+            <Route path="/review" element={<ReviewGate />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
-          <AppFeedback dock="page" />
-          <FeedbackThanks />
         </FlowProvider>
       </ToastProvider>
     );
@@ -161,34 +165,39 @@ function AppRoutes() {
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
+            <Route path="/house" element={<HouseHome />} />
             <Route path="/knowledge" element={<KnowledgeList />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />
             <Route path="/knowledge/:id" element={<KnowledgeItem />} />
             <Route path="/packet/:kind" element={<PacketPage />} />
-            <Route path="/share" element={<SharePage />} />
-            <Route path="/export" element={<ExportPage />} />
-            <Route path="/visits" element={<VisitsPage />} />
+            <Route path="/share" element={<Navigate to="/people" replace />} />
+            <Route path="/export" element={<Navigate to="/settings" replace />} />
+            <Route path="/visits" element={<Navigate to="/schedule" replace />} />
             <Route path="/visits/:id" element={<VisitPage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/calendar" element={<Navigate to="/schedule" replace />} />
+            <Route path="/schedule" element={<SchedulePage />} />
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/messages/:threadId" element={<ThreadPage />} />
             <Route path="/book/:spId" element={<BookPage />} />
-            <Route path="/providers" element={<ProvidersPage />} />
+            <Route path="/people" element={<ProvidersPage />} />
+            <Route path="/providers" element={<Navigate to="/people" replace />} />
             <Route path="/providers/new" element={<ProviderFormPage />} />
             <Route path="/providers/:spId/edit" element={<ProviderFormPage />} />
             <Route path="/providers/:spId" element={<ProviderPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/review" element={<Suspense fallback={<p className="muted">Loading…</p>}><ReviewPage /></Suspense>} />
-            <Route path="/voice" element={<Suspense fallback={<p className="muted">Loading…</p>}><VoicePage /></Suspense>} />
-            <Route path="/voice/:spId" element={<Suspense fallback={<p className="muted">Loading…</p>}><VoicePage /></Suspense>} />
-            <Route path="/sp" element={<Suspense fallback={<p className="muted">Loading…</p>}><SpGate><SpToday /></SpGate></Suspense>} />
-            <Route path="/sp/schedule" element={<Suspense fallback={<p className="muted">Loading…</p>}><SpGate><SpSchedule /></SpGate></Suspense>} />
-            <Route path="/sp/clients" element={<Suspense fallback={<p className="muted">Loading…</p>}><SpGate><SpClients /></SpGate></Suspense>} />
-            <Route path="/sp/clients/:clientId" element={<Suspense fallback={<p className="muted">Loading…</p>}><SpGate><SpClient /></SpGate></Suspense>} />
-            <Route path="/sp/payments" element={<Suspense fallback={<p className="muted">Loading…</p>}><SpGate><SpPayments /></SpGate></Suspense>} />
+            <Route path="/review" element={<ReviewGate />} />
+            <Route path="/voice" element={<Navigate to="/knowledge/new" replace />} />
+            <Route path="/voice/:spId" element={<Navigate to="/knowledge/new" replace />} />
+            <Route path="/sp" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpToday /></SpGate></Suspense>} />
+            <Route path="/sp/schedule" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpSchedule /></SpGate></Suspense>} />
+            <Route path="/sp/homes" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpClients /></SpGate></Suspense>} />
+            <Route path="/sp/clients" element={<Navigate to="/sp/homes" replace />} />
+            <Route path="/sp/clients/:clientId" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpClient /></SpGate></Suspense>} />
+            <Route path="/sp/payments" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpPayments /></SpGate></Suspense>} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

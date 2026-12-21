@@ -30,7 +30,8 @@ describe('flow registry', () => {
     expect(matchFlow('/knowledge/kb-laundry')?.step).toBe('note-detail');
     expect(matchFlow('/knowledge/kb-laundry')?.entityIds).toEqual({ id: 'kb-laundry' });
     expect(matchFlow('/visits/visit-1')?.entityIds).toEqual({ id: 'visit-1' });
-    expect(matchFlow('/voice/sp-maria')?.entityIds).toEqual({ spId: 'sp-maria' });
+    expect(matchFlow('/schedule')?.step).toBe('schedule');
+    expect(matchFlow('/house')?.step).toBe('house');
   });
 
   it('tags every dialog and multi-step form', () => {

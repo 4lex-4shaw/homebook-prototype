@@ -131,23 +131,12 @@ function OwnHome() {
         {syncPhase === 'blocked' && syncWarning === HOME_CLAIMED_COPY ? (
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
-        <div className="cluster" style={{ marginTop: 14 }}>
-          <Link to="/providers/new" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>
-            Add a provider
-          </Link>
-          <Link to="/knowledge" className="btn btn-ghost">
-            House
-          </Link>
-          <Link to="/join-requests" className="btn btn-ghost">
-            Requests{joinCount > 0 ? ` (${joinCount})` : ''}
-          </Link>
-          <Link to="/messages" className="btn btn-ghost phone-only">
-            Inbox
-          </Link>
-          <Link to="/backup" className="btn btn-ghost phone-only">
-            Back up
-          </Link>
+        <div className="quick-actions" style={{ marginTop: 14 }}>
+          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
+          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
+        {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
       {askForPhone ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-prompt">
@@ -169,8 +158,7 @@ function OwnHome() {
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
             <Link className="btn btn-soft" to="/knowledge">My home</Link>
-            <Link className="btn btn-ghost" to="/calendar">Add a calendar event</Link>
-            <Link className="btn btn-ghost" to="/visits">Log a visit</Link>
+            <Link className="btn btn-ghost" to="/schedule">Add a visit</Link>
           </div>
         </section>
       ) : (
@@ -240,19 +228,10 @@ function DemoHome() {
         <p className="lede">
           {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
-        <div className="cluster" style={{ marginTop: 14 }}>
-          <Link to="/share" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>
-            Share with new provider
-          </Link>
-          <Link to="/knowledge" className="btn btn-ghost">
-            House
-          </Link>
-          <Link to="/messages" className="btn btn-ghost phone-only">
-            Inbox
-          </Link>
-          <Link to="/backup" className="btn btn-ghost phone-only">
-            Back up
-          </Link>
+        <div className="quick-actions" style={{ marginTop: 14 }}>
+          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
+          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
       </section>
       <section className="grid-2">
@@ -270,8 +249,8 @@ function DemoHome() {
               </Link>
             );
           })}
-          <Link to="/visits" className="btn btn-ghost">
-            All visits
+          <Link to="/schedule" className="btn btn-ghost">
+            Schedule
           </Link>
         </div>
         <div className="card stack">

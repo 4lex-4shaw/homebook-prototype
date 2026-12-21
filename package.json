@@ -19,9 +19,10 @@
     "@fontsource/manrope": "^5.2.8",
     "@fontsource/newsreader": "^5.2.8",
     "@fontsource/outfit": "^5.2.8",
-    "@huggingface/transformers": "^3.8.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.86.0",
     "leaflet": "^1.9.4",
+    "lucide-react": "^1.94.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.1"

@@ -211,7 +211,7 @@ export function HomeSync() {
           writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone });
           setProfile(current.name, current.address, adopted.phone);
         }
-        setSync('backed-up', built.skippedLarge ? 'A very long note stayed on this phone. Photos stay on this phone too.' : '');
+        setSync('backed-up', built.skippedLarge ? 'A very long note could not sync yet.' : '');
       } while (again.current);
     } catch (caught) {
       const raw = caught instanceof HomeRequestError ? caught.serverMessage : caught instanceof Error ? caught.message : '';

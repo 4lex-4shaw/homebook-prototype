@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { formatKey, generateHouseholdKey, keyOk, normalizeKey, recoveryLink } from '../lib/household';
+import { generateHouseholdKey, keyOk, normalizeKey } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { cleanPhone, phoneProblem } from '../lib/providers';
 import { CONFIRM_EMAIL_COPY, EMAIL_CONFIRMED_COPY, MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, claimHome, isUnconfirmedAuthError, listAccountHomes, passwordProblem, pickInvitedProviderHome, requestPasswordReset, sessionEmail, signInAccount, signOutAccount, signUpAccount, updatePassword, type AccountHome } from '../lib/account';
@@ -10,11 +10,10 @@ import { clearHomeCache, readMeta, writeMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, acceptHomeTransfer, cancelHomeTransfer, myJoinRequests, myOutgoingTransfers, myTransferOffers, ownRequestLine, requestJoinHome, transferHome, transferProblem, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
-import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools } from '../lib/syncFailure';
+import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
 import { US_STATES, emptyPostalAddress, formatPostalAddress, postalAddressError, type PostalAddress } from '../lib/address';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { ResendConfirmation } from '../components/ResendConfirmation';
-import { InstallApp } from '../components/InstallApp';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
@@ -64,8 +63,8 @@ export function PrivacyNote() {
   return (
     <p className="muted">
       {signedIn
-        ? 'This home is on your account. Door codes, voice, and photos stay on the phone that saved them.'
-        : 'Sign in to keep a home on your account. A recovery link opens a home that has no account yet. Pasting a code needs you to be signed in. Door codes, voice, and photos stay on the phone that saved them.'}
+        ? 'This home is on your account.'
+        : 'Sign in to keep a home on your account.'}
     </p>
   );
 }
@@ -115,17 +114,15 @@ export function CustomerPhoneForm() {
 }
 
 export function Onboarding() {
-  const { startHome, tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
+  const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [postal, setPostal] = useState<PostalAddress>(emptyPostalAddress);
-  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [signError, setSignError] = useState('');
   const [confirmPending, setConfirmPending] = useState(false);
   const [needsConfirm, setNeedsConfirm] = useState(false);
-  const [claimError, setClaimError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
@@ -223,7 +220,6 @@ export function Onboarding() {
             </p>
           ) : null}
         </header>
-        <InstallApp />
         {!session ? (
           <form
             className="card stack"
@@ -389,7 +385,7 @@ export function Onboarding() {
             {notice ? <p className="notice">{notice}</p> : null}
           </section>
         ) : null}
-        <form
+        {session ? <form
           className="card stack"
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
@@ -410,12 +406,7 @@ export function Onboarding() {
             setPhoneError('');
             const address = formatPostalAddress(postal);
             if (!session) {
-              try {
-                startHome({ name, address, phone: phoneClean });
-                navigate('/');
-              } catch (caught) {
-                setError(caught instanceof Error ? caught.message : 'Add a name or an address.');
-              }
+              setError('Sign in to start a home. You can try the demo without an account.');
               return;
             }
             setBusy(true);
@@ -542,7 +533,7 @@ export function Onboarding() {
             </div>
           ) : null}
           <FormActions label="Start my home" />
-        </form>
+        </form> : null}
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Try the demo</h2>
           <p className="muted" style={{ margin: 0 }}>
@@ -559,55 +550,6 @@ export function Onboarding() {
             Try the demo
           </button>
         </section>
-        <form
-          className="card stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setBusy(true);
-            setClaimError('');
-            const trimmed = code.trim();
-            if (!trimmed) {
-              setClaimError('Paste a recovery code.');
-              setBusy(false);
-              return;
-            }
-            if (!keyOk(normalizeKey(trimmed))) {
-              setClaimError('That recovery code doesn’t look right.');
-              setBusy(false);
-              return;
-            }
-            if (!session) {
-              setClaimError('Sign in, then claim the recovery code.');
-              setBusy(false);
-              return;
-            }
-            const already = homes.some((home) => home.recovery_key === normalizeKey(trimmed));
-            void claimHome(normalizeKey(trimmed))
-              .then(() => openKey(trimmed))
-              .then(() => {
-                if (already) setNotice('This home is already on your account.');
-                navigate('/');
-              })
-              .catch((caught: unknown) => setClaimError(caught instanceof Error ? caught.message : 'That code didn’t open a home.'))
-              .finally(() => setBusy(false));
-          }}
-        >
-          <label className="field">
-            <span className="field-label">Recovery code</span>
-            <input
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Paste a code from another phone"
-            />
-          </label>
-          {claimError ? <p className="notice">{claimError}</p> : null}
-          <button className="btn btn-soft" type="submit" disabled={busy}>
-            {busy ? 'Opening…' : 'Open my home'}
-          </button>
-        </form>
         <PrivacyNote />
       </div>
     </div>
@@ -671,7 +613,6 @@ export function BackupPage() {
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState(() => feedbackMuted());
   const homeId = readMeta()?.homeId ?? '';
@@ -740,17 +681,7 @@ export function BackupPage() {
     );
   }
 
-  const link = recoveryKey ? recoveryLink(recoveryKey) : '';
   const lines = backupSyncLines({ syncLabel, syncPhase, syncWarning });
-  const recoveryTools = Boolean(recoveryKey) && showRecoveryTools({ syncPhase, syncWarning });
-  const copy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(label);
-    } catch {
-      setCopied('');
-    }
-  };
 
   return (
     <div className="stack-lg">
@@ -758,11 +689,9 @@ export function BackupPage() {
         <p className="kicker">Back up</p>
         <h1 className="page-title">Open this home on another phone</h1>
         <p className="lede">
-          {recoveryTools
-            ? 'Save the recovery link. On another phone, open that link. If this home is on an account, sign in there too. Pasting the code needs a signed-in account.'
-            : recoveryKey
-              ? 'This phone cannot open a backup for this home.'
-              : 'This home is shared with you. The recovery code stays with the customer.'}
+          {recoveryKey
+            ? 'This home is saved to your account. Sign in on another phone to open it.'
+            : 'This home is shared with you.'}
         </p>
         {lines.status ? <p data-testid="sync-status">{lines.status}</p> : null}
         {lines.notice ? <p className="notice" data-testid={lines.status ? undefined : 'sync-status'}>{lines.notice}</p> : null}
@@ -834,24 +763,7 @@ export function BackupPage() {
           </button>
         </div>
       </section>
-      {recoveryTools ? (
-        <section className="card stack">
-          <h2 style={{ margin: 0 }}>Recovery code</h2>
-          <p className="recovery-code" data-testid="recovery-code">
-            {formatKey(recoveryKey)}
-          </p>
-          <div className="cluster">
-            <button className="btn" type="button" onClick={() => void copy(link, 'Link copied')} disabled={!link}>
-              Copy recovery link
-            </button>
-            <button className="btn btn-ghost" type="button" onClick={() => void copy(recoveryKey, 'Code copied')} disabled={!recoveryKey}>
-              Copy code
-            </button>
-          </div>
-          {copied ? <p className="muted">{copied}</p> : null}
-          {link ? <p className="faint">Treat the link like a password.</p> : null}
-        </section>
-      ) : !recoveryKey ? (
+      {!recoveryKey ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Shared with you</h2>
           <p className="muted">
@@ -865,7 +777,7 @@ export function BackupPage() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>What is saved</h2>
         <PrivacyNote />
-        <p className="muted">Door codes, voice, and photos stay on the phone that saved them. The words of a door code are not in the backup.</p>
+        <p className="muted">Notes, photos, and visits stay with this home.</p>
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Sounds and haptics</h2>

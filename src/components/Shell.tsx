@@ -1,5 +1,15 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Building2,
+  CalendarDays,
+  Home,
+  House,
+  Inbox,
+  Settings,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { HOME_CLIENT_ID, alex, providerById } from '../data/load';
 import { packetLinkLabel } from '../lib/honest';
 import { useHousehold } from '../lib/householdContext';
@@ -7,13 +17,21 @@ import { notificationsFor, useStore } from '../lib/store';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import type { Persona } from '../lib/types';
 import { kindLabel } from '../lib/types';
-import { AppFeedback } from './AppFeedback';
-import { FeedbackThanks } from './FeedbackThanks';
-import { InstallApp } from './InstallApp';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
-import { reviewerStatus } from '../lib/feedbackRemote';
-import { primaryNav, type ShellName } from '../shells/nav';
+import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
+import { messageIsUnread } from '../lib/homeMessages';
+import { conversationFor } from '../lib/inbox';
+
+const ICONS: Record<NavIcon, typeof Home> = {
+  today: Home,
+  inbox: Inbox,
+  house: House,
+  schedule: CalendarDays,
+  people: Users,
+  homes: Building2,
+  pay: Wallet,
+};
 
 function useShellName(): ShellName {
   const [shell, setShell] = useState<ShellName>(() =>
@@ -46,20 +64,15 @@ function ShellFrame() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   const [personaOpen, setPersonaOpen] = useState(false);
-  const [reviewer, setReviewer] = useState(false);
-  useEffect(() => {
-    let stop = false;
-    void reviewerStatus().then((who) => {
-      if (!stop) setReviewer(who.reviewer);
-    });
-    return () => {
-      stop = true;
-    };
-  }, [demo]);
   const [resetOpen, setResetOpen] = useState(false);
   useOverlayStep(personaOpen ? 'switch-persona' : resetOpen ? 'reset-demo' : null);
   const unread = notificationsFor(state).filter((note) => !note.read).length;
   const pendingKb = state.persona === 'customer' ? proposalsWaitingOnHomeowner(state.kbProposals).length : 0;
+  const unreadInbox = state.providers.reduce((count, provider) => {
+    const { messages } = conversationFor(state, provider.id);
+    const last = messages[messages.length - 1];
+    return count + (last && messageIsUnread(last, state.persona) ? 1 : 0);
+  }, 0);
   const provider = providerById(state.activeSpId);
   const shell = useShellName();
   const nav = primaryNav(state.persona, shell);
@@ -74,6 +87,12 @@ function ShellFrame() {
     setPersona(persona, spId);
     setPersonaOpen(false);
     navigate(persona === 'provider' ? '/sp' : '/');
+  };
+
+  const badgeFor = (to: string) => {
+    if (to === '/messages' && unreadInbox > 0) return unreadInbox;
+    if ((to === '/house' || to === '/knowledge') && pendingKb > 0) return pendingKb;
+    return 0;
   };
 
   return (
@@ -108,29 +127,29 @@ function ShellFrame() {
           </span>
         </Link>
         <nav className="side-scroll" aria-label="Primary">
-          {nav.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => sideClass(isActive, item.to, location.pathname, state.persona)}>
-              {item.label}
-              {item.to === '/knowledge' && pendingKb > 0 ? <span className="app-feedback-count">{pendingKb}</span> : null}
-            </NavLink>
-          ))}
+          {nav.map((item) => {
+            const Icon = ICONS[item.icon];
+            const badge = badgeFor(item.to);
+            return (
+              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => sideClass(isActive, item.to, location.pathname, state.persona)}>
+                <Icon size={18} strokeWidth={2} aria-hidden />
+                {item.label}
+                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+              </NavLink>
+            );
+          })}
           {state.persona === 'customer' ? (
             <>
               <div className="side-label">{demo ? 'House file' : 'Your home'}</div>
-              <NavLink to="/backup" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Back up
+              <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                <Settings size={18} strokeWidth={2} aria-hidden />
+                Settings
               </NavLink>
               {!demo ? (
                 <NavLink to="/join-requests" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                   Address requests
                 </NavLink>
               ) : null}
-              <NavLink to="/share" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Share with new provider
-              </NavLink>
-              <NavLink to="/export" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Export / print
-              </NavLink>
               {demo ? (
                 <>
                   <NavLink to="/packet/dog_walker" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
@@ -144,17 +163,6 @@ function ShellFrame() {
                   </NavLink>
                 </>
               ) : null}
-              <NavLink to="/messages" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Inbox
-              </NavLink>
-              <NavLink to="/visits" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                Visits
-              </NavLink>
-              {reviewer && !demo ? (
-                <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                  App feedback
-                </NavLink>
-              ) : null}
               {demo ? (
                 <>
                   <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
@@ -165,7 +173,6 @@ function ShellFrame() {
                   </button>
                 </>
               ) : null}
-              <InstallApp compact />
             </>
           ) : (
             <>
@@ -173,11 +180,9 @@ function ShellFrame() {
               <NavLink to={demo ? '/sp/clients/client-alex' : `/sp/clients/${HOME_CLIENT_ID}`} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 {packetLinkLabel(demo, name)}
               </NavLink>
-              {reviewer && !demo ? (
-                <NavLink to="/review" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                  App feedback
-                </NavLink>
-              ) : null}
+              <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Settings
+              </NavLink>
               {demo ? (
                 <>
                   <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
@@ -215,6 +220,9 @@ function ShellFrame() {
               <span aria-hidden>🔔</span>
               {unread > 0 ? <span className="badge">{unread}</span> : null}
             </Link>
+            <Link to="/settings" className="icon-btn" aria-label="Settings">
+              <Settings size={18} strokeWidth={2} />
+            </Link>
             {!demo ? (
               <span className="persona-pill desktop-only" data-testid="sync-pill">
                 {syncLabel}
@@ -227,22 +235,25 @@ function ShellFrame() {
           </div>
         </header>
         <main className="main">
-          <Suspense fallback={<p className="muted">Loading…</p>}>
+          <Suspense fallback={<div className="skeleton" aria-busy="true" aria-label="Loading" />}>
             <Outlet />
           </Suspense>
         </main>
-        <AppFeedback />
       </div>
       <nav className="bottom-nav" aria-label="Primary">
-        {nav.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
-            <span className="glyph" aria-hidden>
-              {item.glyph}
-            </span>
-            {item.label}
-            {item.to === '/knowledge' && pendingKb > 0 ? <span className="app-feedback-count">{pendingKb}</span> : null}
-          </NavLink>
-        ))}
+        {nav.map((item) => {
+          const Icon = ICONS[item.icon];
+          const badge = badgeFor(item.to);
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
+              <span className="bn-icon">
+                <Icon size={22} strokeWidth={2} aria-hidden />
+                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+              </span>
+              {item.label}
+            </NavLink>
+          );
+        })}
       </nav>
       {demo && personaOpen ? (
         <Modal title="Switch persona" onClose={() => setPersonaOpen(false)}>
@@ -250,7 +261,7 @@ function ShellFrame() {
           <h2>Who are you viewing as?</h2>
           <div className="stack">
             <button type="button" className="card person" onClick={() => choose('customer')}>
-              <Avatar name={alex.name} color="#1f4d3c" />
+              <Avatar name={alex.name} color="#123C35" />
               <span>
                 <strong>{alex.name}</strong>
                 <span className="muted" style={{ display: 'block' }}>
@@ -279,7 +290,7 @@ function ShellFrame() {
         <Modal title="Reset demo data" onClose={() => setResetOpen(false)}>
           <h2>Reset demo data?</h2>
           <p className="muted">
-            This clears notes, messages, bookings, and photos you’ve added in this browser and restores Alex’s apartment. App feedback tickets are kept.
+            This clears notes, messages, bookings, and photos you’ve added in this browser and restores Alex’s apartment.
           </p>
           <div className="cluster">
             <button
@@ -299,7 +310,6 @@ function ShellFrame() {
           </div>
         </Modal>
       ) : null}
-      <FeedbackThanks />
     </div>
   );
 }
@@ -309,11 +319,13 @@ function sideClass(isActive: boolean, to: string, path: string, persona: Persona
 }
 
 function navOn(isActive: boolean, to: string, path: string, persona: Persona) {
-  if (to === '/calendar') return path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
+  if (to === '/schedule') return path.startsWith('/schedule') || path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
   if (to === '/sp' && persona === 'provider') return path === '/sp' || path.startsWith('/visits');
   if (to === '/sp/schedule' && persona === 'provider') return path.startsWith('/sp/schedule');
-  if (to === '/providers') return path.startsWith('/providers') || path.startsWith('/book');
-  if (to === '/knowledge') return path.startsWith('/knowledge') || path.startsWith('/packet');
+  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/book');
+  if (to === '/house' || to === '/knowledge') return path.startsWith('/house') || path.startsWith('/knowledge') || path.startsWith('/packet');
+  if (to === '/sp/homes') return path.startsWith('/sp/homes') || path.startsWith('/sp/clients');
+  if (to === '/messages') return path.startsWith('/messages');
   return isActive;
 }
 
