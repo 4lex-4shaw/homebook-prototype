@@ -28,7 +28,7 @@ function homebookPwa(): Plugin {
         scope: publicBase,
         display: 'standalone',
         display_override: ['standalone'],
-        background_color: '#f7f3ec',
+        background_color: '#f3efe7',
         theme_color: '#0f3d4c',
         icons: [
           { src: `${publicBase}icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },

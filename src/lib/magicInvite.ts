@@ -1,3 +1,4 @@
+import { inviteContactProblem, type InviteChannel } from './inviteContact';
 import { isHelperLanguage, type HelperLanguage } from './languages';
 
 export const MAGIC_INVITE_KEY = 'homebook.magicInvites.v1';
@@ -27,18 +28,12 @@ export function inviteUrl(token: string, origin = typeof window === 'undefined' 
   return `${base}#/invite/${token}`;
 }
 
-export function inviteProblem(input: { name: string; role: string; language: string; contact: string }): string | null {
+export function inviteProblem(input: { name: string; role: string; language: string; contact: string; channel?: InviteChannel }): string | null {
   if (input.name.trim().length < 2) return 'Add their name.';
   if (!input.role.trim()) return 'Choose a role.';
   if (!isHelperLanguage(input.language)) return 'Choose a language.';
-  const contact = input.contact.trim();
-  if (!contact) return 'Add a phone or email.';
-  if (contact.includes('@')) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return 'That email doesn’t look right.';
-  } else if (contact.replace(/\D/g, '').length < 7) {
-    return 'That phone number looks short.';
-  }
-  return null;
+  const channel = input.channel ?? (input.contact.includes('@') ? 'email' : 'sms');
+  return inviteContactProblem(channel, input.contact);
 }
 
 export function makeMagicInvite(input: {
@@ -50,9 +45,13 @@ export function makeMagicInvite(input: {
   contact: string;
   now?: number;
   token?: string;
+  createdAt?: string;
+  expiresAt?: string;
 }): MagicInvite {
   const now = input.now ?? Date.now();
   const language = isHelperLanguage(input.language) ? input.language : 'en';
+  const createdAt = input.createdAt && Number.isFinite(Date.parse(input.createdAt)) ? input.createdAt : new Date(now).toISOString();
+  const expiresAt = input.expiresAt && Number.isFinite(Date.parse(input.expiresAt)) ? input.expiresAt : new Date(now + INVITE_TTL_MS).toISOString();
   return {
     token: input.token ?? randomToken(),
     homeName: input.homeName.trim() || 'Home',
@@ -61,8 +60,8 @@ export function makeMagicInvite(input: {
     role: input.role.trim(),
     language,
     contact: input.contact.trim(),
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + INVITE_TTL_MS).toISOString(),
+    createdAt,
+    expiresAt,
   };
 }
 

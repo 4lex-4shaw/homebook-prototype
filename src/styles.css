@@ -25,32 +25,6 @@
   --nav-h: 68px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #141210;
-    --bg-deep: #1C1915;
-    --card: #1F1C18;
-    --ink: #F4F0E8;
-    --muted: #D2CBC0;
-    --faint: #B7AFA3;
-    --line: #3A342C;
-    --accent: #7eb8c6;
-    --accent-ink: #0c242c;
-    --accent-soft: #1a2c32;
-    --clay: #e09a78;
-    --navy: #9bb0c4;
-    --bad: #F0A8A0;
-    --bad-soft: #3A2220;
-    --warn: #E2C07A;
-    --warn-soft: #3A3018;
-    --ok: #7DCEA0;
-    --ok-soft: #1B3326;
-    --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  }
-  .app-provider { --accent: #9bb0c4; --accent-soft: #1a2834; }
-}
-
 .app-provider {
   --accent: var(--navy);
   --accent-soft: #e7eef6;
@@ -77,7 +51,7 @@ button, a, .chip-button, .slot, .cal-day, .icon-btn, summary {
 }
 a { color: var(--accent); }
 img { max-width: 100%; }
-::selection { background: #d7ecdf; }
+::selection { background: #d5e4e8; }
 
 .app { min-height: 100vh; overflow-x: clip; }
 .sidebar {
@@ -126,9 +100,9 @@ img { max-width: 100%; }
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .search input:focus, .field input:focus, .field textarea:focus, .field select:focus, .inline-input:focus {
-  outline: 2px solid #1c4a3a;
+  outline: 2px solid #0f3d4c;
   outline-offset: 2px;
-  border-color: #1c4a3a;
+  border-color: #0f3d4c;
   box-shadow: none;
 }
 .field textarea { min-height: 120px; resize: vertical; }
@@ -220,7 +194,7 @@ a.kicker, .tap-inline {
   padding: 0 8px;
 }
 .week:focus-visible {
-  outline: 2px solid #1c4a3a;
+  outline: 2px solid #0f3d4c;
   outline-offset: 2px;
 }
 .muted { color: var(--muted); }
@@ -250,7 +224,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 .card-link:hover { border-color: #cfc3ae; }
 .hero {
   background:
-    linear-gradient(160deg, rgba(31, 77, 60, 0.95), rgba(20, 48, 40, 0.92)),
+    linear-gradient(160deg, rgba(15, 61, 76, 0.95), rgba(27, 48, 68, 0.92)),
     var(--accent);
   color: var(--accent-ink);
   border: none;
@@ -294,6 +268,8 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
   border: 1px solid transparent; text-decoration: none;
 }
 .chip-button { cursor: pointer; background: var(--card); border-color: var(--line); }
+.channel-toggle { display: flex; gap: 8px; }
+.channel-toggle .chip-button { flex: 1 1 0; }
 .chip-on, .chip-button.chip-on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .why-pop {
   display: block; margin-top: 8px; padding: 10px 12px; border-radius: 12px;
@@ -301,7 +277,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .signals { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
 
-.cat-apartment_access { --cat: #1f4d3c; }
+.cat-apartment_access { --cat: #0f3d4c; }
 .cat-pets { --cat: #b85a2a; }
 .cat-laundry { --cat: #3d6f8f; }
 .cat-kitchen { --cat: #a56b2a; }
@@ -453,9 +429,9 @@ body.modal-open { overflow: hidden; }
 .password-field input { flex: 1 1 0; width: auto; min-width: 0; }
 .password-toggle { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
 .password-toggle:focus-visible {
-  outline: 2px solid #1c4a3a;
+  outline: 2px solid #0f3d4c;
   outline-offset: 2px;
-  border-color: #1c4a3a;
+  border-color: #0f3d4c;
   box-shadow: 0 0 0 3px rgba(28, 74, 58, 0.12);
 }
 @media (max-width: 800px) {
@@ -720,34 +696,3 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .reaction-row { margin-top: -4px; }
 .pay-sheet { padding-top: 4px; }
 .bubble.mine .waveform i { background: var(--accent-ink); }
-
-@media (prefers-color-scheme: dark) {
-  .app-provider { --accent: var(--navy); --accent-soft: #1a2834; }
-  .sidebar { background: #1a1714; }
-  .topbar {
-    background: rgba(20, 18, 16, 0.86);
-    border-bottom-color: rgba(58, 52, 44, 0.9);
-  }
-  .bottom-nav {
-    background: rgba(31, 28, 24, 0.92);
-    border-top-color: rgba(58, 52, 44, 0.95);
-  }
-  .card { border-color: rgba(58, 52, 44, 0.95); }
-  .card-link:hover { border-color: #5a5348; }
-  .search input:focus, .field input:focus, .field textarea:focus, .field select:focus, .inline-input:focus,
-  .week:focus-visible, .password-toggle:focus-visible {
-    outline-color: var(--accent);
-    border-color: var(--accent);
-  }
-  .password-toggle:focus-visible { box-shadow: 0 0 0 3px rgba(126, 184, 198, 0.22); }
-  .slot { background: var(--card); }
-  .slot-open { border-color: #3d5c52; background: #1b2a26; }
-  .slot-conflict { border-color: #6a3d38; }
-  .safari-bar, .map-fallback { background: var(--card); }
-  .stars button, .stars span { color: #6a5f50; }
-  .stars .on { color: #e2c07a; }
-  .modal-back { background: rgba(0, 0, 0, 0.56); }
-  .vault-card { border-color: rgba(126, 184, 198, 0.22); }
-  .cal-visit { background: #1a2834; }
-  ::selection { background: #1a3a44; }
-}

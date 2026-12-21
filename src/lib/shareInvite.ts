@@ -1,3 +1,5 @@
+import { isIos, smsHref as smsHrefFor } from './sms';
+
 export type ShareResult = 'shared' | 'copied' | 'sms' | 'whatsapp' | 'email' | 'failed';
 
 export interface SharePayload {
@@ -39,9 +41,8 @@ export async function shareInvite(payload: SharePayload): Promise<ShareResult> {
   return 'failed';
 }
 
-export function smsHref(phone: string, text: string): string {
-  const digits = phone.replace(/[^\d+]/g, '');
-  return `sms:${digits}?&body=${encodeURIComponent(text)}`;
+export function smsHref(phone: string, text: string, ios = isIos()): string {
+  return smsHrefFor(phone, text, ios);
 }
 
 export function whatsappHref(phone: string, text: string): string {

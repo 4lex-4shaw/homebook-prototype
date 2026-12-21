@@ -63,17 +63,29 @@ Deno.serve(async (req) => {
     p_sp_id: body.spId ?? null,
   });
   if (created.error) return json({ ok: false, error: created.error.message }, 400);
-  const row = created.data && typeof created.data === 'object' ? created.data as { token?: string } : {};
+  const row = created.data && typeof created.data === 'object' ? created.data as { token?: string; expires_at?: string } : {};
   const token = row.token ?? '';
+  if (!token) return json({ ok: false, error: 'The invite token was not created.' }, 500);
   const inviteUrl = `${REDIRECT}#/invite/${token}`;
   const contact = (body.contact ?? '').trim();
+  let emailed = false;
+  let emailError = '';
   if (contact.includes('@')) {
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
     const mailed = await admin.auth.signInWithOtp({
       email: contact.toLowerCase(),
-      options: { emailRedirectTo: `${REDIRECT}?next=invite`, shouldCreateUser: true },
+      options: { emailRedirectTo: inviteUrl, shouldCreateUser: true },
     });
-    if (mailed.error) return json({ ok: false, error: mailed.error.message, url: inviteUrl }, 400);
+    if (mailed.error) emailError = mailed.error.message;
+    else emailed = true;
   }
-  return json({ ok: true, url: inviteUrl, token });
+  return json({
+    ok: true,
+    url: inviteUrl,
+    token,
+    expires_at: row.expires_at ?? '',
+    emailed,
+    emailError,
+    channel: contact.includes('@') ? 'email' : 'sms',
+  });
 });

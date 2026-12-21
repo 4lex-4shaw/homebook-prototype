@@ -45,7 +45,9 @@ describe('passwordless onboarding state', () => {
 
 describe('magic invite token flow', () => {
   it('builds an open invite and rejects a short contact', () => {
-    expect(inviteProblem({ name: 'M', role: 'cleaner', language: 'es', contact: 'maria@example.com' })).toBe('Add their name.');
+    expect(inviteProblem({ name: 'M', role: 'cleaner', language: 'es', contact: 'maria@example.com', channel: 'email' })).toBe('Add their name.');
+    expect(inviteProblem({ name: 'Maria Alvarez', role: 'cleaner', language: 'es', contact: '9175550100', channel: 'email' })).toBe('Enter an email address, not a phone number.');
+    expect(inviteProblem({ name: 'Maria Alvarez', role: 'cleaner', language: 'es', contact: 'maria@example.com', channel: 'sms' })).toBe('Enter a phone number, not an email.');
     const invite = makeMagicInvite({
       homeName: 'Chelsea apartment',
       address: '412 West 22nd Street',
@@ -141,6 +143,7 @@ describe('co-owner and helper permission boundaries', () => {
 
 describe('phase 2 migration', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261221120000_phase2_invites_passes_co_owners.sql', import.meta.url), 'utf8');
+  const openSql = readFileSync(new URL('../../supabase/migrations/20261221210000_open_magic_invite.sql', import.meta.url), 'utf8');
 
   it('adds co-owner writes, hashed invite tokens, and a scoped public pass', () => {
     expect(sql).toContain("'co_owner'");
@@ -152,5 +155,11 @@ describe('phase 2 migration', () => {
     expect(sql).toContain('member_push');
     expect(sql).toContain('enable row level security');
     expect(sql).not.toContain('service_role');
+  });
+
+  it('lets another phone open a live invite token without signing in first', () => {
+    expect(openSql).toContain('open_magic_invite');
+    expect(openSql).toContain('grant execute on function public.open_magic_invite(text) to anon, authenticated');
+    expect(openSql).toContain("'contact', v_row.contact");
   });
 });

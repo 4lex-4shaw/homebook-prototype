@@ -1,0 +1,99 @@
+import { expect, test } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+const shotDir = 'docs/screens/fix-share-palette';
+
+async function openDemo(page: import('@playwright/test').Page) {
+  await page.goto('/homebook-prototype/');
+  await page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' }).click();
+  await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
+}
+
+async function fillInvite(page: import('@playwright/test').Page, channel: 'email' | 'sms', contact: string) {
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const sheet = page.getByTestId('magic-invite-sheet');
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel('Name').fill('Riley Chen');
+  await sheet.getByTestId(channel === 'email' ? 'invite-channel-email' : 'invite-channel-sms').click();
+  await sheet.getByRole('textbox', { name: channel === 'email' ? 'Email' : 'Phone' }).fill(contact);
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+}
+
+test('OS dark mode still renders the paper and teal palette', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openDemo(page);
+  const colors = await page.evaluate(() => {
+    const body = getComputedStyle(document.body).backgroundColor;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    return {
+      body,
+      accent,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+    };
+  });
+  expect(colors.body).toBe('rgb(243, 239, 231)');
+  expect(colors.accent).toBe('#0f3d4c');
+  expect(colors.scheme).toContain('light');
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(shotDir, { recursive: true });
+    await page.screenshot({ path: `${shotDir}/iphone-dark-os-today.png` });
+  }
+  await page.goto('/homebook-prototype/#/people');
+  const invite = page.getByRole('button', { name: 'Invite helper' });
+  await expect(invite).toBeVisible();
+  await expect(invite).toHaveCSS('background-color', 'rgb(15, 61, 76)');
+});
+
+test('invite modal Email and SMS toggle validates the matching contact', async ({ page }) => {
+  await openDemo(page);
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const sheet = page.getByTestId('magic-invite-sheet');
+  await expect(sheet.getByTestId('invite-channel-email')).toBeVisible();
+  await expect(sheet.getByTestId('invite-channel-sms')).toBeVisible();
+  await expect(sheet.getByRole('textbox', { name: 'Email' })).toBeVisible();
+  await sheet.getByLabel('Name').fill('Riley Chen');
+  await sheet.getByRole('textbox', { name: 'Email' }).fill('9175550199');
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(sheet.getByText('Enter an email address, not a phone number.')).toBeVisible();
+  await sheet.getByTestId('invite-channel-sms').click();
+  await expect(sheet.getByRole('textbox', { name: 'Phone' })).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Phone' }).fill('riley@example.com');
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(sheet.getByText('Enter a phone number, not an email.')).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Phone' }).fill('555-0100');
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(sheet.getByText('That phone number looks short. Use 10 to 15 digits.')).toBeVisible();
+});
+
+test('email invite path offers mail and copy fallback', async ({ page }, testInfo) => {
+  await openDemo(page);
+  await fillInvite(page, 'email', 'riley@example.com');
+  await expect(page.getByTestId('invite-email-ready')).toBeVisible();
+  await expect(page.getByTestId('share-email')).toHaveText('Open in Mail');
+  await expect(page.getByTestId('share-copy')).toHaveText('Copy link');
+  await page.getByTestId('share-copy').click();
+  await expect(page.getByTestId('share-copy')).toHaveText('Copied!');
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(shotDir, { recursive: true });
+    await page.screenshot({ path: `${shotDir}/iphone-invite-email.png` });
+  }
+});
+
+test('SMS invite path offers text, WhatsApp, and copy fallback', async ({ page }, testInfo) => {
+  await openDemo(page);
+  await fillInvite(page, 'sms', '9175550199');
+  await expect(page.getByTestId('invite-sms-ready')).toBeVisible();
+  const sms = page.getByTestId('share-sms');
+  await expect(sms).toBeVisible();
+  await expect(page.getByTestId('share-whatsapp')).toBeVisible();
+  await expect(page.getByTestId('share-copy')).toHaveText('Copy text & link');
+  const href = await sms.getAttribute('href');
+  expect(href).toMatch(/^sms:9175550199[?&]body=/);
+  expect(href).not.toContain('?&body=');
+  await page.getByTestId('share-copy').click();
+  await expect(page.getByTestId('share-copy')).toHaveText('Copied!');
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(shotDir, { recursive: true });
+    await page.screenshot({ path: `${shotDir}/iphone-invite-sms.png` });
+  }
+});

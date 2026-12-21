@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const invoke = vi.fn();
+const rpc = vi.fn();
+const getSession = vi.fn();
+
+vi.mock('./supabaseClient', () => ({
+  supabase: {
+    functions: { invoke: (...args: unknown[]) => invoke(...args) },
+    rpc: (...args: unknown[]) => rpc(...args),
+    auth: { getSession: (...args: unknown[]) => getSession(...args) },
+  },
+}));
+
+vi.mock('./householdCache', () => ({
+  readMeta: () => ({ homeId: 'home-1', key: 'k', name: 'Chelsea apartment', address: '412 West 22nd Street', phone: '', profileUpdatedAt: '', tombstones: [] }),
+}));
+
+import { createLiveMagicInvite, lookupMagicInvite } from './inviteRemote';
+import { findMagicInvite } from './magicInvite';
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
+    clear: () => data.clear(),
+  };
+}
+
+describe('live magic invites', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    rpc.mockReset();
+    getSession.mockReset();
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
+    vi.stubGlobal('localStorage', memoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('invokes magic-invite for an email helper and records that the email was sent', async () => {
+    invoke.mockResolvedValue({
+      data: { ok: true, token: 'tok-email', url: 'https://example.test/#/invite/tok-email', emailed: true },
+      error: null,
+    });
+    const result = await createLiveMagicInvite({
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street',
+      helperName: 'Maria Alvarez',
+      role: 'Cleaner',
+      language: 'es',
+      contact: 'maria@example.com',
+    });
+    expect(invoke).toHaveBeenCalledWith('magic-invite', {
+      body: {
+        homeId: 'home-1',
+        helperName: 'Maria Alvarez',
+        role: 'Cleaner',
+        language: 'es',
+        contact: 'maria@example.com',
+      },
+    });
+    expect(result.emailed).toBe(true);
+    expect(result.invite.token).toBe('tok-email');
+    expect(findMagicInvite('tok-email')?.contact).toBe('maria@example.com');
+  });
+
+  it('invokes magic-invite for an SMS helper and keeps the signed token', async () => {
+    invoke.mockResolvedValue({
+      data: { ok: true, token: 'tok-sms', url: 'https://example.test/#/invite/tok-sms', emailed: false, channel: 'sms' },
+      error: null,
+    });
+    const result = await createLiveMagicInvite({
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street',
+      helperName: 'Jordan Hale',
+      role: 'Dog walker',
+      language: 'en',
+      contact: '9175550100',
+    });
+    expect(invoke).toHaveBeenCalledWith('magic-invite', expect.objectContaining({
+      body: expect.objectContaining({ contact: '9175550100' }),
+    }));
+    expect(result.emailed).toBe(false);
+    expect(result.invite.token).toBe('tok-sms');
+  });
+
+  it('opens a live invite from another device through open_magic_invite', async () => {
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'open_magic_invite') {
+        return {
+          data: {
+            status: 'open',
+            helper_name: 'Maria Alvarez',
+            role_label: 'Cleaner',
+            language: 'es',
+            home_name: 'Chelsea apartment',
+            address: '412 West 22nd Street',
+            contact: 'maria@example.com',
+            created_at: '2026-12-21T00:00:00.000Z',
+            expires_at: '2027-01-04T00:00:00.000Z',
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: { message: 'missing' } };
+    });
+    const invite = await lookupMagicInvite('cross-device-token');
+    expect(rpc).toHaveBeenCalledWith('open_magic_invite', { p_token: 'cross-device-token' });
+    expect(invite?.helperName).toBe('Maria Alvarez');
+    expect(invite?.contact).toBe('maria@example.com');
+    expect(findMagicInvite('cross-device-token')?.homeName).toBe('Chelsea apartment');
+  });
+});
