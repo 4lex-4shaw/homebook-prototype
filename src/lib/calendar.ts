@@ -1,3 +1,4 @@
+import { visitClock, visitDateKey } from './visit';
 import type { Appointment, AppointmentRecurrence, Visit } from './types';
 
 export interface CalendarEvent {
@@ -119,21 +120,55 @@ export function appointmentEvents(appointments: Appointment[], rangeStart: Date,
   return events;
 }
 
-export function visitEvents(visits: Visit[], names: (id: string) => string): CalendarEvent[] {
-  return visits
-    .filter((visit) => visit.status !== 'cancelled')
-    .map((visit) => ({
+export function visitEvents(visits: Visit[], names: (id: string) => string, rangeStart?: Date, rangeEnd?: Date): CalendarEvent[] {
+  const start = rangeStart ?? new Date(Date.now() - 60 * 86_400_000);
+  const end = rangeEnd ?? new Date(Date.now() + 120 * 86_400_000);
+  const events: CalendarEvent[] = [];
+  for (const visit of visits) {
+    if (visit.status === 'cancelled') continue;
+    const recurrence = visit.recurrence ?? 'none';
+    if (recurrence === 'none') {
+      events.push(visitToEvent(visit, names, new Date(visit.start), new Date(visit.end)));
+      continue;
+    }
+    const asAppointment: Appointment = {
       id: visit.id,
-      kind: 'visit' as const,
-      title: `${names(visit.spId) || 'Visit'}`,
-      start: new Date(visit.start),
-      end: new Date(visit.end),
+      title: visit.title || names(visit.spId) || 'Visit',
+      date: visitDateKey(visit),
+      startTime: visitClock(visit.start),
+      endTime: visitClock(visit.end),
       providerId: visit.spId,
-      location: '',
-      notes: visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit',
-      waiting: visit.status === 'awaiting',
-      href: `/visits/${visit.id}`,
-    }));
+      location: visit.location ?? '',
+      notes: visit.notes ?? '',
+      recurrence,
+      createdAt: visit.createdAt ?? visit.start,
+    };
+    for (const day of occurrenceDates(asAppointment, start, end)) {
+      const dayStart = atTime(day, asAppointment.startTime);
+      const dayEnd = atTime(day, asAppointment.endTime);
+      events.push({
+        ...visitToEvent(visit, names, dayStart, dayEnd),
+        id: `${visit.id}::${dateKey(day)}`,
+      });
+    }
+  }
+  return events;
+}
+
+function visitToEvent(visit: Visit, names: (id: string) => string, start: Date, end: Date): CalendarEvent {
+  return {
+    id: visit.id,
+    kind: 'visit',
+    title: visit.title || names(visit.spId) || 'Visit',
+    start,
+    end,
+    providerId: visit.spId,
+    location: visit.location ?? '',
+    notes: visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
+    waiting: visit.status === 'awaiting',
+    href: `/visits/${visit.id}`,
+    recurrence: visit.recurrence,
+  };
 }
 
 export function eventsOnDay(events: CalendarEvent[], day: Date): CalendarEvent[] {

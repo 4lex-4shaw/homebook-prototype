@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearClips } from './audioStore';
+import { persistableSrc } from './media';
+import { migrateAppointments } from './visit';
 import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
@@ -133,14 +135,21 @@ export function notificationsFor(state: State): AppNotification[] {
 export function StoreProvider({ children, boot }: { children: ReactNode; boot?: StoreBoot }) {
   const bootRef = useRef(boot);
   bootRef.current = boot;
-  const [state, setState] = useState<State>(() => boot?.initial ?? loadState());
+  const [state, setState] = useState<State>(() => migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID));
   const ref = useRef(state);
   ref.current = state;
 
   const persisted = useRef(state);
   useEffect(() => {
     const key = bootRef.current?.storageKey ?? STORAGE_KEY;
-    if (tryStoreJson(localStorage, key, state)) {
+    const durable = {
+      ...state,
+      items: state.items.map((item) => ({
+        ...item,
+        images: item.images.map((image) => ({ ...image, src: persistableSrc(image.src) || (image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '') })),
+      })),
+    };
+    if (tryStoreJson(localStorage, key, durable)) {
       persisted.current = state;
       return;
     }
@@ -157,7 +166,17 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       if (drafted === prev) return true;
       const next = bootRef.current?.trackUpdates ? stampState(prev, drafted) : drafted;
       const key = bootRef.current?.storageKey ?? STORAGE_KEY;
-      if (!tryStoreJson(localStorage, key, next)) return false;
+      const durable = {
+        ...next,
+        items: next.items.map((item) => ({
+          ...item,
+          images: item.images.map((image) => ({
+            ...image,
+            src: persistableSrc(image.src) ? image.src : image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '',
+          })),
+        })),
+      };
+      if (!tryStoreJson(localStorage, key, durable)) return false;
       persisted.current = next;
       ref.current = next;
       setState(next);
@@ -891,27 +910,46 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveAppointment: (input) => {
         const built = validateAppointment(input);
         if (!built.ok) return built;
-        const id = input.id || uid('apt');
+        const id = input.id || uid('visit');
         update((current) => {
-          const previous = current.appointments.find((row) => row.id === id);
-          const row: Appointment = {
-            ...built.value,
+          const previous = current.visits.find((row) => row.id === id);
+          const start = new Date(`${built.value.date}T${built.value.startTime}:00`).toISOString();
+          const end = new Date(`${built.value.date}T${built.value.endTime}:00`).toISOString();
+          const row: Visit = {
             id,
+            spId: built.value.providerId,
+            clientId: clientId(),
+            start,
+            end,
+            status: input.confirmToken ? 'awaiting' : previous?.status === 'completed' ? 'completed' : 'scheduled',
+            paymentStatus: previous?.paymentStatus ?? 'unpaid',
+            amount: previous?.amount ?? 0,
+            title: built.value.title,
+            location: built.value.location,
+            notes: built.value.notes,
+            recurrence: built.value.recurrence,
+            kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
             confirmToken: input.confirmToken ?? previous?.confirmToken,
             confirmSummary: input.confirmSummary ?? previous?.confirmSummary,
             confirmProfile: input.confirmProfile ?? previous?.confirmProfile,
             confirmStatus: input.confirmToken ? 'awaiting' : previous?.confirmStatus,
+            feedback: previous?.feedback,
           };
           return {
             ...current,
-            appointments: previous ? current.appointments.map((item) => (item.id === id ? row : item)) : [row, ...current.appointments],
+            visits: previous ? current.visits.map((item) => (item.id === id ? row : item)) : [row, ...current.visits],
+            appointments: [],
           };
         });
         return { ok: true, id };
       },
       deleteAppointment: (id) => {
-        update((current) => ({ ...current, appointments: current.appointments.filter((row) => row.id !== id) }));
+        update((current) => ({
+          ...current,
+          visits: current.visits.filter((row) => row.id !== id),
+          appointments: current.appointments.filter((row) => row.id !== id),
+        }));
       },
       markInvited: (spId) => {
         const at = new Date().toISOString();

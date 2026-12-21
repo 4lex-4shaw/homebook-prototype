@@ -93,7 +93,7 @@ describe('password visibility', () => {
 
   it('wires each account screen to the matching visibility', () => {
     const onboarding = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
-    const thread = readFileSync(new URL('./ThreadAccess.tsx', import.meta.url), 'utf8');
+    const thread = readFileSync(new URL('./PasswordField.tsx', import.meta.url), 'utf8');
     const review = readFileSync(new URL('../pages/review.tsx', import.meta.url), 'utf8');
     const providerForm = readFileSync(new URL('../pages/providerForm.tsx', import.meta.url), 'utf8');
     const confirm = readFileSync(new URL('../pages/confirmYes.tsx', import.meta.url), 'utf8');
@@ -101,13 +101,11 @@ describe('password visibility', () => {
     expect(onboarding.split('passwordEntry(purpose)').length - 1).toBe(1);
     expect(onboarding.split("passwordEntry('setup')").length - 1).toBe(2);
     expect(onboarding).toContain('Create an account');
-    expect(thread.split('passwordEntry(purpose)').length - 1).toBe(1);
-    expect(thread).toContain('Create an account');
+    expect(thread).toContain('passwordEntry');
     expect(review).toContain("passwordEntry('sign-in')");
     expect(providerForm).not.toContain('PasswordField');
     expect(confirm).not.toContain('PasswordField');
-    expect(onboarding).toContain('data-testid="recovery-code"');
-    expect(onboarding).toContain('Copy code');
-    expect(onboarding).toContain('Copy recovery link');
+    expect(onboarding).not.toContain('data-testid="recovery-code"');
+    expect(onboarding).not.toContain('Copy recovery link');
   });
 });

@@ -16,9 +16,9 @@ describe('stored photos', () => {
 
   it('counts photos that live on another device instead of rendering an empty source', () => {
     const images = Array.from({ length: 6 }, (_, index) => ({ src: index === 0 ? 'data:image/jpeg;base64,abc' : '' }));
-    expect(remotePhotoLine(images)).toBe('5 photos are on another device.');
-    expect(remotePhotoLine([{ src: '' }])).toBe('1 photo is on another device.');
-    expect(remotePhotoLine([{ src: 'data:image/jpeg;base64,abc' }])).toBeNull();
+    expect(remotePhotoLine(images)).toBe('5 photos are still syncing.');
+    expect(remotePhotoLine([{ src: '' }])).toBe('1 photo is still syncing.');
+    expect(remotePhotoLine([{ src: 'media:img-1' }])).toBeNull();
   });
 });
 

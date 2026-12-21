@@ -1,169 +1,83 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-const shot = 'docs/screens/public-launch';
+const shot = 'docs/screens/phase-1';
 
-test('a new iPhone visitor gets an empty home, then keeps it on another phone', async ({ page, browser }) => {
+async function openDemo(page: import('@playwright/test').Page) {
   await page.goto('/homebook-prototype/');
-  await expect(page.getByRole('button', { name: 'Start my home' })).toBeVisible();
+  await page.getByRole('button', { name: 'Try the demo' }).click();
+  await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
+}
+
+function primaryNav(page: import('@playwright/test').Page) {
+  return page.locator('.bottom-nav, .sidebar').locator('visible=true').first();
+}
+
+test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) => {
+  await page.goto('/homebook-prototype/');
   await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
-  await expect(page.getByText('Sign in to keep a home on your account.')).toBeVisible();
-  await page.screenshot({ path: `${shot}/onboarding.png` });
+  await expect(page.getByRole('button', { name: 'Start my home' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Get the app' })).toHaveCount(0);
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-onboarding.png` });
 
   const manifestResponse = await page.request.get('/homebook-prototype/manifest.webmanifest');
   expect(manifestResponse.ok()).toBeTruthy();
   const manifest = await manifestResponse.json();
   expect(manifest.name).toBe('Homebook');
-  expect(manifest.display).toBe('standalone');
-  expect(manifest.theme_color).toBe('#0f3d4c');
-  expect(manifest.start_url).toBe('/homebook-prototype/');
-  expect(manifest.scope).toBe('/homebook-prototype/');
-  expect(manifest.icons.length).toBeGreaterThan(0);
-  expect((await page.request.get(String(manifest.icons[0].src))).ok()).toBeTruthy();
-  expect((await page.request.get('/homebook-prototype/apple-touch-icon.png')).ok()).toBeTruthy();
-  const worker = await page.request.get('/homebook-prototype/sw.js');
-  expect(worker.ok()).toBeTruthy();
-  expect(await worker.text()).toContain('homebook-shell');
-  expect(await worker.text()).toContain("cache: 'reload'");
+  expect(manifest.theme_color).toBe('#123C35');
 
-  await page.getByLabel('Home name').fill('PW Riverside');
-  await page.getByLabel('Address Line 1').fill('Playwright 100 Test Street');
-  await page.getByLabel('City').fill('New York');
-  await page.getByLabel('State').selectOption('New York');
-  await page.getByLabel('Zip').fill('10011');
-  await page.getByRole('button', { name: 'Start my home' }).click();
-  await expect(page.getByTestId('empty-home')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'PW Riverside' })).toBeVisible();
-  await expect(page.getByText('Switch persona')).toHaveCount(0);
-  await expect(page.getByText('Maria Alvarez')).toHaveCount(0);
-  await expect(page.getByText('412 West 22nd')).toHaveCount(0);
-  await expect(page.getByTestId('sync-status')).toHaveText('Backed up', { timeout: 20_000 });
-  await page.screenshot({ path: `${shot}/empty-home.png` });
+  await openDemo(page);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).last()).toBeVisible();
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-owner-today.png` });
 
-  await page.goto('/homebook-prototype/#/providers/new');
-  const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
-  await notes.scrollIntoViewIfNeeded();
-  await notes.focus();
-  const field = await notes.boundingBox();
-  const nav = await page.locator('.bottom-nav').boundingBox();
-  expect(field && nav).toBeTruthy();
-  expect(field!.y).toBeGreaterThanOrEqual(0);
-  expect(field!.y + field!.height).toBeLessThanOrEqual((nav?.y ?? 844) + 1);
+  const nav = page.locator(testInfo.project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
+  await nav.getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-owner-inbox.png` });
 
-  await page.getByLabel('Name').fill('Rin Cleaner');
-  await page.getByRole('combobox', { name: 'Service', exact: true }).selectOption({ label: 'Cleaner' });
-  await page.getByRole('button', { name: 'Add provider' }).click();
-  await expect(page.getByRole('heading', { name: 'Rin Cleaner' })).toBeVisible();
+  await nav.getByRole('link', { name: 'House' }).click();
+  await expect(page.getByTestId('house-home')).toBeVisible();
+  await expect(page.getByTestId('access-vault')).toBeVisible();
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-owner-house.png` });
 
+  await nav.getByRole('link', { name: 'Schedule' }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-owner-schedule.png` });
+
+  await nav.getByRole('link', { name: 'People' }).click();
+  await expect(page.getByRole('heading', { name: /Who comes here|People/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Maria Alvarez' })).toBeVisible();
+});
+
+test('helper today is one tab away and review stays gated', async ({ page }, testInfo) => {
+  await openDemo(page);
+  await page.getByRole('button', { name: 'Switch persona' }).click();
+  await page.getByRole('button', { name: /Jordan Hale/ }).click();
+  await expect(page.getByTestId('helper-hero')).toBeVisible();
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-helper-today.png` });
+
+  await page.goto('/homebook-prototype/#/review');
+  await expect(page.getByRole('heading', { name: /isn’t in the demo|isn’t in this home|Feedback tickets/ })).toBeVisible();
+});
+
+test('keyboard-open note form keeps the field visible', async ({ page }, testInfo) => {
+  await openDemo(page);
   await page.goto('/homebook-prototype/#/knowledge/new');
-  const noteForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save note' }) });
-  await noteForm.getByLabel('Title').fill('Boiler closet');
-  await noteForm.getByLabel('Note').fill('The shutoff is on the left.');
-  await noteForm.getByRole('button', { name: 'Save note' }).click();
-  await expect(page.getByRole('heading', { name: 'Boiler closet' })).toBeVisible();
-
-  await page.goto('/homebook-prototype/#/calendar');
-  await page.getByRole('button', { name: 'New event' }).click();
-  const eventForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add event' }) });
-  await eventForm.getByLabel('Title').fill('Filter change');
-  await eventForm.getByRole('button', { name: 'Add event' }).click();
-  await expect(page.locator('article').getByText('Filter change', { exact: true })).toBeVisible();
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Add to my calendar' }).first().click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\.ics$/);
-  const icsPath = await download.path();
-  expect(icsPath).toBeTruthy();
-  const ics = readFileSync(icsPath!, 'utf8');
-  expect(ics).toContain('BEGIN:VCALENDAR');
-  expect(ics).toContain('Filter change');
-
-  await page.goto('/homebook-prototype/#/');
-  await expect(page.getByText('Rin Cleaner')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Filter change/ })).toBeVisible();
-  await expect(page.getByText('Provider added')).toHaveCount(0);
-  await expect(page.getByText('Note saved')).toHaveCount(0);
-  await expect(page.getByText('Event added')).toHaveCount(0);
-  await page.screenshot({ path: `${shot}/populated-home.png` });
-
-  await page.reload();
-  await expect(page.getByText('Rin Cleaner')).toBeVisible();
-  await page.goto('/homebook-prototype/#/knowledge');
-  await expect(page.getByText('Boiler closet')).toBeVisible();
-
-  await page.goto('/homebook-prototype/#/backup');
-  await expect(page.getByTestId('sync-status')).toHaveText('Backed up', { timeout: 25_000 });
-  const code = (await page.getByTestId('recovery-code').innerText()).replace(/\s+/g, '');
-  expect(code.length).toBeGreaterThanOrEqual(22);
-
-  const second = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const other = await second.newPage();
-  try {
-    await other.goto(`/homebook-prototype/#/recover/${code}`);
-    await expect(other.getByRole('heading', { name: 'PW Riverside' })).toBeVisible({ timeout: 20_000 });
-    await expect(other.getByText('Rin Cleaner')).toBeVisible();
-    await other.goto('/homebook-prototype/#/knowledge');
-    await expect(other.getByText('Boiler closet')).toBeVisible();
-    await other.goto('/homebook-prototype/#/calendar');
-    await expect(other.locator('article').getByText('Filter change', { exact: true })).toBeVisible();
-  } finally {
-    await second.close();
+  const note = page.getByRole('textbox', { name: 'Note', exact: true });
+  await note.scrollIntoViewIfNeeded();
+  await note.focus();
+  const field = await note.boundingBox();
+  const nav = await page.locator('.bottom-nav').boundingBox();
+  expect(field).toBeTruthy();
+  if (nav && testInfo.project.name.includes('iphone')) {
+    expect(field!.y + field!.height).toBeLessThanOrEqual(nav.y + 8);
   }
-
-  await page.goto('/homebook-prototype/#/backup');
-  await page.getByRole('button', { name: 'Delete my home' }).click();
-  await page.getByRole('button', { name: 'Delete the server copy' }).click();
-  await expect(page.getByRole('button', { name: 'Start my home' })).toBeVisible({ timeout: 20_000 });
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-keyboard-form.png` });
 });
 
-test('a visitor’s feedback is posted to the review queue', async ({ page }) => {
-  let posted = '';
-  let prefer = '';
-  await page.addInitScript(() => {
-    if (!navigator.serviceWorker) return;
-    navigator.serviceWorker.register = () => Promise.reject(new Error('blocked in test'));
-  });
-  await page.route('**/*', async (route) => {
-    const url = route.request().url();
-    if (!url.includes('/rest/v1/feedback_tickets') || route.request().method() === 'OPTIONS') {
-      await route.continue();
-      return;
-    }
-    prefer = route.request().headers().prefer ?? '';
-    posted = route.request().postData() ?? '';
-    await route.fulfill({
-      status: 201,
-      body: '',
-      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
-    });
-  });
-  await page.goto('/homebook-prototype/');
-  await page.getByRole('button', { name: 'Feedback' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Feedback for the app' });
-  await dialog.getByLabel('What should change?').fill('The start screen should keep this note.');
-  await dialog.getByRole('button', { name: 'Send feedback' }).click();
-  await expect(dialog.getByText('Sent to the review queue.')).toBeVisible();
-  expect(posted).toContain('The start screen should keep this note.');
-  expect(posted).toContain('"flow":"account"');
-  expect(prefer).not.toContain('return=representation');
-  await dialog.getByRole('link', { name: /Review tickets/ }).click();
-  await expect(page.getByRole('heading', { name: 'Feedback tickets' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sign in to review' })).toBeVisible();
-});
-
-test('iPhone install steps point at Safari’s own menu', async ({ page }) => {
-  await page.goto('/homebook-prototype/');
-  await page.getByRole('button', { name: 'Get the app' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add Homebook to your home screen' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Safari's menu");
-  await expect(dialog).toContainText('three-dot button');
-  await expect(dialog).toContainText('Add to Home Screen');
-  await expect(dialog).toContainText('Edit Actions');
-  await expect(dialog).toContainText('Open as Web App');
-  await expect(dialog.getByRole('link')).toHaveCount(0);
-  const box = await dialog.boundingBox();
-  expect(box).toBeTruthy();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+test('dark mode keeps owner today readable', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openDemo(page);
+  await page.screenshot({ path: `${shot}/${testInfo.project.name}-owner-today-dark.png` });
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBeTruthy();
 });

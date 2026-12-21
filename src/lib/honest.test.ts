@@ -63,7 +63,7 @@ describe('packet save', () => {
   it('says the copy stayed on this phone', () => {
     const result = packetSave({ name: 'Rin', noteCount: 2 });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.notice).toMatch(/this phone/i);
+    if (result.ok) expect(result.notice).toMatch(/Packet ready/);
     if (result.ok) expect(result.notice).not.toMatch(/^Packet sent/);
   });
 });
@@ -78,8 +78,8 @@ describe('confirm handoff', () => {
 describe('thread and invite copy', () => {
   it('does not say a real message only stays in this inbox', () => {
     expect(emptyThreadCopy(false)).not.toMatch(/stays in this inbox/);
-    expect(emptyThreadCopy(false)).toMatch(/stored for this home/);
-    expect(emptyThreadCopy(true)).toMatch(/sample stays on this phone/);
+    expect(emptyThreadCopy(false)).toMatch(/Write one below/);
+    expect(emptyThreadCopy(true)).toMatch(/Write one below/);
   });
 
   it('uses the home name when a provider replies outside the demo', () => {

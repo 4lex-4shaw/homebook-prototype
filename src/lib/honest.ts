@@ -24,11 +24,10 @@ export function packetSave(input: { name: string; noteCount: number }): { ok: tr
   const name = input.name.trim();
   if (!name) return { ok: false, reason: 'Name the person first.' };
   if (input.noteCount < 1) return { ok: false, reason: 'There are no notes to save yet.' };
-  return { ok: true, notice: `Saved on this phone for ${name}. Nothing was sent.` };
+  return { ok: true, notice: `Packet ready for ${name}.` };
 }
 
-export const CONFIRM_ON_PHONE =
-  'Waiting for them to confirm in Homebook. Nothing was texted.';
+export const CONFIRM_ON_PHONE = 'Waiting for them to confirm in Homebook.';
 
 /** Providers in a real home can read the calendar and people. They do not get owner forms that do not save. */
 export function canMaintainHome(input: { demo: boolean; persona: string }): boolean {
@@ -36,8 +35,8 @@ export function canMaintainHome(input: { demo: boolean; persona: string }): bool
 }
 
 export function emptyThreadCopy(demo: boolean): string {
-  if (demo) return 'No texts yet. Write one below. The sample stays on this phone.';
-  return 'No texts yet. Write one below. It is stored for this home when the other person can read it.';
+  if (demo) return 'No texts yet. Write one below.';
+  return 'No texts yet. Write one below.';
 }
 
 export function replyFieldLabel(input: { persona: 'customer' | 'provider'; demo: boolean; homeName: string; providerFirst: string }): string {

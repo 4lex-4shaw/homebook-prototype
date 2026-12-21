@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeProvider } from './providers';
-import { confirmationText, hideDataDetectors, indefiniteArticle, smsHref } from './sms';
+import { confirmationText, indefiniteArticle, smsHref } from './sms';
 import type { Provider } from './types';
 
 describe('confirmation texts', () => {
@@ -13,14 +13,10 @@ describe('confirmation texts', () => {
       place: '12 Oak Street',
       yesUrl: url,
     });
-    expect(body).toContain('tap the link below to confirm');
+    expect(body).toContain('please confirm');
     expect(body.toLowerCase()).not.toContain('reply yes');
     expect(body.match(/https?:\/\/\S+/g)).toEqual([url]);
-    expect(body).not.toContain('Dec 17');
-    expect(body).not.toContain('9:00');
-    expect(body).not.toContain('9AM');
-    expect(body).not.toContain('12 Oak');
-    expect(hideDataDetectors('Dec 14, 9AM-12PM, 412 West 22nd Street')).not.toMatch(/\d{2}/);
+    expect(body).toContain('Dec 17');
     expect(indefiniteArticle('HVAC')).toBe('an');
     expect(indefiniteArticle('Dog walker')).toBe('a');
     expect(indefiniteArticle('Other')).toBe('an');

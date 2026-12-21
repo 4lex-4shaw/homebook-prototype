@@ -1,34 +1,32 @@
 export type ShellName = 'phone' | 'desktop';
 export type NavPersona = 'customer' | 'provider';
+export type NavIcon = 'today' | 'inbox' | 'house' | 'schedule' | 'people' | 'homes' | 'pay';
 
 export interface NavItem {
   to: string;
   label: string;
-  glyph: string;
+  icon: NavIcon;
   end?: boolean;
 }
 
 const CUSTOMER: NavItem[] = [
-  { to: '/', label: 'Home', glyph: '⌂', end: true },
-  { to: '/knowledge', label: 'House', glyph: '☰' },
-  { to: '/calendar', label: 'Schedule', glyph: '▦' },
-  { to: '/providers', label: 'People', glyph: '☺' },
+  { to: '/', label: 'Today', icon: 'today', end: true },
+  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/house', label: 'House', icon: 'house' },
+  { to: '/schedule', label: 'Schedule', icon: 'schedule' },
+  { to: '/people', label: 'People', icon: 'people' },
 ];
 
 const PROVIDER: NavItem[] = [
-  { to: '/sp', label: 'Today', glyph: '◎', end: true },
-  { to: '/sp/schedule', label: 'Week', glyph: '▦' },
-  { to: '/messages', label: 'Inbox', glyph: '✉' },
-  { to: '/sp/clients', label: 'Homes', glyph: '☺' },
+  { to: '/sp', label: 'Today', icon: 'today', end: true },
+  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/sp/homes', label: 'Homes', icon: 'homes' },
+  { to: '/sp/schedule', label: 'Schedule', icon: 'schedule' },
+  { to: '/sp/payments', label: 'Pay', icon: 'pay' },
 ];
 
-/** Phone tabs stay at four. Desktop adds the less frequent destinations in the sidebar, not a second header. */
-export function primaryNav(persona: NavPersona, shell: ShellName): NavItem[] {
-  const base = persona === 'provider' ? PROVIDER : CUSTOMER;
-  if (shell === 'phone' || persona === 'provider') {
-    return shell === 'desktop' && persona === 'provider' ? [...base, { to: '/sp/payments', label: 'Pay', glyph: '$' }] : base;
-  }
-  return base;
+export function primaryNav(persona: NavPersona, _shell: ShellName): NavItem[] {
+  return persona === 'provider' ? PROVIDER : CUSTOMER;
 }
 
 export function phoneTabCount(persona: NavPersona): number {

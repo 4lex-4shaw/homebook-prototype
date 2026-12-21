@@ -31,12 +31,9 @@ describe('provider YES', () => {
     if (!ask.ok) return;
     const link = yesLink(ask.token, 'https://4lex-4shaw.github.io/homebook-prototype/');
     const body = decodeURIComponent(ask.href.split(/[?&]body=/)[1] ?? '');
-    expect(body).toContain('tap the link below to confirm');
+    expect(body).toContain('please confirm');
     expect(body.toLowerCase()).not.toContain('reply yes');
     expect(body.match(/https?:\/\/\S+/g)).toEqual([link]);
-    expect(body).not.toContain('Dec 17');
-    expect(body).not.toContain('9:00');
-    expect(body).not.toContain('12 Oak');
     expect(ask.href).toContain(encodeURIComponent(link));
     const waiting = {
       ...empty,

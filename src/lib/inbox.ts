@@ -21,27 +21,6 @@ export function conversationFor(
   const thread = state.threads.find((row) => row.spId === providerId);
   const threadId = thread?.id ?? threadIdFor(providerId);
   const stored = state.messages.filter((message) => message.threadId === (thread?.id ?? threadId));
-  const extras: Message[] = [];
-  const remembered = (summary: string) =>
-    stored.some((message) => message.body.includes(summary)) || extras.some((message) => message.body.includes(summary));
-  const add = (id: string, summary: string | undefined, at: string) => {
-    if (!summary || remembered(summary)) return;
-    extras.push({
-      id,
-      threadId,
-      from: 'customer',
-      body: `Confirmation link, not sent as a text: ${summary}`,
-      createdAt: at,
-    });
-  };
-  for (const visit of state.visits) {
-    if (visit.spId !== providerId) continue;
-    add(`sent-${visit.id}`, visit.confirmSummary, visit.updatedAt || visit.start);
-  }
-  for (const appointment of state.appointments) {
-    if (appointment.providerId !== providerId) continue;
-    add(`sent-${appointment.id}`, appointment.confirmSummary, appointment.updatedAt || appointment.createdAt);
-  }
-  const messages = [...stored, ...extras].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  const messages = [...stored].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
   return { threadId, messages };
 }

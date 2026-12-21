@@ -1,6 +1,8 @@
-import { HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
+import { HOME_CLIENT_ID, HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
 import { clearSeenAccountHomes } from './homeNotice';
 import type { Tombstone } from './household';
+import { persistableSrc } from './media';
+import { migrateAppointments } from './visit';
 import type { State } from './types';
 
 export const MODE_KEY = 'homebook.mode';
@@ -116,7 +118,17 @@ export function loadHomeState(): State {
     if (!Array.isArray(parsed.dismissedOffers)) parsed.dismissedOffers = [];
     if (!Array.isArray(parsed.voiceNotes)) parsed.voiceNotes = [];
     if (!Array.isArray(parsed.kbProposals)) parsed.kbProposals = [];
-    return parsed;
+    const migrated = migrateAppointments(parsed, HOME_CLIENT_ID);
+    return {
+      ...migrated,
+      items: migrated.items.map((item) => ({
+        ...item,
+        images: item.images.map((image) => ({
+          ...image,
+          src: persistableSrc(image.src) || (image.src.startsWith('images/') || image.src.startsWith('media:') || image.src.startsWith('http') ? image.src : ''),
+        })),
+      })),
+    };
   } catch {
     return emptyHomeState();
   }

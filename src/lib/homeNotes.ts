@@ -24,7 +24,6 @@ export function shareAudience(item: KbItem, providers: Provider[]): KbItem['audi
 }
 
 export function handoffBody(item: KbItem): string {
-  if (item.deviceOnly || item.category === 'apartment_access') return 'Title only. The code stays on this phone.';
   return item.body;
 }
 

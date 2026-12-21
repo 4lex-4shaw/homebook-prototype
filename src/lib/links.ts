@@ -67,6 +67,6 @@ export function venmoUrl(handle: string, amount: number, note: string): string {
 
 export function asset(src: string): string {
   if (!src) return src;
-  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http')) return src;
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http') || src.startsWith('media:')) return src;
   return `${import.meta.env.BASE_URL}${src.replace(/^\//, '')}`;
 }

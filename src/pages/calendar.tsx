@@ -6,7 +6,6 @@ import { PageHeader, useToast } from '../components/ui';
 import {
   addDays,
   addMonths,
-  appointmentEvents,
   dateKey,
   eventIcs,
   icsFilename,
@@ -20,7 +19,8 @@ import {
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
-import { askForYes, deliverYesRequest } from '../lib/confirmVisit';
+import { askForYes } from '../lib/confirmVisit';
+import { visitClock, visitDateKey } from '../lib/visit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
@@ -44,20 +44,18 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const rangeStart = mode === 'week' ? startOfWeek(cursor) : startOfMonth(cursor);
   const rangeEnd = mode === 'week' ? addDays(rangeStart, 6) : addDays(addMonths(cursor, 1), -1);
   const events = useMemo(() => {
-    const visits = visitEvents(state.visits, names).filter((event) => !providerId || event.providerId === providerId);
-    const appointments = appointmentEvents(state.appointments, addDays(rangeStart, -40), addDays(rangeEnd, 40)).filter(
+    return visitEvents(state.visits, names, addDays(rangeStart, -40), addDays(rangeEnd, 40)).filter(
       (event) => !providerId || event.providerId === providerId,
     );
-    return [...visits, ...appointments];
-  }, [state.visits, state.appointments, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
+  }, [state.visits, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
 
   const openNew = (day: Date) => setEditing({ date: dateKey(day) });
   const openExisting = (event: CalendarEvent) => {
-    if (event.kind === 'visit') return;
     const id = event.id.split('::')[0];
-    const appointment = state.appointments.find((row) => row.id === id);
-    if (!appointment) return;
-    setEditing({ id: appointment.id, date: appointment.date });
+    const visit = state.visits.find((row) => row.id === id);
+    if (!visit) return;
+    if (!visit.title && visit.kind !== 'adhoc' && visit.kind !== 'recurring') return;
+    setEditing({ id: visit.id, date: visitDateKey(visit) });
   };
 
   const title =
@@ -69,9 +67,9 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     <div className="stack-lg">
       <PageHeader
         level={providerId ? 2 : 1}
-        kicker="Calendar"
-        title={providerId ? `${names(providerId) || 'Provider'}’s calendar` : demo ? 'Apartment calendar' : 'Home calendar'}
-        lede="Visits, plus anything else you add. Download an .ics file."
+        kicker="Schedule"
+        title={providerId ? `${names(providerId) || 'Provider'}’s schedule` : 'Schedule'}
+        lede="Visits and repeating work, in one place."
       >
         <div className="cluster">
           <button type="button" className="btn btn-small btn-ghost" onClick={() => setCursor((day) => (mode === 'week' ? addDays(day, -7) : addMonths(day, -1)))}>
@@ -95,11 +93,6 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
             New event
           </button>
-        ) : null}
-        {!providerId ? (
-          <Link className="btn btn-small btn-ghost" to="/visits">
-            Visits
-          </Link>
         ) : null}
         <strong>{title}</strong>
       </div>
@@ -176,13 +169,13 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           providerId={providerId}
           onClose={() => setEditing(null)}
           onSave={(input) => {
-            const previous = state.appointments.find((row) => row.id === input.id);
+            const previous = state.visits.find((row) => row.id === input.id);
             const timeChanged =
               !previous ||
-              previous.date !== input.date ||
-              previous.startTime !== input.startTime ||
-              previous.endTime !== input.endTime ||
-              previous.providerId !== input.providerId;
+              visitDateKey(previous) !== input.date ||
+              visitClock(previous.start) !== input.startTime ||
+              visitClock(previous.end) !== input.endTime ||
+              previous.spId !== input.providerId;
             if (input.providerId && timeChanged) {
               const provider = state.providers.find((person) => person.id === input.providerId);
               const start = new Date(`${input.date}T${input.startTime}`);
@@ -210,7 +203,6 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               }
               if (profile && provider) markInvited(provider.id);
               if (provider) logSentText(provider.id, ask.message);
-              deliverYesRequest(ask.href);
               toast(CONFIRM_ON_PHONE);
             } else {
               const result = saveAppointment(input);
@@ -257,7 +249,8 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
       <div className="cluster">
-        {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : <button type="button" className="btn btn-small" onClick={onEdit}>Edit</button>}
+        {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
+        <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button>
         <button type="button" className="btn btn-small btn-ghost" onClick={download}>Add to my calendar</button>
       </div>
     </article>
@@ -291,12 +284,12 @@ function AppointmentForm({
 }) {
   const { state } = useStore();
   const { demo, address } = useHousehold();
-  const existing = id ? state.appointments.find((row) => row.id === id) : undefined;
+  const existing = id ? state.visits.find((row) => row.id === id) : undefined;
   const [title, setTitle] = useState(existing?.title ?? '');
-  const [day, setDay] = useState(existing?.date ?? date);
-  const [startTime, setStartTime] = useState(existing?.startTime ?? '09:00');
-  const [endTime, setEndTime] = useState(existing?.endTime ?? '10:00');
-  const [person, setPerson] = useState(existing?.providerId ?? providerId);
+  const [day, setDay] = useState(existing ? visitDateKey(existing) : date);
+  const [startTime, setStartTime] = useState(existing ? visitClock(existing.start) : '09:00');
+  const [endTime, setEndTime] = useState(existing ? visitClock(existing.end) : '10:00');
+  const [person, setPerson] = useState(existing?.spId ?? providerId);
   const [location, setLocation] = useState(existing?.location ?? (demo ? '412 West 22nd Street, Apt 4B' : address));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(existing?.recurrence ?? 'none');

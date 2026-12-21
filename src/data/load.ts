@@ -21,6 +21,8 @@ import type {
   VisitStatus,
   PaymentStatus,
 } from '../lib/types';
+import { persistableSrc } from '../lib/media';
+import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
 
 interface SeedWhen {
@@ -282,6 +284,19 @@ function withSeedVenmo(provider: Provider): Provider {
   return { ...provider, venmo: seeded.venmo };
 }
 
+export function stripPersistedPhotos(state: State): State {
+  return {
+    ...state,
+    items: state.items.map((item) => ({
+      ...item,
+      images: item.images.map((image) => ({
+        ...image,
+        src: persistableSrc(image.src) ? image.src : image.src.startsWith('images/') || image.src.startsWith('media:') || image.src.startsWith('http') ? image.src : '',
+      })),
+    })),
+  };
+}
+
 export function loadState(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -296,7 +311,8 @@ export function loadState(): State {
       parsed.providers = parsed.providers.map((provider) => normalizeProvider(withSeedVenmo(provider)));
     }
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
-    return parsed;
+    if (!Array.isArray(parsed.visits)) parsed.visits = [];
+    return stripPersistedPhotos(migrateAppointments(parsed, ALEX_ID));
   } catch {
     return freshState();
   }

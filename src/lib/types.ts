@@ -132,6 +132,8 @@ export interface InviteProfile {
 }
 
 export type AppointmentRecurrence = 'none' | 'weekly' | 'biweekly' | 'monthly';
+export type VisitRecurrence = AppointmentRecurrence;
+export type VisitKind = 'booking' | 'recurring' | 'adhoc';
 
 export interface Appointment {
   id: string;
@@ -180,8 +182,6 @@ export interface KbItem {
   createdAt: string;
   source?: KbSource;
   contributedBy?: KbContribution;
-  /** Set on the backup copy when the body (a door code) stayed on the device. */
-  deviceOnly?: boolean;
   updatedAt?: string;
 }
 
@@ -266,6 +266,13 @@ export interface Visit {
   confirmToken?: string;
   confirmSummary?: string;
   confirmProfile?: InviteProfile;
+  confirmStatus?: 'awaiting' | 'yes';
+  title?: string;
+  location?: string;
+  notes?: string;
+  recurrence?: VisitRecurrence;
+  kind?: VisitKind;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -303,6 +310,7 @@ export interface State {
   voiceNotes: VoiceFeedback[];
   kbProposals: KbProposal[];
   providers: Provider[];
+  /** Legacy rows. Load migrates these into `visits` and then clears the list. */
   appointments: Appointment[];
 }
 

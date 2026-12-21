@@ -38,7 +38,7 @@ describe('instructions for a provider', () => {
     expect(instructionsFor([secret], rio)).toEqual([]);
     const assigned = note({ id: 'cleaner-note', title: 'Swarm for cleaner only', providerIds: ['sp-ada'], audience: ['plumber'] });
     expect(shareAudience(assigned, [ada, rio])).toEqual(['cleaner']);
-    expect(handoffBody(note({ category: 'apartment_access', body: 'Door code is 4821' }))).toBe('Title only. The code stays on this phone.');
+    expect(handoffBody(note({ category: 'apartment_access', body: 'Door code is 4821' }))).toBe('Door code is 4821');
   });
 
   it('syncs the assignment and leaves the photo on the phone', () => {
