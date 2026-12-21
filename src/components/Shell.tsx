@@ -261,7 +261,7 @@ function ShellFrame() {
           <h2>Who are you viewing as?</h2>
           <div className="stack">
             <button type="button" className="card person" onClick={() => choose('customer')}>
-              <Avatar name={alex.name} color="#123C35" />
+              <Avatar name={alex.name} color="#1f4d3c" />
               <span>
                 <strong>{alex.name}</strong>
                 <span className="muted" style={{ display: 'block' }}>

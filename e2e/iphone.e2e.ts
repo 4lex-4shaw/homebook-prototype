@@ -31,7 +31,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   expect(manifestResponse.ok()).toBeTruthy();
   const manifest = await manifestResponse.json();
   expect(manifest.name).toBe('Homebook');
-  expect(manifest.theme_color).toBe('#123C35');
+  expect(manifest.theme_color).toBe('#0f3d4c');
 
   await openDemo(page);
   await expect(page.getByRole('navigation', { name: 'Primary' }).last()).toBeVisible();
