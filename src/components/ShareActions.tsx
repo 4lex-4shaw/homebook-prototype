@@ -33,7 +33,7 @@ export function ShareActions({
           </a>
         ) : phone ? (
           <>
-            <a className="btn" data-testid="share-sms" href={smsHref(contact, body)}>Text</a>
+            <a className="btn" data-testid="share-sms" href={smsHref(contact, body)}>Open in Messages</a>
             <a className="btn btn-soft" data-testid="share-whatsapp" href={whatsappHref(contact, body)}>WhatsApp</a>
           </>
         ) : null}
@@ -41,9 +41,9 @@ export function ShareActions({
           type="button"
           className="btn btn-ghost"
           data-testid="share-copy"
-          onClick={() => void copy('Copied!', phone ? body : url)}
+          onClick={() => void copy('Copied!', url)}
         >
-          {copied === 'Copied!' ? 'Copied!' : phone ? 'Copy text & link' : 'Copy link'}
+          {copied === 'Copied!' ? 'Copied!' : 'Copy link'}
         </button>
       </div>
       {copied && copied !== 'Copied!' ? <p className="notice">{copied}</p> : null}

@@ -1,13 +1,16 @@
-// Pure planning for the magic-invite function. No Deno or service-role access.
+// Pure planning and Twilio SMS dispatch for the magic-invite function.
+// No Deno.serve or service-role access, so unit tests can import this file.
 
 export interface MagicInviteRequest {
   homeId?: string;
+  homeName?: string;
   helperName?: string;
   name?: string;
   role?: string;
   kind?: string;
   language?: string;
   contact?: string;
+  channel?: string;
   spId?: string | null;
 }
 
@@ -57,4 +60,125 @@ export function inviteEmailAddress(contact: string): string | null {
   const trimmed = contact.trim().toLowerCase();
   if (!trimmed.includes('@')) return null;
   return trimmed;
+}
+
+/** SMS when the client asked for SMS, or when the contact is a phone rather than an email. */
+export function isSmsInvite(body: MagicInviteRequest): boolean {
+  const channel = (body.channel ?? '').trim().toLowerCase();
+  if (channel === 'sms') return true;
+  if (channel === 'email') return false;
+  const contact = (body.contact ?? '').trim();
+  return Boolean(contact) && !inviteEmailAddress(contact);
+}
+
+/**
+ * Normalize a phone number to E.164 for Twilio.
+ * Strip spaces, dashes, dots, and parentheses. 10 US digits get +1.
+ * 11 digits starting with 1 get +. A leading + keeps the remaining digits.
+ */
+export function normalizeE164(phone: string): string | null {
+  const trimmed = phone.trim();
+  if (!trimmed) return null;
+  const hadPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 15) return null;
+  if (hadPlus) return `+${digits}`;
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return `+${digits}`;
+}
+
+export function inviteSmsBody(homeName: string, inviteUrl: string): string {
+  const home = homeName.trim() || 'this home';
+  return `You're invited to ${home} on Homebook: ${inviteUrl}`;
+}
+
+export interface TwilioEnv {
+  accountSid: string;
+  authToken: string;
+  fromNumber: string;
+}
+
+export interface SmsDelivery {
+  texted: boolean;
+  sms_sid?: string;
+  sms_error?: string;
+}
+
+export function readTwilioEnv(get: (key: string) => string | undefined): TwilioEnv | null {
+  const accountSid = (get('TWILIO_ACCOUNT_SID') ?? '').trim();
+  const authToken = (get('TWILIO_AUTH_TOKEN') ?? '').trim();
+  const fromNumber = (get('TWILIO_FROM_NUMBER') ?? '').trim();
+  if (!accountSid || !authToken || !fromNumber) return null;
+  return { accountSid, authToken, fromNumber };
+}
+
+export function readableTwilioError(status: number, payload: unknown): string {
+  const row = payload && typeof payload === 'object' ? payload as { message?: unknown; code?: unknown } : {};
+  const message = typeof row.message === 'string' ? row.message.trim() : '';
+  const code = row.code == null ? '' : String(row.code).trim();
+  if (message && code) return shorten(`${message} (${code})`);
+  if (message) return shorten(message);
+  if (status) return `Twilio returned ${status}.`;
+  return 'Twilio could not send the text.';
+}
+
+function shorten(value: string, max = 180): string {
+  const compact = value.replace(/\s+/g, ' ').trim();
+  if (compact.length <= max) return compact;
+  return `${compact.slice(0, max - 1).trimEnd()}…`;
+}
+
+export async function sendTwilioSms(input: {
+  env: TwilioEnv;
+  to: string;
+  body: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${input.env.accountSid}/Messages.json`;
+  const params = new URLSearchParams();
+  params.set('From', input.env.fromNumber);
+  params.set('To', input.to);
+  params.set('Body', input.body);
+  try {
+    const response = await fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${input.env.accountSid}:${input.env.authToken}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    const payload = await response.json().catch(() => null) as { sid?: unknown } | null;
+    if (response.ok) {
+      const sid = payload && typeof payload.sid === 'string' ? payload.sid : '';
+      return { ok: true, sid };
+    }
+    return { ok: false, error: readableTwilioError(response.status, payload) };
+  } catch {
+    return { ok: false, error: 'The text could not reach Twilio.' };
+  }
+}
+
+/** Send an invite SMS when Twilio is configured. Invite creation still succeeds if the text fails. */
+export async function deliverInviteSms(input: {
+  body: MagicInviteRequest;
+  homeName: string;
+  inviteUrl: string;
+  env: TwilioEnv | null;
+  fetchImpl?: typeof fetch;
+}): Promise<SmsDelivery> {
+  if (!isSmsInvite(input.body)) return { texted: false };
+  if (!input.env) return { texted: false };
+  const to = normalizeE164(input.body.contact ?? '');
+  if (!to) return { texted: false, sms_error: 'That phone number could not be used for a text.' };
+  const sent = await sendTwilioSms({
+    env: input.env,
+    to,
+    body: inviteSmsBody(input.homeName, input.inviteUrl),
+    fetchImpl: input.fetchImpl,
+  });
+  if (sent.ok) return { texted: true, sms_sid: sent.sid };
+  return { texted: false, sms_error: sent.error };
 }

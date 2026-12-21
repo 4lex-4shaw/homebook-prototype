@@ -31,7 +31,9 @@ describe('invite share links', () => {
     const remote = readFileSync(new URL('./inviteRemote.ts', import.meta.url), 'utf8');
     expect(sheet).toContain('createLiveMagicInvite');
     expect(sheet).toContain('ShareActions');
+    expect(sheet).toContain('InviteSmsNotice');
     expect(remote).toContain("functions.invoke('magic-invite'");
     expect(remote).toContain("rpc('open_magic_invite'");
+    expect(remote).toContain("channel: input.contact.includes('@') ? 'email' : 'sms'");
   });
 });

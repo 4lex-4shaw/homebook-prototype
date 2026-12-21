@@ -62,10 +62,12 @@ describe('live magic invites', () => {
     expect(invoke).toHaveBeenCalledWith('magic-invite', {
       body: {
         homeId: 'home-1',
+        homeName: 'Chelsea apartment',
         helperName: 'Maria Alvarez',
         role: 'Cleaner',
         language: 'es',
         contact: 'maria@example.com',
+        channel: 'email',
       },
     });
     expect(result.emailed).toBe(true);
@@ -75,7 +77,7 @@ describe('live magic invites', () => {
 
   it('invokes magic-invite for an SMS helper and keeps the signed token', async () => {
     invoke.mockResolvedValue({
-      data: { ok: true, token: 'tok-sms', url: 'https://example.test/#/invite/tok-sms', emailed: false, channel: 'sms' },
+      data: { ok: true, token: 'tok-sms', url: 'https://example.test/#/invite/tok-sms', emailed: false, channel: 'sms', texted: true, sms_sid: 'SM123' },
       error: null,
     });
     const result = await createLiveMagicInvite({
@@ -87,9 +89,11 @@ describe('live magic invites', () => {
       contact: '9175550100',
     });
     expect(invoke).toHaveBeenCalledWith('magic-invite', expect.objectContaining({
-      body: expect.objectContaining({ contact: '9175550100' }),
+      body: expect.objectContaining({ contact: '9175550100', channel: 'sms', homeName: 'Chelsea apartment' }),
     }));
     expect(result.emailed).toBe(false);
+    expect(result.texted).toBe(true);
+    expect(result.smsSid).toBe('SM123');
     expect(result.invite.token).toBe('tok-sms');
   });
 
@@ -135,12 +139,14 @@ describe('live magic invites', () => {
     expect(invoke).toHaveBeenCalledWith('magic-invite', {
       body: {
         homeId: 'home-1',
+        homeName: '',
         helperName: 'Jamie Chen',
         name: 'Jamie Chen',
         role: 'co_owner',
         kind: 'co_owner',
         language: 'en',
         contact: 'Jamie@Example.com',
+        channel: 'email',
       },
     });
     expect(result).toMatchObject({
@@ -148,6 +154,41 @@ describe('live magic invites', () => {
       url: 'https://example.test/#/invite/co-token',
       emailed: true,
       emailError: '',
+    });
+  });
+
+  it('sends a co-owner SMS through magic-invite so Twilio can text the phone', async () => {
+    invoke.mockResolvedValue({
+      data: {
+        ok: true,
+        emailed: false,
+        texted: true,
+        sms_sid: 'SM-co',
+        token: 'co-sms',
+        url: 'https://example.test/#/invite/co-sms',
+      },
+      error: null,
+    });
+    const result = await inviteLiveCoOwner({ name: 'Riley Chen', contact: '5083082958', homeName: 'Chelsea apartment' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledWith('magic-invite', {
+      body: {
+        homeId: 'home-1',
+        homeName: 'Chelsea apartment',
+        helperName: 'Riley Chen',
+        name: 'Riley Chen',
+        role: 'co_owner',
+        kind: 'co_owner',
+        language: 'en',
+        contact: '5083082958',
+        channel: 'sms',
+      },
+    });
+    expect(result).toMatchObject({
+      token: 'co-sms',
+      texted: true,
+      smsSid: 'SM-co',
+      smsError: '',
     });
   });
 });

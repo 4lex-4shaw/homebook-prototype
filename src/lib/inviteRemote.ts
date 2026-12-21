@@ -9,6 +9,9 @@ export interface LiveInviteResult {
   url: string;
   emailed: boolean;
   emailError: string;
+  texted: boolean;
+  smsError: string;
+  smsSid: string;
 }
 
 export interface LivePassResult {
@@ -60,10 +63,12 @@ export async function createLiveMagicInvite(input: {
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
+      homeName: input.homeName,
       helperName: input.helperName,
       role: input.role,
       language: input.language,
       contact: input.contact,
+      channel: input.contact.includes('@') ? 'email' : 'sms',
     },
   });
   const payload = asRecord(result.data);
@@ -86,6 +91,9 @@ export async function createLiveMagicInvite(input: {
     url: text(payload.url) || inviteUrl(invite.token),
     emailed: payload.emailed === true,
     emailError: text(payload.emailError),
+    texted: payload.texted === true,
+    smsError: text(payload.sms_error),
+    smsSid: text(payload.sms_sid),
   };
 }
 
@@ -176,18 +184,20 @@ export async function revokeLiveVendorPass(passId: string): Promise<void> {
   if (revoked.error) throw new Error(revoked.error.message);
 }
 
-export async function inviteLiveCoOwner(input: { name: string; contact: string }): Promise<{ token: string; url: string; emailed: boolean; emailError: string }> {
+export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
   const homeId = await signedInHomeId();
   const contact = input.contact.trim();
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
+      homeName: (input.homeName ?? '').trim(),
       helperName: input.name,
       name: input.name,
       role: 'co_owner',
       kind: 'co_owner',
       language: 'en',
       contact,
+      channel: contact.includes('@') ? 'email' : 'sms',
     },
   });
   const payload = asRecord(result.data);
@@ -201,6 +211,9 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string }
     url: text(payload.url) || inviteUrl(token),
     emailed: payload.emailed === true,
     emailError: text(payload.emailError),
+    texted: payload.texted === true,
+    smsError: text(payload.sms_error),
+    smsSid: text(payload.sms_sid),
   };
 }
 
