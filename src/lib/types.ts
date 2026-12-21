@@ -57,6 +57,14 @@ export type CategoryId = (typeof CATEGORIES)[number]['id'];
 export type Persona = 'customer' | 'provider';
 export type VisitStatus = 'awaiting' | 'scheduled' | 'completed' | 'cancelled';
 export type PaymentStatus = 'unpaid' | 'requested' | 'paid';
+export type MessageKind = 'text' | 'voice' | 'photo' | 'card';
+export type ReactionEmoji = '👍' | '❤️' | '✅';
+export type CardKind = 'visit_summary' | 'restock_alert' | 'issue_alert' | 'reimbursement';
+export type IssueKind = 'restock' | 'issue';
+export type IssueUrgency = 'soon' | 'today' | 'urgent';
+export type IssueStatus = 'open' | 'ordered' | 'restocked' | 'resolved';
+export type ReimburseStatus = 'submitted' | 'approved' | 'paid' | 'declined';
+export type PayMethod = 'venmo' | 'zelle' | 'apple_cash';
 export type ProposalKind = 'booking' | 'reschedule';
 export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined';
 
@@ -108,6 +116,7 @@ export interface Provider {
   preferredContact?: PreferredContact;
   notes?: string;
   language?: string;
+  appleCash?: string;
   invitedAt?: string;
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
   removedAt?: string;
@@ -227,6 +236,33 @@ export interface Proposal {
   chosen?: number;
 }
 
+export interface MessageReaction {
+  emoji: ReactionEmoji;
+  by: 'customer' | 'provider';
+  at: string;
+}
+
+export interface MessageCard {
+  kind: CardKind;
+  title: string;
+  body: string;
+  visitId?: string;
+  issueId?: string;
+  reimbursementId?: string;
+  amount?: number;
+}
+
+export interface MessageMedia {
+  mediaId: string;
+  mediaPath?: string;
+  mimeType: string;
+  photoSrc?: string;
+  markup?: boolean;
+  durationSec?: number;
+  waveform?: number[];
+  transcript?: string;
+}
+
 export interface Message {
   id: string;
   threadId: string;
@@ -239,6 +275,12 @@ export interface Message {
   pending?: boolean;
   /** Why a home-mode message is still only on this device. */
   sendError?: string;
+  kind?: MessageKind;
+  media?: MessageMedia;
+  reactions?: MessageReaction[];
+  seenAt?: string;
+  seenBy?: 'customer' | 'provider';
+  card?: MessageCard;
 }
 
 export interface Thread {
@@ -275,6 +317,69 @@ export interface Visit {
   kind?: VisitKind;
   createdAt?: string;
   updatedAt?: string;
+  checkedInAt?: string;
+  checkedOutAt?: string;
+  checklist?: VisitTask[];
+  leaveChecklist?: VisitTask[];
+  proof?: VisitProof[];
+}
+
+export interface VisitTask {
+  id: string;
+  label: string;
+  done: boolean;
+  photoSrc?: string;
+  mediaId?: string;
+}
+
+export interface VisitProof {
+  id: string;
+  taskId?: string;
+  mediaId: string;
+  photoSrc?: string;
+  caption: string;
+  createdAt: string;
+}
+
+export interface HouseIssue {
+  id: string;
+  kind: IssueKind;
+  title: string;
+  room: string;
+  urgency: IssueUrgency;
+  status: IssueStatus;
+  spId: string;
+  visitId?: string;
+  photoSrc?: string;
+  mediaId?: string;
+  note: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface Reimbursement {
+  id: string;
+  spId: string;
+  amount: number;
+  note: string;
+  receiptSrc?: string;
+  mediaId?: string;
+  status: ReimburseStatus;
+  createdAt: string;
+  reviewedAt?: string;
+  paidAt?: string;
+}
+
+export interface PayRecord {
+  id: string;
+  spId: string;
+  visitId?: string;
+  reimbursementId?: string;
+  amount: number;
+  method?: PayMethod;
+  memo: string;
+  status: PaymentStatus;
+  createdAt: string;
 }
 
 export interface AppNotification {
@@ -313,6 +418,9 @@ export interface State {
   providers: Provider[];
   /** Legacy rows. Load migrates these into `visits` and then clears the list. */
   appointments: Appointment[];
+  issues: HouseIssue[];
+  reimbursements: Reimbursement[];
+  payRecords: PayRecord[];
 }
 
 export interface VoiceFeedback {

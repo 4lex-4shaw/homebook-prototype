@@ -38,6 +38,13 @@ import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/hones
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
+import { cardLabel, REACTION_CHOICES } from '../lib/inboxRich';
+import { cacheMedia, mediaSrc } from '../lib/media';
+import { writeMediaFile } from '../lib/native/filesystem';
+import { PhotoMarkup } from './PhotoMarkup';
+import { VoiceMemoButton } from './VoiceMemoButton';
+import { Waveform } from './Waveform';
+import { PayHandoff } from './PayHandoff';
 
 export function AudienceTags({ audience }: { audience: Audience[] }) {
   if (audience.includes('all')) return <span className="chip">All providers</span>;
@@ -708,10 +715,11 @@ export function SaveOffer({ message }: { message: Message }) {
 }
 
 export function ThreadView({ threadId }: { threadId: string }) {
-  const { state, sendMessage, markDelivery } = useStore();
+  const { state, sendMessage, markDelivery, reactToMessage, saveAsHouseRule } = useStore();
   const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
+  const [markupSrc, setMarkupSrc] = useState('');
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
   const provider = spId ? providerById(spId) : undefined;
@@ -725,8 +733,20 @@ export function ThreadView({ threadId }: { threadId: string }) {
     );
   }
   const hint = state.persona === 'customer' ? detectInstruction(text) : { match: false, reasons: [] as string[] };
+  const sendRich = (body: string, extra?: { kind?: Message['kind']; media?: Message['media']; card?: Message['card'] }) => {
+    const message = sendMessage(thread?.id ?? threadId, body, extra);
+    if (!message) return;
+    if (demo) {
+      toast('Saved in this inbox.');
+      return;
+    }
+    void deliverUnsent({ provider, messages: [message] }).then((result) => {
+      markDelivery(result.updates);
+      toast(result.notice || (result.updates.some((row) => !row.pending) ? 'Sent.' : 'Only on this device.'));
+    });
+  };
   return (
-    <div className="stack-lg">
+    <div className="stack-lg" data-testid="rich-thread">
       <div className="person">
         <Avatar name={provider.name} color={provider.color} large />
         <div>
@@ -745,13 +765,40 @@ export function ThreadView({ threadId }: { threadId: string }) {
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>
-                {(() => {
+                {message.kind === 'voice' ? (
+                  <div className="voice-bubble" data-testid="voice-bubble">
+                    <Waveform bars={message.media?.waveform ?? []} />
+                    <p style={{ margin: '8px 0 0' }}>{message.media?.transcript || message.body}</p>
+                  </div>
+                ) : null}
+                {message.kind === 'photo' ? (
+                  <div className="photo-bubble" data-testid="markup-photo">
+                    <img src={asset(message.media?.photoSrc || 'images/espresso.svg')} alt="" />
+                    {message.media?.markup ? <span className="chip">Marked up</span> : null}
+                    <p style={{ margin: '8px 0 0' }}>{message.body}</p>
+                  </div>
+                ) : null}
+                {message.kind === 'card' && message.card ? (
+                  <div className="chat-card" data-testid={`card-${message.card.kind}`}>
+                    <span className="kicker">{cardLabel(message.card.kind)}</span>
+                    <strong>{message.card.title}</strong>
+                    <p className="muted" style={{ margin: '6px 0 0' }}>{message.card.body}</p>
+                    {message.card.kind === 'reimbursement' && message.card.amount ? (
+                      <PayHandoff
+                        handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash || provider.phone }}
+                        amount={message.card.amount}
+                        memo={message.card.title}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+                {message.kind !== 'voice' && message.kind !== 'photo' && message.kind !== 'card' ? (() => {
                   const helperLang = helperLanguageFor(provider.id, provider.language);
                   const viewerLang = state.persona === 'provider' ? helperLang : 'en';
                   const sourceLang = message.from === 'provider' ? helperLang : 'en';
                   if (viewerLang === sourceLang) return message.body;
                   return <TranslatedText text={message.body} from={sourceLang} to={viewerLang} as="span" />;
-                })()}
+                })() : null}
                 <span className="meta">
                   <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
                   {' · '}
@@ -759,11 +806,36 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   {status ? ` · ${status}` : ''}
                 </span>
               </div>
-              {saved ? (
-                <Link to={`/knowledge/${saved.id}`} className="chip">
-                  Knowledge base · {saved.title}
-                </Link>
-              ) : null}
+              <div className="cluster reaction-row" data-testid="reaction-row">
+                {REACTION_CHOICES.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={`chip-button${message.reactions?.some((row) => row.emoji === emoji) ? ' chip-on' : ''}`}
+                    onClick={() => reactToMessage(message.id, emoji)}
+                    aria-label={`React ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                {saved ? (
+                  <Link to={`/knowledge/${saved.id}`} className="chip">
+                    House · {saved.title}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    data-testid="save-house-rule"
+                    onClick={() => {
+                      const id = saveAsHouseRule(message.id);
+                      toast(id ? 'Saved as a house rule.' : 'Already saved.');
+                    }}
+                  >
+                    Save as House Rule
+                  </button>
+                )}
+              </div>
               <ProposalCard message={message} />
               {message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
             </div>
@@ -771,9 +843,29 @@ export function ThreadView({ threadId }: { threadId: string }) {
         })}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
+      {markupSrc ? (
+        <PhotoMarkup
+          src={markupSrc}
+          onCancel={() => setMarkupSrc('')}
+          onSave={(blob) => {
+            void (async () => {
+              const id = uid('mark');
+              await writeMediaFile(id, blob, 'image/jpeg');
+              await cacheMedia(id, blob, 'image/jpeg');
+              sendRich(text.trim() || 'Marked-up photo', {
+                kind: 'photo',
+                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc: mediaSrc(id), markup: true },
+              });
+              setMarkupSrc('');
+              setText('');
+            })();
+          }}
+        />
+      ) : null}
       {provider.removedAt ? null : (
       <form
         className="composer"
+        data-testid="inbox-composer"
         onSubmit={(event) => {
           event.preventDefault();
           const problem = messageLengthProblem(text);
@@ -781,17 +873,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
             toast(problem);
             return;
           }
-          const message = sendMessage(thread?.id ?? threadId, text);
-          if (!message) return;
+          sendRich(text);
           setText('');
-          if (demo) {
-            toast('Saved in this inbox.');
-            return;
-          }
-          void deliverUnsent({ provider, messages: [message] }).then((result) => {
-            markDelivery(result.updates);
-            toast(result.notice || (result.updates.some((row) => !row.pending) ? 'Sent.' : 'Only on this device.'));
-          });
         }}
       >
         <Field label={replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}>
@@ -806,9 +889,44 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
-        <button className="btn" type="submit">
-          Send
-        </button>
+        <div className="cluster composer-tools">
+          <label className="btn btn-ghost">
+            Photo
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                setMarkupSrc(URL.createObjectURL(file));
+              }}
+            />
+          </label>
+          <button className="btn" type="submit">
+            Send
+          </button>
+        </div>
+        <VoiceMemoButton
+          onReady={(clip) => {
+            void (async () => {
+              const id = uid('voice');
+              await writeMediaFile(id, clip.blob, clip.mimeType);
+              await cacheMedia(id, clip.blob, clip.mimeType);
+              sendRich(clip.transcript || 'Voice memo', {
+                kind: 'voice',
+                media: {
+                  mediaId: id,
+                  mimeType: clip.mimeType,
+                  durationSec: clip.durationSec,
+                  waveform: clip.waveform,
+                  transcript: clip.transcript,
+                },
+              });
+            })();
+          }}
+        />
       </form>
       )}
     </div>

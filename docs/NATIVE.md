@@ -38,3 +38,5 @@ The iOS project was added with Swift Package Manager (`npx cap add ios --package
 ## What the app does at runtime
 
 `src/lib/tap.ts` tries Capacitor first. If `Capacitor.isNativePlatform()` is false, or the import throws, it calls `navigator.vibrate` and ignores a missing function. Sound is a short Web Audio tone. Both are skipped when the mute flag `homebook.feedback` is `off`, and when `prefers-reduced-motion: reduce` matches. Mute is on the Back up page.
+
+Phase 4 adds `@capacitor/camera`, `@capacitor/filesystem`, `@capacitor/share`, and `@capacitor/push-notifications`. Web and PWA builds call `src/lib/native/*`, which uses the browser file picker, IndexedDB cache, Web Share / clipboard, and the Notification API when the native plugins are not present.

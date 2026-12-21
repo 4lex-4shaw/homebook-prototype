@@ -5,6 +5,7 @@ import { useHousehold } from '../lib/householdContext';
 import { submitToSupabase } from '../lib/feedbackRemote';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { useResolvedFlow } from '../lib/useFlowStep';
+import { registerPush } from '../lib/native';
 
 export function SettingsPage() {
   const { demo } = useHousehold();
@@ -22,6 +23,21 @@ export function SettingsPage() {
           <p className="muted">This sample apartment stays in this browser.</p>
         </section>
       )}
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>Alerts</h2>
+        <p className="muted" style={{ margin: 0 }}>Get a ping when someone checks in, flags a supply, or sends a receipt.</p>
+        <button
+          type="button"
+          className="btn btn-soft"
+          onClick={() => {
+            void registerPush().then((status) => {
+              toast(status === 'denied' ? 'Alerts are off on this device.' : 'Alerts are on for this device.');
+            });
+          }}
+        >
+          Turn on alerts
+        </button>
+      </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Support</h2>
         <p className="muted" style={{ margin: 0 }}>Tell us what should change.</p>

@@ -47,5 +47,15 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Homebook uses the camera for visit photos, receipts, and marked-up pictures.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Homebook uses the microphone for voice memos in the inbox.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Homebook uses photos you pick for visit proof, receipts, and chat.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

@@ -124,16 +124,17 @@ Do **not** apply from this agent. Apply in the Supabase SQL editor or CLI after 
 | `src/pages/messages.tsx` | Auto-translated threads with Show original. |
 | `supabase/migrations/20261221180000_phase3_vault_rooms_emergency_translate.sql` | Hotspots, clips, shutoffs, translation cache, visit-window vault settings. **Apply after merge.** |
 
-## Phase 4 (later — not in this PR)
+## Phase 4 (this PR)
 
 | File | Action |
 | --- | --- |
-| `src/pages/messages.tsx` | Rich media, voice bubbles, photo markup, schedule swap cards. |
-| `src/pages/visits.tsx` | Live Visit Mode: I’ve Arrived, checklist, photo proof. |
-| `src/pages/work.tsx` | Helper Today: maps, check-in, entry/Wi-Fi reveal, running-low / flag issue. |
-| `src/pages/people.tsx` + `work.tsx` | Receipt reimbursements, Venmo/Zelle/Apple Cash settlement. |
-| Capacitor plugins | Haptics (already a dependency), camera, filesystem, push. |
-| `src/lib/audioStore.ts` | Voice as inline capture on Chat, House Notes, Visit Checklists. |
+| `src/pages/messages.tsx` + `ThreadView` | Photo markup, hold-to-record voice, reactions, Seen receipts, structured cards, Save as House Rule. |
+| `src/pages/visits.tsx` + `LiveVisitPanel` | Check-in / check-out, visit checklist, photo proof, Before You Leave. |
+| `src/pages/work.tsx` | Helper Today: 2-tap Running low / Report issue. |
+| `src/pages/home.tsx` + `houseHome.tsx` | Live visit banner and Restock & Fix Queue. |
+| `src/pages/people.tsx` + `work.tsx` | Receipt reimbursements, Venmo/Zelle/Apple Cash handoff. |
+| `src/lib/native/*` | Capacitor camera, filesystem, share, and push with web fallbacks. |
+| `supabase/migrations/20261221200000_phase4_inbox_visits_restock_pay.sql` | Reactions, reads, media, live visits, issues, reimbursements, pay. **Apply after merge.** |
 
 ## Verification for Phase 1
 

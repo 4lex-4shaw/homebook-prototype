@@ -16,6 +16,8 @@ import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoin
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
 import { useEffect, useState } from 'react';
+import { RestockQueue } from '../components/RestockQueue';
+import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 
 export function HomeSwitch() {
   const { state } = useStore();
@@ -140,6 +142,13 @@ function OwnHome() {
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
       <QuickSetupCard demo={false} />
+      {visitsInProgress(state.visits).map((visit) => (
+        <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link" data-testid="live-visit-banner">
+          <strong>{providerById(visit.spId)?.name.split(' ')[0]} is here</strong>
+          <div className="muted">{liveVisitLabel(visit)}</div>
+        </Link>
+      ))}
+      <RestockQueue />
       {askForPhone ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-prompt">
           <h2 style={{ margin: 0 }}>Your phone</h2>
@@ -238,6 +247,13 @@ function DemoHome() {
         </div>
       </section>
       <QuickSetupCard demo />
+      {visitsInProgress(state.visits.filter((visit) => visit.clientId === alex.id)).map((visit) => (
+        <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link" data-testid="live-visit-banner">
+          <strong>{providerById(visit.spId)?.name.split(' ')[0]} is here</strong>
+          <div className="muted">{liveVisitLabel(visit)}</div>
+        </Link>
+      ))}
+      <RestockQueue />
       <section className="grid-2">
         <div className="stack">
           <h2 style={{ margin: 0 }}>Coming up</h2>
