@@ -96,8 +96,9 @@ test('SMS invite path offers text, WhatsApp, and copy fallback', async ({ page }
   await expect(page.getByTestId('invite-sms-ready')).toBeVisible();
   const sms = page.getByTestId('share-sms');
   await expect(sms).toBeVisible();
+  await expect(sms).toHaveText('Open in Messages');
   await expect(page.getByTestId('share-whatsapp')).toBeVisible();
-  await expect(page.getByTestId('share-copy')).toHaveText('Copy text & link');
+  await expect(page.getByTestId('share-copy')).toHaveText('Copy link');
   const href = await sms.getAttribute('href');
   expect(href).toMatch(/^sms:9175550199[?&]body=/);
   expect(href).not.toContain('?&body=');

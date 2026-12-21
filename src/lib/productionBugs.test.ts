@@ -25,6 +25,16 @@ describe('co-owner magic invite', () => {
     expect(source).toContain('signInWithOtp');
     expect(source).toContain('emailed');
     expect(source).toContain('isCoOwnerInvite');
+    expect(source).toContain('deliverInviteSms');
+    expect(source).toContain('isSmsInvite');
+    const plan = readFileSync(new URL('../../supabase/functions/magic-invite/plan.ts', import.meta.url), 'utf8');
+    expect(plan).toContain('api.pingram.io/sms');
+    expect(plan).toContain('PINGRAM_API_KEY');
+    expect(plan).toContain('api.twilio.com');
+    expect(plan).toContain('TWILIO_ACCOUNT_SID');
+    expect(plan).toContain('TWILIO_AUTH_TOKEN');
+    expect(plan).toContain('TWILIO_FROM_NUMBER');
+    expect(source).toContain('readSmsEnv');
   });
 });
 

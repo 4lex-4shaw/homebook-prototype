@@ -1,9 +1,9 @@
-// Creates a signed magic invite and emails a passwordless link.
-// Co-owner email invites use this function too, so the mail is sent here
+// Creates a signed magic invite and emails or texts a passwordless link.
+// Co-owner email and SMS invites use this function too, so delivery happens here
 // instead of stopping after the invite_co_owner row write.
-// The service role key stays in the function environment.
+// The service role key and SMS secrets stay in the function environment.
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
-import { inviteEmailAddress, isCoOwnerInvite, magicInviteCall, type MagicInviteRequest } from './plan.ts';
+import { deliverInviteSms, inviteEmailAddress, isCoOwnerInvite, isSmsInvite, magicInviteCall, readSmsEnv, type MagicInviteRequest } from './plan.ts';
 
 const REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
 
@@ -109,6 +109,23 @@ Deno.serve(async (req) => {
     emailed = sent.emailed;
     emailError = sent.emailError;
   }
+  let texted = false;
+  let smsSid: string | null | undefined;
+  let smsError = '';
+  let smsProvider = '';
+  if (isSmsInvite(body)) {
+    const homeName = await inviteHomeName(userClient, (body.homeId ?? '').trim(), body.homeName);
+    const sms = await deliverInviteSms({
+      body,
+      homeName,
+      inviteUrl,
+      env: readSmsEnv((key) => Deno.env.get(key)),
+    });
+    texted = sms.texted;
+    smsSid = sms.sms_sid;
+    smsError = sms.sms_error ?? '';
+    smsProvider = sms.sms_provider ?? '';
+  }
   return json({
     ok: true,
     url: inviteUrl,
@@ -117,5 +134,28 @@ Deno.serve(async (req) => {
     emailed,
     emailError,
     channel: email ? 'email' : 'sms',
+    texted,
+    ...(smsProvider ? { sms_provider: smsProvider } : {}),
+    ...(smsSid !== undefined ? { sms_sid: smsSid } : {}),
+    ...(smsError ? { sms_error: smsError } : {}),
   });
 });
+
+async function inviteHomeName(
+  userClient: { rpc: (name: string) => Promise<{ data: unknown; error: { message?: string } | null }> },
+  homeId: string,
+  requested?: string,
+): Promise<string> {
+  const given = (requested ?? '').trim();
+  if (given) return given;
+  try {
+    const homes = await userClient.rpc('my_homes');
+    if (Array.isArray(homes.data)) {
+      const match = homes.data.find((row) => row && typeof row === 'object' && (row as { id?: unknown }).id === homeId) as { name?: unknown } | undefined;
+      if (match && typeof match.name === 'string' && match.name.trim()) return match.name.trim();
+    }
+  } catch {
+    /* The invite link still sends if the home name cannot be read. */
+  }
+  return 'this home';
+}
