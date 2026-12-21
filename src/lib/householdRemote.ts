@@ -74,3 +74,16 @@ export async function providerPull(homeId: string): Promise<HomePull> {
   if (!row?.home?.id || !Array.isArray(row.records)) throw new Error(friendlyHomeError('empty'));
   return row;
 }
+
+export interface VaultPullRow {
+  id: string;
+  kind: string;
+  label: string;
+  ciphertext: string;
+}
+
+export async function vaultPull(homeId: string): Promise<VaultPullRow[]> {
+  const { data, error } = await supabase.rpc('vault_pull', { p_home_id: homeId });
+  const rows = unwrap(data as VaultPullRow[] | null, error);
+  return Array.isArray(rows) ? rows : [];
+}

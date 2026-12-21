@@ -96,6 +96,30 @@ export async function uploadHomeMedia(input: {
   return objectPath;
 }
 
+export async function downloadHomeMedia(objectPath: string): Promise<Blob | null> {
+  const { data, error } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrl(objectPath, 60);
+  if (error || !data?.signedUrl) return null;
+  try {
+    const response = await fetch(data.signedUrl);
+    if (!response.ok) return null;
+    return await response.blob();
+  } catch {
+    return null;
+  }
+}
+
+/** Prefer the offline cache, then a signed Storage URL, then the original src. */
+export async function resolveHomeMedia(src: string, objectPath?: string): Promise<string> {
+  const cached = await resolveMediaSrc(src);
+  if (cached) return cached;
+  if (!objectPath) return src.startsWith('media:') ? '' : src;
+  const blob = await downloadHomeMedia(objectPath);
+  if (!blob) return '';
+  const id = objectPath.replace(/[^\w.-]+/g, '_');
+  await cacheMedia(id, blob, blob.type || 'application/octet-stream');
+  return resolveMediaSrc(mediaSrc(id));
+}
+
 export async function clearMediaCache(): Promise<void> {
   for (const url of memory.values()) URL.revokeObjectURL(url);
   memory.clear();

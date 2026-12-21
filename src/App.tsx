@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
@@ -22,6 +22,8 @@ const NotificationsPage = lazy(() => import('./pages/find').then((mod) => ({ def
 const HomeSwitch = lazy(() => import('./pages/home').then((mod) => ({ default: mod.HomeSwitch })));
 const PacketPage = lazy(() => import('./pages/house').then((mod) => ({ default: mod.PacketPage })));
 const HouseHome = lazy(() => import('./pages/houseHome').then((mod) => ({ default: mod.HouseHome })));
+const HousePrintPage = lazy(() => import('./pages/housePrint').then((mod) => ({ default: mod.HousePrintPage })));
+const EmergencyPage = lazy(() => import('./pages/emergency').then((mod) => ({ default: mod.EmergencyPage })));
 const KnowledgeItem = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeItem })));
 const KnowledgeList = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeList })));
 const KnowledgeProposals = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeProposals })));
@@ -43,6 +45,11 @@ const SpClients = lazy(() => import('./pages/work').then((mod) => ({ default: mo
 const SpClient = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpClient })));
 const SpPayments = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpPayments })));
 const SpGate = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpGate })));
+
+function NoteRedirect() {
+  const { id = '' } = useParams();
+  return <Navigate to={id ? `/knowledge/${id}` : '/house'} replace />;
+}
 
 function ReviewGate() {
   if (!devReviewEnabled()) return <NotFound />;
@@ -176,10 +183,13 @@ function AppRoutes() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
             <Route path="/house" element={<HouseHome />} />
+            <Route path="/house/print" element={<HousePrintPage />} />
+            <Route path="/emergency" element={<EmergencyPage />} />
             <Route path="/knowledge" element={<KnowledgeList />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />
             <Route path="/knowledge/:id" element={<KnowledgeItem />} />
+            <Route path="/note/:id" element={<NoteRedirect />} />
             <Route path="/packet/:kind" element={<PacketPage />} />
             <Route path="/share" element={<Navigate to="/people" replace />} />
             <Route path="/export" element={<Navigate to="/settings" replace />} />

@@ -152,6 +152,7 @@ function OwnHome() {
           Keep door codes, photos, and spoken instructions here, then choose which providers should follow each one.
         </p>
         <Link className="btn" to="/knowledge">Open My home</Link>
+        <Link className="btn btn-ghost" to="/emergency">Emergency</Link>
       </section>
       {empty ? (
         <section className="card stack" data-testid="empty-home">
@@ -273,6 +274,7 @@ function DemoHome() {
           <Link to="/knowledge" className="btn btn-soft">
             Open the knowledge base
           </Link>
+          <Link to="/emergency" className="btn btn-ghost">Emergency</Link>
         </div>
       </section>
       <section className="grid-cards">

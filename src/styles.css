@@ -668,6 +668,31 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 }
 @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 .vault-card { border-color: rgba(18, 60, 53, 0.16); }
+.vault-lock-toggle { min-height: 44px; }
+.wifi-qr { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.wifi-qr img { border-radius: 12px; background: #fff; }
+.hotspot-frame { position: relative; overflow: hidden; border-radius: 16px; background: var(--bg-deep); }
+.hotspot-frame img { display: block; width: 100%; height: 220px; object-fit: cover; pointer-events: none; }
+.hotspot-frame.is-edit { cursor: crosshair; }
+.hotspot-pin {
+  position: absolute; z-index: 2; transform: translate(-50%, -50%);
+  width: 32px; height: 32px; border-radius: 999px; border: 2px solid #fff;
+  background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px;
+  display: grid; place-items: center; padding: 0;
+}
+.hotspot-pin.is-on { outline: 3px solid var(--clay); }
+.hotspot-callout { padding: 10px 2px 0; }
+.room-clip { width: 100%; max-height: 240px; border-radius: 14px; background: #000; }
+.translated-block { display: grid; gap: 8px; }
+.translate-pill { justify-self: start; min-height: 36px; font-size: 13px; }
+.sticker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sticker { display: grid; justify-items: center; gap: 6px; text-align: center; }
+@media print {
+  .bottom-nav, .sidebar, .topbar, .demo-banner, .preview-banner, .no-print, .page-head .btn { display: none !important; }
+  .print-root { background: #fff; color: #111; }
+  .sticker { break-inside: avoid; }
+  .app { display: block; }
+}
 .quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .quick-actions .btn, .quick-actions .btn-ghost {
   width: 100%;
