@@ -1,0 +1,197 @@
+import { isHelperLanguage } from './languages';
+import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
+import { readMeta } from './householdCache';
+import { supabase } from './supabaseClient';
+import { makeVendorPass, saveVendorPass, type VendorPass, type VendorPassNote } from './vendorPass';
+
+export interface LiveInviteResult {
+  invite: MagicInvite;
+  url: string;
+  emailed: boolean;
+  emailError: string;
+}
+
+export interface LivePassResult {
+  pass: VendorPass;
+  id: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : null;
+}
+
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+export function inviteFromRemote(token: string, row: Record<string, unknown>): MagicInvite | null {
+  if (text(row.status) !== 'open') return null;
+  const language = text(row.language, 'en');
+  return makeMagicInvite({
+    token,
+    homeName: text(row.home_name, 'Home'),
+    address: text(row.address),
+    helperName: text(row.helper_name, 'Helper'),
+    role: text(row.role_label, 'Helper'),
+    language: isHelperLanguage(language) ? language : 'en',
+    contact: text(row.contact),
+    expiresAt: text(row.expires_at),
+    createdAt: text(row.created_at),
+  });
+}
+
+export async function signedInHomeId(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error('Sign in, then try again.');
+  const homeId = readMeta()?.homeId ?? '';
+  if (!homeId) throw new Error('The home backup has not finished. Try again in a moment.');
+  return homeId;
+}
+
+export async function createLiveMagicInvite(input: {
+  homeName: string;
+  address: string;
+  helperName: string;
+  role: string;
+  language: string;
+  contact: string;
+}): Promise<LiveInviteResult> {
+  const homeId = await signedInHomeId();
+  const result = await supabase.functions.invoke('magic-invite', {
+    body: {
+      homeId,
+      helperName: input.helperName,
+      role: input.role,
+      language: input.language,
+      contact: input.contact,
+    },
+  });
+  const payload = asRecord(result.data);
+  if (!payload || payload.ok !== true || typeof payload.token !== 'string' || !payload.token) {
+    const message = text(payload?.error) || result.error?.message || 'The invite could not be created.';
+    throw new Error(message);
+  }
+  const invite = saveMagicInvite(makeMagicInvite({
+    homeName: input.homeName,
+    address: input.address,
+    helperName: input.helperName,
+    role: input.role,
+    language: input.language,
+    contact: input.contact,
+    token: payload.token,
+    expiresAt: text(payload.expires_at),
+  }));
+  return {
+    invite,
+    url: text(payload.url) || inviteUrl(invite.token),
+    emailed: payload.emailed === true,
+    emailError: text(payload.emailError),
+  };
+}
+
+export async function lookupMagicInvite(token: string): Promise<MagicInvite | null> {
+  if (!token) return null;
+  const opened = await supabase.rpc('open_magic_invite', { p_token: token });
+  const row = asRecord(opened.data);
+  if (!opened.error && row) {
+    const invite = inviteFromRemote(token, row);
+    if (invite) return saveMagicInvite(invite);
+    if (text(row.status) === 'expired') return null;
+  }
+  const peeked = await supabase.rpc('peek_magic_invite', { p_token: token });
+  const peek = asRecord(peeked.data);
+  if (!peeked.error && peek) {
+    const invite = inviteFromRemote(token, { ...peek, contact: text(peek.contact) });
+    if (invite) return saveMagicInvite(invite);
+  }
+  return null;
+}
+
+export async function createLiveVendorPass(input: {
+  homeName: string;
+  vendorName: string;
+  purpose: string;
+  startsAt: string;
+  endsAt: string;
+  entryNotes: VendorPassNote[];
+  taskNote: VendorPassNote | null;
+}): Promise<LivePassResult> {
+  const homeId = await signedInHomeId();
+  const created = await supabase.rpc('create_vendor_pass', {
+    p_home_id: homeId,
+    p_vendor_name: input.vendorName,
+    p_purpose: input.purpose,
+    p_starts_at: input.startsAt,
+    p_ends_at: input.endsAt,
+    p_entry_notes: input.entryNotes,
+    p_task_note: input.taskNote,
+  });
+  const row = asRecord(created.data);
+  const token = text(row?.token);
+  if (created.error || !token) {
+    throw new Error(created.error?.message || 'The pass could not be saved.');
+  }
+  const pass = saveVendorPass(makeVendorPass({
+    token,
+    id: text(row?.id),
+    homeName: input.homeName,
+    vendorName: input.vendorName,
+    purpose: input.purpose,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    entryNotes: input.entryNotes,
+    taskNote: input.taskNote,
+  }));
+  return { pass, id: text(row?.id) };
+}
+
+export async function openLiveVendorPass(token: string): Promise<VendorPass | null> {
+  if (!token) return null;
+  const opened = await supabase.rpc('open_vendor_pass', { p_token: token });
+  const row = asRecord(opened.data);
+  if (opened.error || !row || text(row.status) !== 'active') return null;
+  const entryNotes = Array.isArray(row.entry_notes) ? row.entry_notes as VendorPassNote[] : [];
+  const task = asRecord(row.task_note);
+  return saveVendorPass(makeVendorPass({
+    token,
+    homeName: text(row.home_name, 'Home'),
+    vendorName: text(row.vendor_name, 'Guest'),
+    purpose: text(row.purpose, 'Visit'),
+    startsAt: text(row.starts_at),
+    endsAt: text(row.ends_at),
+    entryNotes,
+    taskNote: task ? {
+      id: text(task.id, 'task'),
+      title: text(task.title),
+      body: text(task.body),
+      photo: text(task.photo) || undefined,
+    } : null,
+  }));
+}
+
+export async function revokeLiveVendorPass(passId: string): Promise<void> {
+  if (!passId) return;
+  const homeId = await signedInHomeId();
+  const revoked = await supabase.rpc('revoke_vendor_pass', { p_home_id: homeId, p_pass_id: passId });
+  if (revoked.error) throw new Error(revoked.error.message);
+}
+
+export async function inviteLiveCoOwner(input: { name: string; contact: string }): Promise<{ token: string; url: string }> {
+  const homeId = await signedInHomeId();
+  const created = await supabase.rpc('invite_co_owner', {
+    p_home_id: homeId,
+    p_email: input.contact,
+    p_name: input.name,
+  });
+  const row = asRecord(created.data);
+  const token = text(row?.token);
+  if (created.error || !token) {
+    throw new Error(created.error?.message || 'The co-owner invite could not be saved.');
+  }
+  return { token, url: inviteUrl(token) };
+}
+
+export async function acceptLiveCoOwner(token: string): Promise<void> {
+  const accepted = await supabase.rpc('accept_co_owner', { p_token: token });
+  if (accepted.error) throw new Error(accepted.error.message);
+}

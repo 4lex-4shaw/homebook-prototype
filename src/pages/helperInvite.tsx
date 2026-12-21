@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { packetCopy } from '../lib/languages';
-import { findMagicInvite, inviteIsOpen, saveMagicInvite } from '../lib/magicInvite';
+import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { acceptLiveCoOwner, lookupMagicInvite } from '../lib/inviteRemote';
 import { otpProblem } from '../lib/onboarding';
 import { requestEmailOtp, requestPhoneOtp, verifyEmailOtp, verifyPhoneOtp } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
 
 export function HelperInvitePage() {
   const { token = '' } = useParams();
-  const invite = token ? findMagicInvite(token) : null;
+  const local = token ? findMagicInvite(token) : null;
+  const [invite, setInvite] = useState<MagicInvite | null>(local);
+  const [loading, setLoading] = useState(Boolean(token) && !local?.token.startsWith('demo-'));
   const copy = packetCopy(invite?.language ?? 'en');
   const { tryDemo } = useHousehold();
   const navigate = useNavigate();
@@ -18,6 +21,46 @@ export function HelperInvitePage() {
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    if (token.startsWith('demo-')) {
+      setInvite(findMagicInvite(token));
+      setLoading(false);
+      return;
+    }
+    let stop = false;
+    setLoading(true);
+    void lookupMagicInvite(token)
+      .then((remote) => {
+        if (stop) return;
+        setInvite(remote ?? findMagicInvite(token));
+      })
+      .catch(() => {
+        if (!stop) setInvite(findMagicInvite(token));
+      })
+      .finally(() => {
+        if (!stop) setLoading(false);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [token]);
+
+  if (loading) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack" data-testid="invite-loading">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">Opening invite</h1>
+          <p className="lede">Checking this link with the home.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!invite || !inviteIsOpen(invite)) {
     return (
@@ -47,6 +90,9 @@ export function HelperInvitePage() {
 
   const openPacket = () => {
     saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
+    if (invite.role === 'co_owner') {
+      void acceptLiveCoOwner(invite.token).catch(() => undefined);
+    }
     setOpened(true);
   };
 
@@ -123,7 +169,7 @@ export function HelperInvitePage() {
           </label>
         ) : null}
         {error ? <p className="notice">{error}</p> : null}
-        <FormActions label={sent ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Send code')} />
+        <FormActions label={sent ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Send code')} disabled={busy} />
       </form>
     </div>
   );

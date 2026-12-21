@@ -87,9 +87,9 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   await expect(page.getByTestId('reimburse-panel')).toBeVisible();
   await expect(page.getByTestId('pay-handoff')).toBeVisible();
   await page.getByRole('button', { name: 'Pay', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Venmo' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Zelle' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Apple Cash' })).toBeVisible();
+  await expect(page.getByTestId('pay-handoff').getByRole('link', { name: 'Venmo' })).toBeVisible();
+  await expect(page.getByTestId('pay-handoff').getByRole('link', { name: 'Zelle' })).toBeVisible();
+  await expect(page.getByTestId('pay-handoff').getByRole('link', { name: 'Apple Cash' })).toBeVisible();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
   await saveShot(page, testInfo, 'pay-reimburse');
 

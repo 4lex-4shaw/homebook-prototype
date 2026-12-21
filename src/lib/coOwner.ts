@@ -1,3 +1,5 @@
+import { inviteContactProblem, type InviteChannel } from './inviteContact';
+
 export const CO_OWNER_KEY = 'homebook.coOwners.v1';
 
 export type HouseholdRole = 'owner' | 'co_owner' | 'member' | 'helper';
@@ -50,11 +52,13 @@ export function writeCoOwners(rows: CoOwnerInvite[], storage: Pick<Storage, 'set
   storage.setItem(CO_OWNER_KEY, JSON.stringify(rows));
 }
 
-export function inviteCoOwner(input: { name: string; contact: string }, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite | string {
+export function inviteCoOwner(input: { name: string; contact: string; channel?: InviteChannel }, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): CoOwnerInvite | string {
   const name = input.name.trim();
   const contact = input.contact.trim();
   if (name.length < 2) return 'Add their name.';
-  if (!contact) return 'Add a phone or email.';
+  const channel = input.channel ?? (contact.includes('@') ? 'email' : 'sms');
+  const contactProblem = inviteContactProblem(channel, contact);
+  if (contactProblem) return contactProblem;
   const row: CoOwnerInvite = {
     id: `co-${Date.now().toString(36)}`,
     name,

@@ -162,7 +162,7 @@ test('dark mode keeps owner today readable', async ({ page }, testInfo) => {
   await openDemo(page);
   await saveShot(page, testInfo, 'owner-today-dark');
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBeTruthy();
+  expect(bg).toBe('rgb(243, 239, 231)');
 });
 
 test('welcome buttons stay on one line', async ({ page }, testInfo) => {

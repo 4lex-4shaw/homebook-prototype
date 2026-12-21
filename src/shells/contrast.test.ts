@@ -26,6 +26,15 @@ describe('visual tokens', () => {
     expect(contrast(token('--muted'), token('--bg'))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('always uses the restored light paper palette', () => {
+    expect(css).toContain('color-scheme: light');
+    expect(css).not.toContain('prefers-color-scheme: dark');
+    expect(css).toContain('--bg: #f3efe7');
+    expect(css).toContain('--accent: #0f3d4c');
+    expect(css).not.toContain('--bg: #141210');
+    expect(css).not.toContain('--accent: #7eb8c6');
+  });
+
   it('uses 44px targets for chips and small buttons', () => {
     expect(css).toMatch(/\.btn-small \{ min-height: 44px/);
     expect(css).toMatch(/\.chip, \.chip-button \{[^}]*min-height: 44px/);

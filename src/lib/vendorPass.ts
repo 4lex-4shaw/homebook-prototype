@@ -9,6 +9,7 @@ export interface VendorPassNote {
 
 export interface VendorPass {
   token: string;
+  id?: string;
   homeName: string;
   vendorName: string;
   purpose: string;
@@ -152,6 +153,7 @@ export function demoPass(token: string, now = Date.now()): VendorPass | null {
 
 export function makeVendorPass(input: {
   token: string;
+  id?: string;
   homeName: string;
   vendorName: string;
   purpose: string;
@@ -162,6 +164,7 @@ export function makeVendorPass(input: {
 }): VendorPass {
   return {
     token: input.token,
+    id: input.id,
     homeName: input.homeName.trim() || 'Home',
     vendorName: input.vendorName.trim() || 'Guest',
     purpose: input.purpose.trim() || 'Visit',

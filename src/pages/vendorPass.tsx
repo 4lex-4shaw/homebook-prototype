@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { InviteContactField } from '../components/InviteContactField';
+import { ShareActions } from '../components/ShareActions';
 import { PageHeader, useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
+import { inviteContactProblem, type InviteChannel } from '../lib/inviteContact';
+import { createLiveVendorPass, openLiveVendorPass, revokeLiveVendorPass } from '../lib/inviteRemote';
 import { randomToken } from '../lib/magicInvite';
 import { useStore } from '../lib/store';
 import {
@@ -19,7 +23,46 @@ import {
 
 export function VendorPassPublicPage() {
   const { token = '' } = useParams();
-  const view = publicPassView(findVendorPass(token));
+  const local = findVendorPass(token);
+  const [pass, setPass] = useState<VendorPass | null>(local);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !local);
+
+  useEffect(() => {
+    if (!token || token.startsWith('demo-')) {
+      setPass(findVendorPass(token));
+      setLoading(false);
+      return;
+    }
+    let stop = false;
+    setLoading(!findVendorPass(token));
+    void openLiveVendorPass(token)
+      .then((remote) => {
+        if (!stop) setPass(remote ?? findVendorPass(token));
+      })
+      .catch(() => {
+        if (!stop) setPass(findVendorPass(token));
+      })
+      .finally(() => {
+        if (!stop) setLoading(false);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [token]);
+
+  if (loading) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack" data-testid="vendor-pass-loading">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">Opening pass</h1>
+          <p className="lede">Checking this guest pass with the home.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const view = publicPassView(pass);
   if (view.status !== 'active') {
     return (
       <div className="onboard">
@@ -31,29 +74,29 @@ export function VendorPassPublicPage() {
       </div>
     );
   }
-  const pass = view.pass;
+  const active = view.pass;
   return (
     <div className="onboard">
       <div className="onboard-card stack-lg" data-testid="vendor-pass-active">
         <header className="stack">
           <p className="kicker">Guest pass</p>
-          <h1 className="page-title">{pass.vendorName}</h1>
-          <p className="lede">{pass.homeName} · {pass.purpose}</p>
+          <h1 className="page-title">{active.vendorName}</h1>
+          <p className="lede">{active.homeName} · {active.purpose}</p>
         </header>
         <section className="card stack">
           <h2 style={{ margin: 0 }}>How to get in</h2>
-          {pass.entryNotes.map((note) => (
+          {active.entryNotes.map((note) => (
             <article key={note.id}>
               <strong>{note.title}</strong>
               <p className="muted" style={{ margin: '6px 0 0' }}>{note.body}</p>
             </article>
           ))}
         </section>
-        {pass.taskNote ? (
+        {active.taskNote ? (
           <section className="card stack">
-            <h2 style={{ margin: 0 }}>{pass.taskNote.title}</h2>
-            <p style={{ margin: 0 }}>{pass.taskNote.body}</p>
-            {pass.taskNote.photo ? <img src={pass.taskNote.photo} alt="" /> : null}
+            <h2 style={{ margin: 0 }}>{active.taskNote.title}</h2>
+            <p style={{ margin: 0 }}>{active.taskNote.body}</p>
+            {active.taskNote.photo ? <img src={active.taskNote.photo} alt="" /> : null}
           </section>
         ) : null}
       </div>
@@ -63,17 +106,21 @@ export function VendorPassPublicPage() {
 
 export function VendorPassManager() {
   const { state } = useStore();
-  const { name } = useHousehold();
+  const { name, demo } = useHousehold();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [passes, setPasses] = useState<VendorPass[]>(() => readVendorPasses());
   const [vendorName, setVendorName] = useState('');
   const [purpose, setPurpose] = useState('');
+  const [channel, setChannel] = useState<InviteChannel>('email');
+  const [contact, setContact] = useState('');
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [entryId, setEntryId] = useState('');
   const [taskId, setTaskId] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState<{ pass: VendorPass; contact: string } | null>(null);
   const entryNotes = useMemo(() => state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi'), [state.items]);
 
   return (
@@ -91,6 +138,7 @@ export function VendorPassManager() {
       {open ? (
         <form
           className="stack"
+          noValidate
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
@@ -103,10 +151,16 @@ export function VendorPassManager() {
               setError('Add their name.');
               return;
             }
+            if (contact.trim()) {
+              const contactProblem = inviteContactProblem(channel, contact);
+              if (contactProblem) {
+                setError(contactProblem);
+                return;
+              }
+            }
             const entry = state.items.find((item) => item.id === entryId);
             const task = state.items.find((item) => item.id === taskId);
-            const pass = saveVendorPass(makeVendorPass({
-              token: randomToken(),
+            const draft = {
               homeName: name || 'Home',
               vendorName,
               purpose,
@@ -114,11 +168,24 @@ export function VendorPassManager() {
               endsAt: new Date(endsAt).toISOString(),
               entryNotes: entry ? [{ id: entry.id, title: entry.title, body: entry.body }] : [],
               taskNote: task ? { id: task.id, title: task.title, body: task.body, photo: task.images[0]?.src } : null,
-            }));
-            setPasses(readVendorPasses());
-            setOpen(false);
+            };
+            setBusy(true);
             setError('');
-            toast(`Pass ready: ${passUrl(pass.token)}`);
+            const done = (pass: VendorPass) => {
+              setPasses(readVendorPasses());
+              setOpen(false);
+              setShare({ pass, contact: contact.trim() });
+              toast(`Pass ready: ${passUrl(pass.token)}`);
+            };
+            if (demo) {
+              done(saveVendorPass(makeVendorPass({ token: randomToken(), ...draft })));
+              setBusy(false);
+              return;
+            }
+            void createLiveVendorPass(draft)
+              .then((live) => done(live.pass))
+              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The pass could not be saved.'))
+              .finally(() => setBusy(false));
           }}
         >
           <label className="field">
@@ -129,6 +196,17 @@ export function VendorPassManager() {
             <span className="field-label">Why they are coming</span>
             <input value={purpose} onChange={(event) => setPurpose(event.target.value)} placeholder="Kitchen sink" />
           </label>
+          <InviteContactField
+            channel={channel}
+            value={contact}
+            optional
+            onChannel={(next) => {
+              setChannel(next);
+              setContact('');
+              setError('');
+            }}
+            onValue={setContact}
+          />
           <label className="field">
             <span className="field-label">Starts</span>
             <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
@@ -152,8 +230,20 @@ export function VendorPassManager() {
             </select>
           </label>
           {error ? <p className="notice">{error}</p> : null}
-          <FormActions label="Create pass" />
+          <FormActions label={busy ? 'Saving…' : 'Create pass'} disabled={busy} />
         </form>
+      ) : null}
+      {share ? (
+        <div className="stack" data-testid="vendor-pass-share">
+          {demo ? <p className="notice">Demo pass stays on this phone. Sign in to save a live pass that opens on another device.</p> : <p className="notice">Pass saved. Send the link by text or email.</p>}
+          <p className="muted" style={{ margin: 0 }}>{passUrl(share.pass.token)}</p>
+          <ShareActions
+            contact={share.contact}
+            subject="Homebook guest pass"
+            text={`${share.pass.vendorName}, here is a time-boxed Homebook pass for ${share.pass.homeName}.`}
+            url={passUrl(share.pass.token)}
+          />
+        </div>
       ) : null}
       {passes.map((pass) => {
         const view = publicPassView(pass);
@@ -171,6 +261,9 @@ export function VendorPassManager() {
                   className="btn btn-small btn-danger"
                   onClick={() => {
                     revokeVendorPass(pass.token);
+                    if (!demo && pass.id) {
+                      void revokeLiveVendorPass(pass.id).catch(() => undefined);
+                    }
                     setPasses(readVendorPasses());
                     toast('Pass turned off');
                   }}
