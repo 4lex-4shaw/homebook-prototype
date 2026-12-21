@@ -74,6 +74,37 @@ test('keyboard-open note form keeps the field visible', async ({ page }, testInf
   await page.screenshot({ path: `${shot}/${testInfo.project.name}-keyboard-form.png` });
 });
 
+test('iPhone button labels stay on one line and inside their buttons', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.includes('iphone'), 'Checked on the 390×844 iPhone viewport');
+  await openDemo(page);
+  await expect(page.getByRole('link', { name: 'Message', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Note', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Visit', exact: true })).toBeVisible();
+
+  const problems = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger')];
+    return buttons.flatMap((button) => {
+      const style = getComputedStyle(button);
+      if (style.display === 'none' || style.visibility === 'hidden' || button.getClientRects().length === 0) return [];
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const tops = [...range.getClientRects()]
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => Math.round(rect.top));
+      const lines = new Set(tops).size;
+      const overflow = button.scrollWidth > button.clientWidth + 1;
+      const box = button.getBoundingClientRect();
+      const parent = button.parentElement?.getBoundingClientRect();
+      const spills = parent ? box.right > parent.right + 1 || box.left < parent.left - 1 : false;
+      if (lines > 1 || overflow || spills) {
+        return [`${button.textContent?.trim() || 'button'}: lines=${lines} overflow=${overflow} spills=${spills}`];
+      }
+      return [];
+    });
+  });
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
 test('dark mode keeps owner today readable', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openDemo(page);

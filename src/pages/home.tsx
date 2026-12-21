@@ -132,9 +132,9 @@ function OwnHome() {
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>+ Message</Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">+ Visit</Link>
+          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
+          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
@@ -229,9 +229,9 @@ function DemoHome() {
           {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>+ Message</Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">+ Visit</Link>
+          <Link to="/messages" className="btn" style={{ background: '#F8F6F2', color: '#123C35' }}>Message</Link>
+          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
+          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
         </div>
       </section>
       <section className="grid-2">
