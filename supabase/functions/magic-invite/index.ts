@@ -115,11 +115,13 @@ Deno.serve(async (req) => {
   let smsProvider = '';
   if (isSmsInvite(body)) {
     const homeName = await inviteHomeName(userClient, (body.homeId ?? '').trim(), body.homeName);
+    const smsAdmin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const smsEnv = await resolveSmsEnv(smsAdmin);
     const sms = await deliverInviteSms({
       body,
       homeName,
       inviteUrl,
-      env: readSmsEnv((key) => Deno.env.get(key)),
+      env: smsEnv,
     });
     texted = sms.texted;
     smsSid = sms.sms_sid;
@@ -158,4 +160,22 @@ async function inviteHomeName(
     /* The invite link still sends if the home name cannot be read. */
   }
   return 'this home';
+}
+
+async function resolveSmsEnv(
+  admin: { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }> },
+) {
+  const env = readSmsEnv((key) => Deno.env.get(key));
+  if (env.pingramApiKey || (env.twilioAccountSid && env.twilioAuthToken && env.twilioFromNumber)) {
+    return env;
+  }
+  try {
+    const res = await admin.rpc('get_vault_secret', { secret_name: 'PINGRAM_API_KEY' });
+    if (!res.error && typeof res.data === 'string' && res.data.trim()) {
+      return { ...env, pingramApiKey: res.data.trim() };
+    }
+  } catch {
+    /* Fall back cleanly if vault lookup fails. */
+  }
+  return env;
 }
