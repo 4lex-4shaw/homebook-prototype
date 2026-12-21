@@ -36,6 +36,8 @@ import {
 import { asset } from '../lib/links';
 import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/honest';
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
+import { TranslatedText } from './TranslatedText';
+import { helperLanguageFor } from '../lib/translate';
 
 export function AudienceTags({ audience }: { audience: Audience[] }) {
   if (audience.includes('all')) return <span className="chip">All providers</span>;
@@ -743,7 +745,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
               <div className={`bubble ${mine ? 'mine' : ''}`}>
-                {message.body}
+                {(() => {
+                  const helperLang = helperLanguageFor(provider.id, provider.language);
+                  const viewerLang = state.persona === 'provider' ? helperLang : 'en';
+                  const sourceLang = message.from === 'provider' ? helperLang : 'en';
+                  if (viewerLang === sourceLang) return message.body;
+                  return <TranslatedText text={message.body} from={sourceLang} to={viewerLang} as="span" />;
+                })()}
                 <span className="meta">
                   <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
                   {' · '}

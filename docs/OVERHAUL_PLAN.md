@@ -98,7 +98,7 @@ Do **not** apply from this agent. Apply in the Supabase SQL editor or CLI after 
 
 ---
 
-## Phase 2 (this PR)
+## Phase 2 (merged)
 
 | File | Action |
 | --- | --- |
@@ -111,17 +111,18 @@ Do **not** apply from this agent. Apply in the Supabase SQL editor or CLI after 
 | `supabase/migrations/*_co_owner_parity.sql` | Co-owner RLS equal to owner except transfer/delete. |
 | `src/components/ThreadAccess.tsx` | Delete the file once invites no longer need in-thread auth. |
 
-## Phase 3 (later — not in this PR)
+## Phase 3 (this PR)
 
 | File | Action |
 | --- | --- |
-| `src/pages/houseHome.tsx` | Encrypted Access Vault UI (door/lockbox, Wi-Fi QR, alarm) with reveal + timeout. |
-| `src/lib/vault.ts` | Client encrypt/decrypt; helpers only inside visit windows. |
-| `src/pages/knowledge.tsx` | Spatial room-by-room guide with photo hotspots/clips. |
-| New `src/pages/emergency.tsx` | Offline Emergency Shutoff Sheet, cached per home. |
-| `src/lib/media.ts` | Per-home encrypted Storage + offline cache. |
-| `supabase/functions/transcribe-voice/index.ts` | Production transcription + auto-translation. |
-| `src/pages/messages.tsx` | Auto-translated threads. |
+| `src/pages/houseHome.tsx` | Encrypted Access Vault UI (door/lockbox, Wi-Fi QR, alarm) with PIN / biometric unlock + timeout. |
+| `src/lib/vault.ts` + `src/lib/vaultCrypto.ts` | Client AES-GCM encrypt/decrypt; helpers only inside visit windows. |
+| `src/pages/houseHome.tsx` + hotspot components | Spatial room-by-room guide with photo hotspots and 15s clips. |
+| `src/pages/emergency.tsx` | Offline Emergency Shutoff Sheet, cached per home. |
+| `src/lib/media.ts` | Private `homebook-media` upload + offline cache fallback. |
+| `supabase/functions/translate-content/index.ts` | Auto-translation with DB/local cache and demo fallback. |
+| `src/pages/messages.tsx` | Auto-translated threads with Show original. |
+| `supabase/migrations/20261221180000_phase3_vault_rooms_emergency_translate.sql` | Hotspots, clips, shutoffs, translation cache, visit-window vault settings. **Apply after merge.** |
 
 ## Phase 4 (later — not in this PR)
 

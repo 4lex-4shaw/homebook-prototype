@@ -17,6 +17,8 @@ import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { TranslatedText } from '../components/TranslatedText';
+import { helperLanguageFor } from '../lib/translate';
 
 export function KnowledgeList() {
   const { state } = useStore();
@@ -194,7 +196,12 @@ export function KnowledgeItem() {
       ) : null}
       {readOnly ? (
         <article className="card stack">
-          {itemBody(draft)}
+          {state.persona === 'provider' ? (
+            <>
+              <TranslatedText text={draft.title} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} as="h2" />
+              <TranslatedText text={draft.body} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} />
+            </>
+          ) : itemBody(draft)}
           <div className="cluster">
             <AudienceTags audience={info.audience} />
             <span className="chip">{info.mode === 'override' ? 'Tags overridden' : 'Auto-tagged'}</span>
