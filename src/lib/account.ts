@@ -9,6 +9,7 @@ export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
 export const SAME_PASSWORD_COPY = 'Choose a different password.';
+export const PHONE_CODES_OFF_COPY = 'Text codes are turned off for this project. Open the home packet from this link, or enter your email for a sign-in link.';
 export const WEAK_PASSWORD_COPY = 'That password is too easy to guess. Choose another.';
 export const RESEND_COOLDOWN_MS = 60_000;
 
@@ -109,6 +110,9 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
   if (code === 'email_address_not_authorized') return 'That email cannot receive mail from this project yet.';
   if (code === 'signup_disabled' || code === 'email_provider_disabled' || /signups not allowed/i.test(message)) {
     return 'New accounts are not available right now.';
+  }
+  if (code === 'phone_provider_disabled' || /unsupported phone provider/i.test(message)) {
+    return PHONE_CODES_OFF_COPY;
   }
   if (code === 'otp_expired' || code === 'flow_state_expired' || /email link is invalid|has expired/i.test(message)) {
     return 'That link has expired. Request a new one.';

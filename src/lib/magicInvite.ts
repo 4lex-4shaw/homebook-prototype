@@ -106,6 +106,19 @@ export function demoInvite(token: string): MagicInvite | null {
       expiresAt: '2027-12-21T00:00:00.000Z',
     };
   }
+  if (token === 'demo-helper-sms') {
+    return {
+      token,
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street, Apt 4B',
+      helperName: 'Jordan Hale',
+      role: 'Dog walker',
+      language: 'en',
+      contact: '+15550109999',
+      createdAt: '2026-12-21T00:00:00.000Z',
+      expiresAt: '2027-12-21T00:00:00.000Z',
+    };
+  }
   if (token === 'demo-helper-expired') {
     return {
       token,

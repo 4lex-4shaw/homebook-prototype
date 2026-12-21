@@ -106,6 +106,9 @@ describe('auth error mapping', () => {
       'Too many attempts. Please try again in a little while.',
     );
     expect(friendlyAuthError({ code: 'email_not_confirmed', message: 'Email not confirmed' })).toBe('Confirm your email, then sign in.');
+    expect(friendlyAuthError({ status: 400, code: 'phone_provider_disabled', message: 'Unsupported phone provider' })).toBe(
+      'Text codes are turned off for this project. Open the home packet from this link, or enter your email for a sign-in link.',
+    );
     expect(friendlyAuthError({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(
       'That email and password did not match.',
     );

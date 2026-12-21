@@ -388,6 +388,13 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
   overflow: auto;
 }
 .modal h2 { font-size: 22px; line-height: 1.15; margin-top: 0; }
+.invite-url-text {
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .modal-grab {
   width: 36px; height: 4px; border-radius: 99px; background: var(--line);
   margin: 4px auto 12px;

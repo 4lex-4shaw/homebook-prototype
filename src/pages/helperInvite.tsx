@@ -4,8 +4,15 @@ import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveCoOwner, lookupMagicInvite } from '../lib/inviteRemote';
-import { otpProblem } from '../lib/onboarding';
-import { requestEmailOtp, requestPhoneOtp, verifyEmailOtp, verifyPhoneOtp } from '../lib/account';
+import { requestEmailOtp, verifyEmailOtp } from '../lib/account';
+import {
+  contactIsPhone,
+  inviteAuthError,
+  MAGIC_LINK_COPY,
+  OTP_ALTERNATE_LABEL,
+  SMS_INVITE_LEDE,
+  smsInviteAction,
+} from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
 
 export function HelperInvitePage() {
@@ -17,9 +24,12 @@ export function HelperInvitePage() {
   const { tryDemo } = useHousehold();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
+  const [email, setEmail] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState('');
+  const [acceptError, setAcceptError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -75,25 +85,63 @@ export function HelperInvitePage() {
     );
   }
 
-  const sendCode = () => {
+  const phone = contactIsPhone(invite.contact);
+  const demo = invite.token.startsWith('demo-');
+  const signInEmail = phone ? email : invite.contact;
+
+  const openPacket = () => {
+    saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
+    if (invite.role === 'co_owner' && !demo) {
+      void acceptLiveCoOwner(invite.token).catch((caught: unknown) => {
+        setAcceptError(caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.');
+      });
+    }
+    setOpened(true);
+  };
+
+  const sendEmailLink = () => {
+    const action = smsInviteAction({ intent: 'email', email: signInEmail, code });
+    if (action.kind === 'invalid') {
+      setError(action.message);
+      return;
+    }
+    if (action.kind !== 'email-link') return;
+    if (demo) {
+      setLinkSent(true);
+      setError('');
+      return;
+    }
     setBusy(true);
     setError('');
-    const task = invite.contact.includes('@') ? requestEmailOtp(invite.contact) : requestPhoneOtp(invite.contact);
-    void task
-      .then(() => setSent(true))
-      .catch(() => {
-        setSent(true);
-        setError('If this invite is live, the code is on its way. Demo invites open with 000000.');
+    void requestEmailOtp(action.email)
+      .then(() => setLinkSent(true))
+      .catch((caught: unknown) => {
+        const info = caught && typeof caught === 'object' ? caught as { message?: string; code?: string; status?: number } : {};
+        setError(inviteAuthError({ message: info.message, code: info.code, status: info.status }));
       })
       .finally(() => setBusy(false));
   };
 
-  const openPacket = () => {
-    saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
-    if (invite.role === 'co_owner') {
-      void acceptLiveCoOwner(invite.token).catch(() => undefined);
+  const submitCode = () => {
+    const action = smsInviteAction({ intent: 'code', email: signInEmail, code });
+    if (action.kind === 'invalid') {
+      setError(action.message);
+      return;
     }
-    setOpened(true);
+    if (action.kind !== 'email-code') return;
+    if (demo && action.code === '000000') {
+      openPacket();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    void verifyEmailOtp(action.email, action.code)
+      .then(() => openPacket())
+      .catch((caught: unknown) => {
+        const info = caught && typeof caught === 'object' ? caught as { message?: string; code?: string; status?: number } : {};
+        setError(inviteAuthError({ message: info.message, code: info.code, status: info.status }));
+      })
+      .finally(() => setBusy(false));
   };
 
   if (opened) {
@@ -104,6 +152,7 @@ export function HelperInvitePage() {
             <p className="kicker">{copy.packet}</p>
             <h1 className="page-title">{invite.helperName}</h1>
             <p className="lede">{copy.welcome}</p>
+            {acceptError ? <p className="notice" data-testid="invite-auth-error">{acceptError}</p> : null}
           </header>
           <section className="card stack">
             <h2 style={{ margin: 0 }}>{invite.homeName}</h2>
@@ -132,45 +181,56 @@ export function HelperInvitePage() {
 
   return (
     <div className="onboard">
-      <form
-        className="onboard-card card stack"
-        data-testid="helper-invite"
-        onKeyDown={onFormKeyDown}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!sent) {
-            sendCode();
-            return;
-          }
-          const problem = otpProblem(code);
-          if (problem) {
-            setError(problem);
-            return;
-          }
-          if (invite.token.startsWith('demo-') && code.trim() === '000000') {
-            openPacket();
-            return;
-          }
-          setBusy(true);
-          const verify = invite.contact.includes('@') ? verifyEmailOtp(invite.contact, code) : verifyPhoneOtp(invite.contact, code);
-          void verify
-            .then(() => openPacket())
-            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That code did not work.'))
-            .finally(() => setBusy(false));
-        }}
-      >
+      <div className="onboard-card card stack" data-testid="helper-invite">
         <p className="kicker">Homebook</p>
         <h1 className="page-title">{invite.helperName}</h1>
-        <p className="lede">{invite.homeName} invited you. Enter the code we send. No password, no address form.</p>
-        {sent ? (
-          <label className="field">
-            <span className="field-label">6-digit code</span>
-            <input value={code} inputMode="numeric" autoComplete="one-time-code" onChange={(event) => setCode(event.target.value)} />
-          </label>
-        ) : null}
-        {error ? <p className="notice">{error}</p> : null}
-        <FormActions label={sent ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Send code')} disabled={busy} />
-      </form>
+        <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
+          {phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
+        </p>
+        <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
+          Open the home packet
+        </button>
+        <form
+          className="stack"
+          onKeyDown={onFormKeyDown}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (showCode) submitCode();
+            else sendEmailLink();
+          }}
+        >
+          {phone ? (
+            <label className="field">
+              <span className="field-label">Email for a sign-in link</span>
+              <input
+                type="email"
+                value={email}
+                autoComplete="email"
+                inputMode="email"
+                data-testid="invite-email-input"
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </label>
+          ) : null}
+          {linkSent && phone ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
+          {demo ? <p className="muted">Demo invites open with 000000.</p> : null}
+          {showCode ? (
+            <label className="field">
+              <span className="field-label">6-digit code</span>
+              <input value={code} inputMode="numeric" autoComplete="one-time-code" data-testid="email-otp-code" onChange={(event) => setCode(event.target.value)} />
+            </label>
+          ) : (
+            <button className="btn btn-ghost" type="button" data-testid="show-email-code" onClick={() => setShowCode(true)}>
+              {OTP_ALTERNATE_LABEL}
+            </button>
+          )}
+          {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
+          <FormActions
+            label={showCode ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Email me a sign-in link')}
+            disabled={busy}
+          />
+        </form>
+      </div>
     </div>
   );
 }

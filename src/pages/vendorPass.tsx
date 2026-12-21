@@ -236,7 +236,7 @@ export function VendorPassManager() {
       {share ? (
         <div className="stack" data-testid="vendor-pass-share">
           {demo ? <p className="notice">Demo pass stays on this phone. Sign in to save a live pass that opens on another device.</p> : <p className="notice">Pass saved. Send the link by text or email.</p>}
-          <p className="muted" style={{ margin: 0 }}>{passUrl(share.pass.token)}</p>
+          <p className="muted invite-url-text" data-testid="invite-url-text">{passUrl(share.pass.token)}</p>
           <ShareActions
             contact={share.contact}
             subject="Homebook guest pass"

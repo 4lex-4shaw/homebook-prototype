@@ -1,17 +1,11 @@
 // Creates a signed magic invite and emails a passwordless link.
+// Co-owner email invites use this function too, so the mail is sent here
+// instead of stopping after the invite_co_owner row write.
 // The service role key stays in the function environment.
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
+import { inviteEmailAddress, isCoOwnerInvite, magicInviteCall, type MagicInviteRequest } from './plan.ts';
 
 const REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
-
-interface InviteBody {
-  homeId?: string;
-  helperName?: string;
-  role?: string;
-  language?: string;
-  contact?: string;
-  spId?: string;
-}
 
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -24,6 +18,50 @@ function json(body: Record<string, unknown>, status = 200): Response {
     status,
     headers: { ...corsHeaders, 'content-type': 'application/json' },
   });
+}
+
+function alreadyRegistered(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+  return code === 'email_exists'
+    || code === 'user_already_exists'
+    || message.includes('already been registered')
+    || message.includes('already registered');
+}
+
+type AdminAuth = {
+  auth: {
+    admin: {
+      inviteUserByEmail: (email: string, options: { redirectTo: string }) => Promise<{ error: { message?: string; code?: string } | null }>;
+    };
+    signInWithOtp: (input: { email: string; options: { emailRedirectTo: string; shouldCreateUser: boolean } }) => Promise<{ error: { message?: string } | null }>;
+  };
+};
+
+/** Co-owners get an Auth invite, then a magic link if that address already has an account. */
+async function deliverInviteEmail(
+  admin: AdminAuth,
+  email: string,
+  redirectTo: string,
+  coOwner: boolean,
+): Promise<{ emailed: boolean; emailError: string }> {
+  if (coOwner) {
+    const invited = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
+    if (!invited.error) return { emailed: true, emailError: '' };
+    const mailed = await admin.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: redirectTo, shouldCreateUser: !alreadyRegistered(invited.error) },
+    });
+    if (!mailed.error) return { emailed: true, emailError: '' };
+    return { emailed: false, emailError: mailed.error.message || invited.error.message || 'The email could not be sent.' };
+  }
+  const mailed = await admin.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
+  });
+  if (mailed.error) return { emailed: false, emailError: mailed.error.message || 'The email could not be sent.' };
+  return { emailed: true, emailError: '' };
 }
 
 Deno.serve(async (req) => {
@@ -39,9 +77,9 @@ Deno.serve(async (req) => {
   if (!authHeader.toLowerCase().startsWith('bearer ')) {
     return json({ ok: false, error: 'Sign in, then try again.' }, 401);
   }
-  let body: InviteBody;
+  let body: MagicInviteRequest;
   try {
-    body = await req.json() as InviteBody;
+    body = await req.json() as MagicInviteRequest;
   } catch {
     return json({ ok: false, error: 'The invite request was empty.' }, 400);
   }
@@ -54,30 +92,22 @@ Deno.serve(async (req) => {
   if (user.error || !user.data.user) {
     return json({ ok: false, error: 'Sign in, then try again.' }, 401);
   }
-  const created = await userClient.rpc('create_magic_invite', {
-    p_home_id: body.homeId ?? '',
-    p_helper_name: body.helperName ?? '',
-    p_role_label: body.role ?? '',
-    p_language: body.language ?? 'en',
-    p_contact: body.contact ?? '',
-    p_sp_id: body.spId ?? null,
-  });
+  const call = magicInviteCall(body);
+  const created = await userClient.rpc(call.rpc, call.args);
   if (created.error) return json({ ok: false, error: created.error.message }, 400);
   const row = created.data && typeof created.data === 'object' ? created.data as { token?: string; expires_at?: string } : {};
   const token = row.token ?? '';
   if (!token) return json({ ok: false, error: 'The invite token was not created.' }, 500);
   const inviteUrl = `${REDIRECT}#/invite/${token}`;
   const contact = (body.contact ?? '').trim();
+  const email = inviteEmailAddress(contact);
   let emailed = false;
   let emailError = '';
-  if (contact.includes('@')) {
+  if (email) {
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    const mailed = await admin.auth.signInWithOtp({
-      email: contact.toLowerCase(),
-      options: { emailRedirectTo: inviteUrl, shouldCreateUser: true },
-    });
-    if (mailed.error) emailError = mailed.error.message;
-    else emailed = true;
+    const sent = await deliverInviteEmail(admin, email, inviteUrl, isCoOwnerInvite(body));
+    emailed = sent.emailed;
+    emailError = sent.emailError;
   }
   return json({
     ok: true,
@@ -86,6 +116,6 @@ Deno.serve(async (req) => {
     expires_at: row.expires_at ?? '',
     emailed,
     emailError,
-    channel: contact.includes('@') ? 'email' : 'sms',
+    channel: email ? 'email' : 'sms',
   });
 });

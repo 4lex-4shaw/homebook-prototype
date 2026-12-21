@@ -135,7 +135,7 @@ export function MagicInviteSheet({
         ) : (
           <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-sms-ready'}>
             {notice ? <p className="notice">{notice}</p> : null}
-            <p className="muted" style={{ margin: 0 }}>{inviteUrl(invite.token)}</p>
+            <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
             <ShareActions
               contact={invite.contact}
               subject="Homebook invite"
