@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { venmoHandleLabel, venmoPathHandle, venmoUrl } from './links';
+import { asset, venmoHandleLabel, venmoPathHandle, venmoUrl } from './links';
 
 const HANDLE = 'alex-forshaw-1';
 
@@ -25,5 +25,14 @@ describe('venmo links', () => {
   it('shows the handle with one @', () => {
     expect(venmoHandleLabel(HANDLE)).toBe('@alex-forshaw-1');
     expect(venmoHandleLabel(`@${HANDLE}`)).toBe('@alex-forshaw-1');
+  });
+});
+
+describe('asset urls', () => {
+  it('does not treat a media cache id as a loadable image URL', () => {
+    expect(asset('media:img-1')).toBe('');
+    expect(asset('storage:home-1/notes/img-1.jpg')).toBe('');
+    expect(asset('data:image/jpeg;base64,abc')).toBe('data:image/jpeg;base64,abc');
+    expect(asset('blob:https://example.test/1')).toBe('blob:https://example.test/1');
   });
 });

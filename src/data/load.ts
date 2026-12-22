@@ -21,7 +21,7 @@ import type {
   VisitStatus,
   PaymentStatus,
 } from '../lib/types';
-import { persistableSrc } from '../lib/media';
+import { isDurablePhotoSrc, persistableSrc } from '../lib/media';
 import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
 import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
@@ -294,7 +294,7 @@ export function stripPersistedPhotos(state: State): State {
       ...item,
       images: item.images.map((image) => ({
         ...image,
-        src: persistableSrc(image.src) ? image.src : image.src.startsWith('images/') || image.src.startsWith('media:') || image.src.startsWith('http') ? image.src : '',
+        src: persistableSrc(image.src) ? image.src : isDurablePhotoSrc(image.src) ? image.src : '',
       })),
     })),
   };

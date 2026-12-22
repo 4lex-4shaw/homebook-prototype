@@ -29,15 +29,21 @@ export function PhotoMarkup({
 
   useEffect(() => {
     const image = new Image();
-    image.onload = () => {
+    image.decoding = 'async';
+    const ready = () => {
       imageRef.current = image;
       const canvas = canvasRef.current;
       if (!canvas) return;
       canvas.width = 640;
-      canvas.height = Math.round((image.height / image.width) * 640) || 480;
+      canvas.height = Math.round((image.naturalHeight / image.naturalWidth) * 640) || 480;
       paint(strokes);
     };
     image.src = src;
+    if (typeof image.decode === 'function') {
+      void image.decode().then(ready).catch(() => undefined);
+    } else {
+      image.onload = ready;
+    }
   }, [src]);
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {

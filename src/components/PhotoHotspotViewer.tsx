@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hotspotCallout, type PhotoHotspot } from '../lib/hotspots';
-import { asset } from '../lib/links';
+import { PhotoImg } from './PhotoImg';
 
 export function PhotoHotspotViewer({
   src,
@@ -18,7 +18,7 @@ export function PhotoHotspotViewer({
   const selected = pins.find((pin) => pin.id === active) ?? pins[0] ?? null;
   return (
     <div className="hotspot-frame" data-testid="hotspot-viewer">
-      <img src={asset(src)} alt={alt} />
+      <PhotoImg src={src} alt={alt} />
       {pins.map((pin) => (
         <button
           key={pin.id}

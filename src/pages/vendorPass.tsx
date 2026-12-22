@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InviteContactField } from '../components/InviteContactField';
 import { ShareActions } from '../components/ShareActions';
+import { PhotoImg } from '../components/PhotoImg';
 import { PageHeader, useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
 import { inviteContactProblem, type InviteChannel } from '../lib/inviteContact';
@@ -96,7 +97,7 @@ export function VendorPassPublicPage() {
           <section className="card stack">
             <h2 style={{ margin: 0 }}>{active.taskNote.title}</h2>
             <p style={{ margin: 0 }}>{active.taskNote.body}</p>
-            {active.taskNote.photo ? <img src={active.taskNote.photo} alt="" /> : null}
+            {active.taskNote.photo ? <PhotoImg src={active.taskNote.photo} alt="" /> : null}
           </section>
         ) : null}
       </div>

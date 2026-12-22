@@ -72,11 +72,6 @@ export function HouseHome() {
     setSheet(ensureEmergencyCache(demo));
   }, [demo]);
 
-  useEffect(() => {
-    if (!selected?.photo.startsWith('media:')) return;
-    void resolveMediaSrc(selected.photo);
-  }, [selected?.photo]);
-
   const saveRooms = (next: RoomGuide[]) => {
     setRooms(next);
     writeRooms(next);

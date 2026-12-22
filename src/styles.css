@@ -300,7 +300,9 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 
 .photo-grid { display: grid; gap: 12px; }
 @media (min-width: 700px) { .photo-grid { grid-template-columns: 1fr 1fr; } }
-.photo img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; background: #e7dcc8; display: block; }
+.photo img, .photo .photo-fallback { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; background: #e7dcc8; display: block; }
+.photo-fallback { display: grid; place-items: center; color: #6b5a45; font-size: 14px; }
+.photo-fallback.is-loading { background: linear-gradient(90deg, #e7dcc8, #f3efe7, #e7dcc8); background-size: 200% 100%; }
 .avatar {
   width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
   color: white; font-weight: 700; flex: none;

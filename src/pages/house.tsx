@@ -5,7 +5,7 @@ import { NotFound, PageHeader, Paragraphs, useToast } from '../components/ui';
 import { alex } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { exportHeader, packetSave } from '../lib/honest';
-import { asset } from '../lib/links';
+import { PhotoImg } from '../components/PhotoImg';
 import { effective, splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { formatDay } from '../lib/time';
@@ -249,7 +249,7 @@ export function ExportPage() {
                     <p className="muted">{info.why}</p>
                     {item.images.map((image) => (
                       <figure key={image.id}>
-                        <img src={asset(image.src)} alt={image.caption || item.title} />
+                        <PhotoImg src={image.src} alt={image.caption || item.title} />
                         {image.caption ? <figcaption>{image.caption}</figcaption> : null}
                       </figure>
                     ))}
