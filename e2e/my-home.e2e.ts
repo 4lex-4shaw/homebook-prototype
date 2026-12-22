@@ -13,7 +13,9 @@ async function repoSnapshot(page: import('@playwright/test').Page) {
   await expect(home).toBeVisible();
   await expect(page.getByTestId('my-home')).toHaveText('My home');
   await expect(page.getByTestId('home-photos')).toBeVisible();
+  await page.getByTestId('homebook-tabs').getByRole('button', { name: 'Access' }).click();
   await expect(page.getByTestId('access-vault')).toBeVisible();
+  await page.getByTestId('homebook-tabs').getByRole('button', { name: 'Book' }).click();
   await expect(page.getByTestId('my-home-notes')).toBeVisible();
   return {
     hash: new URL(page.url()).hash.split('?')[0],
@@ -52,7 +54,7 @@ test('every My home entry point opens the same photos and home details', async (
   await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-my-home-today.png` });
 
   await page.goto('/homebook-prototype/#/');
-  await nav.getByRole('link', { name: 'Homebook' }).click();
+  await nav.getByRole('link', { name: 'Homebook', exact: true }).click();
   const fromNav = await repoSnapshot(page);
   expect(fromNav).toEqual(fromToday);
 

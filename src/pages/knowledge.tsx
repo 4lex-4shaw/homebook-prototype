@@ -16,7 +16,7 @@ import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
-import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { CATEGORIES, SP_KINDS, type Audience, type CategoryId, type KbItem } from '../lib/types';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -26,6 +26,7 @@ import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow } from '../lib/sharedPhoto';
 import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
+import { ScreenHeader } from '../components/V3Header';
 
 export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
@@ -188,8 +189,10 @@ const blank = (): KbItem => ({
 
 export function KnowledgeItem() {
   const { id } = useParams();
+  const [noteParams] = useSearchParams();
+  const once = noteParams.get('once') === '1';
   const isNew = !id || id === 'new';
-  const { state, saveItem, deleteItem } = useStore();
+  const { state, saveItem, deleteItem, replaceState } = useStore();
   const { demo } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
@@ -348,6 +351,26 @@ export function KnowledgeItem() {
         return false;
       }
     }
+    if (once && isNew) {
+      const visit = state.visits.find((row) => row.status === 'scheduled');
+      replaceState({
+        ...state,
+        oneTimeNotes: [
+          ...(state.oneTimeNotes ?? []),
+          {
+            id: `otn-${Date.now()}`,
+            visitId: visit?.id ?? '',
+            body: prepared.body,
+            expiresAt: visit?.end ?? new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+            requireReceipt: false,
+            createdAt: now,
+          },
+        ],
+      });
+      toast('1-time note pinned to the visit');
+      navigate('/house?tab=onetime');
+      return true;
+    }
     if (!saveItem(item)) {
       toast(STORAGE_FULL_COPY);
       return false;
@@ -365,17 +388,11 @@ export function KnowledgeItem() {
 
   return (
     <div className="stack-lg">
-      <PageHeader
-        kicker={categoryMeta(draft.category).label}
-        title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{
-          to: '/house',
-          label: 'My home',
-          onClick: (event) => {
-            if (!unsavedPhoto && !unsavedText) return;
-            if (!window.confirm(unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?')) event.preventDefault();
-          },
-        }}
+      <ScreenHeader
+        title={isNew ? (once ? 'New 1-Time Note' : 'New Note') : draft.title || 'Untitled note'}
+        sub={demo ? 'Chelsea Apt 4B' : 'Homebook'}
+        backTo="/house"
+        right={!readOnly ? <button type="button" className="hb-pill" style={{ background: '#165B33', color: '#fff' }} onClick={() => void persistNote()}>Save</button> : null}
       />
       {conflictNotice ? <p className="notice" data-testid="note-conflict">{conflictNotice}</p> : null}
       {readOnly ? (
@@ -414,31 +431,43 @@ export function KnowledgeItem() {
             });
           }}
         >
+          {isNew ? (
+            <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <Link to="/knowledge/new" className={`hb-seg-item${once ? '' : ' on'}`}>Permanent Book</Link>
+              <Link to="/knowledge/new?once=1" className={`hb-seg-item${once ? ' on' : ''}`}>1-Time Visit</Link>
+            </div>
+          ) : null}
+          {isNew && !once ? <p className="hb-card-sage" style={{ margin: 0 }}>Saved permanently for all current & future providers in selected trades.</p> : null}
+          {once ? (
+            <label className="field">
+              <span className="field-label">Attach to Upcoming Visit</span>
+              <select defaultValue={state.visits.find((visit) => visit.status === 'scheduled')?.id}>
+                {state.visits.filter((visit) => visit.status === 'scheduled').slice(0, 6).map((visit) => (
+                  <option key={visit.id} value={visit.id}>{providerById(visit.spId)?.name} · {formatDayTime(visit.start)}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="field">
+              <span className="field-label">Location</span>
+              <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })}>
+                {CATEGORIES.map((row) => (
+                  <option key={row.id} value={row.id}>Rooms › {row.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <Field label="Title">
             <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
           </Field>
-          <Field label="Category">
-            <select
-              value={draft.category}
-              onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })}
-            >
-              {CATEGORIES.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {isNew ? (
-            <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <button type="button" className="hb-seg-item on">Permanent Book</button>
-              <Link to="/knowledge/new?once=1" className="hb-seg-item">1-Time Visit</Link>
+          <div className="card stack">
+            <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} aria-label="Note" />
+            <div className="cluster">
+              <span className="hb-pill">Dictate</span>
+              <span className="hb-pill">Photo</span>
+              <span className="hb-pill">Video</span>
             </div>
-          ) : null}
-          {isNew ? <p className="hb-card-sage" style={{ margin: 0 }}>Saved permanently for all current & future providers in selected trades.</p> : null}
-          <Field label="Note">
-            <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
-          </Field>
+          </div>
           {liveCaptionsAvailable() ? (
             <button
               type="button"

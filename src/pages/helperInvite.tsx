@@ -378,15 +378,23 @@ export function HelperInvitePage() {
 
   return (
     <div className="onboard">
-      <div className="onboard-card card stack" data-testid="helper-invite">
-        <p className="kicker">Homebook</p>
+      <div className="onboard-card stack" data-testid="helper-invite">
+        <div className="hb-card-forest" style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 20 }}>🏠</div>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>{invite.homeName}</div>
+          <div style={{ color: '#D6ECDF', fontSize: 12 }}>Invited by the homeowner</div>
+        </div>
+        <div className="card stack">
+          <div className="split"><span className="muted">Your Role</span><strong>{invite.role || invite.helperName}</strong></div>
+          <div className="split"><span className="muted">Homebook Packet</span><strong style={{ color: '#165B33' }}>Shared notes for this visit</strong></div>
+        </div>
         <h1 className="page-title">{invite.helperName}</h1>
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
           {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
         <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
-          Open the home packet
+          Accept & Open Homebook
         </button>
         <form
           className="stack"

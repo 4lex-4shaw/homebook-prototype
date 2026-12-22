@@ -74,6 +74,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/schedule', flow: 'calendar', step: 'schedule', screen: 'SchedulePage' },
   { path: '/messages', flow: 'messages', step: 'inbox', screen: 'MessagesPage' },
   { path: '/messages/:threadId', flow: 'messages', step: 'thread', screen: 'ThreadPage' },
+  { path: '/propose/:threadId', flow: 'calendar', step: 'propose', screen: 'ProposeTimePage' },
   { path: '/book/:spId', flow: 'booking', step: 'pick-slot', screen: 'BookPage' },
   { path: '/people', flow: 'providers', step: 'list', screen: 'ProvidersPage' },
   { path: '/providers', flow: 'providers', step: 'legacy-list', screen: 'ProvidersRedirect' },

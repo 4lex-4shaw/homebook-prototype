@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
+import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { PayHandoff } from '../components/PayHandoff';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { useHousehold } from '../lib/householdContext';
@@ -60,7 +61,7 @@ export function InviteHubPage() {
   const packet = provider ? instructionsFor(state.items, provider) : [];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Invite" title={`Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`} lede="Choose who is joining your household" back={{ to: '/people', label: 'People' }} />
+      {role === 'coowner' ? null : <ScreenHeader title={`Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`} sub="Choose who is joining your household" backTo="/people" />}
       <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <button type="button" className={`hb-seg-item${role === 'provider' ? ' on' : ''}`} onClick={() => setParams({ role: 'provider' })}>Provider</button>
         <button type="button" className={`hb-seg-item${role === 'coowner' ? ' on' : ''}`} onClick={() => setParams({ role: 'coowner' })}>Co-owner</button>
@@ -69,7 +70,7 @@ export function InviteHubPage() {
       {role === 'provider' ? (
         <>
           <label className="field">
-            <span className="field-label">Service Provider</span>
+            <span className="field-label">Service Provider Type</span>
             <select value={provider?.id ?? ''} onChange={(event) => setSpId(event.target.value)}>
               {listed.map((row) => <option key={row.id} value={row.id}>{tradeLabel(row.trade ?? tradeFromKind(row.kind))} · {row.name}</option>)}
             </select>
@@ -79,12 +80,24 @@ export function InviteHubPage() {
             <p style={{ margin: 0 }}>{provider ? `${provider.name} sees ${packet.length} notes for this trade.` : 'Add a provider first.'}</p>
             <p className="muted" style={{ margin: 0 }}>Door codes unlock only 30m before scheduled visits.</p>
           </div>
+          <div className="card split">
+            <div>
+              <strong>Rate & Invoicing</strong>
+              <div className="muted">{provider ? `${money(provider.rate)} · Venmo/Zelle invoice` : 'Add a provider first'}</div>
+            </div>
+            {provider ? <Link className="hb-pill" to={`/providers/${provider.id}/edit`}>Edit</Link> : null}
+          </div>
           <Link className="btn" to="/invite-qr">Show QR Code (In-Person)</Link>
           <Link className="btn btn-ghost" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
         </>
       ) : null}
       {role === 'coowner' ? (
         <>
+          <ScreenHeader title="Invite a Co-owner" sub="Share day-to-day management" backTo="/invite-hub" />
+          <label className="field">
+            <span className="field-label">Co-owner Name</span>
+            <input defaultValue="" placeholder="Partner name" />
+          </label>
           <div className="card stack">
             <strong>Co-owner Permissions</strong>
             <div className="split"><span>Edit Homebook & 1-time notes</span><span className="hb-toggle" /></div>
@@ -92,6 +105,7 @@ export function InviteHubPage() {
             <div className="split"><span>Schedule & pay invoices</span><span className="hb-toggle" /></div>
             <div className="split muted"><span>Delete / transfer home (Owner only)</span><span className="hb-toggle off" /></div>
           </div>
+          <p className="muted">Co-owner invites send by WhatsApp. The share text is “{demo ? 'Alex' : 'You'} invited you to share Homebook as a co-owner.”</p>
           <Link className="btn" to="/people?tab=coowners">Generate Co-owner QR & Link</Link>
         </>
       ) : null}
@@ -107,14 +121,19 @@ export function InviteHubPage() {
 
 export function InviteQrPage() {
   const { demo, name } = useHousehold();
+  const [qr, setQr] = useState('');
+  const code = 'HB-HOME';
+  useEffect(() => {
+    void import('qrcode').then((QRCode) => QRCode.toDataURL(`${window.location.origin}${window.location.pathname}#/invite`, { width: 180, margin: 1 })).then(setQr).catch(() => undefined);
+  }, []);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Invite" title="Scan to Join Homebook" lede={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · share this code in person`} back={{ to: '/invite-hub', label: 'Invite' }} />
+      <ScreenHeader title="Scan to Join Homebook" sub={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · Expires in 15:00`} backTo="/invite-hub" right={<span className="hb-pill">Cleaner</span>} />
       <div className="card stack" style={{ textAlign: 'center' }}>
-        <div className="hb-card-forest" style={{ padding: 24 }}>QR</div>
+        {qr ? <img src={qr} alt="Invite QR" width={180} height={180} style={{ margin: '0 auto' }} /> : <div className="skeleton" style={{ width: 180, height: 180, margin: '0 auto' }} />}
         <strong>Invite for this home</strong>
         <p className="muted">Scan with the phone camera or Homebook to connect an existing or new account.</p>
-        <span className="hb-pill">CODE: HB-HOME</span>
+        <span className="hb-pill">CODE: {code}</span>
       </div>
       <div className="cluster">
         <Link className="btn btn-ghost" to="/people?invite=1">SMS</Link>
@@ -132,9 +151,9 @@ export function ProfilePage() {
   const members = state.householdMembers ?? [];
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Profile" title="My Profile" lede={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} back={{ to: '/settings', label: 'Settings' }} />
+      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
       <div className="card person">
-        <div className="avatar lg" style={{ background: '#165B33' }}>{(profile?.name || 'A').slice(0, 1)}</div>
+        <PhotoAvatar name={profile?.name || 'Alex Chen'} />
         <div>
           <strong>{profile?.name || 'Homeowner'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
@@ -171,6 +190,7 @@ export function ProfilePage() {
 
 export function HouseholdPage() {
   const { state, replaceState } = useStore();
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<HouseholdMember['kind']>('child');
   const members = state.householdMembers ?? [];
@@ -178,53 +198,55 @@ export function HouseholdPage() {
   const pets = members.filter((row) => row.kind === 'pet');
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Profile" title="Household Members" lede="Kids, family, and pets with photos" back={{ to: '/profile', label: 'Profile' }} />
-      <p className="kicker">Children & family</p>
+      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" right={<button type="button" className="hb-pill" style={{ background: '#165B33', color: '#fff' }} onClick={() => setAdding(true)}>+ Add</button>} />
+      <p className="kicker">CHILDREN & FAMILY</p>
       <div className="card stack">
         {kids.map((row) => (
           <div key={row.id} className="split">
-            <div>
-              <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
-              <div className="muted">{row.detail}</div>
+            <div className="person">
+              <PhotoAvatar name={row.name} tone="warn" />
+              <div>
+                <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
+                <div className="muted">{row.detail}</div>
+              </div>
             </div>
             <Link className="hb-pill" to={`/photo?member=${row.id}`}>Edit</Link>
           </div>
         ))}
       </div>
-      <p className="kicker">Pets</p>
+      <p className="kicker">PETS</p>
       {pets.map((row) => (
         <div key={row.id} className="hb-card-sage split">
-          <div>
-            <strong>{row.name}</strong>
-            <div>{row.detail}</div>
+          <div className="person">
+            <PhotoAvatar name={row.name} />
+            <div>
+              <strong>{row.name}{row.detail ? ` · ${row.detail.split('·')[0]}` : ''}</strong>
+              <div>{row.detail}</div>
+            </div>
           </div>
-          <Link className="hb-pill" to={MY_HOME_PATH}>Notes ›</Link>
+          <Link className="hb-pill" style={{ background: '#165B33', color: '#fff' }} to="/house?room=pets">Notes</Link>
         </div>
       ))}
-      <form
-        className="stack"
-        onSubmit={(event) => {
+      {adding ? (
+        <form className="card stack" onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
-          const row: HouseholdMember = { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: '', updatedAt: new Date().toISOString() };
-          replaceState({ ...state, householdMembers: [...members, row] });
+          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: '', updatedAt: new Date().toISOString() }] });
           setName('');
-        }}
-      >
-        <label className="field">
-          <span className="field-label">Name</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-label">Type</span>
-          <select value={kind} onChange={(event) => setKind(event.target.value as HouseholdMember['kind'])}>
-            <option value="child">Child</option>
-            <option value="family">Family member</option>
-            <option value="pet">Pet</option>
-          </select>
-        </label>
-        <button className="btn btn-soft" type="submit">+ Add Child, Family Member, or Pet</button>
-      </form>
+          setAdding(false);
+        }}>
+          <label className="field"><span className="field-label">Name</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label className="field"><span className="field-label">Type</span>
+            <select value={kind} onChange={(event) => setKind(event.target.value as HouseholdMember['kind'])}>
+              <option value="child">Child</option>
+              <option value="family">Family member</option>
+              <option value="pet">Pet</option>
+            </select>
+          </label>
+          <button className="btn" type="submit">Save member</button>
+        </form>
+      ) : null}
+      <button className="btn btn-soft" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
     </div>
   );
 }
@@ -238,7 +260,7 @@ export function HomeProfilePage() {
   const toast = useToast();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Home" title="Home Profile" lede={`${nickname || 'Primary Home'}`} back={{ to: '/profile', label: 'Profile' }} />
+      <ScreenHeader title="Home Profile" sub={`${nickname || 'Primary Home'}`} backTo="/profile" right={<span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Save</span>} />
       <div className="hb-card-forest">
         <div className="split">
           <span className="hb-pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>Property Photo</span>
@@ -296,7 +318,7 @@ export function PhotoPickerPage() {
   const member = (state.householdMembers ?? []).find((row) => row.id === memberId);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Photo" title="Update Photo" lede={member ? `${member.name}` : 'Home, person, or pet'} back={{ to: '/household', label: 'Household' }} />
+      <ScreenHeader title="Update Photo" sub={member ? member.name : 'Home, person, or pet'} backTo="/household" />
       <div className="hb-card-sage" style={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
         <div className="avatar lg" style={{ width: 110, height: 110, background: '#fff', color: '#165B33', border: '3px solid #165B33' }}>📷</div>
       </div>
@@ -332,7 +354,7 @@ export function VisibilityPage() {
   const trades = ['cleaner', 'dog_walker', 'piano_teacher'] as const;
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Homebook" title="Provider Visibility Matrix" lede="Permanent rules carry over to future providers" back={{ to: MY_HOME_PATH, label: 'Homebook' }} />
+      <ScreenHeader title="Provider Visibility Matrix" sub="Permanent rules carry over to future SPs" backTo={MY_HOME_PATH} />
       <div className="hb-card-sage">Notes tagged by trade automatically transfer to any new provider you invite in that trade.</div>
       <div className="card stack">
         <div className="split faint"><span>Category</span><span>Cleaner</span><span>Walker</span><span>Tutor</span></div>
@@ -354,22 +376,13 @@ export function VisibilityPage() {
 
 export function WalletPage() {
   const { state } = useStore();
-  const { demo } = useHousehold();
   const invoices = (state.invoices ?? []).filter((row) => row.status === 'sent' || row.status === 'draft');
   const spend = (state.invoices ?? []).filter((row) => row.status === 'paid' || row.status === 'confirmed' || row.status === 'sent').reduce((sum, row) => sum + invoiceTotal(row), 0);
   const profile = state.ownerProfile;
   return (
     <div className="stack-lg">
-      <div className="home-topbar">
-        <div className="person">
-          <span className="home-mark" aria-hidden>⌂</span>
-          <div>
-            <strong>{demo ? 'Chelsea Apt 4B' : 'Home'}</strong>
-            <div className="faint">Owner</div>
-          </div>
-        </div>
-      </div>
-      <PageHeader kicker="Wallet" title="Wallet" lede="Venmo and Zelle handles, plus invoices to pay." />
+      <HomeTopBar />
+      <h1 className="page-title">Wallet</h1>
       <div className="hb-card-forest">
         <div className="split"><span>TRACKED SPEND</span><span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>0% Fee</span></div>
         <div style={{ fontSize: 28, fontWeight: 800 }}>{money(spend)}</div>
@@ -421,15 +434,22 @@ export function DraftInvoicePage() {
   if (!invoice) return <PageHeader title="No draft invoice" />;
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Invoice" title={`Draft Invoice #${invoice.id}`} lede="Held in Draft (Not sent)" />
+      <ScreenHeader title={`Draft Invoice #${invoice.id}`} sub="Chelsea Apt 4B · Held in Draft (Not sent)" backTo="/sp/payments" right={<span className="hb-pill hb-pill-warn">DRAFT</span>} />
       <div className="card stack">
+        <p className="kicker">ACCUMULATED SESSIONS ({invoice.lines.filter((line) => line.kind === 'session').length} VISITS)</p>
         {invoice.lines.filter((line) => line.kind === 'session').map((line) => (
           <div key={line.id} className="split"><span>{line.label}</span><strong>{money(line.amount)}</strong></div>
         ))}
       </div>
-      <Link className="hb-card-sage card-link split" to="/receipt-scan"><strong>Reimbursable Receipts</strong><span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Scan</span></Link>
-      <div className="split"><strong>Draft Subtotal</strong><strong>{money(invoiceTotal(invoice))}</strong></div>
-      <Link className="btn" to="/invoice-push">Push Invoice</Link>
+      <Link className="hb-card-sage card-link split" to="/receipt-scan">
+        <span><strong>Reimbursable Receipts</strong><div className="muted">Ingest supply receipts into this draft</div></span>
+        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Scan</span>
+      </Link>
+      <div className="card split"><strong>Draft Subtotal ({invoice.lines.filter((line) => line.kind === 'session').length} visits)</strong><strong style={{ color: '#165B33' }}>{money(invoiceTotal(invoice))}</strong></div>
+      <div className="cluster">
+        <Link className="btn btn-ghost" to="/sp/payments">Keep in Draft</Link>
+        <Link className="btn" to="/invoice-push">Push Invoice →</Link>
+      </div>
     </div>
   );
 }
@@ -458,7 +478,7 @@ export function PayoutGatePage() {
   const [zelle, setZelle] = useState(provider?.zelle ?? '');
   return (
     <div className="stack-lg">
-      <PageHeader title="Add How You Get Paid" lede="Required before pushing an invoice" />
+      <ScreenHeader title="Add How You Get Paid" sub="Required before pushing an invoice" backTo="/invoice-draft" right={<span className="hb-pill hb-pill-warn">Missing</span>} />
       <div className="card" style={{ background: '#FFFBEB', borderColor: '#F59E0B' }}>Add at least one payout handle so the homeowner can pay in 1 tap.</div>
       <label className="field"><span className="field-label">Venmo Handle</span><input value={venmo} onChange={(e) => setVenmo(e.target.value)} /></label>
       <label className="field"><span className="field-label">Zelle Email or Phone (Optional)</span><input value={zelle} onChange={(e) => setZelle(e.target.value)} /></label>
@@ -476,7 +496,7 @@ export function PushInvoicePage() {
   if (!invoice) return <PageHeader title="No invoice" />;
   return (
     <div className="stack-lg">
-      <PageHeader title="Ready to Push Invoice" lede={`Invoice #${invoice.id}`} />
+      <ScreenHeader title="Ready to Push Invoice" sub={`Invoice #${invoice.id} · Chelsea Apt 4B`} backTo="/invoice-draft" />
       <div className="card stack">
         <div className="split"><span>Total Due</span><strong>{money(invoiceTotal(invoice))}</strong></div>
       </div>
@@ -490,7 +510,7 @@ export function PushInvoicePage() {
 export function CancelFeePage() {
   return (
     <div className="stack-lg">
-      <PageHeader title="Visit Cancelled" lede="Choose whether to waive the fee or bill a cancellation charge" />
+      <ScreenHeader title="Visit Cancelled by Alex" sub="Chelsea Apt 4B" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="hb-card-sage stack">
         <strong>Bill a Cancellation Fee?</strong>
         <div className="cluster">
@@ -530,7 +550,7 @@ export function InvoicePage() {
   }
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Invoice" title={`Invoice from ${provider.name}`} lede={`${invoice.id} · ${invoice.lines.length} lines`} back={{ to: '/wallet', label: 'Wallet' }} />
+      <ScreenHeader title={`Invoice from ${provider.name}`} sub={`${invoice.id} · ${invoice.lines.length} lines`} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
       <div className="card stack">
         {invoice.lines.map((line) => (
           <div key={line.id} className="split"><span>{line.label}</span><strong>{money(line.amount)}</strong></div>
@@ -574,7 +594,7 @@ export function NotifySettingsPage() {
   const cycle = (mode: NotifyMode): NotifyMode => (mode === 'immediate' ? 'digest' : mode === 'digest' ? 'off' : 'immediate');
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Settings" title="Notification Settings" lede="Choose Immediate vs. Daily Summary" back={{ to: '/settings', label: 'Settings' }} />
+      <ScreenHeader title="Notification Settings" sub="Choose Immediate vs. Daily Summary" backTo="/settings" />
       <div className="hb-card-sage split">
         <div>
           <strong>Daily Summary Delivery</strong>
@@ -613,7 +633,7 @@ export function ReferralsPage() {
   const toast = useToast();
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Settings" title="Refer & Earn" lede="Share Homebook with friends or clients" back={{ to: '/settings', label: 'Settings' }} />
+      <ScreenHeader title="Refer & Earn" sub="Share Homebook with friends or clients" backTo="/settings" right={<span className="hb-pill">3 Joined</span>} />
       <div className="hb-card-forest" style={{ textAlign: 'center' }}>
         <strong>Give 1 Month Free, Get $25 Reward</strong>
         <div className="splash-mark" style={{ marginTop: 12 }}>H</div>
@@ -639,7 +659,7 @@ export function ProviderProfileSelfPage() {
   if (!provider) return <PageHeader title="Provider Profile" />;
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Provider" title="Provider Profile" lede="Visible to homes that invite you" />
+      <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="card person">
         <div className="avatar lg" style={{ background: '#165B33' }}>{provider.name.slice(0, 1)}</div>
         <div>
@@ -671,7 +691,7 @@ export function RemoveProviderPage() {
   if (!provider) return <PageHeader title="Provider not found" />;
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title={`Remove ${provider.name}?`} lede="Security & continuity summary" back={{ to: `/providers/${provider.id}/edit`, label: 'Edit' }} />
+      <ScreenHeader title={`Remove ${provider.name}?`} sub="Security & continuity summary" backTo={`/providers/${provider.id}/edit`} />
       <div className="card stack" style={{ borderColor: '#FCA5A5', background: '#FEF2F2' }}>
         <strong style={{ color: '#991B1B' }}>Immediate Access Revocation</strong>
         <p style={{ margin: 0 }}>Door codes, Wi-Fi, and Homebook notes vanish from this provider’s phone immediately.</p>
@@ -686,6 +706,62 @@ export function RemoveProviderPage() {
       <Link className="btn btn-ghost" to={`/providers/${provider.id}`}>Keep Active</Link>
     </div>
   );
+}
+
+export function ProposeTimePage() {
+  const { threadId = 'thread-lena' } = useParams();
+  const { state, acceptSlot, sendMessage } = useStore();
+  const [counterDate, setCounterDate] = useState('Sat');
+  const [counterTime, setCounterTime] = useState('11:00 AM');
+  const thread = state.threads.find((row) => row.id === threadId);
+  const provider = state.providers.find((row) => row.id === thread?.spId) ?? state.providers.find((row) => row.id === 'sp-lena');
+  const proposal = [...state.messages].reverse().find((message) => message.threadId === threadId && message.proposal);
+  const slots = proposal?.proposal?.slots ?? [];
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Propose a Time" sub="Works from Owner OR Provider side" backTo="/messages" right={<span className="hb-pill">Two-Way</span>} />
+      <div className="hb-card-sage stack" style={{ border: '1.5px solid #165B33' }}>
+        <div className="split">
+          <strong>{provider?.name ?? 'Provider'} proposed {slots.length || 2} times</strong>
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>{provider ? kindLabel(provider.kind) : 'Tutor'}</span>
+        </div>
+        <p style={{ margin: 0 }}>{proposal?.body || 'Can we shift the Thursday lesson slightly this week?'}</p>
+        {(slots.length ? slots : [{ start: '', end: '' }, { start: '', end: '' }]).map((slot, index) => (
+          <div key={index} className="card split">
+            <div>
+              <strong>{slot.start ? formatRangeSafe(slot.start, slot.end) : index === 0 ? 'Thu · 5:00 – 6:00 PM' : 'Fri · 10:00 – 11:00 AM'}</strong>
+              {index === 0 ? <div style={{ color: '#165B33', fontSize: 12 }}>No conflicts</div> : null}
+            </div>
+            <button type="button" className="btn btn-small" onClick={() => proposal && acceptSlot(proposal.id, index)}>Accept</button>
+          </div>
+        ))}
+      </div>
+      <div className="card stack">
+        <strong>Or Propose a New Time Back</strong>
+        <div className="cluster">
+          <input className="inline-input" value={counterDate} onChange={(event) => setCounterDate(event.target.value)} aria-label="Counter date" />
+          <input className="inline-input" value={counterTime} onChange={(event) => setCounterTime(event.target.value)} aria-label="Counter time" />
+        </div>
+        <button
+          className="btn btn-soft"
+          type="button"
+          onClick={() => {
+            sendMessage(threadId, `Could we do ${counterDate} at ${counterTime} instead?`);
+          }}
+        >
+          Send Counter-Proposal →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function formatRangeSafe(start: string, end: string): string {
+  try {
+    return `${new Date(start).toLocaleString()} – ${new Date(end).toLocaleTimeString()}`;
+  } catch {
+    return start;
+  }
 }
 
 export function SettingsHubExtras() {
@@ -704,7 +780,7 @@ export function SettingsHubExtras() {
         <div><strong>Send Feedback to Homebook</strong><div className="muted">Bug, voice idea, or screen context</div></div>
         <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Open</span>
       </button>
-      <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
+      <Link className="btn" to={MY_HOME_PATH}>{OPEN_MY_HOME_LABEL}</Link>
     </>
   );
 }

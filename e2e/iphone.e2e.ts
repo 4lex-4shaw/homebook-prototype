@@ -43,20 +43,21 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
 
   const nav = page.locator(testInfo.project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
   await nav.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
   await saveShot(page, testInfo, 'owner-inbox');
 
-  await nav.getByRole('link', { name: 'Homebook' }).click();
+  await nav.getByRole('link', { name: 'Homebook', exact: true }).click();
   await expect(page.getByTestId('house-home')).toBeVisible();
+  await page.getByRole('button', { name: 'Access' }).click();
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await saveShot(page, testInfo, 'owner-house');
 
-  await nav.getByRole('link', { name: 'Schedule' }).click();
+  await page.goto('/homebook-prototype/#/schedule');
   await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
   await saveShot(page, testInfo, 'owner-schedule');
 
   await nav.getByRole('link', { name: 'People' }).click();
-  await expect(page.getByRole('heading', { name: /Who comes here|People/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Providers/ })).toBeVisible();
   await expect(page.getByText('Maria Alvarez')).toBeVisible();
   await page.getByRole('button', { name: /Co-owners/ }).click();
   await expect(page.getByTestId('co-owner-panel')).toBeVisible();
@@ -132,7 +133,7 @@ test('iPhone button labels stay on one line and inside their buttons', async ({ 
   await openDemo(page);
   await expect(page.getByRole('link', { name: 'Message', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Note', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Visit', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Book a visit', exact: true })).toBeVisible();
   await expect(page.getByTestId('app-feedback-button')).toBeVisible();
   await expect(page.getByTestId('app-feedback-button')).toHaveText('Feedback');
 

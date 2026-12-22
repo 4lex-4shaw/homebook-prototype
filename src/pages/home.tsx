@@ -6,6 +6,7 @@ import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
 import { countHomePhotos, splitPacket, themesFor } from '../lib/packet';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
+import { HomeTopBar } from '../components/V3Header';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
@@ -233,6 +234,7 @@ function DemoHome() {
   const themes = themesFor(state.visits, 'sp-maria');
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <section className="card hero">
         <p className="kicker" style={{ color: '#d7ecdf' }}>
           {greeting()}

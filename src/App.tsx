@@ -37,6 +37,7 @@ import {
   ScanInvitePage,
   VisibilityPage,
   WalletPage,
+  ProposeTimePage,
 } from './pages/v3';
 import { HelperInvitePage } from './pages/helperInvite';
 import { VendorPassPublicPage } from './pages/vendorPass';
@@ -277,6 +278,7 @@ function AppRoutes() {
             <Route path="/schedule" element={<SchedulePage />} />
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/messages/:threadId" element={<ThreadPage />} />
+            <Route path="/propose/:threadId" element={<ProposeTimePage />} />
             <Route path="/book/:spId" element={<BookPage />} />
             <Route path="/people" element={<ProvidersPage />} />
             <Route path="/providers" element={<Navigate to="/people" replace />} />

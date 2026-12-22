@@ -880,6 +880,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
+  const [alsoBook, setAlsoBook] = useState(false);
   const [markupSrc, setMarkupSrc] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
@@ -913,15 +914,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   };
   return (
     <div className="stack-lg" data-testid="rich-thread">
-      <div className="person">
-        <Avatar name={provider.name} color={provider.color} large />
-        <div>
-          <h1 className="page-title" style={{ fontSize: 32 }}>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
-          <p className="muted" style={{ margin: 0 }}>
-            {kindLabel(provider.kind)} · {provider.removedAt ? 'Removed' : provider.active ? 'Active' : 'Past provider'}
-          </p>
-        </div>
-      </div>
+      <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
       <div className="stack">
         {messages.map((message) => {
@@ -1020,7 +1013,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => {
                     const id = saveAsHouseRule(message.id, 'all');
                     setHouseRuleFor('');
-                    toast(id ? 'Saved for every provider.' : 'Already saved.');
+                    toast(id ? 'Saved as a house rule.' : 'Already saved.');
                   }}>Every provider</button>
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => {
                     const id = saveAsHouseRule(message.id, 'only_me');
@@ -1076,21 +1069,30 @@ export function ThreadView({ threadId }: { threadId: string }) {
             return;
           }
           sendRich(text);
+          if (alsoBook && state.persona === 'customer') {
+            saveAsHouseRule(state.messages[state.messages.length - 1]?.id ?? '', 'all');
+          }
           setText('');
         }}
       >
-        <Field label={replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}>
+        <label className="field">
+          <span className="field-label" hidden>{replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}</span>
           <textarea
             value={text}
             maxLength={MESSAGE_MAX}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Write a message"
+            placeholder={`Message ${provider.name.split(' ')[0]}…`}
+            aria-label={`Message ${provider.name.split(' ')[0]}`}
           />
-        </Field>
-        <p className="faint" style={{ margin: 0 }}>{text.trim().length.toLocaleString('en-US')} / 4,000{text.trim().length > MESSAGE_MAX ? ` · ${MESSAGE_LIMIT_COPY}` : ''}</p>
+        </label>
+        {text.trim().length > MESSAGE_MAX ? <p className="faint" style={{ margin: 0 }}>{MESSAGE_LIMIT_COPY}</p> : null}
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
+        <label className="hb-card-sage split">
+          <span>Also add to Homebook ({provider.name.split(' ')[0]})</span>
+          <input type="checkbox" checked={alsoBook} onChange={(event) => setAlsoBook(event.target.checked)} />
+        </label>
         <div className="cluster composer-tools">
           <label className="btn btn-ghost">
             Photo

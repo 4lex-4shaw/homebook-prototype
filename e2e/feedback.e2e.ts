@@ -85,11 +85,13 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
   await saveShot(page, testInfo, 'home-composer');
   await composer.getByRole('button', { name: 'Close' }).click();
 
-  await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
+  if (testInfo.project.name.includes('iphone')) await page.goto('/homebook-prototype/#/settings');
+  else await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('settings-page')).toBeVisible();
   await expect(page.getByTestId('app-feedback-button')).toBeVisible();
   const settingsFeedback = page.getByTestId('settings-feedback').getByRole('button', { name: 'Feedback' });
   await expect(settingsFeedback).toBeVisible();
+  await settingsFeedback.scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) {
     const buttonBox = await settingsFeedback.boundingBox();
     const fabBox = await page.getByTestId('app-feedback-button').boundingBox();

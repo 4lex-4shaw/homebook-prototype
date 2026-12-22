@@ -40,7 +40,7 @@ async function switchHelper(page: import('@playwright/test').Page, name: RegExp)
 
 test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ page }, testInfo) => {
   await openDemo(page);
-  await page.goto('/homebook-prototype/#/house');
+  await page.goto('/homebook-prototype/#/house?tab=access');
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await page.getByRole('button', { name: 'Unlock with Face ID' }).click();
   await expect(page.getByTestId('vault-unlocked')).toBeVisible();
@@ -51,14 +51,15 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
   await saveShot(page, testInfo, 'vault');
 
+  await page.goto('/homebook-prototype/#/house?room=kitchen');
   await expect(page.getByTestId('hotspot-viewer')).toBeVisible();
-  await page.getByTestId('room-guide').getByRole('button', { name: 'Kitchen' }).click();
   await expect(page.getByTestId('hotspot-callout')).toBeVisible();
   await page.getByRole('button', { name: 'Espresso' }).click({ force: true });
   await expect(page.getByTestId('hotspot-callout')).toContainText('dry cloth');
   await page.getByTestId('room-card').scrollIntoViewIfNeeded();
   await saveShot(page, testInfo, 'room-hotspots');
 
+  await page.goto('/homebook-prototype/#/house?tab=access');
   await page.getByTestId('emergency-open').click();
   await expect(page.getByTestId('emergency-sheet')).toBeVisible();
   await expect(page.getByTestId('shutoff-water')).toBeVisible();
@@ -71,13 +72,14 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await page.evaluate(() => localStorage.clear());
   await openDemo(page);
   await switchHelper(page, /Maria Alvarez/);
-  await page.goto('/homebook-prototype/#/house');
+  await page.goto('/homebook-prototype/#/house?tab=access');
   await expect(page.getByTestId('vault-helper-locked')).toBeVisible();
   await expect(page.getByText('1948#')).toHaveCount(0);
   await expect(page.getByText('marigold-22')).toHaveCount(0);
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
   await saveShot(page, testInfo, 'vault-helper-locked');
 
+  await page.goto('/homebook-prototype/#/house?room=entry');
   await page.getByTestId('room-card').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('translate-toggle').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show original' }).first()).toBeVisible();
@@ -87,8 +89,8 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await page.evaluate(() => localStorage.clear());
   await page.emulateMedia({ colorScheme: 'dark' });
   await openDemo(page);
-  await page.goto('/homebook-prototype/#/house');
-  await expect(page.getByTestId('room-guide')).toBeVisible();
+  await page.goto('/homebook-prototype/#/house?room=kitchen');
+  await expect(page.getByTestId('room-guide')).toHaveCount(0);
   await page.getByTestId('room-card').scrollIntoViewIfNeeded();
   await saveShot(page, testInfo, 'house-dark');
 });

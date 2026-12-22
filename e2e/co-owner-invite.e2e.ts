@@ -50,6 +50,18 @@ async function stubLiveCoOwnerInvite(page: import('@playwright/test').Page, acce
     const original = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('open_magic_invite') || url.includes('peek_magic_invite')) {
+        return new Response(JSON.stringify({
+          status: 'open',
+          home_name: 'Chelsea apartment',
+          address: '412 West 22nd Street, Apt 4B',
+          helper_name: 'Ana Forshaw',
+          role_label: 'co_owner',
+          language: 'en',
+          contact: '5083082958',
+          expires_at: '2027-01-05T00:30:19.000Z',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (url.includes('accept-magic-invite')) {
         await new Promise((resolve) => setTimeout(resolve, payload.status === 200 ? 800 : 0));
         return new Response(JSON.stringify(payload.body), {

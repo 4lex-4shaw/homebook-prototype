@@ -22,6 +22,7 @@ import { PayHandoff } from '../components/PayHandoff';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
+import { ScreenHeader } from '../components/V3Header';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -300,11 +301,21 @@ export function SpPayments() {
   const paid = visits.filter((visit) => visit.paymentStatus === 'paid');
   return (
     <div className="stack-lg">
-      <PageHeader
-        kicker="Wallet"
-        title="Provider Wallet"
-        lede="Venmo/Zelle handles, held drafts, and payments to confirm."
-      />
+      <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · Cleaner` : 'Provider'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
+      <div className="hb-card-forest stack">
+        <div style={{ fontSize: 11, color: '#C6E2D1' }}>PAYOUT HANDLES ON INVOICES</div>
+        <div className="hb-mono" style={{ fontWeight: 800 }}>Venmo: {provider?.venmo ? `@${provider.venmo.replace(/^@/, '')}` : 'Add Venmo'}</div>
+        <div className="hb-mono" style={{ color: '#D6ECDF' }}>Zelle: {provider?.zelle || 'Optional'}</div>
+      </div>
+      {(state.invoices ?? []).filter((row) => row.spId === state.activeSpId && row.status === 'draft').map((invoice) => (
+        <Link key={invoice.id} to="/invoice-draft" className="card card-link split">
+          <div>
+            <strong>Held draft #{invoice.id}</strong>
+            <div className="muted">{invoice.lines.filter((line) => line.kind === 'session').length} visits held in draft</div>
+          </div>
+          <span className="hb-pill hb-pill-warn">Open ›</span>
+        </Link>
+      ))}
       <ReimbursePanel />
       {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
         <section className="stack" data-testid="pay-history">

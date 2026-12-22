@@ -211,7 +211,7 @@ function ShellFrame() {
         </nav>
       </aside>
       <div className="shell-main">
-        <header className="topbar">
+        <header className="topbar desktop-only">
           <Link to={home} className="brand">
             <Logo />
             <span className="brand-name">Homebook</span>

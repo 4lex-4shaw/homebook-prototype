@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader, highlight } from '../components/ui';
+import { ScreenHeader } from '../components/V3Header';
 import { currentVisitLock } from '../components/VaultPanel';
 import { providerById } from '../data/load';
 import { threadIdFor } from '../lib/inbox';
@@ -119,11 +120,8 @@ export function NotificationsPage() {
   const notes = notificationsFor(state);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Notifications" title="What’s waiting" lede={demo ? 'Bookings and payments in this demo. Not a real push.' : 'Updates for this home. These are not phone alerts.'}>
-        <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>
-          Mark all read
-        </button>
-      </PageHeader>
+      <ScreenHeader title="Alerts" sub={demo ? 'Immediate and daily summary previews' : 'Updates for this home'} backTo="/" right={<Link to="/notify-settings" className="hb-pill">Settings</Link>} />
+      <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>Mark all read</button>
       <div className="stack">
         {notes.map((note) => (
           <Link

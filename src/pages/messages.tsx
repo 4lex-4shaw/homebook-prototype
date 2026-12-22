@@ -2,20 +2,21 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { mergePhase4, pullPhase4 } from '../lib/providerRemote';
 import { ThreadView } from '../components/blocks';
-import { Avatar, PageHeader, usePageTitle } from '../components/ui';
+import { usePageTitle } from '../components/ui';
+import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
 import { richPreview } from '../lib/inboxRich';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { deliveryWord, markMessagesSeen, messageIsUnread } from '../lib/homeMessages';
+import { markMessagesSeen } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
   const { state } = useStore();
-  const { demo, name } = useHousehold();
+  const { name } = useHousehold();
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
     : [...state.providers].filter((provider) => isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0).sort((a, b) => {
@@ -28,26 +29,32 @@ export function MessagesPage() {
       });
   return (
     <div className="stack-lg">
-      <PageHeader
-        kicker="Inbox"
-        title="Inbox"
-        lede="Shared household threads with each provider."
-      />
+      <HomeTopBar role={state.persona === 'customer' ? 'Owner + co-owner' : 'Provider'} />
+      <h1 className="page-title">Inbox</h1>
+      <input className="inline-input" placeholder="Search messages & voice transcripts…" aria-label="Search messages and voice transcripts" />
       <div className="stack">
         {people.map((provider) => {
           const { threadId, messages } = conversationFor(state, provider.id);
           const last = messages[messages.length - 1];
+          const proposal = [...messages].reverse().find((message) => message.proposal && message.proposal.status !== 'accepted');
+          const suggestion = state.kbProposals.find((row) => row.status === 'pending');
+          const preview = last?.savedAsKbItemId
+            ? `Added to Homebook ✓`
+            : suggestion && provider.id === 'sp-jordan'
+              ? `Suggested Homebook note: ${suggestion.body || suggestion.title}`
+              : last ? richPreview(last) : 'No texts yet.';
           return (
-            <Link key={provider.id} to={`/messages/${threadId}`} className="card card-link person">
-              <Avatar name={provider.name} color={provider.color} />
-              <span>
-                <strong>
-                  {state.persona === 'provider' ? (name || 'Home') : provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
-                </strong>
-                <span className="muted" style={{ display: 'block' }}>
-                  {last ? `${richPreview(last).slice(0, 90)}${richPreview(last).length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
+            <Link key={provider.id} to={proposal ? `/propose/${threadId}` : `/messages/${threadId}`} className="card card-link people-row">
+              <PhotoAvatar name={provider.name} tone={provider.id === 'sp-jordan' ? 'warn' : 'sage'} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="split">
+                  <strong>{state.persona === 'provider' ? (name || 'Home') : provider.name}</strong>
+                  <span className="faint">{last ? formatMessageTime(last.createdAt) : ''}</span>
                 </span>
-                {last ? <span className={messageIsUnread(last, state.persona) ? '' : 'faint'}>{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{messageIsUnread(last, state.persona) ? ' · Unread' : deliveryWord(last, !demo, state.persona) ? ` · ${deliveryWord(last, !demo, state.persona)}` : ''}</span> : null}
+                <span style={{ display: 'block', color: '#165B33', fontWeight: 600, fontSize: 12 }}>{kindLabel(provider.kind)}</span>
+                <span className="muted" style={{ display: 'block' }}>{preview.slice(0, 90)}</span>
+                {suggestion && provider.id === 'sp-jordan' ? <span className="hb-pill hb-pill-warn">1 Request</span> : null}
+                {proposal ? <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Time Proposal</span> : null}
               </span>
             </Link>
           );
@@ -91,9 +98,12 @@ export function ThreadPage() {
   }, [threadId]);
   return (
     <div className="stack">
-      <Link to="/messages" className="kicker">
-        ← Inbox
-      </Link>
+      <ScreenHeader
+        title={state.persona === 'provider' ? (name || 'Home') : provider?.name || 'Message'}
+        sub={state.persona === 'provider' ? 'Shared thread' : `${provider ? kindLabel(provider.kind) : 'Inbox'} · Shared`}
+        backTo="/messages"
+        right={<span className="hb-pill">On Site</span>}
+      />
       <ThreadView threadId={threadId} />
     </div>
   );

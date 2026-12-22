@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
-import { PageHeader, useToast } from '../components/ui';
+import { useToast } from '../components/ui';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { useHousehold } from '../lib/householdContext';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { registerPush } from '../lib/native';
 import { useStore } from '../lib/store';
 import { SettingsHubExtras } from './v3';
+import { ScreenHeader } from '../components/V3Header';
 
 export function SettingsPage() {
   const { demo } = useHousehold();
@@ -15,7 +16,7 @@ export function SettingsPage() {
 
   return (
     <div className="stack-lg settings-page" data-testid="settings-page">
-      <PageHeader kicker="Account" title="Account & Settings" lede="Profile, notifications, referrals, and feedback." />
+      <ScreenHeader title="Account & Settings" sub="Alex Chen · (917) 555-0148" backTo="/" />
       <SettingsHubExtras />
       {helper ? (
         <section className="card stack">

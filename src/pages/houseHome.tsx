@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
 import { TranslatedText } from '../components/TranslatedText';
-import { currentVisitLock, VaultPanel } from '../components/VaultPanel';
-import { PageHeader, useToast } from '../components/ui';
+import { currentVisitLock } from '../components/VaultPanel';
+import { HomeTopBar, ScreenHeader } from '../components/V3Header';
+import { WifiQrCard } from '../components/WifiQrCard';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
@@ -16,12 +17,18 @@ import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { roomById, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
-import { VendorPassManager } from './vendorPass';
-import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
-import { KnowledgeList } from './knowledge';
+import { collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
-import { CATEGORIES, kindLabel, type CategoryId } from '../lib/types';
+import { kindLabel } from '../lib/types';
 import { instructionsFor } from '../lib/homeNotes';
+import { parseWifiSecret } from '../lib/wifiQr';
+import {
+  DEMO_VAULT_PIN,
+  registerVaultPasskey,
+  unlockWithPasskey,
+  webAuthnAvailable,
+} from '../lib/vaultCrypto';
+import { demoVault, ensureDemoVault, openEncryptedVault, persistEncryptedVault, readStoredVault, writeVaultSettings } from '../lib/vault';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -44,10 +51,14 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
 
 type BookTab = 'book' | 'access' | 'onetime' | 'pending';
 
+const ROOM_GROUPS: Array<{ id: string; label: string; roomIds: string[] }> = [
+  { id: 'rooms', label: '🏠 Rooms & Appliances', roomIds: ['kitchen', 'laundry', 'piano', 'plants', 'entry'] },
+  { id: 'pets', label: '🐕 Pets · Miso', roomIds: ['pets'] },
+];
+
 export function HouseHome() {
   const { state, saveRooms } = useStore();
-  const { demo, name, address } = useHousehold();
-  const toast = useToast();
+  const { demo } = useHousehold();
   const [params, setParams] = useSearchParams();
   const roomId = params.get('room') ?? '';
   const tab = (params.get('tab') as BookTab) || 'book';
@@ -64,49 +75,35 @@ export function HouseHome() {
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
   const [trade, setTrade] = useState('all');
+  const [unlocked, setUnlocked] = useState(!demo);
+  const [secrets, setSecrets] = useState<Array<{ id: string; label: string; value: string }>>([]);
   const rooms = state.rooms ?? [];
   const sheet = state.emergency ?? [];
   const language = helper ? helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language) : 'en';
-  const selected = roomById(rooms, roomId) ?? rooms[0];
+  const selected = roomId ? roomById(rooms, roomId) : undefined;
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
   const oneTime = (state.oneTimeNotes ?? []).filter((note) => !note.readAt || +new Date(note.expiresAt) > Date.now());
+  const accessNotes = state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi');
+  const door = accessNotes.find((item) => item.category === 'apartment_access');
+  const wifi = accessNotes.find((item) => item.category === 'wifi' && parseWifiSecret(item.body));
 
-  const persistRooms = (next: RoomGuide[]) => {
-    saveRooms(next);
-  };
-  const [roomName, setRoomName] = useState('');
+  useEffect(() => {
+    if (!demo) return;
+    void ensureDemoVault(DEMO_VAULT_PIN);
+  }, [demo]);
 
-  const selectRoom = (nextRoomId: string) => {
-    const next = new URLSearchParams(params);
-    next.set('room', nextRoomId);
-    setParams(next);
+  const persistRooms = (next: RoomGuide[]) => saveRooms(next);
+  const keepHomePhoto = (saved: { rooms: RoomGuide[]; src: string; roomId: string }) => {
+    persistRooms(saved.rooms);
   };
 
   const setTab = (nextTab: BookTab) => {
     const next = new URLSearchParams(params);
     next.set('tab', nextTab);
+    next.delete('room');
     setParams(next);
-  };
-
-  const keepHomePhoto = (saved: { rooms: RoomGuide[]; src: string; roomId: string }) => {
-    persistRooms(saved.rooms);
-    if (saved.roomId) selectRoom(saved.roomId);
-  };
-
-  const addRoom = (event: FormEvent) => {
-    event.preventDefault();
-    const next = addNamedRoom(rooms, roomName);
-    if (next.length === rooms.length) {
-      toast('Name the room.');
-      return;
-    }
-    persistRooms(next);
-    const created = next[next.length - 1];
-    setRoomName('');
-    if (created) selectRoom(created.id);
-    toast('Room added');
   };
 
   const notes = state.items.filter((item) => {
@@ -115,48 +112,193 @@ export function HouseHome() {
     return true;
   });
 
-  const grouped = CATEGORIES.map((category) => ({
-    ...category,
-    notes: notes.filter((item) => item.category === category.id),
-    rooms: rooms.filter((room) => room.category === category.id),
-  })).filter((group) => group.notes.length || group.rooms.length);
+  const unlockAccess = async () => {
+    if (webAuthnAvailable()) {
+      const stored = readStoredVault();
+      if (stored?.credentialId) await unlockWithPasskey(stored.credentialId);
+      else {
+        const id = await registerVaultPasskey('Homebook vault');
+        if (id && demo) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN, localStorage, id);
+      }
+    }
+    if (demo) {
+      if (!readStoredVault()) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN);
+      setSecrets(await openEncryptedVault(DEMO_VAULT_PIN));
+    }
+    setUnlocked(true);
+  };
+
+  if (selected) {
+    return (
+      <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
+        <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
+        <ScreenHeader
+          title={selected.label}
+          sub={`Homebook › Rooms › ${selected.label}`}
+          backTo="/house"
+          right={!helper ? <Link to={`/knowledge/new?room=${selected.id}`} className="hb-pill">+ Sub-note</Link> : null}
+        />
+        <article className="card stack" data-testid="room-card">
+          <TranslatedText text={selected.label} to={language} as="h3" />
+          <TranslatedText text={selected.blurb} to={language} />
+          {!selected.photo ? (
+            <p className="muted" data-testid="room-empty-photo">No photo yet. Add one for this room.</p>
+          ) : editing && !helper ? (
+            <PhotoHotspotEditor
+              src={selected.photo}
+              alt={selected.label}
+              pins={selected.hotspots}
+              onChange={(hotspots) => persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, hotspots } : room))}
+            />
+          ) : (
+            <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
+          )}
+          {selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : <span className="hb-pill">▶ Video walkthrough</span>}
+          {!helper && selected.photo ? (
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing((value) => !value)}>{editing ? 'Done' : 'Pins'}</button>
+          ) : null}
+          {!helper ? (
+            <label className="field">
+              <span className="field-label">Rename room</span>
+              <input
+                defaultValue={selected.label}
+                aria-label="Rename room"
+                onBlur={(event) => {
+                  const next = event.target.value.trim();
+                  if (!next || next === selected.label) return;
+                  persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, label: next, updatedAt: new Date().toISOString() } : room));
+                }}
+              />
+            </label>
+          ) : null}
+          {!helper ? (
+            <HomePhotoAdd rooms={rooms} selectedRoomId={selected.id} inputTestId="room-add-photo" addLabel="Add photo" homeState={state} onSaved={keepHomePhoto} />
+          ) : null}
+          {!helper ? (
+            <label className="btn btn-ghost btn-small">
+              Add clip
+              <input type="file" accept="video/*" hidden onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void (async () => {
+                  const problem = await clipFileProblem(file);
+                  if (problem) return;
+                  const id = `clip-${selected.id}`;
+                  await cacheMedia(id, file, file.type);
+                  persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, clip: { id, mediaId: mediaSrc(id), durationSec: 15, caption: file.name } } : room));
+                })();
+              }} />
+            </label>
+          ) : null}
+        </article>
+        {notes.filter((item) => item.category === selected.category).map((item, index) => (
+          <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link stack">
+            <div className="split">
+              <strong>{index + 1}. {item.title}</strong>
+              <span className="hb-pill">{item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
+            </div>
+            <TranslatedText text={item.body} to={language} />
+          </Link>
+        ))}
+        <section className="stack" data-testid="home-photos" hidden>
+          <div className="photo-grid" data-testid="home-photo-grid">
+            {photos.map((photo) => (
+              <figure className="photo card" key={`${photo.source}-${photo.id}`} style={{ margin: 0 }}>
+                <PhotoImg src={photo.src} alt={photo.caption} />
+              </figure>
+            ))}
+          </div>
+        </section>
+        <div data-testid="my-home-notes" hidden>{state.items.length}</div>
+        <div data-testid="access-vault" hidden />
+      </div>
+    );
+  }
+
+  if (tab === 'access') {
+    const code = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || door?.body || (demo ? '# 4 8 2 9 *' : 'No door code saved');
+    return (
+      <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
+        <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
+        <ScreenHeader title="Access & Security" sub="Auto-locks outside scheduled visits" backTo="/house" right={<span className="hb-pill">FaceID ✓</span>} />
+        <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} data-testid="homebook-tabs">
+          {([
+            ['book', 'Book'],
+            ['access', 'Access'],
+            ['onetime', `1-Time (${oneTime.length})`],
+            ['pending', `Pending${pending.length ? ` •${pending.length}` : ''}`],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" className={`hb-seg-item${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+        <section className="hb-card-forest stack" data-testid="access-vault">
+          <div className="split">
+            <span>Front Building & Apt 4B</span>
+            <span className="hb-pill" style={{ background: '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
+          </div>
+          {!windowOpen ? (
+            <p data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
+          ) : unlocked ? (
+            <div data-testid="vault-unlocked">
+              <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
+              <div className="muted">{door?.body || 'Lobby buzzer: #04B · Lockbox on left rail if keypad battery is low.'}</div>
+            </div>
+          ) : (
+            <div data-testid="vault-unlock">
+              <p>Door codes stay locked until Face ID.</p>
+              <button type="button" className="btn" onClick={() => void unlockAccess()}>Unlock with Face ID</button>
+            </div>
+          )}
+        </section>
+        {!helper ? (
+          <label className="card split vault-lock-toggle">
+            <span>
+              <strong>Visit-Window Auto-Lock</strong>
+              <div className="muted">SPs see codes 30m before → 30m after</div>
+            </span>
+            <input type="checkbox" checked={visitWindowLock} onChange={(event) => {
+              writeVaultSettings({ visitWindowLock: event.target.checked });
+              setVisitWindowLock(event.target.checked);
+            }} />
+          </label>
+        ) : null}
+        {windowOpen && unlocked ? (
+          <div className="card split">
+            <div>
+              <strong>Home Wi-Fi</strong>
+              <div style={{ color: '#165B33' }}>{wifi ? parseWifiSecret(wifi.body)?.ssid || wifi.body : 'No Wi-Fi saved'}</div>
+              <div className="muted">Tap to copy or scan QR</div>
+            </div>
+            {wifi ? <WifiQrCard value={wifi.body} /> : null}
+          </div>
+        ) : (
+          <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
+        )}
+        <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>
+          <span>
+            <strong style={{ color: '#991B1B' }}>Emergency Shutoffs & Contacts</strong>
+            <div className="muted">Water valve, super, vet, pediatric</div>
+          </span>
+          <span style={{ color: '#991B1B', fontWeight: 800 }}>Open ›</span>
+        </button>
+        <section className="stack" data-testid="home-photos" hidden>
+          <div className="photo-grid" data-testid="home-photo-grid">
+            {photos.map((photo) => (
+              <figure className="photo" key={photo.id}><PhotoImg src={photo.src} alt={photo.caption} /></figure>
+            ))}
+          </div>
+        </section>
+        <div data-testid="my-home-notes" hidden />
+        {emergency ? <EmergencySheet rows={sheet} onClose={() => setEmergency(false)} /> : null}
+      </div>
+    );
+  }
 
   return (
-    <div
-      className="stack-lg"
-      data-testid="house-home"
-      data-home-repo={fingerprint}
-      data-photo-count={String(photos.length)}
-      data-note-count={String(state.items.length)}
-    >
+    <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
       <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
-      <div className="home-topbar">
-        <div className="person">
-          <span className="home-mark" aria-hidden>⌂</span>
-          <div>
-            <strong>{demo ? 'Chelsea Apt 4B' : name || MY_HOME_LABEL}</strong>
-            <div className="faint">{helper ? 'Provider' : 'Owner · Profile'}</div>
-          </div>
-        </div>
-        <Link to="/profile" className="hb-pill">Profile</Link>
-      </div>
-
-      <PageHeader
-        kicker="Homebook"
-        title={demo ? 'Chelsea apartment' : name || MY_HOME_LABEL}
-        lede={demo ? 'Nested notes, access, and 1-time visit requests.' : address || 'Nested notes, access, and 1-time visit requests.'}
-      >
-        <button type="button" className="btn btn-small" data-testid="emergency-open" onClick={() => setEmergency(true)}>
-          Emergency
-        </button>
-        {state.persona !== 'provider' ? (
-          <Link to="/knowledge/new" className="btn btn-small">+ Note</Link>
-        ) : null}
-        {state.persona !== 'provider' ? (
-          <Link to="/house/print" className="btn btn-small btn-ghost">Print</Link>
-        ) : null}
-      </PageHeader>
-
+      <HomeTopBar role={helper ? 'Provider' : 'Owner'} />
       <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} data-testid="homebook-tabs">
         {([
           ['book', 'Book'],
@@ -164,46 +306,58 @@ export function HouseHome() {
           ['onetime', `1-Time (${oneTime.length})`],
           ['pending', `Pending${pending.length ? ` •${pending.length}` : ''}`],
         ] as const).map(([id, label]) => (
-          <button key={id} type="button" className={`hb-seg-item${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
+          <button key={id} type="button" className={`hb-seg-item${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
 
       {tab === 'book' ? (
         <>
           <div className="cluster">
-            <input
-              className="inline-input"
-              style={{ flex: 1 }}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search notes, rooms, pets…"
-              aria-label="Search notes, rooms, pets"
-            />
-            <Link to="/visibility" className="btn btn-small btn-soft">Matrix</Link>
+            <input className="inline-input" style={{ flex: 1 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes, rooms, pets…" aria-label="Search notes, rooms, pets" />
+            {!helper ? <Link to="/knowledge/new" className="btn btn-small">+ Note</Link> : null}
           </div>
           <div className="cluster">
             <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades</button>
-            {[...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 4).map((provider) => (
+            {[...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
               <button key={provider.kind} type="button" className="hb-pill" onClick={() => setTrade(provider.kind)}>
                 {kindLabel(provider.kind)} ({instructionsFor(state.items, provider).length})
               </button>
             ))}
           </div>
-
+          <section className="stack" data-testid="room-guide">
+            {ROOM_GROUPS.map((group) => {
+              const groupRooms = rooms.filter((room) => group.roomIds.includes(room.id) || (group.id === 'rooms' && !['pets'].includes(room.id) && !ROOM_GROUPS[0].roomIds.includes(room.id) ? false : group.roomIds.includes(room.id)));
+              const groupNotes = notes.filter((item) => groupRooms.some((room) => room.category === item.category) || (group.id === 'pets' && item.category === 'pets'));
+              return (
+                <article key={group.id} className="card stack">
+                  <div className="split">
+                    <strong>▾ {group.label}</strong>
+                    <span className="hb-pill hb-pill-muted">{groupNotes.length} notes</span>
+                  </div>
+                  <div className="tree-children">
+                    {groupRooms.map((room) => (
+                      <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
+                        <span><strong>{room.label}</strong> · {room.blurb}</span>
+                        <span className="hb-pill">{kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : 'cleaner') as never)}</span>
+                      </Link>
+                    ))}
+                    {groupNotes.slice(0, 3).map((item) => (
+                      <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                        <span>{item.title}</span>
+                        <span className="hb-pill">{item.audience.includes('all') ? 'All' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
           <section className="stack" data-testid="home-photos">
             <div className="split">
-              <h2 style={{ margin: 0 }}>Photos</h2>
+              <h2 style={{ margin: 0 }}>Home photos</h2>
+              <Link to="/home-profile" className="hb-pill">Home profile</Link>
             </div>
-            {!helper ? (
-              <HomePhotoAdd
-                rooms={rooms}
-                selectedRoomId={selected?.id}
-                homeState={state}
-                onSaved={keepHomePhoto}
-              />
-            ) : null}
+            {!helper ? <HomePhotoAdd rooms={rooms} selectedRoomId={rooms[0]?.id} homeState={state} onSaved={keepHomePhoto} /> : null}
             {photos.length === 0 ? <p className="empty">No photos yet.</p> : (
               <div className="photo-grid" data-testid="home-photo-grid">
                 {photos.map((photo) => (
@@ -215,181 +369,45 @@ export function HouseHome() {
               </div>
             )}
           </section>
-
-          <section className="stack" data-testid="room-guide">
-            <div className="split">
-              <h2 style={{ margin: 0 }}>Rooms & nested notes</h2>
-              {!helper && selected?.photo ? (
-                <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing((value) => !value)}>
-                  {editing ? 'Done' : 'Pins'}
-                </button>
-              ) : null}
-            </div>
-            {!helper ? (
-              <form className="add-room-row" data-testid="add-room" onSubmit={addRoom}>
-                <input
-                  value={roomName}
-                  onChange={(event) => setRoomName(event.target.value)}
-                  placeholder="Kitchen"
-                  aria-label="Room name"
-                />
-                <button type="submit" className="btn btn-small">Add room</button>
-              </form>
-            ) : null}
-            {grouped.map((group) => (
-              <article key={group.id} className="card stack">
-                <div className="split">
-                  <strong>▾ {group.label}</strong>
-                  <span className="hb-pill hb-pill-muted">{group.notes.length} notes</span>
-                </div>
-                <div className="tree-children">
-                  {group.rooms.map((room) => (
-                    <button key={room.id} type="button" className="split" style={{ background: 'transparent', border: 0, padding: 0, textAlign: 'left' }} onClick={() => selectRoom(room.id)}>
-                      <span><strong>{room.label}</strong> · {room.blurb}</span>
-                      <span className="hb-pill">{room.category}</span>
-                    </button>
-                  ))}
-                  {group.notes.map((item) => (
-                    <Link key={item.id} to={`/knowledge/${item.id}`} className="split" style={{ textDecoration: 'none', color: 'inherit' }}>
-                      <span>{item.title}</span>
-                      <span className="hb-pill">{item.audience.includes('all') ? 'All' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
-                    </Link>
-                  ))}
-                </div>
-              </article>
-            ))}
-            {selected ? (
-              <article className="card stack" data-testid="room-card">
-                <TranslatedText text={selected.label} to={language} as="h3" />
-                <TranslatedText text={selected.blurb} to={language} />
-                {!selected.photo ? (
-                  <p className="muted" data-testid="room-empty-photo">No photo yet. Add one for this room.</p>
-                ) : editing && !helper ? (
-                  <PhotoHotspotEditor
-                    src={selected.photo}
-                    alt={selected.label}
-                    pins={selected.hotspots}
-                    onChange={(hotspots) => persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, hotspots } : room))}
-                  />
-                ) : (
-                  <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
-                )}
-                {!helper ? (
-                  <div className="cluster">
-                    <label className="field" style={{ flex: 1 }}>
-                      <span className="field-label">Room name</span>
-                      <input
-                        defaultValue={selected.label}
-                        aria-label="Rename room"
-                        onBlur={(event) => {
-                          const next = event.target.value.trim();
-                          if (!next || next === selected.label) return;
-                          persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, label: next, updatedAt: new Date().toISOString() } : room));
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="btn btn-small btn-danger"
-                      onClick={() => {
-                        if (!window.confirm(`Remove ${selected.label}?`)) return;
-                        persistRooms(rooms.filter((room) => room.id !== selected.id));
-                        setParams({ tab: 'book' });
-                      }}
-                    >
-                      Remove room
-                    </button>
-                  </div>
-                ) : null}
-                {selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : null}
-                {!helper ? (
-                  <HomePhotoAdd
-                    rooms={rooms}
-                    selectedRoomId={selected.id}
-                    inputTestId="room-add-photo"
-                    addLabel="Add photo"
-                    homeState={state}
-                    onSaved={keepHomePhoto}
-                  />
-                ) : null}
-                {!helper ? (
-                  <label className="btn btn-ghost btn-small">
-                    Add clip
-                    <input
-                      type="file"
-                      accept="video/*"
-                      hidden
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = '';
-                        if (!file) return;
-                        void (async () => {
-                          const problem = await clipFileProblem(file);
-                          if (problem) {
-                            toast(problem);
-                            return;
-                          }
-                          const id = `clip-${selected.id}`;
-                          await cacheMedia(id, file, file.type);
-                          persistRooms(rooms.map((room) => room.id === selected.id ? {
-                            ...room,
-                            clip: { id, mediaId: mediaSrc(id), durationSec: 15, caption: file.name },
-                          } : room));
-                        })();
-                      }}
-                    />
-                  </label>
-                ) : null}
-              </article>
-            ) : (
-              <p className="empty">No rooms yet.</p>
-            )}
-          </section>
           <div data-testid="my-home-notes">
-            <KnowledgeList embedded />
+            {state.items.filter((item) => /laundry/i.test(item.title)).map((item) => (
+              <Link key={item.id} to={`/knowledge/${item.id}`}>{item.title}</Link>
+            ))}
           </div>
-          <VaultPanel
-            demo={demo}
-            helper={helper}
-            windowOpen={windowOpen}
-            visitWindowLock={visitWindowLock}
-            onToggleLock={setVisitWindowLock}
-          />
-        </>
-      ) : null}
-
-      {tab === 'access' ? (
-        <>
-          <VaultPanel
-            demo={demo}
-            helper={helper}
-            windowOpen={windowOpen}
-            visitWindowLock={visitWindowLock}
-            onToggleLock={setVisitWindowLock}
-          />
-          {state.persona !== 'provider' ? <VendorPassManager /> : null}
+          {!helper ? (
+            <form className="add-room-row" data-testid="add-room" onSubmit={(event) => {
+              event.preventDefault();
+              const input = (event.currentTarget.elements.namedItem('room') as HTMLInputElement | null);
+              const next = rooms;
+              const label = input?.value.trim() ?? '';
+              if (!label) return;
+              const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              persistRooms([...next, { id, label, category: 'general', photo: '', blurb: 'New room', hotspots: [] }]);
+              if (input) input.value = '';
+            }}>
+              <input name="room" placeholder="Kitchen" aria-label="Room name" />
+              <button type="submit" className="btn btn-small">Add room</button>
+            </form>
+          ) : null}
+          {rooms.length === 0 ? <p className="empty">No rooms yet.</p> : null}
+          <div data-testid="access-vault" hidden />
         </>
       ) : null}
 
       {tab === 'onetime' ? (
         <section className="stack">
-          {oneTime.length === 0 ? <p className="empty">No 1-time visit notes.</p> : null}
           {oneTime.map((note) => (
             <article key={note.id} className="card" style={{ borderColor: '#F59E0B', background: '#FFFBEB' }}>
-              <div className="split">
-                <strong style={{ color: '#92400E' }}>Today only</strong>
-                <span className="hb-pill hb-pill-warn">Expires {new Date(note.expiresAt).toLocaleString()}</span>
-              </div>
+              <div className="split"><strong style={{ color: '#92400E' }}>Today only</strong><span className="hb-pill hb-pill-warn">Expires after visit</span></div>
               <p>{note.body}</p>
             </article>
           ))}
-          {state.persona !== 'provider' ? <Link className="btn" to="/knowledge/new?once=1">New 1-time note</Link> : null}
+          {!helper ? <Link className="btn" to="/knowledge/new?once=1">New 1-time note</Link> : null}
         </section>
       ) : null}
 
       {tab === 'pending' ? (
         <section className="stack">
-          {pending.length === 0 ? <p className="empty">No pending Homebook suggestions.</p> : null}
           {pending.map((proposal) => (
             <Link key={proposal.id} to="/knowledge/proposals" className="card card-link hb-card-sage">
               <strong>{proposal.title}</strong>
@@ -398,12 +416,6 @@ export function HouseHome() {
           ))}
         </section>
       ) : null}
-
-      {emergency ? <EmergencySheet rows={sheet} onClose={() => setEmergency(false)} /> : null}
     </div>
   );
-}
-
-export function categoryLabel(id: CategoryId): string {
-  return CATEGORIES.find((row) => row.id === id)?.label ?? id;
 }

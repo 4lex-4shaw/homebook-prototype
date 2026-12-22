@@ -16,14 +16,14 @@ import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { formatRange, money } from '../lib/time';
+import { formatRange } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
-import { liveVisitLabel } from '../lib/visitLive';
+import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 
 export function VisitsPage() {
   const { state, saveVisit, markInvited, logSentText } = useStore();
@@ -185,16 +185,19 @@ export function VisitPage() {
 
   return (
     <div className="stack-lg">
-      <PageHeader
-        kicker={provider.service}
-        title={`${provider.name} · ${formatRange(visit.start, visit.end)}`}
-        lede={
-          visit.status === 'awaiting'
-            ? 'Waiting on confirmation.'
-            : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${liveVisitLabel(visit)}`
-        }
-        back={{ to: state.persona === 'provider' ? '/sp' : '/schedule', label: state.persona === 'provider' ? 'Today' : 'Schedule' }}
+      <ScreenHeader
+        title={visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        sub={formatRange(visit.start, visit.end)}
+        backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
+        right={<span className="hb-pill hb-pill-warn">{visit.status === 'awaiting' ? 'Confirm' : 'LIVE'}</span>}
       />
+      <div className="hb-card-forest person">
+        <PhotoAvatar name={provider.name} />
+        <div>
+          <strong>{provider.name} · {provider.service}</strong>
+          <div style={{ color: '#D6ECDF', fontSize: 12 }}>{client.shortName} · {formatRange(visit.start, visit.end)}</div>
+        </div>
+      </div>
       <div className="card stack">
         <div>
           {client.address}, {client.neighborhood}

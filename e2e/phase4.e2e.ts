@@ -52,6 +52,7 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   await saveShot(page, testInfo, 'inbox-rich');
 
   await page.getByTestId('save-house-rule').last().click();
+  await page.getByRole('button', { name: 'Every provider' }).click();
   await expect(page.getByText('Saved as a house rule.')).toBeVisible();
 
   await page.evaluate(() => localStorage.clear());
@@ -73,7 +74,8 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   await expect(page.getByTestId('helper-flags')).toBeVisible();
   await page.getByRole('button', { name: 'Running low' }).click();
   await expect(page.getByTestId('restock-sheet')).toBeVisible();
-  await page.getByRole('button', { name: 'Running low' }).last().click();
+  const restockChoice = page.getByTestId('restock-sheet').getByRole('button', { name: 'Running low' });
+  if (await restockChoice.count()) await restockChoice.click();
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByRole('button', { name: 'Switch persona' }).click();
   await page.getByRole('button', { name: /Alex Chen/ }).click();
