@@ -1,4 +1,5 @@
 import { inviteContactProblem, type InviteChannel } from './inviteContact';
+import { helperInviteShareText } from './inviteSender';
 import { isHelperLanguage, type HelperLanguage } from './languages';
 
 export const MAGIC_INVITE_KEY = 'homebook.magicInvites.v1';
@@ -135,6 +136,6 @@ export function demoInvite(token: string): MagicInvite | null {
   return null;
 }
 
-export function inviteShareText(invite: MagicInvite): string {
-  return `${invite.helperName}, ${invite.homeName} invited you to Homebook. Open this link to see the home packet. No password needed.`;
+export function inviteShareText(sender = 'I'): string {
+  return helperInviteShareText(sender);
 }
