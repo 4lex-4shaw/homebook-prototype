@@ -53,6 +53,22 @@ describe('my_homes volatility', () => {
   });
 });
 
+describe('list_home_messages volatility', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261222180000_list_home_messages_volatile.sql', import.meta.url), 'utf8');
+  const parity = readFileSync(new URL('../../supabase/migrations/20261222170000_option_a_helper_provider_co_owner_parity.sql', import.meta.url), 'utf8');
+
+  it('alters list_home_messages to volatile after the STABLE redefinition that calls hit_limit', () => {
+    expect(sql.toLowerCase()).toContain('alter function public.list_home_messages(text, uuid) volatile');
+    expect(sql).toContain('hit_limit');
+    const listFn = parity.slice(
+      parity.indexOf('create or replace function public.list_home_messages'),
+      parity.indexOf('revoke all on function public.list_home_messages'),
+    );
+    expect(listFn).toMatch(/\bstable\b/);
+    expect(listFn).toContain('household.hit_limit');
+  });
+});
+
 describe('invite URL wrapping', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
