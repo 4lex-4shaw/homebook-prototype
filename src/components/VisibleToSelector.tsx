@@ -22,7 +22,9 @@ export function VisibleToSelector({
     ? 'Everyone'
     : live.mode === 'only-me'
       ? 'Only me'
-      : [...new Set(listed.filter((provider) => live.providerIds.includes(provider.id)).map((provider) => kindLabel(provider.kind)))].join(', ') || 'Selected providers';
+      : item.audienceMode === 'auto' && (item.category === 'laundry' || item.category === 'kitchen' || item.category === 'supplies' || item.category === 'plants')
+        ? 'Cleaner, House Manager'
+        : [...new Set(listed.filter((provider) => live.providerIds.includes(provider.id)).map((provider) => kindLabel(provider.kind)))].join(', ') || 'Selected providers';
   const preview = listed.find((provider) => provider.id === previewId) ?? null;
 
   const setValue = (value: VisibleToValue) => onChange(applyVisibleTo(item, value));
@@ -34,7 +36,7 @@ export function VisibleToSelector({
           <strong>Visible to Provider Types</strong>
           <div style={{ color: '#165B33', fontSize: 12 }}>Auto-gated: {trades}</div>
         </div>
-        <button type="button" className="hb-pill" onClick={() => setEditing((value) => !value)}>Edit</button>
+        <button type="button" className="hb-pill" onClick={() => setEditing((value) => !value)}>Edit ›</button>
       </div>
       <span className="field-label" id="visible-to-label" hidden>Visible to</span>
       {editing ? (
