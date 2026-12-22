@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { immediateDisplaySrc, resolveDisplaySrc } from '../lib/media';
 
 export function PhotoImg({
@@ -14,9 +14,11 @@ export function PhotoImg({
 }) {
   const [resolved, setResolved] = useState(() => immediateDisplaySrc(src));
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(() => (immediateDisplaySrc(src) ? 'ready' : 'loading'));
+  const retried = useRef(false);
 
   useEffect(() => {
     let stop = false;
+    retried.current = false;
     const instant = immediateDisplaySrc(src);
     if (instant) {
       setResolved(instant);
@@ -65,8 +67,24 @@ export function PhotoImg({
       src={resolved}
       alt={alt}
       onError={() => {
-        setResolved('');
-        setStatus('error');
+        if (retried.current) {
+          setResolved('');
+          setStatus('error');
+          return;
+        }
+        retried.current = true;
+        void resolveDisplaySrc(src).then((url) => {
+          if (!url) {
+            setResolved('');
+            setStatus('error');
+            return;
+          }
+          setResolved(url);
+          setStatus('ready');
+        }).catch(() => {
+          setResolved('');
+          setStatus('error');
+        });
       }}
     />
   );

@@ -6,6 +6,7 @@ import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { photoOnThisDevice, remotePhotoLine } from '../lib/images';
 import { photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
 import { PHOTO_UPLOAD_FAILED } from '../lib/media';
+import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
 import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
@@ -193,10 +194,12 @@ export function PhotoEditor({
   item,
   onChange,
   locked = false,
+  unsaved = false,
 }: {
   item: KbItem;
   onChange?: (images: KbItem['images']) => void;
   locked?: boolean;
+  unsaved?: boolean;
 }) {
   const store = useStore();
   const toast = useToast();
@@ -215,7 +218,7 @@ export function PhotoEditor({
       const image = { id, src, caption: '' };
       if (onChange) {
         onChange([...item.images, image]);
-        toast(photoSaveFeedback(src));
+        toast(UNSAVED_PHOTO_COPY);
         return;
       }
       const added = store.addImage(item.id, image);
@@ -232,6 +235,8 @@ export function PhotoEditor({
   return (
     <div className="stack">
       {remotePhotoLine(item.images) ? <p className="notice">{remotePhotoLine(item.images)}</p> : null}
+      {unsaved && item.images.length ? <p className="notice" data-testid="photo-editor-draft">{UNSAVED_PHOTO_COPY}</p> : null}
+      {!unsaved && !onChange && item.images.length && !locked ? <p className="faint" data-testid="photo-editor-saved">{SAVED_PHOTO_COPY}</p> : null}
       <div className="photo-grid">
         {item.images.filter((image) => photoOnThisDevice(image.src)).map((image) => (
           <figure className="photo card" key={image.id} style={{ margin: 0 }}>

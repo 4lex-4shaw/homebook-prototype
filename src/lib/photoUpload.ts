@@ -13,6 +13,8 @@ import {
   storageSrc,
   uploadHomeMedia,
 } from './media';
+import { attachPhotoToRooms, roomsForPhoto } from './myHome';
+import type { RoomGuide } from './rooms';
 import type { State } from './types';
 
 export const PHOTO_SAVED_COPY = 'Photo saved';
@@ -29,6 +31,31 @@ export async function storeAndUploadPhoto(file: File, imageId: string, folder = 
   const media = await fileToStoredImage(file, imageId);
   const uploaded = await uploadCachedPhoto(imageId, folder);
   return uploaded ?? media;
+}
+
+/** Save a My home photo even when the home has no rooms yet. Never drops the file. */
+export async function saveHomePhoto(input: {
+  rooms: RoomGuide[];
+  selectedRoomId?: string;
+  file: File;
+  now?: string;
+}): Promise<{ rooms: RoomGuide[]; src: string; roomId: string }> {
+  const now = input.now ?? new Date().toISOString();
+  const prepared = roomsForPhoto(input.rooms, input.selectedRoomId, now);
+  const imageId = `room-${prepared.room.id}-${Date.now()}`;
+  let src: string;
+  try {
+    src = await storeAndUploadPhoto(input.file, imageId, 'rooms');
+  } catch (error) {
+    const cached = await loadCachedMedia(imageId);
+    if (!cached) throw error;
+    src = mediaSrc(imageId);
+  }
+  return {
+    rooms: attachPhotoToRooms(prepared.rooms, prepared.room.id, src, now),
+    src,
+    roomId: prepared.room.id,
+  };
 }
 
 export async function jpegFileFromBlob(blob: Blob, name = 'photo.jpg'): Promise<File> {

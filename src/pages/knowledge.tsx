@@ -19,6 +19,7 @@ import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
+import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
 import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
@@ -198,6 +199,31 @@ export function KnowledgeItem() {
   };
   useEffect(() => stopDictation, []);
   const readOnly = state.persona === 'provider';
+  const unsavedPhoto = !readOnly && noteHasUnsavedPhotos(isNew, draft.images);
+
+  useEffect(() => {
+    if (!unsavedPhoto) return;
+    const onLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = LEAVE_UNSAVED_PHOTO_COPY;
+    };
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as HTMLElement | null)?.closest('a');
+      if (!link) return;
+      const href = link.getAttribute('href') ?? '';
+      if (!href || href.startsWith('#/knowledge/new')) return;
+      if (!window.confirm(LEAVE_UNSAVED_PHOTO_COPY)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', onLeave);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onLeave);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [unsavedPhoto]);
 
   useEffect(() => {
     if (isNew) setDraft(blank());
@@ -216,7 +242,14 @@ export function KnowledgeItem() {
       <PageHeader
         kicker={categoryMeta(draft.category).label}
         title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{ to: '/house', label: 'My home' }}
+        back={{
+          to: '/house',
+          label: 'My home',
+          onClick: (event) => {
+            if (!unsavedPhoto) return;
+            if (!window.confirm(LEAVE_UNSAVED_PHOTO_COPY)) event.preventDefault();
+          },
+        }}
       />
       {readOnly ? (
         <div className="notice">
@@ -245,16 +278,17 @@ export function KnowledgeItem() {
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!draft.title.trim() || !draft.body.trim()) {
+            const prepared = prepareNoteSave(draft);
+            if (!prepared.ok) {
               markSubmit(event, 'error');
-              toast('Add a title and a note before saving.');
+              toast(prepared.reason);
               return;
             }
             markSubmit(event, 'success');
             const item = {
               ...draft,
-              title: draft.title.trim(),
-              body: draft.body.trim(),
+              title: prepared.title,
+              body: prepared.body,
               audience: draft.audienceMode === 'auto' ? live.audience : draft.audience,
             };
             if (!saveItem(item)) {
@@ -348,9 +382,11 @@ export function KnowledgeItem() {
       )}
       <section className="stack">
         <h2 style={{ margin: 0 }}>Photos of the home</h2>
+        {unsavedPhoto ? <p className="notice" data-testid="photo-draft-status">{UNSAVED_PHOTO_COPY}</p> : null}
         <PhotoEditor
           item={isNew ? draft : (existing ?? draft)}
           locked={readOnly}
+          unsaved={unsavedPhoto}
           onChange={isNew && !readOnly ? (images) => setDraft((current) => ({ ...current, images })) : undefined}
         />
         {!isNew && !readOnly ? <p className="faint">Captions save as you type.</p> : null}

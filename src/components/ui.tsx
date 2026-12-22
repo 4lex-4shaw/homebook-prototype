@@ -69,7 +69,7 @@ export function PageHeader({
   title: string;
   kicker?: string;
   lede?: string;
-  back?: { to: string; label: string };
+  back?: { to: string; label: string; onClick?: (event: { preventDefault: () => void }) => void };
   children?: ReactNode;
   level?: 1 | 2;
 }) {
@@ -79,7 +79,7 @@ export function PageHeader({
     <header className="page-head">
       <div>
         {back ? (
-          <Link to={back.to} className="kicker">
+          <Link to={back.to} className="kicker" onClick={back.onClick}>
             ← {back.label}
           </Link>
         ) : kicker ? (

@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   cacheIdForPath,
+  cacheMedia,
   immediateDisplaySrc,
   isDurablePhotoSrc,
   isStorageSrc,
+  rememberBlob,
+  resetMediaMemory,
   resolveDisplaySrc,
+  resolveHomeMedia,
   storageObjectPath,
   storageSrc,
 } from './media';
@@ -48,3 +52,30 @@ describe('photo src kinds', () => {
     expect(await resolveDisplaySrc('images/lockbox.svg')).toBe(asset('images/lockbox.svg'));
   });
 });
+
+describe('blob URL reuse', () => {
+  it('reuses the same blob: URL for concurrent resolveHomeMedia and rememberBlob calls', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9, 1, 2, 3, 4]);
+    const blob = new Blob([bytes], { type: 'image/jpeg' });
+    const path = 'home-1/rooms/room-my-home.jpg';
+    const cacheId = cacheIdForPath(path);
+    await cacheMedia(cacheId, blob, 'image/jpeg');
+    resetMediaMemory();
+
+    const [first, second, third] = await Promise.all([
+      resolveHomeMedia(`storage:${path}`, path),
+      resolveHomeMedia(`storage:${path}`, path),
+      resolveDisplaySrc(`storage:${path}`),
+    ]);
+    expect(first).toMatch(/^blob:/);
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+
+    const again = rememberBlob(cacheId, blob, await blob.arrayBuffer());
+    expect(again).toBe(first);
+    expect(revoke).not.toHaveBeenCalled();
+    revoke.mockRestore();
+  });
+});
+

@@ -114,6 +114,30 @@ describe('home photo upload and sync', () => {
     expect(published.state.items[0]?.updatedAt).toBe('2026-01-03T00:00:00.000Z');
   });
 
+  it('adds a photo on My home from emptyHomeState rooms and writes the household record', async () => {
+    const { saveHomePhoto } = await import('./photoUpload');
+    const local = emptyHomeState();
+    expect(local.rooms).toEqual([]);
+    const saved = await saveHomePhoto({
+      rooms: local.rooms ?? [],
+      file: new File(['jpeg-bytes'], 'IMG_1001.jpg', { type: 'image/jpeg' }),
+      now: '2026-04-02T00:00:00.000Z',
+    });
+    expect(saved.rooms).toHaveLength(1);
+    expect(saved.rooms[0]?.id).toBe('my-home');
+    expect(saved.rooms[0]?.label).toBe('My home');
+    expect(saved.src.startsWith('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/rooms/')).toBe(true);
+    expect(saved.rooms[0]?.photo).toBe(saved.src);
+    expect(upload).toHaveBeenCalled();
+    local.rooms = saved.rooms;
+    const packed = recordsFromState(local, [], '2026-04-02T00:00:00.000Z');
+    const roomRecord = packed.records.find((row) => row.payload.recordType === 'room');
+    expect(roomRecord?.payload.photo).toBe(saved.src);
+    expect(roomRecord?.payload.images).toEqual([
+      { id: 'room-photo-my-home', src: saved.src, caption: 'My home' },
+    ]);
+  });
+
   it('lets a co-owner or helper resolve a storage photo through a signed URL', async () => {
     createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://example.test/signed-photo' }, error: null });
     const blob = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
