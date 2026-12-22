@@ -1,5 +1,6 @@
 import { HOME_CLIENT_ID, HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
 import { clearSeenAccountHomes } from './homeNotice';
+import { VENDOR_PASS_KEY } from './vendorPass';
 import type { Tombstone } from './household';
 import { isDurablePhotoSrc, persistableSrc } from './media';
 import { ensurePhase4State } from './phase4State';
@@ -83,6 +84,7 @@ export function clearHomeCache() {
   localStorage.removeItem(META_KEY);
   localStorage.removeItem(HOME_STORAGE_KEY);
   localStorage.removeItem(MODE_KEY);
+  localStorage.removeItem(VENDOR_PASS_KEY);
 }
 
 /** Sign-out removes the recovery key and the cached home from this device. */

@@ -124,7 +124,7 @@ export function describeSlot(
   candidate: { start: string; end: string; clientId: string },
   ignoreId?: string,
 ): { state: SlotState; reason?: string } {
-  if (+new Date(candidate.end) < Date.now()) {
+  if (+new Date(candidate.start) < Date.now() || +new Date(candidate.end) < Date.now()) {
     return { state: 'past', reason: 'That time has already passed.' };
   }
   const problem = travelProblem(visits, clients, candidate, ignoreId);

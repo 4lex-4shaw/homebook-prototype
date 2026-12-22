@@ -138,7 +138,7 @@ function OwnHome() {
         <div className="quick-actions" style={{ marginTop: 14 }}>
           <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">Book a visit</Link>
+          <Link to="/people" className="btn btn-ghost">Book a visit</Link>
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
@@ -244,7 +244,7 @@ function DemoHome() {
         <div className="quick-actions" style={{ marginTop: 14 }}>
           <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">Book a visit</Link>
+          <Link to="/people" className="btn btn-ghost">Book a visit</Link>
         </div>
       </section>
       <QuickSetupCard demo />

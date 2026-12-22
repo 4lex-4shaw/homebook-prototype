@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
-import { BackupPage } from './onboarding';
 import { useHousehold } from '../lib/householdContext';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { registerPush } from '../lib/native';
@@ -36,7 +35,13 @@ export function SettingsPage() {
           Feedback
         </button>
       </section>
-      {!demo ? <BackupPage /> : (
+      {!demo ? (
+        <section className="card stack" data-testid="settings-backup">
+          <h2 style={{ margin: 0 }}>Back up</h2>
+          <p className="muted" style={{ margin: 0 }}>Open this home on another phone, or transfer it.</p>
+          <Link className="btn" to="/backup">Back up and transfer</Link>
+        </section>
+      ) : (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Demo</h2>
           <p className="muted">This sample apartment stays in this browser.</p>

@@ -37,6 +37,7 @@ export function HelperInvitePage() {
   const [linkSent, setLinkSent] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState('');
   const [acceptError, setAcceptError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,6 +115,21 @@ export function HelperInvitePage() {
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
     // Join as soon as the live co-owner invite is known. The token is the capability.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite?.token, loading]);
+
+  useEffect(() => {
+    if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
+    let stop = false;
+    void sessionEmail().then((email) => {
+      if (stop) return;
+      setSignedIn(Boolean(email));
+      if (email) openPacket();
+    });
+    return () => {
+      stop = true;
+    };
+    // After the email link signs the helper in, open the packet instead of asking them to check email again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, loading]);
 
@@ -366,7 +382,7 @@ export function HelperInvitePage() {
         <p className="kicker">Homebook</p>
         <h1 className="page-title">{invite.helperName}</h1>
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
-          {phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
+          {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
         <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>

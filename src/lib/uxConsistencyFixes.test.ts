@@ -18,6 +18,7 @@ describe('UX and consistency fixes', () => {
     expect(people).toContain('Book a visit');
     expect(people).not.toContain('Log a visit');
     expect(home).toContain('Edit phone');
+    expect(home).toContain('to="/people"');
     expect(css).toContain('.hero .notice');
     expect(blocks).toContain('Careful with the home');
   });

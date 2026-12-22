@@ -97,8 +97,8 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
-          next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await absorbMessages(next);
+          next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           const publishedMember = await publishHomePhotos(next);
           next = publishedMember.state;
@@ -151,8 +151,8 @@ export function HomeSync() {
             visitWindowLock: currentVisitLock(),
           });
           let next = applyProviderView(stateRef.current, pulled.records, helper, canSeeCodes);
-          next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await absorbMessages(next);
+          next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
             skip.current = true;
@@ -194,8 +194,8 @@ export function HomeSync() {
           skip.current = true;
           replaceState(settled);
         }
-        next = mergePhase4(stateRef.current, await pullPhase4().catch(() => null));
-        next = await absorbMessages(next);
+        next = await absorbMessages(stateRef.current);
+        next = mergePhase4(next, await pullPhase4().catch(() => null));
         next = await deliverPending(next);
         const published = await publishHomePhotos(next);
         next = published.state;

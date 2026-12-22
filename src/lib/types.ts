@@ -267,6 +267,8 @@ export interface Message {
   id: string;
   threadId: string;
   from: 'customer' | 'provider';
+  authorUserId?: string;
+  authorName?: string;
   body: string;
   createdAt: string;
   savedAsKbItemId?: string;
