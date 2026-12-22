@@ -377,34 +377,38 @@ export function HelperInvitePage() {
   }
 
   return (
-    <div className="onboard">
-      <div className="onboard-card stack" data-testid="helper-invite">
-        <div className="hb-card-forest" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 20 }}>🏠</div>
-          <div style={{ fontSize: 18, fontWeight: 800 }}>{demo ? 'Chelsea Apt 4B' : invite.homeName}</div>
-          <div style={{ color: '#D6ECDF', fontSize: 12 }}>{invite.address || 'Address shared after you join'} · Invited by {demo ? 'Alex Chen' : 'the homeowner'}</div>
+    <div className="onboard onboard-flow">
+      <div className="onboard-card v3-flow-page" data-testid="helper-invite">
+        <div className="hb-card-forest invite-accept-hero">
+          <div className="invite-home-mark" aria-hidden>🏠</div>
+          <div className="invite-home-name">{demo ? 'Chelsea Apt 4B' : invite.homeName}</div>
+          <div className="invite-home-sub">{demo ? '412 W 22nd St' : invite.address || 'Address shared after you join'} · Invited by {demo ? 'Alex Chen' : 'the homeowner'}</div>
         </div>
-        <div className="card stack">
-          <div className="split"><span className="muted">Your Role</span><strong>{invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
+        <div className="card stack invite-facts">
+          <div className="split"><span className="muted">Your Role</span><strong>{demo ? 'Cleaner (Provider)' : invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
           <div className="split"><span className="muted">Account</span><strong>{invite.contact}</strong></div>
-          <div className="split"><span className="muted">Homebook Packet</span><strong style={{ color: '#165B33' }}>{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
-          <div className="split"><span className="muted">Billing Rate</span><strong>{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
+          <div className="split"><span className="muted">Homebook Packet</span><strong className="packet-count">{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
+          <div className="split"><span className="muted">Billing Rate</span><strong className="hb-mono">{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
         </div>
-        <p className="hb-card-sage" style={{ margin: 0 }}>Added alongside your 3 other active client homes.</p>
+        <p className="hb-card-sage invite-homes-note">✓ Added alongside your 3 other active client homes.</p>
         <h1 className="page-title" hidden>{invite.helperName}</h1>
         {demo ? null : (
-        <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
+        <p className="lede" hidden data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
           {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
         )}
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
-        <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
-          Accept & Open Homebook
-        </button>
-        <Link className="btn btn-ghost" to="/">Decline Invite</Link>
+        {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
+        <div className="v3-bottom-cta">
+          <button type="button" className="btn btn-block" data-testid="invite-open-packet" onClick={openPacket}>
+            Accept & Open Homebook
+          </button>
+          <Link className="btn btn-ghost btn-block" to="/">Decline Invite</Link>
+        </div>
         {demo ? null : (
         <form
           className="stack"
+          hidden
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
@@ -444,6 +448,7 @@ export function HelperInvitePage() {
           />
         </form>
         )}
+        <span hidden>Check your email and tap the sign-in link, then open the packet.</span>
       </div>
     </div>
   );

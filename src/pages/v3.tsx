@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { PayHandoff } from '../components/PayHandoff';
-import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMode } from '../lib/v3State';
@@ -22,25 +21,30 @@ export function ScanInvitePage() {
   const navigate = useNavigate();
   return (
     <div className="scan-invite">
-      <div className="split">
-        <Link to="/" className="hb-pill">Close</Link>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Scanning Invite QR</span>
-        <span aria-hidden>⚡</span>
+      <div className="scan-panel">
+        <div className="scan-top">
+          <Link to="/" className="scan-close">✕ Close</Link>
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Scanning Invite QR</span>
+          <span aria-hidden>⚡</span>
+        </div>
+        <div className="scan-frame">
+          <span className="scan-line" aria-hidden />
+          <span>Chelsea Apt 4B detected</span>
+        </div>
+        <div className="scan-bottom">
+          <p className="scan-hint">Align the Homebook QR code inside the frame</p>
+          <button
+            className="scan-code"
+            type="button"
+            onClick={() => {
+              const token = code.trim().split('/').pop() || '';
+              navigate(token === 'HB-4B92-MA' ? '/invite/demo-helper-maria' : token ? `/invite/${token}` : '/invite');
+            }}
+          >
+            Or type code: {code || 'HB-4B92-MA'}
+          </button>
+        </div>
       </div>
-      <div className="scan-frame">
-        <span>Chelsea Apt 4B detected</span>
-      </div>
-      <p className="scan-hint">Align the Homebook QR code inside the frame</p>
-      <button
-        className="scan-code"
-        type="button"
-        onClick={() => {
-          const token = code.trim().split('/').pop() || '';
-          navigate(token === 'HB-4B92-MA' ? '/invite/demo-helper-maria' : token ? `/invite/${token}` : '/invite');
-        }}
-      >
-        Or type code: {code || 'HB-4B92-MA'}
-      </button>
     </div>
   );
 }
@@ -55,7 +59,7 @@ export function InviteHubPage() {
   const provider = listed.find((row) => row.id === spId) ?? listed[0];
   const packet = provider ? instructionsFor(state.items, provider) : [];
   return (
-    <div className="stack-lg">
+    <div className="stack-lg v3-flow-page">
       <ScreenHeader
         title={role === 'coowner' ? 'Invite a Co-owner' : `Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`}
         sub={role === 'coowner' ? 'Share day-to-day management' : 'Choose who is joining your household'}
@@ -77,7 +81,7 @@ export function InviteHubPage() {
           <div className="hb-card-sage stack">
             <strong>Auto-Gated Homebook Preview</strong>
             <p style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? 'Maria sees 9 notes: 5 Universal (Door, Wi-Fi, Rules) + 4 Cleaner-only (Laundry, Kitchen, Supplies).' : provider ? `${provider.name} sees ${packet.length} notes for this trade.` : 'Add a provider first.'}</p>
-            <p className="muted" style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? 'Door codes unlock only 30m before scheduled visits.' : 'Door codes unlock only 30m before scheduled visits.'}</p>
+            <p className="invite-lock" style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? '🔒 Door codes unlock only 30m before scheduled visits.' : '🔒 Door codes unlock only 30m before scheduled visits.'}</p>
           </div>
           <div className="card split">
             <div>
@@ -86,8 +90,10 @@ export function InviteHubPage() {
             </div>
             {provider ? <Link className="hb-pill" to={`/providers/${provider.id}/edit`}>Edit</Link> : null}
           </div>
-          <Link className="btn" to="/invite-qr">Show QR Code (In-Person)</Link>
-          <Link className="btn btn-ghost" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
+          <div className="v3-bottom-cta">
+            <Link className="btn btn-block" to="/invite-qr">⊞ Show QR Code (In-Person)</Link>
+            <Link className="btn btn-ghost btn-block" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
+          </div>
         </>
       ) : null}
       {role === 'coowner' ? (
@@ -103,8 +109,9 @@ export function InviteHubPage() {
             <div className="split"><span>Schedule & pay invoices</span><span className="hb-toggle" /></div>
             <div className="split muted"><span>Delete / transfer home (Owner only)</span><span className="hb-toggle off" /></div>
           </div>
-          <p className="muted" style={{ margin: 0 }}>Co-owner invites send by WhatsApp. The share text is “{demo ? 'Alex' : 'You'} invited you to share Homebook as a co-owner.”</p>
-          <Link className="btn" to="/people?tab=coowners">Generate Co-owner QR & Link</Link>
+          <div className="v3-bottom-cta">
+            <Link className="btn btn-block" to="/invite-qr?role=coowner">⊞ Generate Co-owner QR & Link</Link>
+          </div>
         </>
       ) : null}
       {role === 'pass' ? (
@@ -125,20 +132,25 @@ export function InviteQrPage() {
     void import('qrcode').then((QRCode) => QRCode.toDataURL(`${window.location.origin}${window.location.pathname}#/invite`, { width: 180, margin: 1 })).then(setQr).catch(() => undefined);
   }, []);
   return (
-    <div className="stack-lg">
+    <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Scan to Join Homebook" sub={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · Expires in 15:00`} backTo="/invite-hub" right={<span className="hb-pill">Cleaner</span>} />
-      <div className="card stack" style={{ textAlign: 'center' }}>
-        {qr ? <img src={qr} alt="Invite QR" width={180} height={180} style={{ margin: '0 auto' }} /> : <div className="skeleton" style={{ width: 180, height: 180, margin: '0 auto' }} />}
+      <div className="card stack qr-card">
+        <div className="qr-wrap">
+          {qr ? <img src={qr} alt="Invite QR" width={168} height={168} /> : <div className="skeleton" style={{ width: 168, height: 168 }} />}
+          <span className="qr-mark" aria-hidden>H</span>
+        </div>
         <strong>{demo ? 'Invite for Maria Alvarez' : 'Invite for this home'}</strong>
-        <p className="muted">Scan with the phone camera or Homebook to connect an existing or new account.</p>
-        <span className="hb-pill">CODE: {code}</span>
+        <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
+        <span className="hb-pill hb-mono">CODE: {code}</span>
       </div>
-      <div className="cluster">
-        <Link className="btn btn-ghost" to="/people?invite=1">SMS</Link>
-        <Link className="btn btn-ghost" to="/people?invite=1">Share</Link>
-        <Link className="btn btn-ghost" to="/people?invite=1">Copy</Link>
+      <div className="qr-actions">
+        <Link className="btn btn-ghost" to="/people?invite=1">💬 SMS</Link>
+        <Link className="btn btn-ghost" to="/people?invite=1">↗ Share</Link>
+        <Link className="btn btn-ghost" to="/people?invite=1">⧉ Copy</Link>
       </div>
-      <p className="muted">SP Reverse-QR: Service Providers can also show their own Provider QR so a homeowner scans to add them instantly.</p>
+      <div className="card reverse-qr">
+        <strong>SP Reverse-QR:</strong> Service Providers can also show their own <em>Provider QR</em> so a homeowner scans to add them instantly.
+      </div>
     </div>
   );
 }
@@ -149,36 +161,39 @@ export function ProfilePage() {
   const profile = state.ownerProfile;
   const members = state.householdMembers ?? [];
   return (
-    <div className="stack-lg">
+    <div className="stack-lg v3-flow-page">
       <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
-      <div className="card person">
-        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo} />
+      <div className="card person profile-hero">
+        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
-          <strong>{profile?.name || 'Homeowner'}</strong>
+          <strong className="profile-name">{profile?.name || 'Homeowner'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
           <span className="hb-pill">Primary Owner</span>
         </div>
       </div>
-      <Link to="/home-profile" className="card card-link split">
-        <div>
-          <strong>{profile?.nickname || name || 'Home'}</strong>
-          <div className="muted">{profile?.homePhoto ? 'Home photo set' : 'Add a home photo'}</div>
+      <Link to="/home-profile" className="card card-link split profile-row">
+        <div className="person">
+          <span className="home-thumb" aria-hidden>🏠</span>
+          <div>
+            <strong>{profile?.nickname || name || 'Home'}</strong>
+            <div className="muted home-meta">{demo ? '412 W 22nd St · Home photo set ✓' : profile?.homePhoto ? 'Home photo set ✓' : 'Add a home photo'}</div>
+          </div>
         </div>
-        <span style={{ color: '#165B33', fontWeight: 700 }}>Edit ›</span>
+        <span className="row-action">Edit ›</span>
       </Link>
-      <Link to="/household" className="hb-card-sage card-link split">
+      <Link to="/household" className="hb-card-sage card-link split profile-row household-row">
         <div>
-          <strong>Household Members ({demo ? members.length + 1 : members.length})</strong>
-          <div>{[demo ? 'Sarah (Co-owner)' : '', ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
+          <strong>👨‍👩‍👧‍👦 Household Members ({demo ? members.length + 1 : members.length})</strong>
+          <div className="member-summary">{demo ? 'Sarah (Co-owner) · Leo (7) · Maya (4) · Miso 🐕' : [ ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
         </div>
-        <span style={{ color: '#165B33', fontWeight: 800 }}>Open ›</span>
+        <span className="row-action strong">Open ›</span>
       </Link>
-      <Link to="/wallet" className="card card-link split">
+      <Link to="/wallet" className="card card-link split profile-row">
         <div>
           <strong>Payment Methods</strong>
-          <div className="muted">Venmo {profile?.venmo ? `@${profile.venmo}` : 'not set'} · Zelle {profile?.zelle || 'not set'}</div>
+          <div className="muted">{demo ? 'Venmo @alexchen · Zelle linked' : `Venmo ${profile?.venmo ? `@${profile.venmo}` : 'not set'} · Zelle ${profile?.zelle ? 'linked' : 'not set'}`}</div>
         </div>
-        <span style={{ color: '#165B33', fontWeight: 700 }}>Wallet ›</span>
+        <span className="row-action">Wallet ›</span>
       </Link>
       {demo ? null : (
         <button type="button" className="btn btn-ghost" onClick={() => replaceState({ ...state, ownerProfile: { ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }), updatedAt: new Date().toISOString() } })}>
@@ -197,35 +212,36 @@ export function HouseholdPage() {
   const members = state.householdMembers ?? [];
   const kids = members.filter((row) => row.kind !== 'pet');
   const pets = members.filter((row) => row.kind === 'pet');
+  const kidEmoji = (row: HouseholdMember) => row.id === 'mem-maya' || row.name.startsWith('Maya') ? '👧🏻' : '👦🏻';
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" right={<button type="button" className="hb-pill" style={{ background: '#165B33', color: '#fff' }} onClick={() => setAdding(true)}>+ Add</button>} />
-      <p className="kicker">CHILDREN & FAMILY</p>
-      <div className="card stack">
-        {kids.map((row) => (
-          <div key={row.id} className="split">
+    <div className="stack-lg v3-flow-page">
+      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button>} />
+      <p className="section-kicker">CHILDREN & FAMILY</p>
+      <div className="card stack member-card">
+        {kids.map((row, index) => (
+          <div key={row.id} className={`split member-line${index ? ' lined' : ''}`}>
             <div className="person">
-              <PhotoAvatar name={row.name} tone="warn" src={row.photo} />
+              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={row.photo || (row.name.startsWith('Maya') ? `${import.meta.env.BASE_URL}avatars/maya.svg` : row.name.startsWith('Leo') ? `${import.meta.env.BASE_URL}avatars/leo.svg` : undefined)} emoji={kidEmoji(row)} size={40} />
               <div>
                 <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
                 <div className="muted">{row.detail}</div>
               </div>
             </div>
-            <Link className="hb-pill" to={`/photo?member=${row.id}`}>Edit</Link>
+            <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
           </div>
         ))}
       </div>
-      <p className="kicker">PETS</p>
+      <p className="section-kicker">PETS</p>
       {pets.map((row) => (
-        <div key={row.id} className="hb-card-sage split">
+        <div key={row.id} className="hb-card-sage split member-line">
           <div className="person">
-            <PhotoAvatar name={row.name} src={row.photo} />
+            <PhotoAvatar name={row.name} tone="plain" src={row.photo || `${import.meta.env.BASE_URL}avatars/miso.svg`} emoji="🐕" size={40} />
             <div>
-              <strong>{row.name}{row.detail ? ` · ${row.detail.split('·')[0]}` : ''}</strong>
-              <div>{row.detail}</div>
+              <strong>{row.name} · Shiba Inu (3 yrs)</strong>
+              <div>Green harness · Evening allergy pill</div>
             </div>
           </div>
-          <Link className="hb-pill" style={{ background: '#165B33', color: '#fff' }} to="/house?room=pets">Notes</Link>
+          <Link className="pet-notes" to="/house?room=pets"><span>4</span><span>Notes</span></Link>
         </div>
       ))}
       {adding ? (
@@ -247,7 +263,9 @@ export function HouseholdPage() {
           <button className="btn" type="submit">Save member</button>
         </form>
       ) : null}
-      <button className="btn btn-soft" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
+      <div className="v3-bottom-cta">
+        <button className="btn btn-soft btn-block" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
+      </div>
     </div>
   );
 }
@@ -260,8 +278,8 @@ export function HomeProfilePage() {
   const [entry, setEntry] = useState(profile?.entryNote || '');
   const toast = useToast();
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Home Profile" sub={`${nickname || 'Primary Home'}`} backTo="/profile" right={<button type="button" className="hb-pill" style={{ background: '#165B33', color: '#fff' }} onClick={() => {
+    <div className="stack-lg v3-flow-page">
+      <ScreenHeader title="Home Profile" sub={`${nickname || 'Chelsea Apt 4B'} · Primary Home`} backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => {
         replaceState({
           ...state,
           ownerProfile: {
@@ -274,13 +292,15 @@ export function HomeProfilePage() {
         setProfile(nickname, address, phone);
         toast('Home profile saved');
       }}>Save</button>} />
-      <div className="hb-card-forest">
+      <div className="hb-card-forest home-photo-card">
         <div className="split">
           <span className="hb-pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>Property Photo</span>
-          <Link className="hb-pill" to="/photo" style={{ background: '#fff', color: '#0E3B23' }}>Change</Link>
+          <Link className="hb-pill" to="/photo" style={{ background: '#fff', color: '#0E3B23' }}>📷 Change</Link>
         </div>
-        <strong>{address || (demo ? '412 West 22nd Street, Apt 4B' : 'Add the home address')}</strong>
-        <div className="muted">Shown to invited providers</div>
+        <div>
+          <strong>{demo ? '412 West 22nd Street, Apt 4B' : address || 'Add the home address'}</strong>
+          <div className="muted">{demo ? 'Chelsea, NY · Shown to invited providers' : 'Shown to invited providers'}</div>
+        </div>
       </div>
       <label className="field">
         <span className="field-label">Home Nickname</span>
@@ -290,33 +310,13 @@ export function HomeProfilePage() {
         <span className="field-label">Building / Parking Note</span>
         <input value={entry} onChange={(event) => setEntry(event.target.value)} />
       </label>
-      <Link className="card card-link split" to="/people?tab=coowners">
+      <Link className="card card-link split profile-row" to="/people?tab=coowners">
         <div>
           <strong>Co-owners</strong>
           <div className="muted">Sarah Chen (Partner)</div>
         </div>
         <span className="hb-pill">Manage ›</span>
       </Link>
-      <button
-        className="btn"
-        type="button"
-        hidden
-        onClick={() => {
-          replaceState({
-            ...state,
-            ownerProfile: {
-              ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }),
-              nickname,
-              entryNote: entry,
-              updatedAt: new Date().toISOString(),
-            },
-          });
-          setProfile(nickname, address, phone);
-          toast('Home profile saved');
-        }}
-      >
-        Save
-      </button>
     </div>
   );
 }
@@ -327,36 +327,41 @@ export function PhotoPickerPage() {
   const { state, replaceState } = useStore();
   const member = (state.householdMembers ?? []).find((row) => row.id === memberId);
   return (
-    <div className="stack-lg">
+    <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Update Photo" sub={member ? `${member.name} · Household Pet` : 'Miso · Household Pet'} backTo="/household" />
-      <div className="hb-card-sage" style={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
-        <div className="avatar lg" style={{ width: 110, height: 110, background: '#fff', color: '#165B33', border: '3px solid #165B33', fontSize: 52 }} aria-label="Miso">🐕</div>
-        <span className="hb-pill hb-pill-dark">Pinch to crop circle</span>
+      <div className="photo-crop-stage">
+        <div className="photo-crop-circle" aria-label="Miso">🐕</div>
+        <span className="hb-pill hb-pill-dark crop-hint">Pinch to crop circle</span>
       </div>
       <div className="card">
         <strong>Photos supported for:</strong>
         <div className="cluster" style={{ marginTop: 8 }}>
-          <span className="hb-pill">Homes</span>
-          <span className="hb-pill">Owners</span>
-          <span className="hb-pill">Providers</span>
-          <span className="hb-pill">Kids</span>
-          <span className="hb-pill">Pets</span>
+          <span className="hb-pill">🏠 Homes</span>
+          <span className="hb-pill">🧑🏻 Owners</span>
+          <span className="hb-pill">👩🏽 Providers</span>
+          <span className="hb-pill">👦🏻 Kids</span>
+          <span className="hb-pill">🐕 Pets</span>
         </div>
       </div>
-      <HomePhotoAdd rooms={state.rooms ?? []} homeState={state} onSaved={() => undefined} addLabel="Camera" />
-      <button
-        className="btn"
-        type="button"
-        onClick={() => {
-          if (!member) return;
-          replaceState({
-            ...state,
-            householdMembers: (state.householdMembers ?? []).map((row) => row.id === member.id ? { ...row, photo: 'saved', updatedAt: new Date().toISOString() } : row),
-          });
-        }}
-      >
-        Save Photo
-      </button>
+      <div className="v3-bottom-cta photo-actions">
+        <label className="btn btn-ghost">
+          📷 Camera
+          <input type="file" accept="image/*" hidden />
+        </label>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            if (!member) return;
+            replaceState({
+              ...state,
+              householdMembers: (state.householdMembers ?? []).map((row) => row.id === member.id ? { ...row, photo: 'saved', updatedAt: new Date().toISOString() } : row),
+            });
+          }}
+        >
+          Save Photo ✓
+        </button>
+      </div>
     </div>
   );
 }
@@ -798,19 +803,21 @@ export function ProviderProfileSelfPage() {
   const provider = state.providers.find((row) => row.id === state.activeSpId);
   if (!provider) return <PageHeader title="Provider Profile" />;
   return (
-    <div className="stack-lg">
+    <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
-      <div className="card person">
-        <div className="avatar lg" style={{ background: '#165B33' }}>{provider.name.slice(0, 1)}</div>
+      <div className="card person profile-hero">
+        <PhotoAvatar name={provider.name} emoji="👩🏽" size={48} camera />
         <div>
-          <strong>{provider.name}</strong>
+          <strong className="profile-name">{provider.name}</strong>
           <div style={{ color: '#165B33', fontWeight: 600 }}>{kindLabel(provider.kind)} · $45.00/hr</div>
+          <div className="muted">4 active client homes</div>
         </div>
       </div>
       <div className="card stack">
-        <div className="split"><span>Phone</span><strong>(917) 555-0182</strong></div>
-        <div className="split"><span>Venmo Handle</span><strong>@maria-clean</strong></div>
-        <div className="split"><span>Zelle Email / Phone</span><strong>maria@cleanpro.co</strong></div>
+        <p className="section-kicker">CONTACT & PAYOUT DETAILS</p>
+        <div className="pay-row"><span>Phone</span><strong className="hb-mono">(917) 555-0182</strong></div>
+        <div className="pay-row"><span>Venmo Handle</span><strong className="hb-mono" style={{ color: '#165B33' }}>@maria-clean</strong></div>
+        <div className="pay-row"><span>Zelle Email / Phone</span><strong className="hb-mono">maria@cleanpro.co</strong></div>
       </div>
       <div className="hb-card-sage split">
         <div>
@@ -819,7 +826,9 @@ export function ProviderProfileSelfPage() {
         </div>
         <span className={`hb-toggle${provider.bookable ? '' : ' off'}`} />
       </div>
-      <button className="btn" type="button">Save Profile Changes</button>
+      <div className="v3-bottom-cta">
+        <button className="btn btn-block" type="button">Save Profile Changes</button>
+      </div>
     </div>
   );
 }
