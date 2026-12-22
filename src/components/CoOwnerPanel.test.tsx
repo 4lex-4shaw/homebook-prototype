@@ -10,7 +10,9 @@ vi.mock('../lib/householdContext', () => ({
 vi.mock('../lib/inviteRemote', () => ({
   inviteLiveCoOwner: vi.fn(),
   listLiveCoOwnerInvites: vi.fn(async () => []),
+  listLiveCoOwners: vi.fn(async () => []),
   revokeLiveCoOwnerInvite: vi.fn(),
+  removeLiveCoOwner: vi.fn(),
 }));
 
 import { CoOwnerPanel } from './CoOwnerPanel';
@@ -46,6 +48,18 @@ describe('CoOwnerPanel', () => {
     expect(html).toContain('>WhatsApp<');
     expect(html).not.toContain('>SMS<');
     expect(html).toContain('Invite co-owner');
+    expect(html).toContain('data-testid="co-owner-accepted-list"');
+    expect(html).toContain('data-testid="co-owner-pending-list"');
+    expect(html).toContain('Jamie Chen');
+    expect(html).toContain('Co-owner');
+    expect(html).toContain('Pending invites');
+  });
+
+  it('keeps accepted demo co-owners visible after a pending invite is stored', () => {
+    const html = renderToStaticMarkup(createElement(CoOwnerPanel, { demo: true }));
+    expect(html).toContain('Jamie Chen');
+    expect(html).toContain('jamie@example.com');
+    expect(html).toContain('No pending invites.');
   });
 
   it('shows a calm WhatsApp confirmation instead of an automatic-text error', () => {

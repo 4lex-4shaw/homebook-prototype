@@ -3,16 +3,30 @@ import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
-import { inviteLiveCoOwner, listLiveCoOwnerInvites, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
+import { inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
-import { coOwnerInviteProblem, demoCoOwners, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { whatsappInviteNotice } from '../lib/inviteSms';
 import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl } from '../lib/magicInvite';
 
+function watchForeground(onVisible: () => void): () => void {
+  const onFocus = () => onVisible();
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') onVisible();
+  };
+  window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('focus', onFocus);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const { name: homeName } = useHousehold();
-  const [rows, setRows] = useState<CoOwnerInvite[]>(() => (demo ? [...demoCoOwners(), ...readCoOwners()] : []));
+  const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
+  const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoCoOwners() : []));
   const [name, setName] = useState('');
   const [channel, setChannel] = useState<InviteChannel>('email');
   const [contact, setContact] = useState('');
@@ -21,24 +35,34 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [notice, setNotice] = useState('');
   const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
   const [cancelling, setCancelling] = useState('');
+  const [removing, setRemoving] = useState('');
 
-  const loadLiveInvites = () => listLiveCoOwnerInvites().then((live) => {
-    setRows(live);
-    return live;
-  });
+  const loadLive = async () => {
+    const [invites, owners] = await Promise.all([listLiveCoOwnerInvites(), listLiveCoOwners()]);
+    setPending(invites);
+    setAccepted(owners);
+    return { invites, owners };
+  };
 
   useEffect(() => {
     if (demo) return;
     let cancelled = false;
-    void listLiveCoOwnerInvites()
-      .then((live) => {
-        if (!cancelled) setRows(live);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Pending co-owner invites could not be loaded.');
-      });
+    const refresh = () => {
+      void loadLive()
+        .then(() => {
+          if (!cancelled) setError('');
+        })
+        .catch((caught: unknown) => {
+          if (!cancelled) setError(caught instanceof Error ? caught.message : 'Co-owners could not be loaded.');
+        });
+    };
+    refresh();
+    const stop = watchForeground(() => {
+      if (!cancelled) refresh();
+    });
     return () => {
       cancelled = true;
+      stop();
     };
   }, [demo]);
 
@@ -47,31 +71,67 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       <p className="kicker">Co-owners</p>
       <h2 style={{ margin: 0 }}>Share the home</h2>
       <p className="muted" style={{ margin: 0 }}>A co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads. Helpers stay limited to their own visits.</p>
-      {rows.map((row) => (
-        <div key={row.id} className="split">
-          <div>
-            <strong>{row.name}</strong>
-            <div className="muted">{row.contact} · {row.status === 'active' ? 'Co-owner' : 'Invite sent'}</div>
+      <div className="stack" data-testid="co-owner-accepted-list">
+        <h3 style={{ margin: 0 }}>Co-owners</h3>
+        {accepted.length === 0 ? <p className="muted" style={{ margin: 0 }}>No co-owners yet.</p> : null}
+        {accepted.map((row) => (
+          <div key={row.id} className="split co-owner-row" data-testid="co-owner-accepted-row">
+            <div>
+              <strong>{row.name}</strong>
+              <div className="muted">{[row.email || row.contact, formatJoinedDate(row.joinedAt || row.createdAt)].filter(Boolean).join(' · ')}</div>
+            </div>
+            <div className="cluster co-owner-actions">
+              <span className="chip chip-ok">Co-owner</span>
+              {!demo && row.userId ? (
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost co-owner-cancel"
+                  disabled={removing === row.userId}
+                  onClick={() => {
+                    setRemoving(row.userId ?? '');
+                    setError('');
+                    void removeLiveCoOwner(row.userId ?? '')
+                      .then(() => loadLive())
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner could not be removed.'))
+                      .finally(() => setRemoving(''));
+                  }}
+                >
+                  Remove
+                </button>
+              ) : null}
+            </div>
           </div>
-          {!demo && row.status === 'pending' ? (
-            <button
-              type="button"
-              className="btn btn-small btn-ghost co-owner-cancel"
-              disabled={cancelling === row.id}
-              onClick={() => {
-                setCancelling(row.id);
-                setError('');
-                void revokeLiveCoOwnerInvite(row.id)
-                  .then(() => loadLiveInvites())
-                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be cancelled.'))
-                  .finally(() => setCancelling(''));
-              }}
-            >
-              Cancel
-            </button>
-          ) : null}
-        </div>
-      ))}
+        ))}
+      </div>
+      <div className="stack" data-testid="co-owner-pending-list">
+        <h3 style={{ margin: 0 }}>Pending invites</h3>
+        {pending.length === 0 ? <p className="muted" style={{ margin: 0 }}>No pending invites.</p> : null}
+        {pending.map((row) => (
+          <div key={row.id} className="split co-owner-row" data-testid="co-owner-pending-row">
+            <div>
+              <strong>{row.name}</strong>
+              <div className="muted">{row.contact} · Invite sent</div>
+            </div>
+            {!demo && row.status === 'pending' ? (
+              <button
+                type="button"
+                className="btn btn-small btn-ghost co-owner-cancel"
+                disabled={cancelling === row.id}
+                onClick={() => {
+                  setCancelling(row.id);
+                  setError('');
+                  void revokeLiveCoOwnerInvite(row.id)
+                    .then(() => loadLive())
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be cancelled.'))
+                    .finally(() => setCancelling(''));
+                }}
+              >
+                Cancel
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
       <form
         className="stack"
         noValidate
@@ -95,7 +155,8 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             }
             setBusy(true);
             setError('');
-            setRows([...demoCoOwners(), ...readCoOwners()]);
+            setPending(readCoOwners());
+            setAccepted(demoCoOwners());
             void resolveInviteSender({ demo: true })
               .then((sender) => {
                 finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.', sender);
@@ -122,7 +183,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
                   : live.emailError
                     ? `Invite saved. Email did not send: ${live.emailError}`
                     : 'Invite saved. Copy the link or open Mail to send it.';
-              await loadLiveInvites();
+              await loadLive();
               const sender = await resolveInviteSender({ demo: false });
               finish(live.url, inviteContact, line, sender);
             })
