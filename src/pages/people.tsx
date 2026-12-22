@@ -30,7 +30,16 @@ function pendingInviteFor(provider: { email?: string; phone?: string }): boolean
     return (email && contact === email) || (phone && contact.replace(/\D/g, '') === phone);
   });
 }
-import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { demoCoOwners } from '../lib/coOwner';
+
+function demoDirectoryCopy(id: string): { role: string; sub: string; status: string; onSite?: boolean; past?: boolean } | null {
+  if (id === 'sp-maria') return { role: 'Cleaner · $45/hr · 📅 Cal On', sub: 'Venmo @maria-clean · Next Thu 9am', status: 'Active' };
+  if (id === 'sp-jordan') return { role: 'Dog Walker · $30/walk · 💬 Chat', sub: 'Clocked in 12:04 PM · With Miso', status: 'On Site', onSite: true };
+  if (id === 'sp-lena') return { role: 'Piano Tutor · $80/hr · 📅 Cal On', sub: 'Zelle linked · Next Thu 4:30pm', status: 'Active' };
+  if (id === 'sp-sam') return { role: 'Dog Walker · Archived', sub: 'Removed Oct 12 · History kept', status: 'Past', past: true };
+  return null;
+}
 
 export function ProvidersPage() {
   const { state } = useStore();
@@ -45,21 +54,22 @@ export function ProvidersPage() {
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
     return order.indexOf(a.id) - order.indexOf(b.id);
   });
+  const coOwnerCount = demo ? Math.max(demoCoOwners().length, 2) : 0;
   return (
-    <div className="stack-lg">
+    <div className="stack-lg people-directory">
       <HomeTopBar />
       <h1 className="page-title" hidden>People</h1>
-      <div className="split">
-        <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr', width: 'min(220px, 100%)' }}>
+      <div className="people-toolbar">
+        <div className="hb-seg people-tabs">
           <button type="button" className={`hb-seg-item${tab === 'providers' ? ' on' : ''}`} onClick={() => setParams({})}>
             Providers ({listed.length})
           </button>
           <button type="button" className={`hb-seg-item${tab === 'coowners' ? ' on' : ''}`} onClick={() => setParams({ tab: 'coowners' })}>
-            Co-owners
+            Co-owners{demo ? ` (${coOwnerCount})` : ''}
           </button>
         </div>
         {state.persona === 'customer' ? (
-          <button className="btn btn-small" type="button" onClick={() => navigate('/invite-hub')}>+ Invite</button>
+          <button className="hb-pill people-invite" type="button" onClick={() => navigate('/providers/new')}>+ Invite</button>
         ) : null}
       </div>
       {tab === 'coowners' && state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
@@ -78,23 +88,34 @@ export function ProvidersPage() {
           .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
           .sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
         const live = state.visits.find((visit) => visit.spId === provider.id && visit.checkedInAt && !visit.checkedOutAt);
+        const demoCopy = demo ? demoDirectoryCopy(provider.id) : null;
+        const photo = DEMO_PROVIDER_PHOTOS[provider.id];
+        const onSite = Boolean(live || demoCopy?.onSite);
+        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active);
+        const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
+        const rateBit = provider.kind === 'dog_walker' ? `${money(provider.rate)}/walk` : `${money(provider.rate)}/hr`;
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
-            <PhotoAvatar name={provider.name} tone={live ? 'sage' : provider.active ? 'warn' : 'muted'} src={provider.photo} />
+            <PhotoAvatar
+              name={provider.name}
+              tone={photo?.tone ?? (onSite ? 'sage' : provider.active ? 'warn' : 'muted')}
+              src={provider.photo}
+              emoji={demo ? photo?.emoji : undefined}
+            />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="split">
                 <strong>{provider.name}</strong>
-                <span className={`hb-pill${live || (demo && provider.id === 'sp-jordan') ? '' : provider.removedAt || !provider.active ? ' hb-pill-muted' : ''}`}>
-                  {live || (demo && provider.id === 'sp-jordan') ? 'On Site' : provider.removedAt || !provider.active ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
+                <span
+                  className={`hb-pill${onSite ? ' hb-pill-onsite' : past ? ' hb-pill-muted' : ''}`}
+                >
+                  {onSite ? 'On Site' : past ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
                 </span>
               </div>
-              <div style={{ color: '#165B33', fontWeight: 700, fontSize: 13 }}>
-                {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
-                {provider.rate || demo ? ` · ${money(demo && provider.id === 'sp-maria' ? 45 : demo && provider.id === 'sp-jordan' ? 30 : demo && provider.id === 'sp-lena' ? 80 : demo && provider.id === 'sp-sam' ? 25 : provider.rate)}` : ''}
-                {demo && provider.id === 'sp-jordan' ? ' · Chat' : demo && provider.id === 'sp-sam' ? '' : provider.bookable ? ' · Cal On' : ' · Chat'}
+              <div className="people-role">
+                {demoCopy?.role ?? `${trade}${provider.rate ? ` · ${rateBit}` : ''}${provider.bookable ? ' · 📅 Cal On' : ' · 💬 Chat'}`}
               </div>
               <div className="muted">
-                {demo && provider.id === 'sp-maria' ? 'Venmo @maria-clean · Next Thu 9am' : demo && provider.id === 'sp-jordan' ? 'Clocked in 12:04 PM · With Miso' : demo && provider.id === 'sp-lena' ? 'Zelle linked · Next Thu 4:30pm' : demo && provider.id === 'sp-sam' ? 'Removed Oct 12 · History kept' : `${provider.venmo ? `Venmo @${provider.venmo.replace(/^@/, '')}` : provider.zelle ? 'Zelle linked' : 'No payout handle yet'}${next ? ` · Next ${formatRange(next.start, next.end)}` : ''}`}
+                {demoCopy?.sub ?? `${provider.venmo ? `Venmo @${provider.venmo.replace(/^@/, '')}` : provider.zelle ? 'Zelle linked' : 'No payout handle yet'}${next ? ` · Next ${formatRange(next.start, next.end)}` : ''}`}
               </div>
             </div>
           </Link>
@@ -113,31 +134,34 @@ export function ProviderPage() {
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true))
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
-  const rating = averageRating(state.visits, provider.id);
+  const rating = demo && provider.id === 'sp-maria' ? 4.9 : averageRating(state.visits, provider.id);
   const packet = instructionsFor(state.items, provider);
   const next = visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting').sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
+  const photo = DEMO_PROVIDER_PHOTOS[provider.id];
+  const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
+  const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr' : `${money(provider.rate)} / hr`;
   return (
-    <div className="stack-lg">
+    <div className="stack-lg provider-hub">
       <ScreenHeader
         title={provider.name}
-        sub={`${tradeLabel(provider.trade ?? tradeFromKind(provider.kind))} · ${provider.active ? 'Active' : 'Past'}`}
+        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${provider.active ? 'Active' : 'Past'}`}
         backTo="/people"
         right={state.persona === 'customer' ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
       />
       <div className="hb-card-forest split">
         <div className="person">
-          <PhotoAvatar name={provider.name} src={provider.photo} />
+          <PhotoAvatar name={provider.name} src={provider.photo} emoji={demo ? photo?.emoji : undefined} tone={photo?.tone ?? 'sage'} size={44} />
           <div>
-            <div className="hb-mono" style={{ fontSize: 18, fontWeight: 800 }}>{money(demo && provider.id === 'sp-maria' ? 45 : provider.rate)} / hr</div>
-            <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {demo && provider.id === 'sp-maria' ? '@maria-clean' : provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>
+            <div className="hb-mono" style={{ fontSize: 20, fontWeight: 800 }}>{rateLabel}</div>
+            <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {demo && provider.id === 'sp-maria' ? '@maria-clean' : provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? '📅 Cal Synced' : 'Chat'}</div>
           </div>
         </div>
         {rating ? <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>★ {rating.toFixed(1)}</span> : null}
       </div>
-      <div className="quick-actions">
-        <Link className="btn" to={messagePath(provider.id, state.threads)}>Chat</Link>
-        <Link className="btn btn-soft" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>Schedule</Link>
-        {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>Call</a> : <span className="btn btn-ghost">Call</span>}
+      <div className="quick-actions provider-actions">
+        <Link className="btn" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
+        <Link className="btn btn-soft" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
+        {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>📞 Call</a> : <span className="btn btn-ghost">📞 Call</span>}
       </div>
       <Link to={`/packet/${provider.kind}`} className="card card-link stack">
         <div className="split">
@@ -145,18 +169,17 @@ export function ProviderPage() {
           <span style={{ color: '#165B33', fontWeight: 700 }}>Preview ›</span>
         </div>
         <div className="muted">{demo && provider.id === 'sp-maria' ? 'Sees: Entry (visit window), Wi-Fi, Laundry, Kitchen, Supplies, House Rules.' : `Sees: ${packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.`}</div>
-        {demo && provider.id === 'sp-maria' ? <div className="muted">Hidden: Pets (Miso), Kids/Piano</div> : null}
+        {demo && provider.id === 'sp-maria' ? <div className="provider-hidden">🔒 Hidden: Pets (Miso), Kids/Piano</div> : null}
       </Link>
-      {next ? (
-        <Link to={demo && provider.id === 'sp-maria' ? '/confirm-visit' : `/visits/${next.id}`} className="card card-link split">
+      {next || (demo && provider.id === 'sp-maria') ? (
+        <Link to={demo && provider.id === 'sp-maria' ? '/confirm-visit' : `/visits/${next!.id}`} className="card card-link split upcoming-visit">
           <div>
             <strong>Upcoming Visit</strong>
-            <div className="muted">{demo && provider.id === 'sp-maria' ? 'Thu Dec 24 · 9:00 AM – 12:00 PM' : formatRange(next.start, next.end)}</div>
+            <div className="muted">{demo && provider.id === 'sp-maria' ? 'Thu Dec 24 · 9:00 AM – 12:00 PM' : formatRange(next!.start, next!.end)}</div>
           </div>
           <span className="hb-pill">Confirm ›</span>
         </Link>
       ) : null}
-      {state.persona === 'customer' && provider.notes ? <p className="muted">{provider.notes}</p> : null}
     </div>
   );
 }

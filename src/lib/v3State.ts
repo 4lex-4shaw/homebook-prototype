@@ -103,6 +103,14 @@ export function demoOneTimeNotes(visitId: string, expiresAt: string): OneTimeNot
       requireReceipt: true,
       createdAt: new Date().toISOString(),
     },
+    {
+      id: 'otn-keys',
+      visitId,
+      body: 'Spare keys are with the doorman until 6 PM. Please collect them before the walk.',
+      expiresAt,
+      requireReceipt: false,
+      createdAt: new Date().toISOString(),
+    },
   ];
 }
 

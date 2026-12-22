@@ -1123,3 +1123,54 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 }
 .receipt-extracted { color: #86EFAC; text-align: center; margin: 0; }
 
+/* Flows 04–05: People directory, provider forms, Homebook tree */
+.people-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.people-tabs { grid-template-columns: 1fr 1fr; width: min(220px, 100%); }
+.people-invite { background: #165B33; color: #fff; padding: 8px 12px; text-decoration: none; border: 0; }
+.people-role { color: #165B33; font-weight: 700; font-size: 13px; }
+.hb-pill-onsite { background: #165B33; color: #fff; }
+.provider-hidden { color: #165B33; font-weight: 600; font-size: 13px; }
+.provider-actions .btn, .provider-actions .btn-soft, .provider-actions .btn-ghost {
+  min-height: 48px; border-radius: 14px; font-size: 14px;
+}
+.provider-identity { display: grid; grid-template-columns: 56px 1.15fr 1fr; gap: 8px; align-items: end; }
+.provider-photo-pick {
+  width: 52px; height: 52px; border-radius: 999px; border: 1.5px dashed #165B33;
+  background: #E6F3EC; display: grid; place-items: center; font-size: 20px; padding: 0;
+}
+.provider-billing { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rate-field {
+  display: flex; align-items: center; gap: 4px; min-height: 44px;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px;
+}
+.rate-field input { border: 0; min-height: 42px; padding: 0; width: 100%; background: transparent; }
+.rate-field input:focus { outline: none; box-shadow: none; }
+.homebook-search { display: flex; gap: 8px; align-items: center; }
+.homebook-search .inline-input { flex: 1; min-width: 0; }
+.homebook-note { background: #165B33; color: #fff; text-decoration: none; padding: 8px 12px; }
+.trade-chips { display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+.trade-chips .hb-pill { flex: none; white-space: nowrap; }
+.v3-tree-row .hb-pill { white-space: nowrap; }
+.kitchen-hero { position: relative; }
+.kitchen-hero .hotspot-frame img { height: 168px; object-fit: cover; background: #143020; }
+.kitchen-hero-badges {
+  position: absolute; left: 18px; right: 18px; top: 132px;
+  display: flex; justify-content: space-between; gap: 8px; pointer-events: none;
+}
+.upcoming-visit { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.upcoming-visit .hb-pill { flex: none; }
+.kitchen-hero .hotspot-frame img { height: 148px; }
+.kitchen-hero-badges { top: 114px; }
+.kitchen-hero .hotspot-callout { margin-top: 8px; }
+.visibility-grid { gap: 8px; }
+.visibility-row {
+  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 4px; align-items: center; font-size: 13px;
+}
+.visibility-row span:not(:first-child), .visibility-head span:not(:first-child) { text-align: center; }
+.visibility-head { font-size: 12px; font-weight: 800; color: #555C58; border-bottom: 1px solid #E2DFD6; padding-bottom: 6px; }
+.provider-form .btn, .people-directory .btn { width: 100%; }
+@media (max-width: 390px) {
+  .provider-identity { grid-template-columns: 52px 1fr 0.9fr; }
+  .people-tabs { width: min(210px, 100%); }
+}
+

@@ -63,14 +63,34 @@ export function ScreenHeader({
   );
 }
 
-export function PhotoAvatar({ name, tone = 'sage', src }: { name: string; tone?: 'sage' | 'warn' | 'muted' | 'blue'; src?: string }) {
+export function PhotoAvatar({
+  name,
+  tone = 'sage',
+  src,
+  emoji,
+  size,
+}: {
+  name: string;
+  tone?: 'sage' | 'warn' | 'muted' | 'blue';
+  src?: string;
+  emoji?: string;
+  size?: number;
+}) {
   const initial = name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+  const style = size ? { width: size, height: size, fontSize: Math.round(size * 0.48) } : undefined;
   if (src) {
     return (
-      <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>
+      <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>
         <PhotoImg src={src} alt="" />
       </span>
     );
   }
-  return <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>{initial}</span>;
+  return <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>{emoji || initial}</span>;
 }
+
+export const DEMO_PROVIDER_PHOTOS: Record<string, { emoji: string; tone: 'sage' | 'warn' | 'muted' | 'blue' }> = {
+  'sp-maria': { emoji: '👩🏽', tone: 'sage' },
+  'sp-jordan': { emoji: '🧑🏾', tone: 'warn' },
+  'sp-lena': { emoji: '👩🏼', tone: 'blue' },
+  'sp-sam': { emoji: '👨🏿', tone: 'muted' },
+};
