@@ -32,9 +32,8 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-co-owner-panel.png`, fullPage: true });
 });
 
-test('a live co-owner invite cannot be accepted before sign-in', async ({ page }) => {
-  await page.goto('/homebook-prototype/');
-  await page.evaluate(() => {
+async function stubLiveCoOwnerInvite(page: import('@playwright/test').Page, accept: { status: number; body: Record<string, unknown> }) {
+  await page.addInitScript((payload) => {
     localStorage.setItem('homebook.magicInvites.v1', JSON.stringify([{
       token: 'live-co-owner-token',
       homeName: 'Chelsea apartment',
@@ -46,17 +45,72 @@ test('a live co-owner invite cannot be accepted before sign-in', async ({ page }
       createdAt: '2026-12-22T00:30:19.000Z',
       expiresAt: '2027-01-05T00:30:19.000Z',
     }]));
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('accept-magic-invite')) {
+        await new Promise((resolve) => setTimeout(resolve, payload.status === 200 ? 800 : 0));
+        return new Response(JSON.stringify(payload.body), {
+          status: payload.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/rpc/my_homes')) {
+        return new Response(JSON.stringify([{
+          id: 'home-1',
+          name: 'Chelsea apartment',
+          address: '412 West 22nd Street, Apt 4B',
+          role: 'co_owner',
+          is_owner: false,
+          recovery_key: null,
+        }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/rpc/member_pull')) {
+        return new Response(JSON.stringify({
+          home: { id: 'home-1', name: 'Chelsea apartment', address: '412 West 22nd Street, Apt 4B', phone: '', updated_at: '2026-12-22T01:00:00.000Z' },
+          records: [],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return original(input, init);
+    };
+  }, accept);
+}
+
+test('a live co-owner invite joins in one tap with no extra sign-in screen', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, {
+    status: 200,
+    body: {
+      ok: true,
+      status: 'accepted',
+      home_id: 'home-1',
+      role: 'co_owner',
+      email: 'coowner-inv-1@invite.homebook.local',
+      token_hash: null,
+      already_signed_in: true,
+    },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
-  await expect(page.getByTestId('helper-invite')).toBeVisible();
-  await expect(page.getByTestId('co-owner-sign-in-required')).toBeVisible();
-  await expect(page.getByTestId('invite-open-packet')).toHaveCount(0);
-  await expect(page.getByTestId('helper-packet')).toHaveCount(0);
+  await expect(page.getByTestId('co-owner-joining')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Joining Chelsea apartment…' })).toBeVisible();
+  await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Join as co-owner' })).toHaveCount(0);
-  const pending = await page.evaluate(() => localStorage.getItem('homebook.pendingInvite.v1'));
-  expect(pending).toBe('live-co-owner-token');
+  await expect(page.getByTestId('invite-email-input')).toHaveCount(0);
   mkdirSync(artifacts, { recursive: true });
-  await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-signin.png`, fullPage: true });
+  await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-joining.png`, fullPage: true });
+});
+
+test('an already-used co-owner invite is rejected and offers sign-in', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, {
+    status: 410,
+    body: { ok: false, error: 'This invite has already been used.' },
+  });
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page.getByTestId('invite-accept-error')).toHaveText('This invite has already been used.');
+  await expect(page.getByTestId('invite-retry-co-owner')).toBeVisible();
+  await expect(page.getByTestId('invite-used-sign-in')).toBeVisible();
+  await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
+  mkdirSync(artifacts, { recursive: true });
+  await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-used.png`, fullPage: true });
 });
 
 test('demo helper invite still opens the packet', async ({ page }) => {

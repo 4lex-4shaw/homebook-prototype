@@ -99,6 +99,22 @@ function remoteText(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+export const SYNTHETIC_INVITE_EMAIL_DOMAIN = 'invite.homebook.local';
+
+export function isSyntheticInviteEmail(email: string | null | undefined): boolean {
+  return (email ?? '').trim().toLowerCase().endsWith(`@${SYNTHETIC_INVITE_EMAIL_DOMAIN}`);
+}
+
+export function visibleCoOwnerEmail(email: string | null | undefined): string {
+  const value = (email ?? '').trim();
+  if (!value || isSyntheticInviteEmail(value)) return '';
+  return value;
+}
+
+export function coOwnerDisplayContact(row: { email?: string; contact?: string }): string {
+  return visibleCoOwnerEmail(row.email) || (row.contact ?? '').trim();
+}
+
 export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {
   if (!row || typeof row !== 'object') return null;
   const record = row as Record<string, unknown>;
@@ -126,7 +142,7 @@ export function coOwnerFromRemote(row: unknown): CoOwnerInvite | null {
   const record = row as Record<string, unknown>;
   const userId = remoteText(record.user_id) || remoteText(record.id);
   if (!userId) return null;
-  const email = remoteText(record.email);
+  const email = visibleCoOwnerEmail(remoteText(record.email));
   const contact = remoteText(record.contact) || email;
   return {
     id: userId,

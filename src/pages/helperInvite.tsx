@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
-import { acceptLiveCoOwner, acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
-import { listAccountHomes, requestEmailOtp, sessionEmail, signInWithProvider, verifyEmailOtp } from '../lib/account';
+import { acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
+import { listAccountHomes, requestEmailOtp, verifyEmailOtp } from '../lib/account';
 import {
   contactIsPhone,
   inviteAuthError,
@@ -14,6 +14,7 @@ import {
   smsInviteAction,
 } from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
+import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
 import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
 
 function isCoOwnerInvite(invite: MagicInvite | null): boolean {
@@ -37,7 +38,7 @@ export function HelperInvitePage() {
   const [error, setError] = useState('');
   const [acceptError, setAcceptError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
+  const [usedInvite, setUsedInvite] = useState(false);
   const autoAcceptStarted = useRef('');
 
   useEffect(() => {
@@ -50,16 +51,6 @@ export function HelperInvitePage() {
   useEffect(() => {
     if (token) rememberPendingInvite(token);
   }, [token]);
-
-  useEffect(() => {
-    let stop = false;
-    void sessionEmail().then((who) => {
-      if (!stop) setSignedIn(Boolean(who));
-    });
-    return () => {
-      stop = true;
-    };
-  }, [opened, linkSent]);
 
   useEffect(() => {
     if (!token) {
@@ -101,25 +92,28 @@ export function HelperInvitePage() {
   const acceptCoOwner = async (current: MagicInvite) => {
     setBusy(true);
     setAcceptError('');
+    setUsedInvite(false);
     try {
-      const accepted = await acceptLiveCoOwner(current.token);
+      const homeId = await completeOneTapCoOwnerJoin(current.token);
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
-      await enterAcceptedHome(accepted.homeId);
+      await enterAcceptedHome(homeId);
     } catch (caught) {
-      setAcceptError(caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.');
+      const message = caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.';
+      setAcceptError(message);
+      setUsedInvite(message === INVITE_USED_COPY || message.toLowerCase().includes('already been used'));
     } finally {
       setBusy(false);
     }
   };
 
   useEffect(() => {
-    if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || !signedIn) return;
+    if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
-    // Accept once the signed-in session is known. The invite token is the capability.
+    // Join as soon as the live co-owner invite is known. The token is the capability.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, signedIn]);
+  }, [invite?.token, loading]);
 
   if (loading) {
     return (
@@ -153,14 +147,6 @@ export function HelperInvitePage() {
   const redirectTo = inviteAuthRedirect(invite.token);
 
   const openPacket = () => {
-    if (coOwner && !demo) {
-      if (!signedIn) {
-        setAcceptError('Sign in first, then accept this co-owner invite.');
-        return;
-      }
-      void acceptCoOwner(invite);
-      return;
-    }
     saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
     if (!demo) {
       void acceptLiveHelperInvite(invite.token).catch(() => undefined);
@@ -212,7 +198,6 @@ export function HelperInvitePage() {
     setError('');
     void verifyEmailOtp(action.email, action.code)
       .then(async () => {
-        setSignedIn(true);
         if (coOwner && !demo) await acceptCoOwner(invite);
         else openPacket();
       })
@@ -271,32 +256,59 @@ export function HelperInvitePage() {
     );
   }
 
+  if (coOwner && !demo && !acceptError) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack" data-testid="co-owner-joining">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">Joining {invite.homeName}…</h1>
+          <p className="lede">Opening this home for {invite.helperName}.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (coOwner && !demo) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack" data-testid="helper-invite">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">{invite.helperName}</h1>
+          <p className="lede">This invite could not join {invite.homeName} yet.</p>
+          {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
+          <button
+            type="button"
+            className="btn"
+            data-testid="invite-retry-co-owner"
+            disabled={busy}
+            onClick={() => {
+              autoAcceptStarted.current = '';
+              void acceptCoOwner(invite);
+            }}
+          >
+            Retry
+          </button>
+          {usedInvite ? (
+            <Link className="btn btn-ghost" to="/" data-testid="invite-used-sign-in">
+              Sign in if you already joined
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="onboard">
       <div className="onboard-card card stack" data-testid="helper-invite">
         <p className="kicker">Homebook</p>
         <h1 className="page-title">{invite.helperName}</h1>
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
-          {coOwner
-            ? 'Sign in to join this home as a co-owner. The invite stays open until you finish signing in.'
-            : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
+          {phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
-        {coOwner ? (
-          signedIn ? (
-            <button type="button" className="btn" data-testid="invite-accept-co-owner" disabled={busy} onClick={() => void acceptCoOwner(invite)}>
-              {busy ? 'Joining…' : 'Join as co-owner'}
-            </button>
-          ) : (
-            <p className="muted" data-testid="co-owner-sign-in-required">Sign in with the email link or a 6-digit code to accept.</p>
-          )
-        ) : (
-          <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
-            Open the home packet
-          </button>
-        )}
-        {invite.acceptedAt && coOwner ? (
-          <p className="notice" data-testid="invite-already-accepted">This invite was already accepted. Sign in to open the home.</p>
-        ) : null}
+        <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
+          Open the home packet
+        </button>
         <form
           className="stack"
           onKeyDown={onFormKeyDown}
@@ -331,23 +343,9 @@ export function HelperInvitePage() {
               {OTP_ALTERNATE_LABEL}
             </button>
           )}
-          {coOwner ? (
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                rememberPendingInvite(invite.token);
-                void signInWithProvider('google', redirectTo).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Google sign-in did not start.'));
-              }}
-            >
-              Google
-            </button>
-          ) : null}
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
-          {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
           <FormActions
-            label={showCode ? (busy ? 'Opening…' : coOwner ? 'Accept invite' : 'Open packet') : (busy ? 'Sending…' : 'Email me a sign-in link')}
+            label={showCode ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Email me a sign-in link')}
             disabled={busy}
           />
         </form>

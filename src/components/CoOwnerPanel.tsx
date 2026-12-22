@@ -5,7 +5,7 @@ import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
 import { inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
-import { coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { whatsappInviteNotice } from '../lib/inviteSms';
 import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl } from '../lib/magicInvite';
@@ -78,7 +78,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-accepted-row">
             <div>
               <strong>{row.name}</strong>
-              <div className="muted">{[row.email || row.contact, formatJoinedDate(row.joinedAt || row.createdAt)].filter(Boolean).join(' · ')}</div>
+              <div className="muted">{[coOwnerDisplayContact(row), formatJoinedDate(row.joinedAt || row.createdAt)].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="cluster co-owner-actions">
               <span className="chip chip-ok">Co-owner</span>
