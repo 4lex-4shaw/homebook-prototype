@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="Washer control dial">
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a3f3c"/>
+      <stop offset="1" stop-color="#1c211e"/>
+    </linearGradient>
+    <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f1ea"/>
+      <stop offset="1" stop-color="#cfc8ba"/>
+    </linearGradient>
+    <radialGradient id="knob" cx="38%" cy="32%" r="70%">
+      <stop offset="0" stop-color="#5a615c"/>
+      <stop offset="1" stop-color="#1a1e1c"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="520" fill="#d9cbb3"/>
+  <rect x="28" y="24" width="744" height="472" rx="28" fill="#efe6d6"/>
+  <rect x="56" y="52" width="688" height="416" rx="22" fill="url(#panel)"/>
+  <rect x="318" y="78" width="120" height="24" rx="8" fill="#2a312d"/>
+  <text x="378" y="95" text-anchor="middle" fill="#d7ddd8" font-size="14" font-family="Arial, sans-serif" font-weight="700">BOSCH</text>
+  <circle cx="256" cy="214" r="118" fill="#111412"/>
+  <circle cx="256" cy="214" r="106" fill="url(#dial)"/>
+  <circle cx="256" cy="214" r="70" fill="url(#knob)"/>
+  <circle cx="256" cy="214" r="16" fill="#0e3b23"/>
+  <rect x="250" y="122" width="12" height="38" rx="4" fill="#165B33"/>
+  <text x="256" y="112" text-anchor="middle" fill="#1f2421" font-size="15" font-family="Arial, sans-serif" font-weight="700">Delicates</text>
+  <text x="348" y="176" text-anchor="middle" fill="#3a403c" font-size="14" font-family="Arial, sans-serif">Cold</text>
+  <text x="360" y="228" text-anchor="middle" fill="#3a403c" font-size="14" font-family="Arial, sans-serif">Cotton</text>
+  <text x="256" y="348" text-anchor="middle" fill="#3a403c" font-size="14" font-family="Arial, sans-serif">Wool</text>
+  <text x="148" y="228" text-anchor="middle" fill="#3a403c" font-size="14" font-family="Arial, sans-serif">Spin</text>
+  <rect x="470" y="108" width="230" height="84" rx="14" fill="#2b312e"/>
+  <circle cx="512" cy="150" r="16" fill="#165B33"/>
+  <circle cx="568" cy="150" r="16" fill="#3d4742"/>
+  <circle cx="624" cy="150" r="16" fill="#3d4742"/>
+  <rect x="470" y="214" width="230" height="176" rx="16" fill="#252b28"/>
+  <rect x="494" y="238" width="182" height="28" rx="8" fill="#1a1f1c"/>
+  <text x="585" y="258" text-anchor="middle" fill="#d7ddd8" font-size="14" font-family="Arial, sans-serif">Detergent</text>
+  <rect x="512" y="286" width="146" height="72" rx="10" fill="#cfc6b4"/>
+  <rect x="528" y="306" width="114" height="12" rx="4" fill="#8d8474"/>
+  <rect x="528" y="328" width="78" height="10" rx="4" fill="#a39886"/>
+</svg>

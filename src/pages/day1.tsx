@@ -9,45 +9,68 @@ import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import type { FeedbackType } from '../lib/tickets';
 
 export function AnnotatePhotoPage() {
-  const { state } = useStore();
-  const room = (state.rooms ?? []).find((row) => row.id === 'kitchen') ?? state.rooms?.[0];
-  const pins = [
-    { id: 'pin-1', n: 1, x: 42, y: 48, label: 'Turn dial', note: 'Turn dial to Delicates / Cold' },
-    { id: 'pin-2', n: 2, x: 68, y: 62, label: 'Detergent', note: 'Use 1 cap unscented detergent only' },
-  ];
-  void room;
+  const navigate = useNavigate();
+  const [pins, setPins] = useState([
+    { id: 'pin-1', n: 1, x: 32, y: 39, note: 'Turn dial to Delicates / Cold' },
+    { id: 'pin-2', n: 2, x: 70, y: 61, note: 'Use 1 cap unscented detergent only' },
+  ]);
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Annotate Photo" sub="Tap image to drop a numbered pin" backTo="/house?room=kitchen" right={<span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Attach</span>} />
-      <div className="hotspot-frame">
-        <img src={room?.photo || 'images/espresso.svg'} alt="Washer control dial" />
+    <div className="note-flow note-annotate" data-testid="note-annotate">
+      <ScreenHeader
+        title="Annotate Photo"
+        sub="Tap image to drop a numbered pin"
+        backTo="/knowledge/new"
+        right={<button type="button" className="hb-pill note-save" onClick={() => navigate('/knowledge/new')}>Attach</button>}
+      />
+      <button
+        type="button"
+        className="annotate-photo"
+        aria-label="Washer control dial photo"
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const x = ((event.clientX - rect.left) / rect.width) * 100;
+          const y = ((event.clientY - rect.top) / rect.height) * 100;
+          setPins((current) => [...current, { id: `pin-${current.length + 1}`, n: current.length + 1, x, y, note: `Pin ${current.length + 1}` }]);
+        }}
+      >
+        <img src="images/washer-dial.svg" alt="Washer control dial" />
+        <span className="annotate-chip annotate-chip-left">Washer Control Dial</span>
+        <span className="annotate-chip annotate-chip-right">{pins.length} Pins</span>
         {pins.map((pin) => (
-          <span key={pin.id} className="hotspot-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>
+          <span key={pin.id} className="annotate-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>
         ))}
-        <span className="hb-pill" style={{ position: 'absolute', left: 8, top: 8 }}>Washer Control Dial</span>
-        <span className="hb-pill" style={{ position: 'absolute', right: 8, top: 8 }}>{pins.length} Pins</span>
+        <span className="annotate-hint">Tap anywhere on the photo to add a pin</span>
+      </button>
+      <div className="card annotate-callouts">
+        {pins.map((pin) => (
+          <div key={pin.id} className="annotate-callout">
+            <span className="annotate-pin-dot">{pin.n}</span>
+            <span>
+              {pin.n === 1 ? <>Turn dial to <strong>Delicates / Cold</strong></> : pin.n === 2 ? <>Use <strong>1 cap</strong> unscented detergent only</> : pin.note}
+            </span>
+          </div>
+        ))}
       </div>
-      <p className="muted">Tap anywhere on the photo to add a pin.</p>
-      {pins.map((pin) => (
-        <div key={pin.id} className="card">
-          <strong>{pin.n} {pin.note || pin.label}</strong>
-        </div>
-      ))}
-      <Link className="btn" to="/house?room=kitchen">+ Add Another Photo</Link>
+      <div className="v3-bottom-cta">
+        <button type="button" className="btn btn-block">+ Add Another Photo</button>
+      </div>
     </div>
   );
 }
 
 export function VideoWalkthroughPage() {
+  const navigate = useNavigate();
   const [captions, setCaptions] = useState(true);
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Add Video Walkthrough" sub="Up to 2 mins · Auto-translate for SPs" backTo="/house?room=laundry" />
-      <div className="hb-card-forest" style={{ minHeight: 220, position: 'relative' }}>
-        <span className="hb-pill" style={{ background: '#7f1d1d', color: '#fff' }}>● 0:24 / 2:00</span>
-        <span className="hb-pill" style={{ float: 'right' }}>HD · Audio On</span>
-        <div style={{ textAlign: 'center', fontSize: 42, marginTop: 48 }}>▶</div>
-        <p style={{ margin: '16px 0 0' }}>“Press and hold the silver lever for 3 seconds until the green light stops blinking.”</p>
+    <div className="note-flow" data-testid="note-video">
+      <ScreenHeader title="Add Video Walkthrough" sub="Up to 2 min · Auto-captioned for SPs" backTo="/knowledge/new" />
+      <div className="video-stage">
+        <div className="video-stage-top">
+          <span className="hb-pill hb-pill-red">● 0:24 / 2:00</span>
+          <span className="hb-pill video-hd">HD · Audio On</span>
+        </div>
+        <div className="video-play" aria-hidden>▶</div>
+        <p className="video-caption"><strong>CC:</strong> “Press and hold the silver lever for 3 seconds until the green light stops blinking.”</p>
       </div>
       <div className="card split">
         <div>
@@ -56,9 +79,9 @@ export function VideoWalkthroughPage() {
         </div>
         <button type="button" role="switch" aria-checked={captions} aria-label="Auto-translate captions" className={`hb-toggle${captions ? '' : ' off'}`} onClick={() => setCaptions(!captions)} />
       </div>
-      <div className="cluster">
+      <div className="v3-bottom-cta video-actions">
         <button type="button" className="btn btn-ghost">Upload File</button>
-        <button type="button" className="btn">Attach Video ✓</button>
+        <button type="button" className="btn" onClick={() => navigate('/knowledge/new')}>Attach Video ✓</button>
       </div>
     </div>
   );
