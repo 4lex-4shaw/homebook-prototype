@@ -42,8 +42,7 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await openDemo(page);
   await page.goto('/homebook-prototype/#/house');
   await expect(page.getByTestId('access-vault')).toBeVisible();
-  await page.getByLabel('Device PIN').fill('1948');
-  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('button', { name: 'Unlock with Face ID' }).click();
   await expect(page.getByTestId('vault-unlocked')).toBeVisible();
   await expect(page.getByTestId('wifi-qr')).toBeVisible();
   await expect(page.getByTestId('vault-unlocked').getByText('ChenNest · marigold-22')).toBeVisible();

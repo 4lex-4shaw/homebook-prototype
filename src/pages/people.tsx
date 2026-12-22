@@ -34,8 +34,7 @@ function pendingInviteFor(provider: { email?: string; phone?: string }): boolean
     return (email && contact === email) || (phone && contact.replace(/\D/g, '') === phone);
   });
 }
-import { VendorPassManager } from './vendorPass';
-import { ReimbursePanel } from '../components/ReimbursePanel';
+import { ProviderHubActions } from './v3';
 
 export function ProvidersPage() {
   const { state } = useStore();
@@ -43,20 +42,40 @@ export function ProvidersPage() {
   const [params, setParams] = useSearchParams();
   const inviteOpen = params.get('invite') === '1';
   const [helperInviteTick, setHelperInviteTick] = useState(0);
+  const tab = params.get('tab') === 'coowners' ? 'coowners' : 'providers';
+  const listed = state.providers.filter(isListedProvider);
   return (
     <div className="stack-lg">
-      <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.filter(isListedProvider).length ? `${state.providers.filter(isListedProvider).length} ${state.providers.filter(isListedProvider).length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
+      <div className="home-topbar">
+        <div className="person">
+          <span className="home-mark" aria-hidden>⌂</span>
+          <div>
+            <strong>{demo ? 'Chelsea Apt 4B' : name || 'Home'}</strong>
+            <div className="faint">Owner</div>
+          </div>
+        </div>
+      </div>
+      <PageHeader kicker="People" title="People" lede="Providers and co-owners for this home.">
         {state.persona === 'customer' ? (
           <div className="cluster">
-            <button className="btn" type="button" onClick={() => setParams({ invite: '1' })}>Invite helper</button>
-            <Link className="btn btn-ghost" to="/providers/new">Add manually</Link>
+            <button className="btn" type="button" onClick={() => setParams({ invite: '1' })}>+ Invite</button>
+            <Link className="btn btn-ghost" to="/invite-hub">Invite hub</Link>
+            <Link className="btn btn-ghost" to="/providers/new">Add provider</Link>
           </div>
         ) : null}
       </PageHeader>
-      {state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
-      {state.persona === 'customer' ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
-      {state.persona === 'customer' ? <ReimbursePanel /> : null}
-      {state.persona === 'customer' ? <VendorPassManager /> : null}
+      <div className="split">
+        <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr', width: 'min(280px, 100%)' }}>
+          <button type="button" className={`hb-seg-item${tab === 'providers' ? ' on' : ''}`} onClick={() => setParams({})}>
+            Providers ({listed.length})
+          </button>
+          <button type="button" className={`hb-seg-item${tab === 'coowners' ? ' on' : ''}`} onClick={() => setParams({ tab: 'coowners' })}>
+            Co-owners
+          </button>
+        </div>
+      </div>
+      {tab === 'coowners' && state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
+      {tab === 'providers' && state.persona === 'customer' ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
       {inviteOpen && state.persona === 'customer' ? (
         <MagicInviteSheet
           homeName={name || (demo ? 'Chelsea apartment' : 'Home')}
@@ -65,64 +84,35 @@ export function ProvidersPage() {
           onSent={() => setHelperInviteTick((value) => value + 1)}
         />
       ) : null}
-      {!demo ? (
-        <section className="card stack">
-          <h2 style={{ margin: 0 }}>My home</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            Notes and instructions for the apartment live here. Choose which of these people each one is for.
-          </p>
-          <Link className="btn" to="/house" data-testid="open-my-home">Open my home</Link>
-        </section>
-      ) : null}
-      {state.providers.filter(isListedProvider).length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
-      {state.providers.filter(isListedProvider).map((provider) => {
-        const rating = averageRating(state.visits, provider.id);
+      {tab === 'providers' && listed.length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
+      {tab === 'providers' ? listed.map((provider) => {
         const next = state.visits
           .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
           .sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
+        const live = state.visits.find((visit) => visit.spId === provider.id && visit.checkedInAt && !visit.checkedOutAt);
         return (
-          <article key={provider.id} className="card stack">
-            <div className="person">
-              <Avatar name={provider.name} color={provider.color} large />
-              <div>
-                <h2 style={{ margin: 0, fontSize: 26 }}>{provider.name}</h2>
-                <div className="muted">
-                  {provider.company ? `${provider.company} · ` : ''}
-                  {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
-                  {provider.rate ? ` · ${money(provider.rate)}` : ''} · {provider.removedAt ? 'Removed' : pendingInviteFor(provider) ? 'Invited' : provider.active ? 'Active' : 'Past provider'}
-                </div>
-                {rating ? (
-                  <div className="cluster">
-                    <Stars value={Math.round(rating)} />
-                    <span className="faint">{rating.toFixed(1)}</span>
-                  </div>
-                ) : null}
+          <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
+            <Avatar name={provider.name} color={provider.color} large />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="split">
+                <strong>{provider.name}</strong>
+                <span className={`hb-pill${live ? '' : provider.removedAt || !provider.active ? ' hb-pill-muted' : ''}`}>
+                  {live ? 'On Site' : provider.removedAt || !provider.active ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
+                </span>
+              </div>
+              <div style={{ color: '#165B33', fontWeight: 700, fontSize: 13 }}>
+                {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
+                {provider.rate ? ` · ${money(provider.rate)}` : ''}
+                {provider.bookable ? ' · Cal On' : ' · Chat'}
+              </div>
+              <div className="muted">
+                {provider.venmo ? `Venmo @${provider.venmo.replace(/^@/, '')}` : provider.zelle ? 'Zelle linked' : 'No payout handle yet'}
+                {next ? ` · Next ${formatRange(next.start, next.end)}` : ''}
               </div>
             </div>
-            <p style={{ margin: 0 }}>{provider.bio}</p>
-            {next ? <div className="muted">{demo ? 'Next with Alex' : 'Next visit'}: {formatRange(next.start, next.end)}</div> : null}
-            <div className="cluster">
-              <Link className="btn" to={`/providers/${provider.id}`}>
-                Profile and feedback
-              </Link>
-              {state.threads.some((thread) => thread.spId === provider.id) ? (
-                <Link className="btn btn-ghost" to={messagePath(provider.id, state.threads)}>
-                  Message
-                </Link>
-              ) : null}
-              {provider.bookable && canMaintainHome({ demo, persona: state.persona }) ? (
-                <Link className="btn btn-soft" to={`/book/${provider.id}`}>
-                  Book a visit
-                </Link>
-              ) : provider.bookable ? null : (
-                <Link className="btn btn-soft" to={`/packet/${provider.kind}`}>
-                  Open their packet
-                </Link>
-              )}
-            </div>
-          </article>
+          </Link>
         );
-      })}
+      }) : null}
     </div>
   );
 }
@@ -146,6 +136,7 @@ export function ProviderPage() {
         lede={provider.company ? `${provider.company}${provider.bio ? `. ${provider.bio}` : ''}` : provider.bio}
         back={{ to: '/providers', label: 'People' }}
       />
+      <ProviderHubActions spId={provider.id} />
       <div className="cluster">
         {rating ? <Stars value={Math.round(rating)} /> : null}
         {provider.rate ? <span className="chip">{money(provider.rate)} a visit</span> : null}

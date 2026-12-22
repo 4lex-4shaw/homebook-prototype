@@ -337,13 +337,15 @@ function sideClass(isActive: boolean, to: string, path: string, persona: Persona
 }
 
 function navOn(isActive: boolean, to: string, path: string, persona: Persona) {
+  if (to === '/') return path === '/' || path.startsWith('/schedule') || path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
   if (to === '/schedule') return path.startsWith('/schedule') || path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
   if (to === '/sp' && persona === 'provider') return path === '/sp' || path.startsWith('/visits');
   if (to === '/sp/schedule' && persona === 'provider') return path.startsWith('/sp/schedule');
-  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/book');
-  if (to === '/house' || to === '/knowledge') return path.startsWith('/house') || path.startsWith('/knowledge') || path.startsWith('/packet');
+  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/book') || path.startsWith('/invite-hub');
+  if (to === '/house' || to === '/knowledge') return path.startsWith('/house') || path.startsWith('/knowledge') || path.startsWith('/packet') || path.startsWith('/visibility');
   if (to === '/sp/homes') return path.startsWith('/sp/homes') || path.startsWith('/sp/clients');
   if (to === '/messages') return path.startsWith('/messages');
+  if (to === '/wallet' || to === '/sp/payments') return path.startsWith('/wallet') || path.startsWith('/sp/payments') || path.startsWith('/invoice');
   return isActive;
 }
 

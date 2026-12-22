@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
@@ -143,9 +143,7 @@ export function ProviderFormPage() {
         </div>
       ) : null}
       {!isNew && existing && !confirmRemove ? (
-        <button type="button" className="btn btn-danger" onClick={() => setConfirmRemove(true)}>
-          Remove provider
-        </button>
+        <Link className="btn btn-danger" to={`/providers/${existing.id}/remove`}>Remove provider</Link>
       ) : null}
     </div>
   );

@@ -28,7 +28,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoCoOwners() : []));
   const [name, setName] = useState('');
-  const [channel, setChannel] = useState<InviteChannel>('email');
+  const [channel, setChannel] = useState<InviteChannel>('whatsapp');
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

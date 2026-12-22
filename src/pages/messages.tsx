@@ -30,8 +30,8 @@ export function MessagesPage() {
     <div className="stack-lg">
       <PageHeader
         kicker="Inbox"
-        title={state.persona === 'customer' ? 'Messages' : 'Messages'}
-        lede="Texts you send from Homebook stay here, with each person."
+        title="Inbox"
+        lede="Shared household threads with each provider."
       />
       <div className="stack">
         {people.map((provider) => {

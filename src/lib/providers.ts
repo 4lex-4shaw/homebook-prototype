@@ -2,7 +2,7 @@ import { TRADES, type PreferredContact, type Provider, type SpKind, type TradeId
 
 export { TRADES };
 
-const COLORS = ['#1f4d3c', '#1c3d66', '#b85a2a', '#6b3f69', '#3d5a4c', '#8a5a12'];
+const COLORS = ['#1f4d3c', '#0E3B23', '#b85a2a', '#6b3f69', '#3d5a4c', '#8a5a12'];
 
 export function tradeFromKind(kind: SpKind): TradeId {
   return TRADES.some((trade) => trade.id === kind) ? (kind as TradeId) : 'other';

@@ -301,9 +301,9 @@ export function SpPayments() {
   return (
     <div className="stack-lg">
       <PageHeader
-        kicker="Payments"
-        title={provider ? `${provider.name.split(' ')[0]}’s payments` : 'Payments'}
-        lede="Open balances, receipt notes, and settlement."
+        kicker="Wallet"
+        title="Provider Wallet"
+        lede="Venmo/Zelle handles, held drafts, and payments to confirm."
       />
       <ReimbursePanel />
       {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (

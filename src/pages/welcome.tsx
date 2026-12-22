@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
@@ -49,6 +49,9 @@ export function Onboarding() {
   const [offers, setOffers] = useState<TransferOffer[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
+  const [splash, setSplash] = useState(true);
+  const [role, setRole] = useState<'owner' | 'sp'>('owner');
+  const [pickedRole, setPickedRole] = useState(false);
 
   useEffect(() => {
     let stop = false;
@@ -149,13 +152,70 @@ export function Onboarding() {
   return (
     <div className="onboard">
       <div className="onboard-card stack-lg" data-testid="welcome-onboarding">
+        {!signedIn && splash ? (
+          <div className="stack-lg">
+            <div className="splash-hero">
+              <div className="splash-mark">H</div>
+              <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>Homebook</div>
+              <div style={{ color: '#D6ECDF' }}>One living manual for your home, your co-owners, and every trusted person who comes inside.</div>
+            </div>
+            <div className="card stack">
+              <div className="cluster"><span className="hb-pill">✓</span><span><strong>Portable notes</strong> gated by provider trade</span></div>
+              <div className="cluster"><span className="hb-pill">✓</span><span><strong>Clock-in invoicing</strong> & Venmo/Zelle pay</span></div>
+              <div className="cluster"><span className="hb-pill">✓</span><span><strong>Smart access</strong> unlocked only during visits</span></div>
+            </div>
+            <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); }}>Create new account</button>
+            <Link className="btn btn-soft btn-block" to="/scan">Have an invite QR code? Scan it</Link>
+            <p className="muted" style={{ textAlign: 'center', margin: 0 }}>
+              Already have an account?{' '}
+              <button className="demo-link" type="button" onClick={() => { setSplash(false); setPickedRole(true); }}>Sign in</button>
+            </p>
+            <p className="muted" style={{ margin: 0 }}>
+              <button
+                className="demo-link"
+                type="button"
+                onClick={() => {
+                  tryDemo();
+                  navigate('/');
+                }}
+              >
+                {DEMO_LINK_LABEL}
+              </button>
+            </p>
+          </div>
+        ) : null}
+
+        {!signedIn && !splash && !pickedRole ? (
+          <div className="stack-lg">
+            <header className="stack">
+              <h1 className="page-title">How will you use Homebook?</h1>
+              <p className="lede">Step 1 of 3 · Switch anytime</p>
+            </header>
+            <button type="button" className={`card stack${role === 'owner' ? ' hb-card-sage' : ''}`} onClick={() => setRole('owner')} style={{ textAlign: 'left' }}>
+              <div className="split"><strong>Homeowner / Head of House</strong>{role === 'owner' ? <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Selected</span> : null}</div>
+              <div className="muted">Build your Homebook, add family & pets, invite co-owners and providers, schedule visits, and pay via Venmo or Zelle.</div>
+            </button>
+            <button type="button" className={`card stack${role === 'sp' ? ' hb-card-sage' : ''}`} onClick={() => setRole('sp')} style={{ textAlign: 'left' }}>
+              <div className="split"><strong>Service Provider</strong><span className="hb-pill hb-pill-muted">Cleaner · Walker · Tutor</span></div>
+              <div className="muted">View client Homebooks, clock in/out, build invoices with receipts, and get paid via Venmo/Zelle.</div>
+            </button>
+            <div className="card" style={{ borderStyle: 'dashed' }}>
+              <p className="muted" style={{ margin: 0 }}><strong>Invited as a Co-owner?</strong> Scan an invite QR or open your owner’s link to join their household.</p>
+            </div>
+            <button className="btn" type="button" onClick={() => setPickedRole(true)}>
+              {role === 'owner' ? 'Continue as Homeowner' : 'Continue as Provider'}
+            </button>
+          </div>
+        ) : null}
+
+        {signedIn || (!splash && pickedRole) ? (
         <header className="stack">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Open your home'}</h1>
+          <h1 className="page-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Create your account'}</h1>
           <p className="lede">
             {signedIn
-              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'One address is enough. You can add notes after you land on Today.')
-              : 'A sign-in link by email. No password to invent.'}
+              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
+              : 'Step 2 of 3 · Email code, synced across devices. Phone codes stay available when the project supports them.'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -173,8 +233,9 @@ export function Onboarding() {
             </p>
           ) : null}
         </header>
+        ) : null}
 
-        {!signedIn && !passwordMode ? (
+        {!signedIn && !passwordMode && !splash && pickedRole ? (
           <form
             className="card stack"
             onKeyDown={onFormKeyDown}
@@ -261,7 +322,7 @@ export function Onboarding() {
           </form>
         ) : null}
 
-        {!signedIn && passwordMode ? (
+        {!signedIn && passwordMode && !splash && pickedRole ? (
           <form
             className="card stack"
             onSubmit={(event) => {
@@ -378,6 +439,7 @@ export function Onboarding() {
           </section>
         ) : null}
 
+        {signedIn || (!splash && pickedRole) ? (
         <p className="muted" style={{ margin: 0 }}>
           <button
             className="demo-link"
@@ -390,6 +452,7 @@ export function Onboarding() {
             {DEMO_LINK_LABEL}
           </button>
         </p>
+        ) : null}
       </div>
     </div>
   );

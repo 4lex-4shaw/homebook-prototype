@@ -31,17 +31,17 @@ test('OS dark mode still renders the paper and teal palette', async ({ page }, t
       scheme: getComputedStyle(document.documentElement).colorScheme,
     };
   });
-  expect(colors.body).toBe('rgb(243, 239, 231)');
-  expect(colors.accent).toBe('#0f3d4c');
+  expect(colors.body).toBe('rgb(247, 246, 241)');
+  expect(colors.accent).toBe('#165B33');
   expect(colors.scheme).toContain('light');
   if (testInfo.project.name.includes('iphone')) {
     mkdirSync(shotDir, { recursive: true });
     await page.screenshot({ path: `${shotDir}/iphone-dark-os-today.png` });
   }
   await page.goto('/homebook-prototype/#/people');
-  const invite = page.getByRole('button', { name: 'Invite helper' });
+  const invite = page.getByRole('button', { name: '+ Invite' });
   await expect(invite).toBeVisible();
-  await expect(invite).toHaveCSS('background-color', 'rgb(15, 61, 76)');
+  await expect(invite).toHaveCSS('background-color', 'rgb(22, 91, 51)');
 });
 
 test('invite modal Email and WhatsApp toggle validates the matching contact', async ({ page }) => {

@@ -21,7 +21,7 @@ function primaryNav(page: import('@playwright/test').Page) {
 
 test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) => {
   await page.goto('/homebook-prototype/');
-  await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start my home' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Get the app' })).toHaveCount(0);
@@ -31,7 +31,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   expect(manifestResponse.ok()).toBeTruthy();
   const manifest = await manifestResponse.json();
   expect(manifest.name).toBe('Homebook');
-  expect(manifest.theme_color).toBe('#0f3d4c');
+  expect(manifest.theme_color).toBe('#165B33');
 
   await openDemo(page);
   await expect(page.getByRole('navigation', { name: 'Primary' }).last()).toBeVisible();
@@ -46,7 +46,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
   await saveShot(page, testInfo, 'owner-inbox');
 
-  await nav.getByRole('link', { name: 'My home' }).click();
+  await nav.getByRole('link', { name: 'Homebook' }).click();
   await expect(page.getByTestId('house-home')).toBeVisible();
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await saveShot(page, testInfo, 'owner-house');
@@ -57,7 +57,8 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
 
   await nav.getByRole('link', { name: 'People' }).click();
   await expect(page.getByRole('heading', { name: /Who comes here|People/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Maria Alvarez' })).toBeVisible();
+  await expect(page.getByText('Maria Alvarez')).toBeVisible();
+  await page.getByRole('button', { name: /Co-owners/ }).click();
   await expect(page.getByTestId('co-owner-panel')).toBeVisible();
   await saveShot(page, testInfo, 'co-owner');
 });
@@ -172,13 +173,13 @@ test('dark mode keeps owner today readable', async ({ page }, testInfo) => {
   await openDemo(page);
   await saveShot(page, testInfo, 'owner-today-dark');
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBe('rgb(243, 239, 231)');
+  expect(bg).toBe('rgb(247, 246, 241)');
 });
 
 test('welcome buttons stay on one line', async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.includes('iphone'), 'Checked on the 390×844 iPhone viewport');
   await page.goto('/homebook-prototype/');
-  await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
   const problems = await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger')];
     return buttons.flatMap((button) => {

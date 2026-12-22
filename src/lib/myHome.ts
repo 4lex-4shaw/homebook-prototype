@@ -3,6 +3,7 @@ import { demoEmergency } from './emergency';
 import { persistableSrc } from './media';
 import { demoRooms, readRooms, ROOMS_KEY, type RoomGuide, type RoomPhoto } from './rooms';
 import type { KbItem, State } from './types';
+import { absorbV3Record, ensureV3State, isV3Record } from './v3State';
 
 /** Canonical destination for every “My home” / “Open my home” control. */
 export const MY_HOME_PATH = '/house';
@@ -49,7 +50,7 @@ export function isEmergencyRecord(payload: { recordType?: unknown }): boolean {
 }
 
 export function isHomeRepoRecord(payload: { recordType?: unknown }): boolean {
-  return isRoomRecord(payload) || isEmergencyRecord(payload);
+  return isRoomRecord(payload) || isEmergencyRecord(payload) || isV3Record(payload);
 }
 
 export function roomFromPayload(payload: Record<string, unknown>, fallbackId: string): RoomGuide {
@@ -325,6 +326,9 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
       emergency.push(emergencyFromPayload(payload, item.id));
       continue;
     }
+    if (isV3Record(payload)) {
+      continue;
+    }
     if (isVoiceRecord(payload)) {
       voiceNotes.push({
         id: item.id,
@@ -394,7 +398,7 @@ export function ensureHomeRepo(
   if (!rooms.length && demo) rooms = demoRooms();
   if (!emergency.length && demo) emergency = demoEmergency();
   const voiceNotes = Array.isArray(state.voiceNotes) && state.voiceNotes.length ? state.voiceNotes : split.voiceNotes;
-  return {
+  const withRepo = {
     ...state,
     items: split.items,
     voiceNotes,
@@ -407,6 +411,12 @@ export function ensureHomeRepo(
     })),
     emergency,
   };
+  let next = ensureV3State(withRepo, demo);
+  for (const item of state.items as Array<KbItem & { recordType?: string }>) {
+    const payload = item as unknown as Record<string, unknown>;
+    if (isV3Record(payload)) next = absorbV3Record(next, payload);
+  }
+  return next;
 }
 
 export function adoptLegacyRooms(storage: Pick<Storage, 'getItem' | 'removeItem'> = localStorage): RoomGuide[] {

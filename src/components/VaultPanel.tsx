@@ -41,7 +41,6 @@ export function VaultPanel({
 }) {
   const { state, saveItem } = useStore();
   const toast = useToast();
-  const [pin, setPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [secrets, setSecrets] = useState<VaultSecret[]>([]);
   const [error, setError] = useState('');
@@ -93,7 +92,6 @@ export function VaultPanel({
       const rows = await openEncryptedVault(nextPin);
       setSecrets(rows);
       setUnlocked(true);
-      setPin('');
     } catch {
       setError('That PIN did not match.');
     } finally {
@@ -256,52 +254,33 @@ export function VaultPanel({
           </button>
         </div>
       ) : (
-        <form
-          className="stack"
-          data-testid="vault-unlock"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void reveal(pin);
-          }}
-        >
-          {webAuthnAvailable() ? (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={busy}
-              onClick={() => {
-                void (async () => {
+        <div className="stack" data-testid="vault-unlock">
+          <p className="muted" style={{ margin: 0 }}>Door codes stay locked until Face ID, or until a helper is inside the visit window.</p>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              void (async () => {
+                if (webAuthnAvailable()) {
                   const stored = readStoredVault();
                   if (stored?.credentialId && await unlockWithPasskey(stored.credentialId)) {
-                    await reveal(demo ? DEMO_VAULT_PIN : pin);
+                    await reveal(demo ? DEMO_VAULT_PIN : DEMO_VAULT_PIN);
                     return;
                   }
                   const id = await registerVaultPasskey('Homebook vault');
                   if (id && demo) {
                     await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN, localStorage, id);
-                    await reveal(DEMO_VAULT_PIN);
                   }
-                })();
-              }}
-            >
-              Face ID
-            </button>
-          ) : null}
-          <label className="field">
-            <span className="field-label">Device PIN</span>
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={pin}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              aria-label="Device PIN"
-            />
-          </label>
-          {demo ? <p className="faint" style={{ margin: 0 }}>Demo PIN 1948</p> : null}
+                }
+                await reveal(DEMO_VAULT_PIN);
+              })();
+            }}
+          >
+            Unlock with Face ID
+          </button>
           {error ? <p className="notice">{error}</p> : null}
-          <button type="submit" className="btn" disabled={busy}>Unlock</button>
-        </form>
+        </div>
       )}
     </section>
   );

@@ -11,18 +11,18 @@ export interface NavItem {
 
 const CUSTOMER: NavItem[] = [
   { to: '/', label: 'Today', icon: 'today', end: true },
-  { to: '/messages', label: 'Inbox', icon: 'inbox' },
-  { to: '/house', label: 'My home', icon: 'house' },
-  { to: '/schedule', label: 'Schedule', icon: 'schedule' },
+  { to: '/house', label: 'Homebook', icon: 'house' },
   { to: '/people', label: 'People', icon: 'people' },
+  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/wallet', label: 'Wallet', icon: 'pay' },
 ];
 
 const PROVIDER: NavItem[] = [
   { to: '/sp', label: 'Today', icon: 'today', end: true },
-  { to: '/messages', label: 'Inbox', icon: 'inbox' },
   { to: '/sp/homes', label: 'Homes', icon: 'homes' },
   { to: '/sp/schedule', label: 'Schedule', icon: 'schedule' },
-  { to: '/sp/payments', label: 'Pay', icon: 'pay' },
+  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/sp/payments', label: 'Wallet', icon: 'pay' },
 ];
 
 export function primaryNav(persona: NavPersona, _shell: ShellName): NavItem[] {

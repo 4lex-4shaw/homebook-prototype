@@ -427,6 +427,12 @@ export interface State {
   rooms?: import('./rooms').RoomGuide[];
   /** Shutoffs and emergency contacts. Synced as household.records notes with recordType emergency. */
   emergency?: import('./emergency').EmergencyRecord[];
+  householdMembers?: import('./v3State').HouseholdMember[];
+  oneTimeNotes?: import('./v3State').OneTimeNote[];
+  invoices?: import('./v3State').HomeInvoice[];
+  notifyPrefs?: import('./v3State').NotifyPrefs;
+  ownerProfile?: import('./v3State').OwnerProfile;
+  referrals?: import('./v3State').ReferralState;
 }
 
 export interface VoiceFeedback {

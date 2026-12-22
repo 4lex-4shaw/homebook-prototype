@@ -5,6 +5,7 @@ import { useHousehold } from '../lib/householdContext';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { registerPush } from '../lib/native';
 import { useStore } from '../lib/store';
+import { SettingsHubExtras } from './v3';
 
 export function SettingsPage() {
   const { demo } = useHousehold();
@@ -14,7 +15,8 @@ export function SettingsPage() {
 
   return (
     <div className="stack-lg settings-page" data-testid="settings-page">
-      <PageHeader kicker="Account" title="Settings" lede="Home details, phone, backup, support, and sign-in." />
+      <PageHeader kicker="Account" title="Account & Settings" lede="Profile, notifications, referrals, and feedback." />
+      <SettingsHubExtras />
       {helper ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Homes</h2>
@@ -39,7 +41,7 @@ export function SettingsPage() {
         <section className="card stack" data-testid="settings-backup">
           <h2 style={{ margin: 0 }}>Back up</h2>
           <p className="muted" style={{ margin: 0 }}>Open this home on another phone, or transfer it.</p>
-          <Link className="btn" to="/backup">Back up and transfer</Link>
+          <Link className="btn" to="/backup">Account recovery</Link>
         </section>
       ) : (
         <section className="card stack">

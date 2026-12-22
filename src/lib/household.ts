@@ -9,6 +9,7 @@ import {
   splitHomeRepoItems,
 } from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
+import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
 
@@ -309,11 +310,12 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   };
   for (const provider of state.providers) push('provider', provider, { ...provider });
   for (const item of state.items) {
-    if (isRoomRecord(item as { recordType?: unknown }) || isEmergencyRecord(item as { recordType?: unknown })) continue;
+    if (isRoomRecord(item as { recordType?: unknown }) || isEmergencyRecord(item as { recordType?: unknown }) || isV3Record(item as { recordType?: unknown })) continue;
     push('note', item, notePayload(item));
   }
   for (const room of state.rooms ?? []) push('note', { id: roomRecordId(room.id), updatedAt: room.updatedAt }, roomRecordPayload(room));
   for (const row of state.emergency ?? []) push('note', row, emergencyRecordPayload(row));
+  for (const row of v3RecordPayloads(state)) push('note', { id: row.id, updatedAt: row.updatedAt }, row.payload);
   for (const note of state.voiceNotes ?? []) {
     push('note', { id: note.id, updatedAt: note.updatedAt || note.createdAt }, {
       ...note,
@@ -440,6 +442,11 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
   });
   const mergedItems = mergeKind(local.items, rows, 'note', stitchNote);
   const split = splitHomeRepoItems(mergedItems as Array<KbItem & { recordType?: string }>);
+  let v3 = { ...local, items: split.items } as State;
+  for (const item of mergedItems as Array<KbItem & { recordType?: string }>) {
+    const payload = item as unknown as Record<string, unknown>;
+    if (isV3Record(payload)) v3 = absorbV3Record(v3, payload);
+  }
   const deletedRoomIds = new Map<string, number>();
   const deletedEmergencyIds = new Map<string, number>();
   for (const row of rows) {
@@ -452,6 +459,12 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     ...local,
     providers: mergeKind(local.providers, rows, 'provider', (_prev, incoming) => incoming),
     items: split.items,
+    householdMembers: v3.householdMembers ?? local.householdMembers,
+    oneTimeNotes: v3.oneTimeNotes ?? local.oneTimeNotes,
+    invoices: v3.invoices ?? local.invoices,
+    notifyPrefs: v3.notifyPrefs ?? local.notifyPrefs,
+    ownerProfile: v3.ownerProfile ?? local.ownerProfile,
+    referrals: v3.referrals ?? local.referrals,
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? []),

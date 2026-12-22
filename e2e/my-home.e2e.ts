@@ -52,7 +52,7 @@ test('every My home entry point opens the same photos and home details', async (
   await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-my-home-today.png` });
 
   await page.goto('/homebook-prototype/#/');
-  await nav.getByRole('link', { name: 'My home' }).click();
+  await nav.getByRole('link', { name: 'Homebook' }).click();
   const fromNav = await repoSnapshot(page);
   expect(fromNav).toEqual(fromToday);
 

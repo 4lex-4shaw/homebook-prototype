@@ -429,6 +429,13 @@ export function KnowledgeItem() {
               ))}
             </select>
           </Field>
+          {isNew ? (
+            <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <button type="button" className="hb-seg-item on">Permanent Book</button>
+              <Link to="/knowledge/new?once=1" className="hb-seg-item">1-Time Visit</Link>
+            </div>
+          ) : null}
+          {isNew ? <p className="hb-card-sage" style={{ margin: 0 }}>Saved permanently for all current & future providers in selected trades.</p> : null}
           <Field label="Note">
             <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
           </Field>
