@@ -213,6 +213,13 @@ export function KnowledgeItem() {
   };
   useEffect(() => stopDictation, []);
   const readOnly = state.persona === 'provider';
+  const windowOpen = !readOnly || helperSeesVault({
+    helperId: state.activeSpId,
+    visits: state.visits,
+    clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
+    visitWindowLock: currentVisitLock(),
+  });
+  const codesLocked = readOnly && !windowOpen && (draft.category === 'apartment_access' || draft.category === 'wifi');
   const unsavedPhoto = !readOnly && noteHasUnsavedPhotos(isNew, draft.images);
 
   useEffect(() => {
@@ -317,7 +324,11 @@ export function KnowledgeItem() {
           {state.persona === 'provider' ? (
             <>
               <TranslatedText text={draft.title} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} as="h2" />
-              <TranslatedText text={draft.body} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} />
+              {codesLocked ? (
+                <p className="muted" style={{ margin: 0 }}>Codes open 30 minutes before a visit.</p>
+              ) : (
+                <TranslatedText text={draft.body} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} />
+              )}
             </>
           ) : itemBody(draft)}
           <div className="cluster">

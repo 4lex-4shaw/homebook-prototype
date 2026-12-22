@@ -369,7 +369,7 @@ export function BackupPage() {
       </section>
       {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Transfer this home</h2>
-        <p className="muted">They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here.</p>
+        <p className="muted">A co-owner can start this transfer. They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here.</p>
         {outgoing.map((offer) => (
           <div key={offer.id} className="notice">
             <p style={{ margin: 0 }}>Waiting for {offer.email} to accept. This home is still yours.</p>
@@ -451,7 +451,7 @@ export function BackupPage() {
       </section> : null}
       {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
-        <p className="muted">Removes the server copy and this phone’s copy. The demo is left alone.</p>
+        <p className="muted">A co-owner can delete this home. This removes the server copy and this phone’s copy. The demo is left alone.</p>
         {error ? <p className="notice">{error}</p> : null}
         {confirm ? (
           <div className="cluster">

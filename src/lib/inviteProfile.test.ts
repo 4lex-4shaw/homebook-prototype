@@ -37,7 +37,7 @@ describe('invited profiles', () => {
       phone: '917-555-0100',
       email: 'jordan@hale.test',
       serviceArea: 'Chelsea',
-      notes: 'Has a key',
+      notes: '',
       invitedBy: 'Riverside',
     });
     const opened = stateFromInvite(profile);

@@ -821,6 +821,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [markupSrc, setMarkupSrc] = useState('');
+  const [houseRuleFor, setHouseRuleFor] = useState('');
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
   const provider = spId ? providerById(spId) : undefined;
@@ -929,14 +930,30 @@ export function ThreadView({ threadId }: { threadId: string }) {
                     type="button"
                     className="btn btn-small btn-ghost"
                     data-testid="save-house-rule"
-                    onClick={() => {
-                      const id = saveAsHouseRule(message.id);
-                      toast(id ? 'Saved as a house rule.' : 'Already saved.');
-                    }}
+                    onClick={() => setHouseRuleFor(message.id)}
                   >
                     Save as House Rule
                   </button>
                 ) : null}
+              {houseRuleFor === message.id ? (
+                <div className="cluster" data-testid="house-rule-audience">
+                  <button type="button" className="btn btn-small" onClick={() => {
+                    const id = saveAsHouseRule(message.id, 'thread');
+                    setHouseRuleFor('');
+                    toast(id ? `Saved for ${provider.name} only.` : 'Already saved.');
+                  }}>Only {provider.name.split(' ')[0]}</button>
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => {
+                    const id = saveAsHouseRule(message.id, 'all');
+                    setHouseRuleFor('');
+                    toast(id ? 'Saved for every provider.' : 'Already saved.');
+                  }}>Every provider</button>
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => {
+                    const id = saveAsHouseRule(message.id, 'only_me');
+                    setHouseRuleFor('');
+                    toast(id ? 'Saved for only you.' : 'Already saved.');
+                  }}>Only me</button>
+                </div>
+              ) : null}
               </div>
               <ProposalCard message={message} />
               {message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}

@@ -47,7 +47,7 @@ export function cleanerInvite(provider: Provider, inviter: { name: string; addre
     website: provider.website ?? '',
     serviceArea: provider.serviceArea ?? '',
     preferredContact: provider.preferredContact ?? 'text',
-    notes: provider.notes || provider.bio || '',
+    notes: '',
     homeName: provider.company || provider.name,
     address: provider.serviceArea || '',
     invitedBy: inviter.name.trim() || 'A Homebook home',

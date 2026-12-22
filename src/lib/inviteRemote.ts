@@ -330,6 +330,17 @@ export async function removeLiveCoOwner(userId: string): Promise<void> {
   if (removed.error) throw new Error(removed.error.message);
 }
 
+export async function leaveLiveCoOwner(): Promise<void> {
+  const homeId = await signedInHomeId();
+  const left = await supabase.rpc('leave_co_owner', { p_home_id: homeId });
+  if (left.error) throw new Error(left.error.message);
+}
+
+export async function sessionUserId(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? '';
+}
+
 export async function listLiveHelperInvites(): Promise<HelperInviteRow[]> {
   const homeId = await signedInHomeId();
   const listed = await supabase.rpc('list_helper_invites', { p_home_id: homeId });
