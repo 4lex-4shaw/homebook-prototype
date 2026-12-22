@@ -281,7 +281,11 @@ export function BookPage() {
                   type="button"
                   key={slot.start}
                   className={`slot slot-${described.state}`}
-                  onClick={() => setPicked(slot)}
+                  disabled={described.state === 'past'}
+                  onClick={() => {
+                    if (described.state === 'past') return;
+                    setPicked(slot);
+                  }}
                 >
                   <div>{formatTime(slot.start)}</div>
                   <div className="faint">
@@ -307,7 +311,7 @@ export function BookPage() {
       ) : null}
       {booked ? (
         <div className="card stack">
-          <h2 style={{ margin: 0 }}>You’re booked</h2>
+          <h2 style={{ margin: 0 }}>{booked.status === 'awaiting' ? 'Waiting for them to confirm' : 'You’re booked'}</h2>
           <p>{formatRange(booked.start, booked.end)} with {provider.name}.</p>
           <div className="cluster">
             <Link className="btn" to={`/visits/${booked.id}`}>

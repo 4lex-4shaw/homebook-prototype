@@ -14,6 +14,7 @@ import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposa
 import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { overlapProblem, travelProblem } from './schedule';
 import { formatRange, uid } from './time';
+import { saveHouseIssue, saveKbProposal, savePayRecord, saveProviderVisit, saveReimbursement } from './providerRemote';
 import type {
   AppNotification,
   Appointment,
@@ -468,6 +469,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             result = { ok: false, reason: problem };
             return current;
           }
+          if (+new Date(input.end) < Date.now() || +new Date(input.start) < Date.now()) {
+            result = { ok: false, reason: 'That time has already passed.' };
+            return current;
+          }
           const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
           result = { ok: true, visitId: visit.id };
           return {
@@ -719,6 +724,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             visit.id === visitId && visit.status === 'scheduled' ? { ...visit, status: 'completed' } : visit,
           ),
         }));
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       saveFeedback: (visitId, feedback) => {
         update((current) => {
@@ -763,6 +770,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       setPaymentStatus: (visitId, status) => {
         update((current) => {
@@ -784,6 +793,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             notifications,
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       sendPacket: (input) => {
         const id = uid('packet');
@@ -864,6 +875,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        const proposal = ref.current.kbProposals.find((row) => row.id === id);
+        if (proposal) void saveKbProposal(proposal).catch(() => undefined);
         return { ok: true, id };
       },
       reviseKbNote: (id, input) => {
@@ -1053,6 +1066,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       checkOutVisit: (visitId) => {
         update((current) => {
@@ -1064,18 +1079,24 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             visits: current.visits.map((row) => (row.id === visitId ? checkOutVisit(row) : row)),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       toggleVisitTask: (visitId, taskId, leave) => {
         update((current) => ({
           ...current,
           visits: current.visits.map((row) => (row.id === visitId ? toggleVisitTask(row, taskId, leave) : row)),
         }));
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       addVisitProof: (visitId, proof) => {
         update((current) => ({
           ...current,
           visits: current.visits.map((row) => (row.id === visitId ? addVisitProof(row, proof) : row)),
         }));
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       flagHouseIssue: (input) => {
         if (ref.current.persona !== 'provider' || !ref.current.activeSpId) return null;
@@ -1090,6 +1111,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             href: '/',
           }),
         }));
+        void saveHouseIssue(issue).catch(() => undefined);
         return issue;
       },
       setHouseIssueStatus: (issueId, status) => {
@@ -1098,6 +1120,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ...current,
           issues: (current.issues ?? []).map((row) => (row.id === issueId ? setIssueStatus(row, status) : row)),
         }));
+        const issue = (ref.current.issues ?? []).find((row) => row.id === issueId);
+        if (issue) void saveHouseIssue(issue).catch(() => undefined);
       },
       submitReimbursement: (input) => {
         if (!helperCanSubmitPay(ref.current.persona, ref.current.activeSpId, ref.current.activeSpId)) return null;
@@ -1122,6 +1146,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             href: '/people',
           }),
         }));
+        void saveReimbursement(row).catch(() => undefined);
         return row;
       },
       reviewReimbursement: (id, action) => {
@@ -1130,6 +1155,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ...current,
           reimbursements: (current.reimbursements ?? []).map((row) => (row.id === id ? reviewReimbursement(row, action) : row)),
         }));
+        const row = (ref.current.reimbursements ?? []).find((item) => item.id === id);
+        if (row) void saveReimbursement(row).catch(() => undefined);
       },
       recordPayHandoff: (input) => {
         update((current) => ({
@@ -1149,6 +1176,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             ...(current.payRecords ?? []),
           ],
         }));
+        const row = (ref.current.payRecords ?? [])[0];
+        if (row) void savePayRecord(row).catch(() => undefined);
       },
       markInvited: (spId) => {
         const at = new Date().toISOString();
