@@ -69,7 +69,7 @@ export async function createLiveMagicInvite(input: {
       role: input.role,
       language: input.language,
       contact: input.contact,
-      channel: input.contact.includes('@') ? 'email' : 'sms',
+      channel: input.contact.includes('@') ? 'email' : 'whatsapp',
     },
   });
   const payload = asRecord(result.data);
@@ -198,7 +198,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
       kind: 'co_owner',
       language: 'en',
       contact,
-      channel: contact.includes('@') ? 'email' : 'sms',
+      channel: contact.includes('@') ? 'email' : 'whatsapp',
     },
   });
   const payload = asRecord(result.data);

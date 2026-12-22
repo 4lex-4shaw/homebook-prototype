@@ -1,3 +1,7 @@
+export function whatsappInviteNotice(phone: string): string {
+  return `Invite ready — tap WhatsApp below to send it to ${phone.trim()}.`;
+}
+
 export function smsInviteNotice(input: { texted?: boolean; smsError?: string; phone: string }): string {
   const phone = input.phone.trim();
   if (input.texted) return `Text sent to ${phone}`;

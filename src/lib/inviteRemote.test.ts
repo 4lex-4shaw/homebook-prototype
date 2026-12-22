@@ -76,9 +76,9 @@ describe('live magic invites', () => {
     expect(findMagicInvite('tok-email')?.contact).toBe('maria@example.com');
   });
 
-  it('invokes magic-invite for an SMS helper and keeps the signed token', async () => {
+  it('invokes magic-invite for a WhatsApp helper and keeps the signed token', async () => {
     invoke.mockResolvedValue({
-      data: { ok: true, token: 'tok-sms', url: 'https://example.test/#/invite/tok-sms', emailed: false, channel: 'sms', texted: true, sms_sid: 'SM123' },
+      data: { ok: true, token: 'tok-wa', url: 'https://example.test/#/invite/tok-wa', emailed: false, channel: 'whatsapp', texted: false },
       error: null,
     });
     const result = await createLiveMagicInvite({
@@ -90,12 +90,11 @@ describe('live magic invites', () => {
       contact: '9175550100',
     });
     expect(invoke).toHaveBeenCalledWith('magic-invite', expect.objectContaining({
-      body: expect.objectContaining({ contact: '9175550100', channel: 'sms', homeName: 'Chelsea apartment' }),
+      body: expect.objectContaining({ contact: '9175550100', channel: 'whatsapp', homeName: 'Chelsea apartment' }),
     }));
     expect(result.emailed).toBe(false);
-    expect(result.texted).toBe(true);
-    expect(result.smsSid).toBe('SM123');
-    expect(result.invite.token).toBe('tok-sms');
+    expect(result.texted).toBe(false);
+    expect(result.invite.token).toBe('tok-wa');
   });
 
   it('opens a live invite from another device through open_magic_invite', async () => {
@@ -158,15 +157,15 @@ describe('live magic invites', () => {
     });
   });
 
-  it('sends a co-owner SMS through magic-invite so Twilio can text the phone', async () => {
+  it('sends a co-owner WhatsApp invite through magic-invite without asking for an automatic text', async () => {
     invoke.mockResolvedValue({
       data: {
         ok: true,
         emailed: false,
-        texted: true,
-        sms_sid: 'SM-co',
-        token: 'co-sms',
-        url: 'https://example.test/#/invite/co-sms',
+        texted: false,
+        token: 'co-wa',
+        url: 'https://example.test/#/invite/co-wa',
+        channel: 'whatsapp',
       },
       error: null,
     });
@@ -182,13 +181,12 @@ describe('live magic invites', () => {
         kind: 'co_owner',
         language: 'en',
         contact: '5083082958',
-        channel: 'sms',
+        channel: 'whatsapp',
       },
     });
     expect(result).toMatchObject({
-      token: 'co-sms',
-      texted: true,
-      smsSid: 'SM-co',
+      token: 'co-wa',
+      texted: false,
       smsError: '',
     });
   });

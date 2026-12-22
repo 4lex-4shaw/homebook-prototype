@@ -1,4 +1,4 @@
-export type InviteChannel = 'email' | 'sms';
+export type InviteChannel = 'email' | 'whatsapp';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -30,5 +30,5 @@ export function inviteContactProblem(channel: InviteChannel, value: string): str
 }
 
 export function inviteChannelFor(contact: string): InviteChannel {
-  return contact.includes('@') ? 'email' : 'sms';
+  return contact.includes('@') ? 'email' : 'whatsapp';
 }

@@ -32,10 +32,10 @@ export function InviteContactField({
           role="radio"
           aria-checked={!email}
           className={`chip-button${!email ? ' chip-on' : ''}`}
-          data-testid="invite-channel-sms"
-          onClick={() => onChannel('sms')}
+          data-testid="invite-channel-whatsapp"
+          onClick={() => onChannel('whatsapp')}
         >
-          SMS
+          WhatsApp
         </button>
       </div>
       <label className="field">

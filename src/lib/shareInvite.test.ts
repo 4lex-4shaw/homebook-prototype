@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { shareInvite, smsHref } from './shareInvite';
+import { shareInvite, smsHref, whatsappDigits, whatsappHref } from './shareInvite';
 
 describe('invite share links', () => {
   afterEach(() => {
@@ -12,6 +12,14 @@ describe('invite share links', () => {
     expect(smsHref('917-555-0100', 'Open Homebook', true)).toBe('sms:9175550100&body=Open%20Homebook');
     expect(smsHref('(917) 555-0100', 'Open Homebook', false)).toBe('sms:9175550100?body=Open%20Homebook');
     expect(smsHref('917-555-0100', 'Open Homebook', true)).not.toContain('?&body=');
+  });
+
+  it('opens WhatsApp with E.164 digits and no leading plus', () => {
+    expect(whatsappDigits('9175550199')).toBe('19175550199');
+    expect(whatsappDigits('(917) 555-0199')).toBe('19175550199');
+    expect(whatsappDigits('+1 917 555 0199')).toBe('19175550199');
+    expect(whatsappDigits('+44 7700 900123')).toBe('447700900123');
+    expect(whatsappHref('9175550199', 'Open Homebook')).toBe('https://wa.me/19175550199?text=Open%20Homebook');
   });
 
   it('copies the invite text when the share sheet is unavailable', async () => {
@@ -34,6 +42,6 @@ describe('invite share links', () => {
     expect(sheet).toContain('InviteSmsNotice');
     expect(remote).toContain("functions.invoke('magic-invite'");
     expect(remote).toContain("rpc('open_magic_invite'");
-    expect(remote).toContain("channel: input.contact.includes('@') ? 'email' : 'sms'");
+    expect(remote).toContain("channel: input.contact.includes('@') ? 'email' : 'whatsapp'");
   });
 });

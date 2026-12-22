@@ -47,7 +47,7 @@ describe('magic invite token flow', () => {
   it('builds an open invite and rejects a short contact', () => {
     expect(inviteProblem({ name: 'M', role: 'cleaner', language: 'es', contact: 'maria@example.com', channel: 'email' })).toBe('Add their name.');
     expect(inviteProblem({ name: 'Maria Alvarez', role: 'cleaner', language: 'es', contact: '9175550100', channel: 'email' })).toBe('Enter an email address, not a phone number.');
-    expect(inviteProblem({ name: 'Maria Alvarez', role: 'cleaner', language: 'es', contact: 'maria@example.com', channel: 'sms' })).toBe('Enter a phone number, not an email.');
+    expect(inviteProblem({ name: 'Maria Alvarez', role: 'cleaner', language: 'es', contact: 'maria@example.com', channel: 'whatsapp' })).toBe('Enter a phone number, not an email.');
     const invite = makeMagicInvite({
       homeName: 'Chelsea apartment',
       address: '412 West 22nd Street',

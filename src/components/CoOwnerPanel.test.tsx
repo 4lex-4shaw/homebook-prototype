@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../lib/householdContext', () => ({
+  useHousehold: () => ({ name: 'Chelsea apartment', demo: true }),
+}));
+
+vi.mock('../lib/inviteRemote', () => ({
+  inviteLiveCoOwner: vi.fn(),
+  listLiveCoOwnerInvites: vi.fn(async () => []),
+  revokeLiveCoOwnerInvite: vi.fn(),
+}));
+
+import { CoOwnerPanel } from './CoOwnerPanel';
+import { whatsappInviteNotice } from '../lib/inviteSms';
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
+  };
+}
+
+describe('CoOwnerPanel', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('offers Email and WhatsApp on the co-owner invite form', () => {
+    const html = renderToStaticMarkup(createElement(CoOwnerPanel, { demo: true }));
+    expect(html).toContain('data-testid="co-owner-panel"');
+    expect(html).toContain('data-testid="invite-channel-email"');
+    expect(html).toContain('data-testid="invite-channel-whatsapp"');
+    expect(html).toContain('>WhatsApp<');
+    expect(html).not.toContain('>SMS<');
+    expect(html).toContain('Invite co-owner');
+  });
+
+  it('shows a calm WhatsApp confirmation instead of an automatic-text error', () => {
+    const panel = readFileSync(new URL('./CoOwnerPanel.tsx', import.meta.url), 'utf8');
+    expect(panel).toContain('whatsappInviteNotice');
+    expect(panel).toContain('InviteSmsNotice');
+    expect(panel).not.toContain('smsInviteNotice');
+    expect(panel).not.toContain("Couldn't text automatically");
+    expect(panel).not.toContain('live.texted');
+    expect(whatsappInviteNotice('5083082958')).toBe('Invite ready — tap WhatsApp below to send it to 5083082958.');
+  });
+});

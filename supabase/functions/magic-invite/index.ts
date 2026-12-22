@@ -3,7 +3,7 @@
 // instead of stopping after the invite_co_owner row write.
 // The service role key and SMS secrets stay in the function environment.
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
-import { deliverInviteSms, inviteEmailAddress, isCoOwnerInvite, isSmsInvite, magicInviteCall, readSmsEnv, type MagicInviteRequest } from './plan.ts';
+import { deliverInviteSms, inviteEmailAddress, isCoOwnerInvite, isSmsInvite, isWhatsAppInvite, magicInviteCall, readSmsEnv, type MagicInviteRequest } from './plan.ts';
 
 const REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
 
@@ -101,6 +101,18 @@ Deno.serve(async (req) => {
   const inviteUrl = `${REDIRECT}#/invite/${token}`;
   const contact = (body.contact ?? '').trim();
   const email = inviteEmailAddress(contact);
+  if (isWhatsAppInvite(body)) {
+    return json({
+      ok: true,
+      url: inviteUrl,
+      token,
+      expires_at: row.expires_at ?? '',
+      emailed: false,
+      emailError: '',
+      channel: 'whatsapp',
+      texted: false,
+    });
+  }
   let emailed = false;
   let emailError = '';
   if (email) {
@@ -135,7 +147,7 @@ Deno.serve(async (req) => {
     expires_at: row.expires_at ?? '',
     emailed,
     emailError,
-    channel: email ? 'email' : 'sms',
+    channel: email ? 'email' : isSmsInvite(body) ? 'sms' : 'whatsapp',
     texted,
     ...(smsProvider ? { sms_provider: smsProvider } : {}),
     ...(smsSid !== undefined ? { sms_sid: smsSid } : {}),

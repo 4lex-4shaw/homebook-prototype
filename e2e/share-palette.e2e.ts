@@ -9,12 +9,12 @@ async function openDemo(page: import('@playwright/test').Page) {
   await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
 }
 
-async function fillInvite(page: import('@playwright/test').Page, channel: 'email' | 'sms', contact: string) {
+async function fillInvite(page: import('@playwright/test').Page, channel: 'email' | 'whatsapp', contact: string) {
   await page.goto('/homebook-prototype/#/people?invite=1');
   const sheet = page.getByTestId('magic-invite-sheet');
   await expect(sheet).toBeVisible();
   await sheet.getByLabel('Name').fill('Riley Chen');
-  await sheet.getByTestId(channel === 'email' ? 'invite-channel-email' : 'invite-channel-sms').click();
+  await sheet.getByTestId(channel === 'email' ? 'invite-channel-email' : 'invite-channel-whatsapp').click();
   await sheet.getByRole('textbox', { name: channel === 'email' ? 'Email' : 'Phone' }).fill(contact);
   await sheet.getByRole('button', { name: 'Send invite' }).click();
 }
@@ -44,18 +44,18 @@ test('OS dark mode still renders the paper and teal palette', async ({ page }, t
   await expect(invite).toHaveCSS('background-color', 'rgb(15, 61, 76)');
 });
 
-test('invite modal Email and SMS toggle validates the matching contact', async ({ page }) => {
+test('invite modal Email and WhatsApp toggle validates the matching contact', async ({ page }) => {
   await openDemo(page);
   await page.goto('/homebook-prototype/#/people?invite=1');
   const sheet = page.getByTestId('magic-invite-sheet');
   await expect(sheet.getByTestId('invite-channel-email')).toBeVisible();
-  await expect(sheet.getByTestId('invite-channel-sms')).toBeVisible();
+  await expect(sheet.getByTestId('invite-channel-whatsapp')).toBeVisible();
   await expect(sheet.getByRole('textbox', { name: 'Email' })).toBeVisible();
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByRole('textbox', { name: 'Email' }).fill('9175550199');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(sheet.getByText('Enter an email address, not a phone number.')).toBeVisible();
-  await sheet.getByTestId('invite-channel-sms').click();
+  await sheet.getByTestId('invite-channel-whatsapp').click();
   await expect(sheet.getByRole('textbox', { name: 'Phone' })).toBeVisible();
   await sheet.getByRole('textbox', { name: 'Phone' }).fill('riley@example.com');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
@@ -90,22 +90,24 @@ test('email invite path offers mail and copy fallback', async ({ page }, testInf
   }
 });
 
-test('SMS invite path offers text, WhatsApp, and copy fallback', async ({ page }, testInfo) => {
+test('WhatsApp invite path offers WhatsApp, Messages, and copy fallback', async ({ page }, testInfo) => {
   await openDemo(page);
-  await fillInvite(page, 'sms', '9175550199');
-  await expect(page.getByTestId('invite-sms-ready')).toBeVisible();
-  const sms = page.getByTestId('share-sms');
-  await expect(sms).toBeVisible();
-  await expect(sms).toHaveText('Open in Messages');
-  await expect(page.getByTestId('share-whatsapp')).toBeVisible();
+  await fillInvite(page, 'whatsapp', '9175550199');
+  await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
+  const whatsapp = page.getByTestId('share-whatsapp');
+  await expect(whatsapp).toBeVisible();
+  await expect(whatsapp).toHaveText('WhatsApp');
+  await expect(page.getByTestId('share-sms')).toHaveText('Messages');
   await expect(page.getByTestId('share-copy')).toHaveText('Copy link');
-  const href = await sms.getAttribute('href');
-  expect(href).toMatch(/^sms:9175550199[?&]body=/);
-  expect(href).not.toContain('?&body=');
+  const href = await whatsapp.getAttribute('href');
+  expect(href).toMatch(/^https:\/\/wa\.me\/19175550199\?text=/);
+  const smsHref = await page.getByTestId('share-sms').getAttribute('href');
+  expect(smsHref).toMatch(/^sms:9175550199[?&]body=/);
+  expect(smsHref).not.toContain('?&body=');
   await page.getByTestId('share-copy').click();
   await expect(page.getByTestId('share-copy')).toHaveText('Copied!');
   if (testInfo.project.name.includes('iphone')) {
     mkdirSync(shotDir, { recursive: true });
-    await page.screenshot({ path: `${shotDir}/iphone-invite-sms.png` });
+    await page.screenshot({ path: `${shotDir}/iphone-invite-whatsapp.png` });
   }
 });
