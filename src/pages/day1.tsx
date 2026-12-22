@@ -129,8 +129,10 @@ export function ConfirmAppointmentPage() {
       </div>
       <div className="v3-bottom-cta flow08-cta">
         <button type="button" className="btn" onClick={() => navigate('/schedule')}>✓ Confirm Appointment</button>
-        <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
-        <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
+        <div className="flow08-split-actions">
+          <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
+          <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
+        </div>
       </div>
     </div>
   );

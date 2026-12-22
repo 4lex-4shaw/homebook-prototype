@@ -1162,9 +1162,8 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   gap: 8px;
 }
 .flow08-counter-fields, .flow08-slot-grid, .flow08-split-actions { grid-template-columns: 1fr 1fr; }
-.flow08-fee-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.flow08-fee-row-3 { display: flex; }
-.flow08-fee-row .hb-pill { justify-content: center; min-width: 64px; padding: 6px 12px; }
+.flow08-fee-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.flow08-fee-row .hb-pill { justify-content: center; width: 100%; padding-left: 6px; padding-right: 6px; }
 .flow08-person-name { color: #F7F6F1; font-size: 15px; }
 .flow08-bill-btn, .flow08-outline-btn, .flow08-soft-btn { width: 100%; min-height: 44px; border-radius: 12px; }
 .flow08-outline-btn { background: #fff; color: #111312; border: 1px solid #D5D1C5; }
