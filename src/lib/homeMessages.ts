@@ -47,7 +47,7 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
     const merged: Message = { ...message, pending: false, sendError: undefined };
     if (existing) {
       if (!merged.kind && existing.kind) merged.kind = existing.kind;
-      if (!merged.media && existing.media) merged.media = existing.media;
+      if ((!merged.media || !merged.media.photoSrc) && existing.media) merged.media = { ...existing.media, ...merged.media };
       if (!merged.card && existing.card) merged.card = existing.card;
       if (!merged.reactions?.length && existing.reactions?.length) merged.reactions = existing.reactions;
       if (!merged.savedAsKbItemId && existing.savedAsKbItemId) merged.savedAsKbItemId = existing.savedAsKbItemId;
@@ -213,6 +213,8 @@ async function publishOne(input: {
   spId: string;
   from: Message['from'];
   body: string;
+  kind?: Message['kind'];
+  media?: Message['media'];
 }): Promise<{ stored: boolean; block: ThreadBlock | null; detail: string }> {
   const { data } = await supabase.auth.getSession();
   const meta = readMeta();
@@ -228,6 +230,8 @@ async function publishOne(input: {
     p_role: input.from,
     p_body: input.body,
     p_home_id: meta.homeId,
+    p_kind: input.kind ?? null,
+    p_media: input.media ?? null,
   });
   if (!error) return { stored: true, block: null, detail: '' };
   return { stored: false, block: blockFromDatabaseError(error.message), detail: explainDatabaseError(error.message) };
@@ -417,6 +421,8 @@ export async function deliverUnsent(input: {
         spId: input.provider.id,
         from: message.from,
         body: message.body,
+        kind: message.kind,
+        media: message.media,
       });
       updates.push({
         id: message.id,
@@ -439,6 +445,8 @@ export async function deliverUnsent(input: {
       spId: input.provider.id,
       from: message.from,
       body: message.body,
+      kind: message.kind,
+      media: message.media,
     });
     updates.push({
       id: message.id,

@@ -221,19 +221,20 @@ export function KnowledgeItem() {
   });
   const codesLocked = readOnly && !windowOpen && (draft.category === 'apartment_access' || draft.category === 'wifi');
   const unsavedPhoto = !readOnly && noteHasUnsavedPhotos(isNew, draft.images);
+  const unsavedText = isNew && !readOnly && Boolean(draft.title.trim() || draft.body.trim());
 
   useEffect(() => {
-    if (!unsavedPhoto) return;
+    if (!unsavedPhoto && !unsavedText) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
-      event.returnValue = LEAVE_UNSAVED_PHOTO_COPY;
+      event.returnValue = unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?';
     };
     const onClick = (event: MouseEvent) => {
       const link = (event.target as HTMLElement | null)?.closest('a');
       if (!link) return;
       const href = link.getAttribute('href') ?? '';
       if (!href || href.startsWith('#/knowledge/new')) return;
-      if (!window.confirm(LEAVE_UNSAVED_PHOTO_COPY)) {
+      if (!window.confirm(unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?')) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -244,12 +245,25 @@ export function KnowledgeItem() {
       window.removeEventListener('beforeunload', onLeave);
       document.removeEventListener('click', onClick, true);
     };
-  }, [unsavedPhoto]);
+  }, [unsavedPhoto, unsavedText]);
 
+  const loadedUpdatedAt = useRef(existing?.updatedAt ?? existing?.createdAt ?? '');
   useEffect(() => {
     if (isNew) setDraft(blank());
-    else if (existing) setDraft(existing);
+    else if (existing) {
+      setDraft(existing);
+      loadedUpdatedAt.current = existing.updatedAt ?? existing.createdAt ?? '';
+    }
   }, [isNew, existing?.id]);
+
+  useEffect(() => {
+    if (isNew || !existing) return;
+    const remoteStamp = existing.updatedAt ?? existing.createdAt ?? '';
+    if (remoteStamp && loadedUpdatedAt.current && remoteStamp > loadedUpdatedAt.current) {
+      setDraft(existing);
+      loadedUpdatedAt.current = remoteStamp;
+    }
+  }, [existing, isNew]);
 
   if (!isNew && !existing) {
     return <PageHeader title="That note is gone" lede="It may have been deleted in this browser." />;
@@ -258,11 +272,18 @@ export function KnowledgeItem() {
   const info = effective(draft);
 
   const persistNote = async (images?: KbItem['images']) => {
-    const liveImages = images ?? (isNew ? draft.images : (existing?.images ?? draft.images));
+    const liveImages = images ?? draft.images;
     const nextDraft = { ...draft, images: liveImages };
     const prepared = prepareNoteSave(nextDraft);
     if (!prepared.ok) {
       toast(prepared.reason);
+      return false;
+    }
+    const remoteStamp = existing?.updatedAt ?? existing?.createdAt ?? '';
+    if (!isNew && remoteStamp && loadedUpdatedAt.current && remoteStamp > loadedUpdatedAt.current) {
+      setDraft(existing!);
+      loadedUpdatedAt.current = remoteStamp;
+      toast('This note changed on another device. Review the newer text, then save again.');
       return false;
     }
     const now = new Date().toISOString();
@@ -293,6 +314,7 @@ export function KnowledgeItem() {
     if (liveImages.length === 0) {
       void pushSharedHomeNow({ ...state, items: nextItems }).catch(() => undefined);
     }
+    loadedUpdatedAt.current = now;
     toast('Note saved');
     navigate(`/knowledge/${item.id}`);
     return true;
@@ -307,8 +329,8 @@ export function KnowledgeItem() {
           to: '/house',
           label: 'My home',
           onClick: (event) => {
-            if (!unsavedPhoto) return;
-            if (!window.confirm(LEAVE_UNSAVED_PHOTO_COPY)) event.preventDefault();
+            if (!unsavedPhoto && !unsavedText) return;
+            if (!window.confirm(unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?')) event.preventDefault();
           },
         }}
       />
@@ -419,7 +441,12 @@ export function KnowledgeItem() {
             }}
           />
           <div className="cluster">
-            <FormActions label="Save note" />
+            <FormActions
+              label="Save note"
+              onDone={() => {
+                void persistNote();
+              }}
+            />
             {!isNew ? (
               <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
                 Delete note

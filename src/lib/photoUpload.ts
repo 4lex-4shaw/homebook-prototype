@@ -84,6 +84,22 @@ export async function publishLocalSrc(src: string, folder = 'notes'): Promise<st
   return uploaded ?? src;
 }
 
+async function publishClip(mediaId: string): Promise<string> {
+  if (!mediaId || isStorageSrc(mediaId)) return mediaId;
+  const homeId = homeBackupId();
+  if (!homeId) return mediaId;
+  const cacheId = isMediaSrc(mediaId) ? mediaId.slice('media:'.length) : mediaId;
+  const blob = await loadCachedMedia(cacheId);
+  if (!blob) return mediaId;
+  const path = await uploadHomeMedia({
+    homeId,
+    path: `clips/${cacheId}`,
+    blob,
+    contentType: blob.type || 'video/mp4',
+  });
+  return storageSrc(path);
+}
+
 export async function removeStoredPhoto(src: string): Promise<void> {
   if (!isStorageSrc(src) || !homeBackupId()) return;
   await deleteHomeMedia(storageObjectPath(src));
@@ -168,7 +184,15 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
         photos.push(nextSrc === entry.src ? entry : { ...entry, src: nextSrc });
       }
     }
-    rooms.push(stampIfChanged({ ...room, photo: photo ?? room.photo, ...(photos ? { photos } : {}) }, changed, now));
+    let clip = room.clip;
+    if (clip?.mediaId) {
+      const uploaded = await publishClip(clip.mediaId);
+      if (uploaded && uploaded !== clip.mediaId) {
+        changed = true;
+        clip = { ...clip, mediaId: uploaded };
+      }
+    }
+    rooms.push(stampIfChanged({ ...room, photo: photo ?? room.photo, clip, ...(photos ? { photos } : {}) }, changed, now));
   }
 
   const emergency = [];
@@ -194,6 +218,31 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     });
   }
 
+  const voiceNotes = [];
+  for (const note of state.voiceNotes ?? []) {
+    if (!note.audioId || isStorageSrc(note.audioId) || !homeBackupId()) {
+      voiceNotes.push(note);
+      continue;
+    }
+    try {
+      const blob = await loadCachedMedia(note.audioId);
+      if (!blob) {
+        voiceNotes.push(note);
+        continue;
+      }
+      const path = await uploadHomeMedia({
+        homeId: homeBackupId()!,
+        path: `voice/${note.audioId}`,
+        blob,
+        contentType: note.mimeType || blob.type || 'audio/webm',
+      });
+      voiceNotes.push({ ...note, audioId: storageSrc(path) });
+    } catch {
+      failed = true;
+      voiceNotes.push(note);
+    }
+  }
+
   const next: State = {
     ...state,
     items,
@@ -203,6 +252,7 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     messages,
     rooms: state.rooms ? rooms : state.rooms,
     emergency: state.emergency ? emergency : state.emergency,
+    voiceNotes: state.voiceNotes ? voiceNotes : state.voiceNotes,
   };
   return { state: next, failed };
 }

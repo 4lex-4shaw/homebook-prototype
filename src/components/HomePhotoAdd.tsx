@@ -42,6 +42,28 @@ export function HomePhotoAdd({
 
   useEffect(() => () => revokePreviewUrl(previewRef.current), []);
 
+  useEffect(() => {
+    if (!pending) return;
+    const onLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = 'This photo is not saved. Leave without saving?';
+    };
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as HTMLElement | null)?.closest('a');
+      if (!link) return;
+      if (!window.confirm('This photo is not saved. Leave without saving?')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', onLeave);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onLeave);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [pending]);
+
   const clearPending = () => {
     revokePreviewUrl(previewRef.current);
     previewRef.current = '';
