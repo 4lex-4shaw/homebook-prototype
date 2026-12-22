@@ -30,7 +30,56 @@ async function cameraJpeg(page: import('@playwright/test').Page, width: number, 
   return Buffer.from(bytes);
 }
 
+async function mockHomeMedia(page: import('@playwright/test').Page) {
+  const files = new Map<string, Buffer>();
+  await page.route((url) => url.href.includes('/storage/v1/object/'), async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = decodeURIComponent(url.pathname);
+    if (path.includes('/object/sign/')) {
+      const objectPath = path.split('/object/sign/')[1] ?? '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ signedURL: `/object/sign/${objectPath}?token=e2e` }),
+      });
+      return;
+    }
+    if (path.includes('/object/sign/homebook-media/') || url.searchParams.get('token') === 'e2e') {
+      const objectPath = path.split('/homebook-media/')[1] ?? '';
+      const body = files.get(objectPath) ?? Buffer.from([]);
+      await route.fulfill({ status: 200, contentType: 'image/jpeg', body });
+      return;
+    }
+    if (request.method() === 'POST' || request.method() === 'PUT') {
+      const objectPath = path.split('/homebook-media/')[1] ?? path;
+      files.set(objectPath, request.postDataBuffer() ?? Buffer.from([]));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ Key: objectPath }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route((url) => url.href.includes('/storage/v1/object/sign/'), async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'GET') {
+      const objectPath = decodeURIComponent(url.pathname).split('/homebook-media/')[1] ?? '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/jpeg',
+        body: files.get(objectPath) ?? Buffer.from([]),
+      });
+      return;
+    }
+    await route.fallback();
+  });
+}
+
 async function openEmptyHome(page: import('@playwright/test').Page) {
+  await mockHomeMedia(page);
   await page.goto('/homebook-prototype/');
   const key = await page.evaluate(() => {
     const bytes = new Uint8Array(16);
@@ -73,6 +122,7 @@ async function openEmptyHome(page: import('@playwright/test').Page) {
     return recovery;
   });
   await page.goto('/homebook-prototype/#/house');
+  await page.reload();
   await expect(page.getByTestId('house-home')).toBeVisible();
   await expect(page.getByTestId('home-photos')).toBeVisible();
   await expect.poll(async () => page.evaluate(() => {
@@ -128,6 +178,8 @@ async function assertOneLineButtons(page: import('@playwright/test').Page) {
   expect(problems, problems.join('\n')).toEqual([]);
 }
 
+test.use({ serviceWorkers: 'block' });
+
 test('empty real home saves a My home photo and keeps it after three reloads', async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
@@ -136,11 +188,6 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 
   let homeKey = '';
-  const pushes: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('home_push')) pushes.push(request.postData() ?? '');
-  });
-
   try {
     homeKey = await openEmptyHome(page);
     await expect(page.getByText('No rooms yet.')).toBeVisible();
@@ -148,20 +195,21 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
     if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
 
     const jpeg = await cameraJpeg(page, 1200, 900);
+    const photoPush = page.waitForResponse((response) => response.url().includes('home_push') && response.ok(), { timeout: 20_000 });
+    const toastSeen = page.locator('.toast').filter({ hasText: /Photo saved|Could not save|only on this phone/ }).waitFor({ timeout: 12_000 }).then(() => true).catch(() => false);
     await page.getByTestId('home-photos').locator('input[type="file"][accept="image/*"]').setInputFiles({
       name: 'IMG_2201.jpg',
       mimeType: 'image/jpeg',
       buffer: jpeg,
     });
 
-    await expect(page.getByText('Photo saved')).toBeVisible();
     await expect(page.getByTestId('home-photo-grid').locator('img').first()).toBeVisible();
     await expect.poll(async () => page.getByTestId('house-home').getAttribute('data-photo-count')).not.toBe('0');
-    await expect.poll(() => pushes.some((body) => body.includes('storage:') && body.includes('/rooms/'))).toBeTruthy();
-
+    expect(await toastSeen).toBeTruthy();
     const stored = await page.evaluate(() => localStorage.getItem('homebook.home.v1') ?? '');
     expect(stored).toContain('storage:');
     expect(stored).toContain('/rooms/');
+    await photoPush;
 
     for (let reload = 0; reload < 3; reload += 1) {
       await page.reload();

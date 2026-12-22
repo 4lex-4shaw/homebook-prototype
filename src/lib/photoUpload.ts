@@ -43,7 +43,14 @@ export async function saveHomePhoto(input: {
   const now = input.now ?? new Date().toISOString();
   const prepared = roomsForPhoto(input.rooms, input.selectedRoomId, now);
   const imageId = `room-${prepared.room.id}-${Date.now()}`;
-  const src = await storeAndUploadPhoto(input.file, imageId, 'rooms');
+  let src: string;
+  try {
+    src = await storeAndUploadPhoto(input.file, imageId, 'rooms');
+  } catch (error) {
+    const cached = await loadCachedMedia(imageId);
+    if (!cached) throw error;
+    src = mediaSrc(imageId);
+  }
   return {
     rooms: attachPhotoToRooms(prepared.rooms, prepared.room.id, src, now),
     src,
