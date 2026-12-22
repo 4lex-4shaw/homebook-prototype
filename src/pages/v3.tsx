@@ -256,7 +256,7 @@ export function HouseholdPage() {
 
 export function HomeProfilePage() {
   const { state, replaceState, saveRooms } = useStore();
-  const { name, address, phone, setProfile } = useHousehold();
+  const { name, address, phone, setProfile, demo } = useHousehold();
   const profile = state.ownerProfile;
   const [nickname, setNickname] = useState(profile?.nickname || name);
   const [entry, setEntry] = useState(profile?.entryNote || '');
@@ -267,8 +267,9 @@ export function HomeProfilePage() {
       <div className="hb-card-forest">
         <div className="split">
           <span className="hb-pill" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>Property Photo</span>
+          <Link className="hb-pill" to="/photo" style={{ background: '#fff', color: '#0E3B23' }}>Change</Link>
         </div>
-        <strong>{address || 'Add the home address'}</strong>
+        <strong>{address || (demo ? '412 West 22nd Street, Apt 4B' : 'Add the home address')}</strong>
         <div className="muted">Shown to invited providers</div>
       </div>
       <HomePhotoAdd
@@ -529,7 +530,7 @@ export function CancelFeePage() {
 
 export function InvoicePage() {
   const { id = '' } = useParams();
-  const { state, replaceState } = useStore();
+  const { state } = useStore();
   const invoice = (state.invoices ?? []).find((row) => row.id === id);
   const provider = state.providers.find((row) => row.id === invoice?.spId);
   const [pay, setPay] = useState(false);
@@ -560,25 +561,25 @@ export function InvoicePage() {
         ))}
         <div className="split"><strong>Total Due</strong><strong style={{ color: '#165B33' }}>{money(total)}</strong></div>
       </div>
-      <button className="btn" type="button" onClick={() => setPay(true)}>Pay {money(total)} via Venmo</button>
+      <button className="btn" type="button" onClick={() => setPay(true)}>Pay {money(total)} via Venmo (@{invoice.venmo || provider.venmo})</button>
+      <button
+        className="btn btn-ghost"
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(invoice.zelle || provider.zelle);
+          setPay(true);
+        }}
+      >
+        Zelle · Copy {invoice.zelle || provider.zelle}
+      </button>
       {pay ? (
         <PayHandoff
-          handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash ?? '' }}
+          handles={{ venmo: invoice.venmo || provider.venmo, zelle: invoice.zelle || provider.zelle, appleCash: provider.appleCash ?? '' }}
           amount={total}
           memo={`Homebook ${invoice.id}`}
           spId={provider.id}
         />
       ) : null}
-      <button
-        className="btn btn-soft"
-        type="button"
-        onClick={() => replaceState({
-          ...state,
-          invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'paid', paidBy: 'Owner', paidMethod: 'venmo', updatedAt: new Date().toISOString() } : row),
-        })}
-      >
-        I Sent Payment
-      </button>
     </div>
   );
 }
@@ -785,7 +786,10 @@ export function SettingsHubExtras() {
         <Link to="/profile" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Language & Auto-Translate</span><span className="muted">English ›</span></Link>
         <Link to="/house/print" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Print / Export Homebook PDF</span><span>›</span></Link>
       </div>
-      <button type="button" className="btn" data-testid="settings-feedback" onClick={() => openAppFeedback()}>Feedback</button>
+      <button type="button" className="card split" data-testid="settings-feedback" onClick={() => openAppFeedback()}>
+        <div><strong>Send Feedback to Homebook</strong><div className="muted">Bug, voice idea, or screen context</div></div>
+        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Open</span>
+      </button>
       <Link className="card split" to={MY_HOME_PATH} data-testid="open-my-home" style={{ textDecoration: 'none', color: 'inherit' }}>
         <span>My home</span>
         <span>›</span>

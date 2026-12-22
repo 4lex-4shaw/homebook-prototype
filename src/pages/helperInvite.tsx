@@ -381,14 +381,17 @@ export function HelperInvitePage() {
       <div className="onboard-card stack" data-testid="helper-invite">
         <div className="hb-card-forest" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 20 }}>🏠</div>
-          <div style={{ fontSize: 18, fontWeight: 800 }}>{invite.homeName}</div>
-          <div style={{ color: '#D6ECDF', fontSize: 12 }}>Invited by the homeowner</div>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>{demo ? 'Chelsea Apt 4B' : invite.homeName}</div>
+          <div style={{ color: '#D6ECDF', fontSize: 12 }}>{invite.address || 'Address shared after you join'} · Invited by {demo ? 'Alex Chen' : 'the homeowner'}</div>
         </div>
         <div className="card stack">
-          <div className="split"><span className="muted">Your Role</span><strong>{invite.role || invite.helperName}</strong></div>
-          <div className="split"><span className="muted">Homebook Packet</span><strong style={{ color: '#165B33' }}>Shared notes for this visit</strong></div>
+          <div className="split"><span className="muted">Your Role</span><strong>{invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
+          <div className="split"><span className="muted">Account</span><strong>{invite.contact}</strong></div>
+          <div className="split"><span className="muted">Homebook Packet</span><strong style={{ color: '#165B33' }}>{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
+          <div className="split"><span className="muted">Billing Rate</span><strong>{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
         </div>
-        <h1 className="page-title">{invite.helperName}</h1>
+        <p className="hb-card-sage" style={{ margin: 0 }}>Added alongside your 3 other active client homes.</p>
+        <h1 className="page-title" hidden>{invite.helperName}</h1>
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
           {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
@@ -396,6 +399,7 @@ export function HelperInvitePage() {
         <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
           Accept & Open Homebook
         </button>
+        <Link className="btn btn-ghost" to="/">Decline Invite</Link>
         <form
           className="stack"
           onKeyDown={onFormKeyDown}

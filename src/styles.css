@@ -549,6 +549,8 @@ mark { background: #E6F3EC; color: inherit; padding: 0 2px; border-radius: 4px; 
 .app-feedback {
   position: fixed; z-index: 64;
   right: 12px;
+  left: 12px;
+  right: auto;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 22px);
   display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 8px;
   pointer-events: none; max-width: calc(100% - 24px);
@@ -977,5 +979,11 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 [hidden] { display: none !important; }
 [data-testid="live-visit"] .task-row { min-height: 28px; padding: 2px 8px; }
 [data-testid="live-visit"] .card { padding: 8px 10px; }
+[data-testid="live-visit"] { padding-bottom: 8px; }
+.main { padding-bottom: calc(var(--nav-h) + 92px); }
+.onboard { padding-bottom: 92px; }
+.btn, .hb-pill { white-space: nowrap; }
+[data-testid="check-out"] { margin-bottom: 64px; }
+.onboard .btn { margin-bottom: 8px; }
 .proposal-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 

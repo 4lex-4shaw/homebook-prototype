@@ -49,7 +49,7 @@ import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/hones
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
-import { cardLabel, REACTION_CHOICES } from '../lib/inboxRich';
+import { cardLabel } from '../lib/inboxRich';
 import { cacheMedia, mediaSrc } from '../lib/media';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { PhotoMarkup } from './PhotoMarkup';
@@ -876,7 +876,7 @@ function MessageBody({ text }: { text: string }) {
 }
 
 export function ThreadView({ threadId }: { threadId: string }) {
-  const { state, sendMessage, markDelivery, reactToMessage, saveAsHouseRule } = useStore();
+  const { state, sendMessage, markDelivery, saveAsHouseRule } = useStore();
   const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
@@ -902,15 +902,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const hint = state.persona === 'customer' ? detectInstruction(text) : { match: false, reasons: [] as string[] };
   const sendRich = (body: string, extra?: { kind?: Message['kind']; media?: Message['media']; card?: Message['card'] }) => {
     const message = sendMessage(thread?.id ?? threadId, body, extra);
-    if (!message) return;
+    if (!message) return null;
     if (demo) {
       toast('Saved in this inbox.');
-      return;
+      return message;
     }
     void deliverUnsent({ provider, messages: [message] }).then((result) => {
       markDelivery(result.updates);
       toast(result.notice || (result.updates.some((row) => !row.pending) ? 'Sent.' : 'Only on this device.'));
     });
+    return message;
   };
   return (
     <div className="stack-lg" data-testid="rich-thread">
@@ -977,18 +978,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   {status ? ` · ${status}` : ''}
                 </span>
               </div>
-              <div className="cluster reaction-row" data-testid="reaction-row">
-                {REACTION_CHOICES.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={`chip-button${message.reactions?.some((row) => row.emoji === emoji) ? ' chip-on' : ''}`}
-                    onClick={() => reactToMessage(message.id, emoji)}
-                    aria-label={`React ${emoji}`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
+              {saved ? <div className="faint">Also saved to Homebook</div> : null}
+              <div className="cluster reaction-row" data-testid="reaction-row" hidden>
                 {saved ? (
                   <Link to={`/knowledge/${saved.id}`} className="chip">
                     House · {saved.title}
@@ -1068,9 +1059,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
             toast(problem);
             return;
           }
-          sendRich(text);
-          if (alsoBook && state.persona === 'customer') {
-            saveAsHouseRule(state.messages[state.messages.length - 1]?.id ?? '', 'all');
+          const sent = sendRich(text);
+          if (alsoBook && state.persona === 'customer' && sent) {
+            saveAsHouseRule(sent.id, 'all');
           }
           setText('');
         }}
@@ -1089,10 +1080,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
-        <label className="hb-card-sage split">
-          <span>Also add to Homebook ({provider.name.split(' ')[0]})</span>
-          <input type="checkbox" checked={alsoBook} onChange={(event) => setAlsoBook(event.target.checked)} />
-        </label>
+        <div className="hb-card-sage split">
+          <span>Also add to Homebook ({kindLabel(provider.kind)})</span>
+          <button type="button" role="switch" aria-checked={alsoBook} aria-label={`Also add to Homebook (${kindLabel(provider.kind)})`} className={`hb-toggle${alsoBook ? '' : ' off'}`} onClick={() => setAlsoBook(!alsoBook)} />
+        </div>
         <div className="cluster composer-tools">
           <label className="btn btn-ghost">
             Photo

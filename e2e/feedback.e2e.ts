@@ -109,7 +109,7 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
     expect(overlap).toBe(false);
   }
   if (testInfo.project.name.includes('iphone')) {
-    const settingsLines = await settingsFeedback.evaluate((button) => {
+    const settingsLines = await settingsFeedback.getByText('Open').evaluate((button) => {
       const range = document.createRange();
       range.selectNodeContents(button);
       const tops = [...range.getClientRects()]

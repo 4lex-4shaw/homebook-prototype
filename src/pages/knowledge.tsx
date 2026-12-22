@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, itemBody, type PhotoEditorHandle } from '../components/blocks';
 import { VisibleToSelector } from '../components/VisibleToSelector';
-import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { onFormKeyDown } from '../components/FormActions';
 import { contributedByLine } from '../components/KbSuggestions';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Modal, PageHeader, useToast } from '../components/ui';
@@ -473,19 +473,11 @@ export function KnowledgeItem() {
               if (!isNew && !saveItem(next)) toast(STORAGE_FULL_COPY);
             }}
           />
-          <div className="cluster">
-            <FormActions
-              label="Save note"
-              onDone={() => {
-                void persistNote();
-              }}
-            />
-            {!isNew ? (
-              <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
-                Delete note
-              </button>
-            ) : null}
-          </div>
+          {!isNew ? (
+            <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
+              Delete note
+            </button>
+          ) : null}
         </form>
       )}
       <section className="stack">

@@ -29,6 +29,44 @@ import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, t
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 
+export function AddHomePage() {
+  const { tryDemo, startHome, mode } = useHousehold();
+  const navigate = useNavigate();
+  const [nickname, setNickname] = useState('Chelsea Apt 4B');
+  const [address, setAddress] = useState('412 W 22nd St');
+  const create = () => {
+    if (mode !== 'home') tryDemo();
+    else startHome({ name: nickname.trim() || 'Home', address: address.trim() });
+    navigate('/');
+  };
+  return (
+    <div className="onboard">
+      <div className="onboard-card stack" data-testid="add-home">
+        <p className="kicker">← Back</p>
+        <h1 className="page-title">Add your home</h1>
+        <p className="lede">Step 3 of 3 · Pre-loads nested sections</p>
+        <button type="button" className="card" style={{ borderStyle: 'dashed', textAlign: 'center' }}>Add Home Photo (Optional)</button>
+        <label className="field">
+          <span className="field-label">Home Nickname & Address</span>
+          <input value={`${nickname} · ${address}`} onChange={(event) => {
+            const [nextName, ...rest] = event.target.value.split('·');
+            setNickname(nextName.trim());
+            setAddress(rest.join('·').trim());
+          }} />
+        </label>
+        <p className="field-label">Nested Starter Categories</p>
+        <div className="cluster">
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Entry & Access</span>
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Cleaning & Rooms</span>
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Pets & Family</span>
+          <span className="hb-pill">Tutoring / Study</span>
+        </div>
+        <button type="button" className="btn" onClick={create}>Create {nickname || 'home'}</button>
+      </div>
+    </div>
+  );
+}
+
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();

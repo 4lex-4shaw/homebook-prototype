@@ -28,6 +28,10 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [ready.checkedInAt, ready.checkedOutAt]);
+  useEffect(() => {
+    if (!mine || !ready.checkedInAt || ready.checkedOutAt) return;
+    document.querySelector('[data-testid="check-out"]')?.scrollIntoView({ block: 'center' });
+  }, [mine, ready.checkedInAt, ready.checkedOutAt]);
   if (!mine && !visit.checkedInAt && visit.status !== 'scheduled') return null;
   const oneTime = (state.oneTimeNotes ?? []).find((note) => note.visitId === visit.id && !note.readAt);
   const provider = state.providers.find((row) => row.id === visit.spId);

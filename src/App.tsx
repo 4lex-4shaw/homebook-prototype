@@ -16,6 +16,7 @@ import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { AddHomePage } from './pages/welcome';
 import {
   HomeProfilePage,
   HouseholdPage,
@@ -190,6 +191,7 @@ function AppRoutes() {
             <Route path="/i/:token" element={<ShortInviteRedirect />} />
             <Route path="/invite" element={<PendingInviteRedirect />} />
             <Route path="/scan" element={<ScanInvitePage />} />
+            <Route path="/add-home" element={<AddHomePage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
@@ -230,6 +232,7 @@ function AppRoutes() {
           <Route path="/set-password" element={<SetPasswordPage />} />
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+          <Route path="/add-home" element={<AddHomePage />} />
           <Route path="/invite/:token" element={<HelperInvitePage />} />
           <Route path="/i/:token" element={<ShortInviteRedirect />} />
           <Route path="/invite" element={<PendingInviteRedirect />} />
