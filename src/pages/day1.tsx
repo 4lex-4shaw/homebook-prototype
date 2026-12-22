@@ -238,11 +238,11 @@ export function FeedbackPage() {
       <ScreenHeader title="Feedback to Homebook" sub="Help us improve the app" backTo="/settings" />
       <div className="feedback-chips">
         {chips.filter(([id]) => id !== 'other').map(([id, label]) => (
-          <button key={id} type="button" className={`hb-pill${type === id ? ' feedback-chip-on' : ' hb-pill-muted'}`} onClick={() => setType(id)}>{label}</button>
+          <button key={id} type="button" className={`feedback-chip${type === id ? ' on' : ''}`} onClick={() => setType(id)}>{label}</button>
         ))}
       </div>
       <div className="feedback-chips">
-        <button type="button" className={`hb-pill${type === 'other' ? ' feedback-chip-on' : ' hb-pill-muted'}`} onClick={() => setType('other')}>★ Praise</button>
+        <button type="button" className={`feedback-chip${type === 'other' ? ' on' : ''}`} onClick={() => setType('other')}>★ Praise</button>
       </div>
       <div className="card feedback-box">
         <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" />

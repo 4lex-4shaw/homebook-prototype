@@ -1126,6 +1126,40 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   white-space: nowrap;
 }
 .receipt-ocr { background: #165B33; color: #fff; }
+.receipt-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(34, 197, 94, 0.08), transparent 42%),
+    #111312;
+}
+.receipt-photo {
+  position: relative;
+  width: min(280px, 86vw);
+  background:
+    linear-gradient(180deg, #fffdf8 0%, #F7F6F1 100%);
+  color: #111312;
+  border: 2px solid #22C55E;
+  border-radius: 12px;
+  padding: 12px 12px 10px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  transform: rotate(-1.2deg);
+}
+.receipt-paper { display: grid; gap: 4px; }
+.receipt-photo-line, .receipt-photo-total {
+  display: flex;
+  justify-content: space-between;
+}
+.receipt-photo-total { font-weight: 800; margin-top: 2px; }
+.receipt-ocr-overlay {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+}
 .receipt-frame {
   margin: 18px 8px 8px;
   background: #F7F6F1;
@@ -1206,10 +1240,20 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .draft-receipt-copy { font-size: 12px; }
 .draft-scan { background: #165B33; color: #fff; text-decoration: none; }
 .draft-receipt-lines { display: grid; gap: 8px; }
-.draft-receipt-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; }
-.draft-receipt-thumb {
-  width: 28px; height: 28px; border-radius: 6px; background: #fff; display: grid; place-items: center;
+.draft-receipt-card {
+  background: #fff;
+  border: 1px solid #C6E2D1;
+  border-radius: 10px;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
 }
+.draft-receipt-row { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center; }
+.draft-receipt-thumb {
+  width: 36px; height: 44px; border-radius: 4px; background: #F7F6F1; border: 1px solid #E2DFD6;
+  display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #165B33;
+}
+.draft-receipt-items { display: grid; gap: 2px; font-size: 12px; color: #444A46; }
 .draft-subtotal { font-size: 18px; color: #165B33; }
 .draft-actions { grid-template-columns: 1fr 1.4fr; }
 .draft-actions .btn { width: 100%; }
@@ -1265,16 +1309,16 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   background: linear-gradient(180deg, #0E3B23 0%, #111312 100%);
   color: #F7F6F1;
   margin: -10px -16px -16px;
-  padding: 18px 14px 24px;
+  padding: 16px 12px 20px;
   min-height: calc(100dvh - 168px);
   display: grid;
   align-content: start;
   gap: 8px;
   border-radius: 0;
 }
-.lock-clock { text-align: center; padding: 6px 0 4px; }
-.lock-time { font-size: 42px; font-weight: 800; letter-spacing: -0.04em; }
-.lock-date { font-size: 13px; color: #C6E2D1; }
+.lock-clock { text-align: center; padding: 4px 0 2px; }
+.lock-time { font-size: 34px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.lock-date { font-size: 12px; color: #C6E2D1; margin-top: 4px; }
 .lock-note {
   background: rgba(247, 246, 241, 0.95);
   color: #111312;
@@ -1283,10 +1327,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   display: grid;
   gap: 2px;
 }
-.lock-badge { font-size: 10px; font-weight: 800; color: #165B33; }
-.lock-when { font-size: 10px; color: #6D7470; }
-.lock-note strong { font-size: 13px; }
-.lock-note p { margin: 0; font-size: 12px; color: #444A46; white-space: pre-line; }
+.lock-badge { font-size: 9px; font-weight: 800; color: #165B33; letter-spacing: 0.02em; }
+.lock-when { font-size: 9px; color: #6D7470; }
+.lock-note strong { font-size: 12px; font-weight: 800; }
+.lock-note p { margin: 0; font-size: 11px; color: #444A46; white-space: pre-line; line-height: 1.35; }
 .notify-digest strong { color: #0E3B23; }
 .notify-pill-on { background: #165B33; color: #fff; font-size: 11px; border: 0; }
 .notify-pill-off { background: #EFECE4; color: #444A46; font-size: 11px; border: 0; }
@@ -1319,7 +1363,22 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .provider-draft { flex-wrap: nowrap; align-items: center; }
 .provider-draft .hb-pill { flex: none; }
 .feedback-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.feedback-chips + .feedback-chips { margin-top: -4px; }
+.feedback-chips + .feedback-chips { margin-top: -2px; }
+.feedback-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 0;
+  background: #EFECE4;
+  color: #444A46;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.feedback-chip.on { background: #165B33; color: #fff; }
 .feedback-chip-on { background: #165B33; color: #fff; }
 .feedback-box { min-height: 120px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .feedback-box textarea {

@@ -496,12 +496,10 @@ export function ClockOutInvoicePage() {
 
 export function DraftInvoicePage() {
   const { state } = useStore();
-  const [params] = useSearchParams();
   const invoice = (state.invoices ?? [])[0];
   if (!invoice) return <PageHeader title="No draft invoice" />;
   const sessions = invoice.lines.filter((line) => line.kind === 'session');
   const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
-  const showReceipts = params.get('ingested') === '1';
   const sessionTotal = sessions.reduce((sum, line) => sum + line.amount, 0);
   return (
     <div className="v3-flow draft-invoice">
@@ -523,16 +521,25 @@ export function DraftInvoicePage() {
           </div>
           <Link to="/receipt-scan" className="hb-pill draft-scan">📷 Scan</Link>
         </div>
-        {showReceipts && receipts.length ? (
+        {receipts.length ? (
           <div className="draft-receipt-lines">
             {receipts.map((line) => (
-              <div key={line.id} className="draft-receipt-row">
-                <span className="draft-receipt-thumb" aria-hidden>🧾</span>
-                <div>
-                  <strong>Trader Joe’s Receipt</strong>
-                  <div className="muted">DISHWASHER PODS $8.99 · MICROFIBER CLOTHS $5.49 · TAX $1.28</div>
+              <div key={line.id} className="draft-receipt-card">
+                <div className="draft-receipt-row">
+                  <span className="draft-receipt-thumb" aria-hidden>
+                    <span>TJ</span>
+                  </span>
+                  <div>
+                    <strong>Trader Joe’s Receipt</strong>
+                    <div className="muted">Photo ✓ · 12/22/2026</div>
+                  </div>
+                  <strong className="hb-mono">{cash(line.amount)}</strong>
                 </div>
-                <strong className="hb-mono">{cash(line.amount)}</strong>
+                <div className="draft-receipt-items">
+                  <div className="split"><span>DISHWASHER PODS</span><span>$8.99</span></div>
+                  <div className="split"><span>MICROFIBER CLOTHS</span><span>$5.49</span></div>
+                  <div className="split"><span>TAX</span><span>$1.28</span></div>
+                </div>
               </div>
             ))}
           </div>
@@ -572,13 +579,17 @@ export function ReceiptScanPage() {
         <span className="hb-pill receipt-ocr">Receipt OCR Active</span>
         <span className="receipt-scan-link">Gallery</span>
       </div>
-      <div className="receipt-frame">
-        <div className="receipt-store">TRADER JOE'S #542</div>
-        <div className="receipt-when">12/22/2026 · 08:41 AM</div>
-        <div className="receipt-item"><span>DISHWASHER PODS</span><strong>$8.99</strong></div>
-        <div className="receipt-item"><span>MICROFIBER CLOTHS</span><strong>$5.49</strong></div>
-        <div className="receipt-tax"><span>TAX</span><span>$1.28</span></div>
-        <div className="receipt-total"><span>TOTAL DETECTED</span><span>$15.76</span></div>
+      <div className="receipt-stage">
+        <div className="receipt-photo" aria-label="Photographed Trader Joe's receipt">
+          <div className="receipt-paper">
+            <div className="receipt-store">TRADER JOE'S #542</div>
+            <div className="receipt-when">12/22/2026 · 08:41 AM</div>
+            <div className="receipt-item"><span>DISHWASHER PODS</span><strong>$8.99</strong></div>
+            <div className="receipt-item"><span>MICROFIBER CLOTHS</span><strong>$5.49</strong></div>
+            <div className="receipt-tax"><span>TAX</span><span>$1.28</span></div>
+            <div className="receipt-total"><span>TOTAL DETECTED</span><span>$15.76</span></div>
+          </div>
+        </div>
       </div>
       <div className="receipt-scan-foot">
         <p className="receipt-extracted">✓ Extracted $15.76 · Ready to add to Draft #HB-2048</p>
