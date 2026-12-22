@@ -9,6 +9,7 @@ import { useHousehold } from '../lib/householdContext';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { whatsappInviteNotice } from '../lib/inviteSms';
+import { resolveInviteSender } from '../lib/inviteSender';
 import { inviteProblem, inviteShareText, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { TRADES } from '../lib/types';
 
@@ -33,6 +34,7 @@ export function MagicInviteSheet({
   const [invite, setInvite] = useState<MagicInvite | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sender, setSender] = useState('I');
 
   const send = async () => {
     const problem = inviteProblem({ name, role, language, contact, channel });
@@ -76,7 +78,9 @@ export function MagicInviteSheet({
           line = whatsappInviteNotice(contact.trim());
         }
       }
+      const senderName = await resolveInviteSender({ demo });
       setInvite(next);
+      setSender(senderName);
       setNotice(line);
       onSent(next, line);
     } catch (caught) {
@@ -143,7 +147,7 @@ export function MagicInviteSheet({
             <ShareActions
               contact={invite.contact}
               subject="Homebook invite"
-              text={inviteShareText(invite)}
+              text={inviteShareText(sender)}
               url={inviteUrl(invite.token)}
             />
             <button type="button" className="btn btn-ghost" onClick={onClose}>Done</button>

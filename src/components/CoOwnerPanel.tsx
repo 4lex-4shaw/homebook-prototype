@@ -7,6 +7,7 @@ import { inviteLiveCoOwner, listLiveCoOwnerInvites, revokeLiveCoOwnerInvite } fr
 import type { InviteChannel } from '../lib/inviteContact';
 import { coOwnerInviteProblem, demoCoOwners, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { whatsappInviteNotice } from '../lib/inviteSms';
+import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl } from '../lib/magicInvite';
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
@@ -76,11 +77,11 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const finish = (url: string, noticeContact: string, line: string) => {
+          const finish = (url: string, noticeContact: string, line: string, sender: string) => {
             setShare({
               contact: noticeContact,
               url,
-              text: `${name.trim()}, ${homeName || 'this home'} invited you to share Homebook as a co-owner.`,
+              text: coOwnerInviteShareText(sender),
             });
             setNotice(line);
             setName('');
@@ -95,8 +96,11 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             setBusy(true);
             setError('');
             setRows([...demoCoOwners(), ...readCoOwners()]);
-            finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.');
-            setBusy(false);
+            void resolveInviteSender({ demo: true })
+              .then((sender) => {
+                finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.', sender);
+              })
+              .finally(() => setBusy(false));
             return;
           }
           const problem = coOwnerInviteProblem({ name, contact, channel });
@@ -119,7 +123,8 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
                     ? `Invite saved. Email did not send: ${live.emailError}`
                     : 'Invite saved. Copy the link or open Mail to send it.';
               await loadLiveInvites();
-              finish(live.url, inviteContact, line);
+              const sender = await resolveInviteSender({ demo: false });
+              finish(live.url, inviteContact, line, sender);
             })
             .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.'))
             .finally(() => setBusy(false));
