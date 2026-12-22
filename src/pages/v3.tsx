@@ -370,38 +370,38 @@ export function VisibilityPage() {
   const { demo } = useHousehold();
   const trades = ['cleaner', 'dog_walker', 'piano_teacher'] as const;
   const demoRows = [
-    ['Entry & Wi-Fi', 'Visit', 'Visit', 'Visit'],
-    ['House Rules', 'All', 'All', 'All'],
-    ['Kitchen & Laundry', 'Yes', '—', '—'],
-    ['Pets (Miso)', '—', 'Yes', '—'],
-    ['Kids & Piano', '—', '—', 'Yes'],
-    ['Emergency', 'All', 'All', 'All'],
+    ['🔑 Entry & Wi-Fi', '⏱ Visit', '⏱ Visit', '⏱ Visit'],
+    ['⚠️ House Rules', '✓ All', '✓ All', '✓ All'],
+    ['🧹 Kitchen & Laundry', '✓ Yes', '—', '—'],
+    ['🐕 Pets (Miso)', '—', '✓ Yes', '—'],
+    ['👦🏻 Kids & Piano', '—', '—', '✓ Yes'],
+    ['🚨 Emergency', '✓ All', '✓ All', '✓ All'],
   ];
   return (
     <div className="stack-lg visibility-matrix">
       <ScreenHeader title="Provider Visibility Matrix" sub="Permanent rules carry over to future SPs" backTo={MY_HOME_PATH} />
-      <div className="hb-card-sage">{demo ? 'Smart Default Gating: Notes tagged by trade automatically transfer to any new provider you invite in that trade.' : 'Notes tagged by trade automatically transfer to any new provider you invite in that trade.'}</div>
-      <div className="card stack">
-        <div className="split faint"><span>Category</span><span>Cleaner</span><span>Walker</span><span>Tutor</span></div>
+      <div className="hb-card-sage">{demo ? <><strong>Smart Default Gating:</strong> Notes tagged by trade automatically transfer to any new provider you invite in that trade.</> : 'Notes tagged by trade automatically transfer to any new provider you invite in that trade.'}</div>
+      <div className="card stack visibility-grid">
+        <div className="visibility-row visibility-head"><span>Category</span><span>Cleaner</span><span>Walker</span><span>Tutor</span></div>
         {demo ? demoRows.map((row) => (
-          <div key={row[0]} className="split">
+          <div key={row[0]} className="visibility-row">
             <strong>{row[0]}</strong>
             {row.slice(1).map((cell, index) => (
-              <span key={`${row[0]}-${index}`} style={{ color: cell === '—' ? '#B5B2A8' : '#165B33', fontWeight: 700 }}>{cell === '—' ? '—' : `✓ ${cell}`}</span>
+              <span key={`${row[0]}-${index}`} style={{ color: cell === '—' ? '#B5B2A8' : cell.includes('Visit') ? '#92400E' : '#165B33', fontWeight: 700 }}>{cell}</span>
             ))}
           </div>
         )) : CATEGORIES.map((category) => (
-          <div key={category.id} className="split">
+          <div key={category.id} className="visibility-row">
             <strong>{category.label}</strong>
             {trades.map((trade) => (
               <span key={trade} style={{ color: tradeSeesCategory(trade, category.id) ? '#165B33' : '#B5B2A8', fontWeight: 700 }}>
-                {tradeSeesCategory(trade, category.id) ? 'Yes' : '—'}
+                {tradeSeesCategory(trade, category.id) ? '✓ Yes' : '—'}
               </span>
             ))}
           </div>
         ))}
       </div>
-      <Link className="btn btn-soft" to="/packet/dog_walker">Preview Exact Packet as Dog Walker</Link>
+      <Link className="btn btn-soft" to="/packet/dog_walker">Preview Exact Packet as Dog Walker →</Link>
     </div>
   );
 }
@@ -844,12 +844,12 @@ export function RemoveProviderPage() {
       <ScreenHeader title={`Remove ${provider.name}?`} sub="Security & continuity summary" backTo={`/providers/${provider.id}/edit`} />
       <div className="card stack" style={{ borderColor: '#FCA5A5', background: '#FEF2F2' }}>
         <strong style={{ color: '#991B1B' }}>Immediate Access Revocation</strong>
-        <p style={{ margin: 0 }}>• Door codes, Wi-Fi & 9 Homebook notes vanish from Maria’s phone immediately.</p>
+        <p style={{ margin: 0 }}>• Door codes, Wi-Fi & 9 Homebook notes vanish from {provider.name.split(' ')[0]}’s phone immediately.</p>
         <p style={{ margin: 0 }}>• Upcoming visits cancelled (any open draft invoice remains settleable).</p>
       </div>
       <div className="hb-card-sage stack">
         <strong>What Stays Safe in Your Homebook</strong>
-        <p style={{ margin: 0 }}>✓ All 4 Cleaner Homebook notes stay ready for your next cleaner.</p>
+        <p style={{ margin: 0 }}>✓ All 4 {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))} Homebook notes stay ready for your next {tradeLabel(provider.trade ?? tradeFromKind(provider.kind)).toLowerCase()}.</p>
         <p style={{ margin: 0 }}>✓ Past invoices, receipts & chat thread stay archived (read-only).</p>
       </div>
       <div className="card split">
@@ -857,9 +857,9 @@ export function RemoveProviderPage() {
         <span className="hb-pill hb-pill-warn">Flagged</span>
       </div>
       <button className="btn btn-danger" type="button" onClick={() => { removeProvider(provider.id); navigate('/people'); }}>
-        Revoke Access & Remove Maria
+        Revoke Access & Remove {provider.name.split(' ')[0]}
       </button>
-      <Link className="btn btn-ghost" to={`/providers/${provider.id}`}>Keep Maria Active</Link>
+      <Link className="btn btn-ghost" to={`/providers/${provider.id}`}>Keep {provider.name.split(' ')[0]} Active</Link>
     </div>
   );
 }

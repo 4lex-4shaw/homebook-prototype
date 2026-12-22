@@ -89,6 +89,8 @@ export interface ProviderDraft {
   preferredContact: PreferredContact;
   notes: string;
   language?: string;
+  rate?: number;
+  photo?: string;
 }
 
 export function isListedProvider(provider: { removedAt?: string }): boolean {
@@ -148,7 +150,7 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       kind: kindForTrade(trade),
       service: tradeLabel(trade),
       bio: draft.notes.trim() || `${tradeLabel(trade)} for the apartment.`,
-      rate: 0,
+      rate: Number.isFinite(draft.rate) ? Number(draft.rate) : 0,
       durationMin: 60,
       venmo: '',
       zelle: draft.email.trim(),
@@ -165,6 +167,7 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       preferredContact: draft.preferredContact,
       notes: draft.notes.trim(),
       ...(draft.language ? { language: draft.language } : {}),
+      ...(draft.photo ? { photo: draft.photo } : {}),
     }),
   };
 }

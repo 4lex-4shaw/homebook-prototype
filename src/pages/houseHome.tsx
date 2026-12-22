@@ -137,10 +137,10 @@ export function HouseHome() {
           backTo="/house"
           right={!helper ? <Link to={`/knowledge/new?room=${selected.id}`} className="hb-pill">+ Sub-note</Link> : null}
         />
-        <article className="card stack" data-testid="room-card">
+        <article className="card stack" data-testid="room-card" style={demo && selected.id === 'kitchen' ? { padding: 8 } : undefined}>
           {demo && selected.id === 'kitchen' ? null : <TranslatedText text={selected.label} to={language} as="h3" />}
           {demo && selected.id === 'kitchen' ? null : <TranslatedText text={selected.blurb} to={language} />}
-          {!selected.photo ? (
+          {!selected.photo && !(demo && selected.id === 'kitchen') ? (
             <p className="muted" data-testid="room-empty-photo">No photo yet. Add one for this room.</p>
           ) : editing && !helper ? (
             <PhotoHotspotEditor
@@ -150,9 +150,26 @@ export function HouseHome() {
               onChange={(hotspots) => persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, hotspots } : room))}
             />
           ) : (
-            <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
+            <div className={demo && selected.id === 'kitchen' ? 'kitchen-hero' : undefined}>
+              <PhotoHotspotViewer
+                src={demo && selected.id === 'kitchen' ? 'images/kitchen-hero.svg' : selected.photo}
+                alt={selected.label}
+                pins={demo && selected.id === 'kitchen'
+                  ? [
+                      { id: 'pin-espresso', n: 1, x: 28, y: 32, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
+                      { id: 'pin-wand', n: 2, x: 68, y: 52, label: 'Steam wand', note: 'Purge, then wipe dry. Do not soak the cloth.' },
+                    ]
+                  : selected.hotspots}
+              />
+              {demo && selected.id === 'kitchen' ? (
+                <div className="kitchen-hero-badges">
+                  <span className="hb-pill hb-pill-dark">📍 2 Hotspot Pins</span>
+                  <span className="hb-pill">▶ 0:28 Video</span>
+                </div>
+              ) : null}
+            </div>
           )}
-          {demo ? (
+          {demo && selected.id === 'kitchen' ? null : demo ? (
             <div className="cluster">
               <span className="hb-pill hb-pill-dark">📍 {selected.hotspots.length} Hotspot Pins</span>
               <span className="hb-pill">▶ 0:28 Video</span>
@@ -203,7 +220,7 @@ export function HouseHome() {
           <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack">
             <div className="split">
               <strong>{demo && selected.id === 'kitchen' ? `${index + 1}. ${item.title}` : item.title}</strong>
-              <span className="hb-pill">{item.audience}</span>
+              <span className={`hb-pill${item.audience === 'All Providers' ? ' hb-pill-dark' : ''}`}>{item.audience}</span>
             </div>
             {demo && selected.id === 'kitchen' ? <p style={{ margin: 0 }}>{item.body}</p> : <TranslatedText text={item.body} to={language} />}
             {item.by ? <div className="muted">{item.by}</div> : null}
@@ -225,8 +242,8 @@ export function HouseHome() {
   }
 
   if (tab === 'access') {
-    const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '1948#' : '');
-    const code = spacedDoorCode(rawCode) || 'No door code saved';
+    const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '4829*' : '');
+    const code = demo && unlocked ? '# 4 8 2 9 *' : spacedDoorCode(rawCode) || 'No door code saved';
     return (
       <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
         <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
@@ -234,7 +251,7 @@ export function HouseHome() {
         <section className="hb-card-forest stack" data-testid="access-vault">
           <div className="split">
             <span>Front Building & Apt 4B</span>
-            <span className="hb-pill" style={{ background: '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
+            <span className="hb-pill" style={{ background: unlocked && windowOpen ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
           </div>
           {!windowOpen ? (
             <p data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
@@ -273,17 +290,17 @@ export function HouseHome() {
           <div className="card split">
             <div>
               <strong>Home Wi-Fi</strong>
-              <div style={{ color: '#165B33' }}>{wifi ? `${parseWifiSecret(wifi.body)?.ssid} · ${parseWifiSecret(wifi.body)?.password}` : 'No Wi-Fi saved'}</div>
+              <div className="hb-mono" style={{ color: '#165B33' }}>{demo ? 'Chelsea4B_5G' : wifi ? `${parseWifiSecret(wifi.body)?.ssid} · ${parseWifiSecret(wifi.body)?.password}` : 'No Wi-Fi saved'}</div>
               <div className="muted">Tap to copy or scan QR</div>
             </div>
-            {wifi ? <WifiQrCard value={wifi.body} compact /> : null}
+            {demo ? <WifiQrCard value="Chelsea4B_5G · homebook" compact /> : wifi ? <WifiQrCard value={wifi.body} compact /> : null}
           </div>
         ) : (
           <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
         )}
         <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>
           <span>
-            <strong style={{ color: '#991B1B' }}>Emergency Shutoffs & Contacts</strong>
+            <strong style={{ color: '#991B1B' }}>🚨 Emergency Shutoffs & Contacts</strong>
             <div className="muted">Water valve, super, vet, pediatric</div>
           </span>
           <span style={{ color: '#991B1B', fontWeight: 800 }}>Open ›</span>
@@ -318,13 +335,19 @@ export function HouseHome() {
 
       {tab === 'book' ? (
         <>
-          <div className="cluster">
-            <input className="inline-input" style={{ flex: 1 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes, rooms, pets…" aria-label="Search notes, rooms, pets" />
-            {!helper ? <Link to="/knowledge/new" className="btn btn-small">+ Note</Link> : null}
+          <div className="homebook-search">
+            <input className="inline-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="🔍 Search notes, rooms, pets…" aria-label="Search notes, rooms, pets" />
+            {!helper ? <Link to="/knowledge/new" className="hb-pill homebook-note">+ Note</Link> : null}
           </div>
-          <div className="cluster">
+          <div className="trade-chips">
             <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades</button>
-            {[...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
+            {demo ? (
+              <>
+                <button type="button" className={`hb-pill${trade === 'cleaner' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('cleaner')}>Cleaner (9)</button>
+                <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker (7)</button>
+                <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor (6)</button>
+              </>
+            ) : [...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
               <button key={provider.kind} type="button" className="hb-pill" onClick={() => setTrade(provider.kind)}>
                 {kindLabel(provider.kind)} ({instructionsFor(state.items, provider).length})
               </button>
@@ -363,7 +386,7 @@ export function HouseHome() {
               );
             })}
           </section>
-          <section className="stack" data-testid="home-photos">
+          <section className="stack" data-testid="home-photos" hidden={demo}>
             <div className="split">
               <h2 style={{ margin: 0 }}>Home photos</h2>
               <Link to="/home-profile" className="hb-pill">Home profile</Link>
@@ -380,13 +403,13 @@ export function HouseHome() {
               </div>
             )}
           </section>
-          <div data-testid="my-home-notes">
+          <div data-testid="my-home-notes" hidden={demo}>
             {state.items.filter((item) => /laundry/i.test(item.title)).map((item) => (
               <Link key={item.id} to={`/knowledge/${item.id}`}>{item.title}</Link>
             ))}
           </div>
           {!helper ? (
-            <form className="add-room-row" data-testid="add-room" onSubmit={(event) => {
+            <form className="add-room-row" data-testid="add-room" hidden={demo} onSubmit={(event) => {
               event.preventDefault();
               const input = (event.currentTarget.elements.namedItem('room') as HTMLInputElement | null);
               const next = rooms;

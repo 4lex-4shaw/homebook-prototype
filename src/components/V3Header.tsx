@@ -96,3 +96,10 @@ export function PhotoAvatar({
     </span>
   );
 }
+
+export const DEMO_PROVIDER_PHOTOS: Record<string, { emoji: string; tone: 'sage' | 'warn' | 'muted' | 'blue' }> = {
+  'sp-maria': { emoji: '👩🏽', tone: 'sage' },
+  'sp-jordan': { emoji: '🧑🏾', tone: 'warn' },
+  'sp-lena': { emoji: '👩🏼', tone: 'blue' },
+  'sp-sam': { emoji: '👨🏿', tone: 'muted' },
+};
