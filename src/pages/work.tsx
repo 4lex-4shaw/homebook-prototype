@@ -51,7 +51,7 @@ export function SpToday() {
   const [flagKind, setFlagKind] = useState<IssueKind | null>(null);
   if (!provider) return <PageHeader title="Pick a provider" />;
   const visits = state.visits
-    .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))
+    .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && visit.status !== 'completed' && !visit.checkedOutAt && sameDay(visit.start, day))
     .sort((a, b) => +new Date(a.start) - +new Date(b.start));
   const legs = dayLegs(visits, clients);
   const points = visits.flatMap((visit) => {

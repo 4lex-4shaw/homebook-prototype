@@ -1,0 +1,133 @@
+import { readMeta } from './householdCache';
+import { supabase } from './supabaseClient';
+import type { HouseIssue, KbProposal, PayRecord, Reimbursement, State, Visit } from './types';
+
+function homeId(): string {
+  return readMeta()?.homeId ?? '';
+}
+
+function liveHome(): boolean {
+  const meta = readMeta();
+  return Boolean(meta?.homeId) && meta?.role !== undefined;
+}
+
+export async function saveProviderVisit(visit: Visit): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('provider_visit_save', { p_home_id: homeId(), p_visit: visit });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveHouseIssue(issue: HouseIssue): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('house_issue_save', { p_home_id: homeId(), p_issue: issue });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveReimbursement(row: Reimbursement): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('reimbursement_save', { p_home_id: homeId(), p_row: row });
+  if (error) throw new Error(error.message);
+}
+
+export async function savePayRecord(row: PayRecord): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('pay_record_save', { p_home_id: homeId(), p_row: row });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveKbProposal(proposal: KbProposal): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('kb_proposal_save', { p_home_id: homeId(), p_proposal: proposal });
+  if (error) throw new Error(error.message);
+}
+
+export async function pullPhase4(): Promise<Record<string, unknown> | null> {
+  if (!liveHome()) return null;
+  const { data, error } = await supabase.rpc('phase4_pull', { p_home_id: homeId() });
+  if (error) throw new Error(error.message);
+  return data && typeof data === 'object' ? data as Record<string, unknown> : null;
+}
+
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+export function mergePhase4(state: State, remote: Record<string, unknown> | null): State {
+  if (!remote) return state;
+  const issues = Array.isArray(remote.issues) ? remote.issues : [];
+  const reimbursements = Array.isArray(remote.reimbursements) ? remote.reimbursements : [];
+  const pay = Array.isArray(remote.pay) ? remote.pay : [];
+  const proposals = Array.isArray(remote.proposals) ? remote.proposals : [];
+  const visitsLive = Array.isArray(remote.visits) ? remote.visits : [];
+  const nextIssues = issues.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.client_id) || text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      kind: (text(item.kind, 'issue') === 'restock' ? 'restock' : 'issue') as HouseIssue['kind'],
+      title: text(item.title, 'Issue'),
+      room: text(item.room),
+      urgency: (text(item.urgency, 'soon') as HouseIssue['urgency']),
+      status: (text(item.status, 'open') as HouseIssue['status']),
+      spId: text(item.sp_id),
+      visitId: text(item.visit_id) || undefined,
+      note: text(item.note),
+      createdAt: text(item.created_at, new Date().toISOString()),
+      updatedAt: text(item.updated_at) || undefined,
+    }];
+  });
+  const nextRei = reimbursements.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.client_id) || text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      spId: text(item.sp_id),
+      amount: Number(item.amount) || 0,
+      note: text(item.note),
+      status: text(item.status, 'submitted') as Reimbursement['status'],
+      createdAt: text(item.created_at, new Date().toISOString()),
+    }];
+  });
+  const nextPay = pay.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.client_id) || text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      spId: text(item.sp_id),
+      visitId: text(item.visit_id) || undefined,
+      amount: Number(item.amount) || 0,
+      memo: text(item.memo),
+      status: text(item.status, 'requested') as PayRecord['status'],
+      createdAt: text(item.created_at, new Date().toISOString()),
+    }];
+  });
+  const nextProposals = proposals.filter((row): row is KbProposal => Boolean(row && typeof row === 'object' && typeof (row as KbProposal).id === 'string'));
+  const visitPatch = new Map(visitsLive.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.visit_id);
+    return id ? [[id, item] as const] : [];
+  }));
+  return {
+    ...state,
+    issues: nextIssues.length ? nextIssues : state.issues,
+    reimbursements: nextRei.length ? nextRei : state.reimbursements,
+    payRecords: nextPay.length ? nextPay : state.payRecords,
+    kbProposals: nextProposals.length ? nextProposals : state.kbProposals,
+    visits: state.visits.map((visit) => {
+      const live = visitPatch.get(visit.id);
+      if (!live) return visit;
+      return {
+        ...visit,
+        checkedInAt: text(live.checked_in_at) || visit.checkedInAt,
+        checkedOutAt: text(live.checked_out_at) || visit.checkedOutAt,
+      };
+    }),
+  };
+}

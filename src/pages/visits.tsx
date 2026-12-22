@@ -206,6 +206,9 @@ export function VisitPage() {
           ) : null}
         </div>
         {visit.status === 'awaiting' ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
+        {visit.status === 'awaiting' && visit.confirmToken && state.persona === 'provider' ? (
+          <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>
+        ) : null}
         {visit.status === 'scheduled' || visit.status === 'awaiting' ? (
           <div className="cluster">
             {visit.status === 'scheduled' ? (
@@ -231,7 +234,7 @@ export function VisitPage() {
         ) : null}
       </div>
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
-      {visit.status !== 'cancelled' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
+      {visit.status !== 'cancelled' && visit.status !== 'awaiting' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
       <PaymentBox visit={visit} />
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>

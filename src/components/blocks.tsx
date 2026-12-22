@@ -815,6 +815,22 @@ export function SaveOffer({ message }: { message: Message }) {
   );
 }
 
+function MessageBody({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+|\/#\/yes\/[A-Za-z0-9_-]+)/g);
+  return (
+    <>
+      {parts.map((part, index) => {
+        const href = part.startsWith('http') ? part : part.startsWith('/#/yes/') ? part : '';
+        if (!href) return <span key={`${part}-${index}`}>{part}</span>;
+        const to = href.includes('#/') ? href.slice(href.indexOf('#/') + 1) : href;
+        return href.startsWith('http') && !href.includes('#/')
+          ? <a key={`${part}-${index}`} href={href} target="_blank" rel="noreferrer">{part}</a>
+          : <Link key={`${part}-${index}`} to={to.startsWith('/') ? to : `/${to}`}>{part}</Link>;
+      })}
+    </>
+  );
+}
+
 export function ThreadView({ threadId }: { threadId: string }) {
   const { state, sendMessage, markDelivery, reactToMessage, saveAsHouseRule } = useStore();
   const { demo, name } = useHousehold();
@@ -899,7 +915,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   const helperLang = helperLanguageFor(provider.id, provider.language);
                   const viewerLang = state.persona === 'provider' ? helperLang : 'en';
                   const sourceLang = message.from === 'provider' ? helperLang : 'en';
-                  if (viewerLang === sourceLang) return message.body;
+                  if (viewerLang === sourceLang) return <MessageBody text={message.body} />;
                   return <TranslatedText text={message.body} from={sourceLang} to={viewerLang} as="span" />;
                 })() : null}
                 <span className="meta">
