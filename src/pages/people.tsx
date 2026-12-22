@@ -132,7 +132,7 @@ export function ProviderPage() {
       <PageHeader
         kicker={tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
         title={provider.name}
-        lede={provider.company ? `${provider.company}. ${provider.bio}` : provider.bio}
+        lede={provider.company ? `${provider.company}${provider.bio ? `. ${provider.bio}` : ''}` : provider.bio}
         back={{ to: '/providers', label: 'People' }}
       />
       <div className="cluster">
@@ -197,7 +197,7 @@ export function ProviderPage() {
         ) : null}
         {provider.website ? <a className="btn btn-ghost" href={websiteHref(provider.website)} target="_blank" rel="noreferrer">Website</a> : null}
         {provider.serviceArea ? <p style={{ margin: 0 }}>{provider.serviceArea}</p> : null}
-        {provider.notes ? <p style={{ margin: 0 }}>{provider.notes}</p> : null}
+        {state.persona === 'customer' && provider.notes ? <p style={{ margin: 0 }}>{provider.notes}</p> : null}
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback themes</h2>

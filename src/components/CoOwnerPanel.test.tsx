@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/householdContext', () => ({
-  useHousehold: () => ({ name: 'Chelsea apartment', demo: true }),
+  useHousehold: () => ({ name: 'Chelsea apartment', demo: true, leaveHome: () => undefined }),
 }));
 
 vi.mock('../lib/inviteRemote', () => ({
@@ -13,6 +13,8 @@ vi.mock('../lib/inviteRemote', () => ({
   listLiveCoOwners: vi.fn(async () => []),
   revokeLiveCoOwnerInvite: vi.fn(),
   removeLiveCoOwner: vi.fn(),
+  leaveLiveCoOwner: vi.fn(),
+  sessionUserId: vi.fn(async () => ''),
 }));
 
 import { CoOwnerPanel } from './CoOwnerPanel';
@@ -51,6 +53,7 @@ describe('CoOwnerPanel', () => {
     expect(html).toContain('data-testid="co-owner-accepted-list"');
     expect(html).toContain('data-testid="co-owner-pending-list"');
     expect(html).toContain('Jamie Chen');
+    expect(html).toContain('delete or transfer this home');
     expect(html).toContain('Co-owner');
     expect(html).toContain('Pending invites');
   });

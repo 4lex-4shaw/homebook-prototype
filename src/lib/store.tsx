@@ -72,7 +72,7 @@ export interface StoreApi {
   sendMessage: (threadId: string, body: string, extra?: { kind?: Message['kind']; media?: MessageMedia; card?: MessageCard }) => Message | null;
   reactToMessage: (messageId: string, emoji: ReactionEmoji) => void;
   markThreadSeen: (threadId: string) => void;
-  saveAsHouseRule: (messageId: string) => string | null;
+  saveAsHouseRule: (messageId: string, share?: 'thread' | 'all' | 'only_me') => string | null;
   checkInVisit: (visitId: string) => void;
   checkOutVisit: (visitId: string) => void;
   toggleVisitTask: (visitId: string, taskId: string, leave?: boolean) => void;
@@ -940,7 +940,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               serviceArea: built.provider.serviceArea,
               preferredContact: built.provider.preferredContact,
               notes: built.provider.notes,
-              bio: built.provider.notes || existing.bio,
+              bio: existing.bio,
               language: built.provider.language ?? existing.language,
               active: true,
               removedAt: undefined,
@@ -1025,10 +1025,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           messages: markThreadSeen(current.messages, threadId, current.persona === 'customer' ? 'customer' : 'provider'),
         }));
       },
-      saveAsHouseRule: (messageId) => {
+      saveAsHouseRule: (messageId, share = 'thread') => {
         let itemId: string | null = null;
         update((current) => {
-          const saved = saveMessageAsHouseRule(current, messageId);
+          const saved = saveMessageAsHouseRule(current, messageId, share);
           if (!saved) return current;
           itemId = saved.itemId;
           return saved.state;

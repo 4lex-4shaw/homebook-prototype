@@ -13,7 +13,9 @@ import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
-import type { State } from './types';
+import { helperSeesVault } from './permissions';
+import { currentVisitLock } from '../components/VaultPanel';
+import type { State, Visit } from './types';
 
 async function absorbMessages(state: State): Promise<State> {
   const pulled = await pullHomeMessages();
@@ -140,7 +142,13 @@ export function HomeSync() {
         if (meta.role === 'provider') {
           if (!meta.homeId) return;
           const pulled = await providerPull(meta.homeId);
-          let next = applyProviderView(stateRef.current, pulled.records);
+          const helper = stateRef.current.providers.find((row) => row.id === stateRef.current.activeSpId);
+          const canSeeCodes = helperSeesVault({
+            helperId: stateRef.current.activeSpId,
+            visits: pulled.records.filter((row) => row.kind === 'visit').map((row) => row.payload as unknown as Visit),
+            visitWindowLock: currentVisitLock(),
+          });
+          let next = applyProviderView(stateRef.current, pulled.records, helper, canSeeCodes);
           next = await absorbMessages(next);
           next = await deliverPending(next);
           if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
@@ -242,7 +250,7 @@ export function HomeSync() {
       } while (again.current);
     } catch (caught) {
       const raw = caught instanceof HomeRequestError ? caught.serverMessage : caught instanceof Error ? caught.message : '';
-      const failure = classifySyncFailure(raw);
+      const failure = classifySyncFailure(raw, readMeta()?.role);
       if (!failure.retry) halted.current = true;
       if (failure.clear) {
         const empty = emptyHomeState();

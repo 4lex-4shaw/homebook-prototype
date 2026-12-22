@@ -3,7 +3,7 @@ import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
-import { inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
+import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { whatsappInviteNotice } from '../lib/inviteSms';
@@ -24,7 +24,7 @@ function watchForeground(onVisible: () => void): () => void {
 }
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
-  const { name: homeName } = useHousehold();
+  const { name: homeName, leaveHome } = useHousehold();
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoCoOwners() : []));
   const [name, setName] = useState('');
@@ -36,6 +36,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
   const [cancelling, setCancelling] = useState('');
   const [removing, setRemoving] = useState('');
+  const [selfId, setSelfId] = useState('');
 
   const loadLive = async () => {
     const [invites, owners] = await Promise.all([listLiveCoOwnerInvites(), listLiveCoOwners()]);
@@ -48,9 +49,12 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     if (demo) return;
     let cancelled = false;
     const refresh = () => {
-      void loadLive()
-        .then(() => {
-          if (!cancelled) setError('');
+      void Promise.all([loadLive(), sessionUserId()])
+        .then(([, userId]) => {
+          if (!cancelled) {
+            setSelfId(userId);
+            setError('');
+          }
         })
         .catch((caught: unknown) => {
           if (!cancelled) setError(caught instanceof Error ? caught.message : 'Co-owners could not be loaded.');
@@ -70,7 +74,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     <section className="card stack" data-testid="co-owner-panel">
       <p className="kicker">Co-owners</p>
       <h2 style={{ margin: 0 }}>Share the home</h2>
-      <p className="muted" style={{ margin: 0 }}>A co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads. Helpers stay limited to their own visits.</p>
+      <p className="muted" style={{ margin: 0 }}>A co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads, and can delete or transfer this home. Helpers stay limited to their own visits.</p>
       <div className="stack" data-testid="co-owner-accepted-list">
         <h3 style={{ margin: 0 }}>Co-owners</h3>
         {accepted.length === 0 ? <p className="muted" style={{ margin: 0 }}>No co-owners yet.</p> : null}
@@ -82,12 +86,31 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             </div>
             <div className="cluster co-owner-actions">
               <span className="chip chip-ok">Co-owner</span>
-              {!demo && row.userId ? (
+              {!demo && row.userId && row.userId === selfId ? (
                 <button
                   type="button"
                   className="btn btn-small btn-ghost co-owner-cancel"
                   disabled={removing === row.userId}
                   onClick={() => {
+                    if (!window.confirm('Leave this home? You will lose access, including door codes, until someone invites you again.')) return;
+                    setRemoving(row.userId ?? '');
+                    setError('');
+                    void leaveLiveCoOwner()
+                      .then(() => leaveHome('You left this home.'))
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'You could not leave this home.'))
+                      .finally(() => setRemoving(''));
+                  }}
+                >
+                  Leave home
+                </button>
+              ) : null}
+              {!demo && row.userId && row.userId !== selfId ? (
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost co-owner-cancel"
+                  disabled={removing === row.userId}
+                  onClick={() => {
+                    if (!window.confirm(`Remove ${row.name} as a co-owner? They lose access to this home, including door codes.`)) return;
                     setRemoving(row.userId ?? '');
                     setError('');
                     void removeLiveCoOwner(row.userId ?? '')

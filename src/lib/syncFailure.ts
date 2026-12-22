@@ -38,7 +38,7 @@ export interface SyncFailure {
 }
 
 /** Decide what a home sync error should do. Raw server text and the friendly sentence both match. */
-export function classifySyncFailure(message: string): SyncFailure {
+export function classifySyncFailure(message: string, role?: string): SyncFailure {
   const text = message.toLowerCase();
   if (text.includes('address_owned') || text.includes('someone already manages this address')) {
     return { kind: 'address_owned', retry: false, clear: false, message: ADDRESS_OWNED_COPY };
@@ -46,7 +46,7 @@ export function classifySyncFailure(message: string): SyncFailure {
   if (text.includes('home_claimed') || text.includes('this home now belongs to an account')) {
     return { kind: 'home_claimed', retry: false, clear: false, message: HOME_CLAIMED_COPY };
   }
-  if (text.includes('not a member') || text.includes('home not found')) {
+  if (text.includes('not a member') || text.includes('home not found') || (role === 'co_owner' && text.includes('not allowed'))) {
     return { kind: 'access_ended', retry: false, clear: true, message: LOST_ACCESS_COPY };
   }
   return { kind: 'retry', retry: true, clear: false, message: friendlyHomeError(message) };

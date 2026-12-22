@@ -473,22 +473,40 @@ export function providerVisibleToMember(provider: Provider): Provider {
   return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '', appleCash: '' };
 }
 
+export function stripPrivateVisitFields<T extends { confirmProfile?: { notes?: string } }>(row: T): T {
+  if (!row.confirmProfile) return row;
+  const { confirmProfile: _confirmProfile, ...rest } = row;
+  return rest as T;
+}
+
+export function redactLockedAccessNotes(items: KbItem[], canSeeCodes: boolean): KbItem[] {
+  if (canSeeCodes) return items;
+  return items.map((item) => (
+    item.category === 'apartment_access' || item.category === 'wifi'
+      ? { ...item, body: '' }
+      : item
+  ));
+}
+
 /** A provider view replaces the household lists with the rows the server allows. */
-export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider): State {
+export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider, canSeeCodes = false): State {
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
   const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId);
+  const visible = viewer
+    ? merged.items.filter((item) => {
+        if (item.providerIds && item.providerIds.length === 0) return false;
+        const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
+        if (named.length) return named.includes(viewer.id);
+        const audience = item.audience?.length ? item.audience : ['all'];
+        return audience.includes('all') || audience.includes(viewer.kind);
+      })
+    : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
     providers: merged.providers.map(providerVisibleToMember),
-    items: viewer
-      ? merged.items.filter((item) => {
-          if (item.providerIds && item.providerIds.length === 0) return false;
-          const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
-          if (named.length) return named.includes(viewer.id);
-          const audience = item.audience?.length ? item.audience : ['all'];
-          return audience.includes('all') || audience.includes(viewer.kind);
-        })
-      : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0)),
+    items: redactLockedAccessNotes(visible, canSeeCodes),
+    visits: merged.visits.map(stripPrivateVisitFields),
+    appointments: merged.appointments.map(stripPrivateVisitFields),
   };
 }
 

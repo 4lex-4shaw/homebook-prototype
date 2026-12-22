@@ -1,4 +1,3 @@
-import { classify } from './classify';
 import { uid } from './time';
 import type {
   CardKind,
@@ -56,18 +55,22 @@ export function houseRuleDraft(message: Message): { title: string; body: string;
   return { title, body: body || message.body, category };
 }
 
-export function saveMessageAsHouseRule(state: State, messageId: string): { state: State; itemId: string } | null {
+export type HouseRuleShare = 'thread' | 'all' | 'only_me';
+
+export function saveMessageAsHouseRule(state: State, messageId: string, share: HouseRuleShare = 'thread'): { state: State; itemId: string } | null {
   const message = state.messages.find((row) => row.id === messageId);
   if (!message || message.savedAsKbItemId) return null;
   const thread = state.threads.find((row) => row.id === message.threadId);
   const draft = houseRuleDraft(message);
+  const helper = thread ? state.providers.find((row) => row.id === thread.spId) : undefined;
   const item: KbItem = {
     id: uid('kb'),
     title: draft.title,
     body: draft.body,
     category: draft.category,
-    audienceMode: 'auto',
-    audience: classify(draft.category, `${draft.title}\n${draft.body}`).audience,
+    audienceMode: 'override',
+    audience: share === 'all' ? ['all'] : share === 'only_me' ? [] : helper ? [helper.kind] : [],
+    providerIds: share === 'all' ? ['all'] : share === 'only_me' ? [] : thread?.spId ? [thread.spId] : [],
     images: message.media?.photoSrc ? [{ id: uid('img'), src: message.media.photoSrc, caption: draft.title }] : [],
     createdAt: new Date().toISOString(),
     source: thread ? { messageId, threadId: thread.id, spId: thread.spId } : undefined,

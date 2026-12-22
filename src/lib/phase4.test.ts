@@ -58,6 +58,8 @@ describe('inbox reactions, read receipts, and save as house rule', () => {
     const saved = saveMessageAsHouseRule(state, message.id);
     expect(saved?.itemId).toBeTruthy();
     expect(saved?.state.items[0]?.body).toContain('balcony door');
+    expect(saved?.state.items[0]?.providerIds).toEqual(['sp-maria']);
+    expect(saved?.state.items[0]?.audience).not.toEqual(['all']);
     expect(saved?.state.messages[0]?.savedAsKbItemId).toBe(saved?.itemId);
     expect(houseRuleDraft(message).title).toMatch(/balcony/i);
   });
