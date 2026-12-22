@@ -8,6 +8,7 @@ export interface EmergencyRecord {
   detail: string;
   phone?: string;
   photo?: string;
+  updatedAt?: string;
 }
 
 export const EMERGENCY_KEY = 'homebook.emergency.v1';

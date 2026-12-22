@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { KbCard } from '../components/blocks';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
@@ -8,17 +7,19 @@ import { TranslatedText } from '../components/TranslatedText';
 import { currentVisitLock, VaultPanel } from '../components/VaultPanel';
 import { PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
-import { ensureEmergencyCache, type EmergencyRecord } from '../lib/emergency';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
-import { cacheMedia, mediaSrc, resolveMediaSrc } from '../lib/media';
-import { readRooms, roomById, writeRooms, type RoomGuide } from '../lib/rooms';
+import { cacheMedia, mediaSrc, resolveHomeMedia, resolveMediaSrc } from '../lib/media';
+import { roomById, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
-import { CATEGORIES } from '../lib/types';
 import { VendorPassManager } from './vendorPass';
 import { RestockQueue } from '../components/RestockQueue';
+import { KnowledgeList } from './knowledge';
+import { collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
+import { fileToStoredImage, publishHomePhoto } from '../lib/images';
+import { asset } from '../lib/links';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -39,9 +40,23 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   );
 }
 
+function HomePhotoThumb({ src, alt }: { src: string; alt: string }) {
+  const [resolved, setResolved] = useState(src);
+  useEffect(() => {
+    let stop = false;
+    void resolveHomeMedia(src).then((url) => {
+      if (!stop) setResolved(url || src);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [src]);
+  return <img src={asset(resolved)} alt={alt} />;
+}
+
 export function HouseHome() {
-  const { state } = useStore();
-  const { demo } = useHousehold();
+  const { state, saveRooms } = useStore();
+  const { demo, name, address } = useHousehold();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const roomId = params.get('room') ?? '';
@@ -56,35 +71,36 @@ export function HouseHome() {
   });
   const [emergency, setEmergency] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [rooms, setRooms] = useState<RoomGuide[]>(() => readRooms(localStorage, demo));
-  const [sheet, setSheet] = useState<EmergencyRecord[]>(() => ensureEmergencyCache(demo));
+  const rooms = state.rooms ?? [];
+  const sheet = state.emergency ?? [];
   const language = helper ? helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language) : 'en';
   const selected = roomById(rooms, roomId) ?? rooms[0];
-  const notes = useMemo(() => {
-    return CATEGORIES.map((category) => ({
-      ...category,
-      items: state.items.filter((item) => item.category === category.id),
-    })).filter((room) => room.items.length > 0);
-  }, [state.items]);
-
-  useEffect(() => {
-    setRooms(readRooms(localStorage, demo));
-    setSheet(ensureEmergencyCache(demo));
-  }, [demo]);
+  const photos = useMemo(() => collectHomePhotos(state), [state]);
+  const fingerprint = homeRepoFingerprint(state);
 
   useEffect(() => {
     if (!selected?.photo.startsWith('media:')) return;
     void resolveMediaSrc(selected.photo);
   }, [selected?.photo]);
 
-  const saveRooms = (next: RoomGuide[]) => {
-    setRooms(next);
-    writeRooms(next);
+  const persistRooms = (next: RoomGuide[]) => {
+    saveRooms(next);
   };
 
   return (
-    <div className="stack-lg" data-testid="house-home">
-      <PageHeader kicker="House" title={demo ? 'Chelsea apartment' : 'House'} lede="Access, rooms, and what to do if something goes wrong.">
+    <div
+      className="stack-lg"
+      data-testid="house-home"
+      data-home-repo={fingerprint}
+      data-photo-count={String(photos.length)}
+      data-note-count={String(state.items.length)}
+    >
+      <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
+      <PageHeader
+        kicker="My home"
+        title={demo ? 'Chelsea apartment' : name || MY_HOME_LABEL}
+        lede={demo ? 'Access, rooms, photos, and notes for this apartment.' : address || 'Access, rooms, photos, and notes for this home.'}
+      >
         <button type="button" className="btn btn-small" data-testid="emergency-open" onClick={() => setEmergency(true)}>
           Emergency
         </button>
@@ -105,6 +121,46 @@ export function HouseHome() {
         visitWindowLock={visitWindowLock}
         onToggleLock={setVisitWindowLock}
       />
+
+      <section className="stack" data-testid="home-photos">
+        <div className="split">
+          <h2 style={{ margin: 0 }}>Photos</h2>
+          {!helper ? (
+            <label className="btn btn-small btn-ghost">
+              Add photo
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file || !selected) return;
+                  void (async () => {
+                    try {
+                      const id = `room-${selected.id}-${Date.now()}`;
+                      const src = await fileToStoredImage(file, id);
+                      persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, photo: src } : room));
+                    } catch (error) {
+                      toast(error instanceof Error ? error.message : 'Could not add that photo.');
+                    }
+                  })();
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
+        {photos.length === 0 ? <p className="empty">No photos yet.</p> : (
+          <div className="photo-grid" data-testid="home-photo-grid">
+            {photos.map((photo) => (
+              <figure className="photo card" key={`${photo.source}-${photo.id}`} style={{ margin: 0 }}>
+                <HomePhotoThumb src={photo.src} alt={photo.caption} />
+                <figcaption className="muted">{photo.caption}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="stack" data-testid="room-guide">
         <div className="split">
@@ -136,7 +192,7 @@ export function HouseHome() {
                 src={selected.photo}
                 alt={selected.label}
                 pins={selected.hotspots}
-                onChange={(hotspots) => saveRooms(rooms.map((room) => room.id === selected.id ? { ...room, hotspots } : room))}
+                onChange={(hotspots) => persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, hotspots } : room))}
               />
             ) : (
               <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
@@ -161,7 +217,8 @@ export function HouseHome() {
                       }
                       const id = `clip-${selected.id}`;
                       await cacheMedia(id, file, file.type);
-                      saveRooms(rooms.map((room) => room.id === selected.id ? {
+                      await publishHomePhoto(id, file);
+                      persistRooms(rooms.map((room) => room.id === selected.id ? {
                         ...room,
                         clip: { id, mediaId: mediaSrc(id), durationSec: 15, caption: file.name },
                       } : room));
@@ -176,34 +233,7 @@ export function HouseHome() {
         )}
       </section>
 
-      <section className="stack">
-        <div className="split">
-          <h2 style={{ margin: 0 }}>Notes</h2>
-          <Link to="/knowledge" className="btn btn-small btn-ghost">All notes</Link>
-        </div>
-        {notes.map((room) => (
-          <section key={room.id} className="stack">
-            <h3 style={{ margin: 0 }}>{room.label}</h3>
-            {room.items.slice(0, 3).map((item) => (
-              helper && !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
-                <article key={item.id} className="card">
-                  <strong>{item.title}</strong>
-                  <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
-                </article>
-              ) : helper && language !== 'en' ? (
-                <article key={item.id} className="card stack">
-                  <TranslatedText text={item.title} to={language} as="strong" />
-                  <TranslatedText text={item.body} to={language} />
-                  <Link to={`/knowledge/${item.id}`}>Open</Link>
-                </article>
-              ) : (
-                <KbCard key={item.id} item={item} />
-              )
-            ))}
-          </section>
-        ))}
-        {notes.length === 0 ? <p className="empty">No notes yet.</p> : null}
-      </section>
+      <KnowledgeList embedded />
 
       {state.persona !== 'provider' ? <VendorPassManager /> : null}
 

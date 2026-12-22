@@ -25,6 +25,9 @@ import { persistableSrc } from '../lib/media';
 import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
 import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
+import { ensureHomeRepo } from '../lib/myHome';
+import { demoRooms } from '../lib/rooms';
+import { demoEmergency } from '../lib/emergency';
 
 interface SeedWhen {
   dayOffset?: number;
@@ -256,12 +259,14 @@ export function emptyHomeState(): State {
     kbProposals: [],
     providers: [],
     appointments: [],
+    rooms: [],
+    emergency: [],
     ...emptyPhase4(),
   };
 }
 
 export function freshState(): State {
-  return ensurePhase4State({
+  return ensureHomeRepo(ensurePhase4State({
     version: STATE_VERSION,
     persona: 'customer',
     activeSpId: 'sp-maria',
@@ -276,8 +281,10 @@ export function freshState(): State {
     kbProposals: [],
     providers: providers.map((provider) => ({ ...provider, slotTemplates: provider.slotTemplates.map((slot) => ({ ...slot })) })),
     appointments: [],
+    rooms: demoRooms(),
+    emergency: demoEmergency(),
     ...emptyPhase4(),
-  }, true);
+  }, true), true);
 }
 
 /** Seeded demo providers take Venmo from seed.json. Zelle stays as stored. STATE_VERSION also gates real homes, so a handle change does not bump it. */
@@ -288,15 +295,18 @@ function withSeedVenmo(provider: Provider): Provider {
 }
 
 export function stripPersistedPhotos(state: State): State {
+  const keep = (src: string) => persistableSrc(src) ? src : src.startsWith('images/') || src.startsWith('media:') || src.startsWith('http') ? src : '';
   return {
     ...state,
     items: state.items.map((item) => ({
       ...item,
       images: item.images.map((image) => ({
         ...image,
-        src: persistableSrc(image.src) ? image.src : image.src.startsWith('images/') || image.src.startsWith('media:') || image.src.startsWith('http') ? image.src : '',
+        src: keep(image.src),
       })),
     })),
+    rooms: (state.rooms ?? []).map((room) => ({ ...room, photo: keep(room.photo) })),
+    emergency: (state.emergency ?? []).map((row) => ({ ...row, photo: row.photo ? keep(row.photo) : row.photo })),
   };
 }
 
@@ -315,7 +325,7 @@ export function loadState(): State {
     }
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
     if (!Array.isArray(parsed.visits)) parsed.visits = [];
-    return ensurePhase4State(stripPersistedPhotos(migrateAppointments(parsed, ALEX_ID)), true);
+    return ensureHomeRepo(ensurePhase4State(stripPersistedPhotos(migrateAppointments(parsed, ALEX_ID)), true), true);
   } catch {
     return freshState();
   }

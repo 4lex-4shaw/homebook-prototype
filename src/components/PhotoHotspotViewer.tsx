@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { hotspotCallout, type PhotoHotspot } from '../lib/hotspots';
 import { asset } from '../lib/links';
+import { resolveHomeMedia } from '../lib/media';
 
 export function PhotoHotspotViewer({
   src,
@@ -12,13 +13,23 @@ export function PhotoHotspotViewer({
   pins: PhotoHotspot[];
 }) {
   const [active, setActive] = useState<string | null>(pins[0]?.id ?? null);
+  const [resolved, setResolved] = useState(src);
   useEffect(() => {
     setActive(pins[0]?.id ?? null);
   }, [pins]);
+  useEffect(() => {
+    let stop = false;
+    void resolveHomeMedia(src).then((url) => {
+      if (!stop) setResolved(url || src);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [src]);
   const selected = pins.find((pin) => pin.id === active) ?? pins[0] ?? null;
   return (
     <div className="hotspot-frame" data-testid="hotspot-viewer">
-      <img src={asset(src)} alt={alt} />
+      <img src={asset(resolved)} alt={alt} />
       {pins.map((pin) => (
         <button
           key={pin.id}

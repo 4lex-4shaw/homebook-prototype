@@ -14,6 +14,7 @@ import {
   smsInviteAction,
 } from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
+import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 
 export function HelperInvitePage() {
   const { token = '' } = useParams();
@@ -166,6 +167,17 @@ export function HelperInvitePage() {
             <button
               type="button"
               className="btn"
+              data-testid="open-my-home"
+              onClick={() => {
+                tryDemo();
+                navigate(MY_HOME_PATH);
+              }}
+            >
+              {OPEN_MY_HOME_LABEL}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
               onClick={() => {
                 tryDemo();
                 navigate('/messages');

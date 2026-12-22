@@ -20,6 +20,7 @@ import { kindLabel } from '../lib/types';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
+import { MY_HOME_PATH } from '../lib/myHome';
 import { messageIsUnread } from '../lib/homeMessages';
 import { conversationFor } from '../lib/inbox';
 
@@ -105,7 +106,7 @@ function ShellFrame() {
             type="button"
             onClick={() => {
               leaveDemo();
-              navigate('/');
+              navigate(name ? MY_HOME_PATH : '/');
             }}
           >
             {name ? 'Back to my home' : 'Leave the demo'}

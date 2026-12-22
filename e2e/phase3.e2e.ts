@@ -53,7 +53,7 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await saveShot(page, testInfo, 'vault');
 
   await expect(page.getByTestId('hotspot-viewer')).toBeVisible();
-  await page.getByRole('button', { name: 'Kitchen' }).click();
+  await page.getByTestId('room-guide').getByRole('button', { name: 'Kitchen' }).click();
   await expect(page.getByTestId('hotspot-callout')).toBeVisible();
   await page.getByRole('button', { name: 'Espresso' }).click({ force: true });
   await expect(page.getByTestId('hotspot-callout')).toContainText('dry cloth');

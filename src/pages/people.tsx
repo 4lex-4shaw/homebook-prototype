@@ -54,7 +54,7 @@ export function ProvidersPage() {
           <p className="muted" style={{ margin: 0 }}>
             Notes and instructions for the apartment live here. Choose which of these people each one is for.
           </p>
-          <Link className="btn" to="/knowledge">Open My home</Link>
+          <Link className="btn" to="/house" data-testid="open-my-home">Open my home</Link>
         </section>
       ) : null}
       {state.providers.filter(isListedProvider).length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}

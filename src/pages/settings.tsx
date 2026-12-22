@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
+import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { BackupPage } from './onboarding';
 import { useHousehold } from '../lib/householdContext';
 import { submitToSupabase } from '../lib/feedbackRemote';
@@ -17,6 +19,11 @@ export function SettingsPage() {
   return (
     <div className="stack-lg" data-testid="settings-page">
       <PageHeader kicker="Account" title="Settings" lede="Home details, support, and sign-in." />
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>My home</h2>
+        <p className="muted" style={{ margin: 0 }}>Photos, rooms, access, and notes live in one place.</p>
+        <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
+      </section>
       {!demo ? <BackupPage /> : (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Demo</h2>

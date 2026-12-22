@@ -16,6 +16,7 @@ export interface RoomGuide {
   blurb: string;
   hotspots: PhotoHotspot[];
   clip?: RoomClip;
+  updatedAt?: string;
 }
 
 export const ROOMS_KEY = 'homebook.rooms.v1';

@@ -1,4 +1,5 @@
-import { cacheMedia, isLocalPhoto, mediaSrc, persistableSrc, resolveMediaSrc } from './media';
+import { cacheMedia, isLocalPhoto, loadCachedMedia, mediaSrc, persistableSrc, resolveMediaSrc, uploadHomeMedia } from './media';
+import { readMeta } from './householdCache';
 
 export const NOT_A_PHOTO_COPY = 'That file is not a photo.';
 
@@ -57,6 +58,7 @@ export async function fileToStoredImage(file: File, imageId = `img-${Date.now()}
     const blob = file.type === 'image/gif' && file.size < 80_000 ? file : await canvasJpeg(bitmap);
     bitmap.close();
     await cacheMedia(imageId, blob, blob.type || 'image/jpeg');
+    await publishHomePhoto(imageId, blob);
     return mediaSrc(imageId);
   } catch (error) {
     bitmap.close();
@@ -67,6 +69,20 @@ export async function fileToStoredImage(file: File, imageId = `img-${Date.now()}
 
 export function previewObjectUrl(file: File): string {
   return URL.createObjectURL(file);
+}
+
+/** Upload a cached photo to homebook-media when a real home is open. Demo stays on this device. */
+export async function publishHomePhoto(imageId: string, blob?: Blob | null): Promise<string | null> {
+  const homeId = readMeta()?.homeId;
+  if (!homeId) return null;
+  const file = blob ?? await loadCachedMedia(imageId);
+  if (!file) return null;
+  return uploadHomeMedia({
+    homeId,
+    path: `${imageId}.jpg`,
+    blob: file,
+    contentType: file.type || 'image/jpeg',
+  });
 }
 
 export { persistableSrc, resolveMediaSrc };

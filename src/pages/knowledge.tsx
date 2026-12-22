@@ -19,10 +19,20 @@ import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
+import { helperSeesVault } from '../lib/permissions';
+import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
+import { currentVisitLock } from '../components/VaultPanel';
 
-export function KnowledgeList() {
+export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
   const { demo } = useHousehold();
+  const helper = state.persona === 'provider';
+  const windowOpen = !helper || helperSeesVault({
+    helperId: state.activeSpId,
+    visits: state.visits,
+    clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
+    visitWindowLock: currentVisitLock(),
+  });
   const [params, setParams] = useSearchParams();
   const category = params.get('category') ?? '';
   const kind = params.get('kind') ?? '';
@@ -44,7 +54,20 @@ export function KnowledgeList() {
   }, [state.items, category, kind, q]);
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg" data-testid={embedded ? 'my-home-notes' : undefined}>
+      {embedded ? (
+        <div className="split">
+          <h2 style={{ margin: 0 }}>Notes</h2>
+          {demo || state.persona !== 'provider' ? (
+            <div className="cluster">
+              <Link to="/knowledge/new" className="btn btn-small">Add an instruction</Link>
+              <Link to="/knowledge/proposals" className="btn btn-small btn-ghost">
+                Pending{proposalsWaitingOnHomeowner(state.kbProposals).length ? ` (${proposalsWaitingOnHomeowner(state.kbProposals).length})` : ''}
+              </Link>
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <PageHeader
         kicker="My home"
         title={demo ? 'Everything the apartment knows' : 'My home'}
@@ -61,6 +84,7 @@ export function KnowledgeList() {
           </>
         ) : null}
       </PageHeader>
+      )}
       {!demo && state.persona !== 'provider' && state.items.length === 0 ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Add the apartment, then choose who it is for</h2>
@@ -118,7 +142,14 @@ export function KnowledgeList() {
       />
       <div className="stack">
         {items.map((item) => (
-          <KbCard key={item.id} item={item} />
+          helper && !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
+            <article key={item.id} className="card">
+              <strong>{item.title}</strong>
+              <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
+            </article>
+          ) : (
+            <KbCard key={item.id} item={item} />
+          )
         ))}
         {items.length === 0 ? <p className="empty">{demo ? 'No notes match.' : 'No notes yet.'}</p> : null}
       </div>
@@ -185,7 +216,7 @@ export function KnowledgeItem() {
       <PageHeader
         kicker={categoryMeta(draft.category).label}
         title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{ to: '/house', label: 'House' }}
+        back={{ to: '/house', label: 'My home' }}
       />
       {readOnly ? (
         <div className="notice">
@@ -372,7 +403,7 @@ export function KnowledgeProposals() {
         kicker="Knowledge base"
         title="Pending from providers"
         lede="Approve to publish. Request changes to send it back. Decline keeps it out."
-        back={{ to: '/house', label: 'House' }}
+        back={{ to: '/house', label: 'My home' }}
       >
         <span className="chip">{waiting.length} pending</span>
       </PageHeader>

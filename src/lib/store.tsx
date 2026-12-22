@@ -43,6 +43,9 @@ import type {
   VisitProof,
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
+import { ensureHomeRepo } from './myHome';
+import type { RoomGuide } from './rooms';
+import type { EmergencyRecord } from './emergency';
 import { readMode } from './householdCache';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
@@ -57,6 +60,8 @@ export interface StoreApi {
   setPersona: (persona: Persona, spId?: string) => void;
   dismissOffer: (messageId: string) => void;
   saveItem: (item: KbItem) => boolean;
+  saveRooms: (rooms: RoomGuide[]) => boolean;
+  saveEmergency: (rows: EmergencyRecord[]) => boolean;
   deleteItem: (id: string) => void;
   setAudience: (id: string, audience: Audience[]) => void;
   useAutoAudience: (id: string) => void;
@@ -162,7 +167,7 @@ export function notificationsFor(state: State): AppNotification[] {
 export function StoreProvider({ children, boot }: { children: ReactNode; boot?: StoreBoot }) {
   const bootRef = useRef(boot);
   bootRef.current = boot;
-  const [state, setState] = useState<State>(() => ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true));
+  const [state, setState] = useState<State>(() => ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true));
   const ref = useRef(state);
   ref.current = state;
 
@@ -174,6 +179,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       items: state.items.map((item) => ({
         ...item,
         images: item.images.map((image) => ({ ...image, src: persistableSrc(image.src) || (image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '') })),
+      })),
+      rooms: (state.rooms ?? []).map((room) => ({
+        ...room,
+        photo: persistableSrc(room.photo) || (room.photo.startsWith('media:') || room.photo.startsWith('images/') || room.photo.startsWith('http') ? room.photo : ''),
       })),
     };
     if (tryStoreJson(localStorage, key, durable)) {
@@ -201,6 +210,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             ...image,
             src: persistableSrc(image.src) ? image.src : image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '',
           })),
+        })),
+        rooms: (next.rooms ?? []).map((room) => ({
+          ...room,
+          photo: persistableSrc(room.photo) || (room.photo.startsWith('media:') || room.photo.startsWith('images/') || room.photo.startsWith('http') ? room.photo : ''),
         })),
       };
       if (!tryStoreJson(localStorage, key, durable)) return false;
@@ -258,6 +271,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           };
         });
       },
+      saveRooms: (rooms) => update((current) => ({ ...current, rooms })),
+      saveEmergency: (rows) => update((current) => ({ ...current, emergency: rows })),
       deleteItem: (id) => {
         update((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }));
       },

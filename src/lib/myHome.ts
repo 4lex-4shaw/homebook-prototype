@@ -1,0 +1,263 @@
+import type { EmergencyRecord } from './emergency';
+import { demoEmergency } from './emergency';
+import { persistableSrc } from './media';
+import { demoRooms, readRooms, ROOMS_KEY, type RoomGuide } from './rooms';
+import type { KbItem, State } from './types';
+
+/** Canonical destination for every “My home” / “Open my home” control. */
+export const MY_HOME_PATH = '/house';
+export const MY_HOME_LABEL = 'My home';
+export const OPEN_MY_HOME_LABEL = 'Open my home';
+
+/** Legacy list and alias routes that must land on the same My home page. */
+export const MY_HOME_ALIAS_PATHS = ['/knowledge', '/home', '/my-home', '/packet'] as const;
+
+export const ROOM_RECORD_PREFIX = 'room-';
+
+export interface HomePhoto {
+  id: string;
+  src: string;
+  caption: string;
+  source: 'note' | 'room' | 'emergency';
+  ownerId: string;
+}
+
+export function myHomePath(search = ''): string {
+  if (!search) return MY_HOME_PATH;
+  return `${MY_HOME_PATH}${search.startsWith('?') ? search : `?${search}`}`;
+}
+
+export function isMyHomeAlias(path: string): boolean {
+  const clean = path.split('?')[0] ?? path;
+  return (MY_HOME_ALIAS_PATHS as readonly string[]).includes(clean);
+}
+
+export function roomRecordId(roomId: string): string {
+  return roomId.startsWith(ROOM_RECORD_PREFIX) ? roomId : `${ROOM_RECORD_PREFIX}${roomId}`;
+}
+
+export function isRoomRecord(payload: { recordType?: unknown }): boolean {
+  return payload.recordType === 'room';
+}
+
+export function isEmergencyRecord(payload: { recordType?: unknown }): boolean {
+  return payload.recordType === 'emergency';
+}
+
+export function isHomeRepoRecord(payload: { recordType?: unknown }): boolean {
+  return isRoomRecord(payload) || isEmergencyRecord(payload);
+}
+
+export function roomFromPayload(payload: Record<string, unknown>, fallbackId: string): RoomGuide {
+  const rawId = typeof payload.roomId === 'string' && payload.roomId
+    ? payload.roomId
+    : fallbackId.startsWith(ROOM_RECORD_PREFIX)
+      ? fallbackId.slice(ROOM_RECORD_PREFIX.length)
+      : fallbackId;
+  const photo = typeof payload.photo === 'string' ? persistablePhoto(payload.photo) : '';
+  const hotspots = Array.isArray(payload.hotspots) ? payload.hotspots as RoomGuide['hotspots'] : [];
+  const clip = payload.clip && typeof payload.clip === 'object' ? payload.clip as RoomGuide['clip'] : undefined;
+  return {
+    id: rawId,
+    label: typeof payload.label === 'string' ? payload.label : typeof payload.title === 'string' ? payload.title : rawId,
+    category: (typeof payload.category === 'string' ? payload.category : 'general') as RoomGuide['category'],
+    photo,
+    blurb: typeof payload.blurb === 'string' ? payload.blurb : typeof payload.body === 'string' ? payload.body : '',
+    hotspots,
+    clip,
+    updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined,
+  };
+}
+
+export function emergencyFromPayload(payload: Record<string, unknown>, fallbackId: string): EmergencyRecord {
+  return {
+    id: typeof payload.id === 'string' ? payload.id : fallbackId,
+    kind: (typeof payload.kind === 'string' ? payload.kind : 'emergency') as EmergencyRecord['kind'],
+    title: typeof payload.title === 'string' ? payload.title : 'Emergency',
+    location: typeof payload.location === 'string' ? payload.location : '',
+    detail: typeof payload.detail === 'string' ? payload.detail : '',
+    phone: typeof payload.phone === 'string' ? payload.phone : undefined,
+    photo: typeof payload.photo === 'string' ? persistablePhoto(payload.photo) : undefined,
+    updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined,
+  };
+}
+
+export function roomRecordPayload(room: RoomGuide): Record<string, unknown> {
+  const photo = persistablePhoto(room.photo);
+  return {
+    recordType: 'room',
+    roomId: room.id,
+    id: roomRecordId(room.id),
+    title: room.label,
+    body: room.blurb,
+    label: room.label,
+    category: room.category,
+    photo,
+    blurb: room.blurb,
+    hotspots: room.hotspots,
+    clip: room.clip,
+    audienceMode: 'override',
+    audience: ['all'],
+    providerIds: ['all'],
+    images: photo ? [{ id: `room-photo-${room.id}`, src: photo, caption: room.label }] : [],
+    createdAt: room.updatedAt ?? new Date().toISOString(),
+    updatedAt: room.updatedAt,
+  };
+}
+
+export function emergencyRecordPayload(row: EmergencyRecord): Record<string, unknown> {
+  const photo = row.photo ? persistablePhoto(row.photo) : '';
+  return {
+    recordType: 'emergency',
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.detail,
+    location: row.location,
+    detail: row.detail,
+    phone: row.phone,
+    photo,
+    category: 'emergency',
+    audienceMode: 'override',
+    audience: ['all'],
+    providerIds: ['all'],
+    images: photo ? [{ id: `em-photo-${row.id}`, src: photo, caption: row.title }] : [],
+    createdAt: row.updatedAt ?? new Date().toISOString(),
+    updatedAt: row.updatedAt,
+  };
+}
+
+function persistablePhoto(src: string): string {
+  if (!src) return '';
+  const kept = persistableSrc(src);
+  if (kept) return kept;
+  if (src.startsWith('images/') || src.startsWith('media:') || src.startsWith('http')) return src;
+  return '';
+}
+
+/** One gallery of every home photo: notes, rooms, and emergency shutoffs. */
+export function collectHomePhotos(state: Pick<State, 'items' | 'rooms' | 'emergency'>): HomePhoto[] {
+  const photos: HomePhoto[] = [];
+  const seen = new Set<string>();
+  const take = (photo: HomePhoto) => {
+    const key = `${photo.src}|${photo.id}`;
+    if (!photo.src || seen.has(key)) return;
+    seen.add(key);
+    photos.push(photo);
+  };
+  for (const item of state.items ?? []) {
+    for (const image of item.images ?? []) {
+      take({
+        id: image.id,
+        src: image.src,
+        caption: image.caption || item.title,
+        source: 'note',
+        ownerId: item.id,
+      });
+    }
+  }
+  for (const room of state.rooms ?? []) {
+    if (!room.photo) continue;
+    take({
+      id: `room-photo-${room.id}`,
+      src: room.photo,
+      caption: room.label,
+      source: 'room',
+      ownerId: room.id,
+    });
+  }
+  for (const row of state.emergency ?? []) {
+    if (!row.photo) continue;
+    take({
+      id: `em-photo-${row.id}`,
+      src: row.photo,
+      caption: row.title,
+      source: 'emergency',
+      ownerId: row.id,
+    });
+  }
+  return photos;
+}
+
+export function homeRepoFingerprint(state: Pick<State, 'items' | 'rooms' | 'emergency'>): string {
+  const photos = collectHomePhotos(state).map((photo) => photo.id).sort().join(',');
+  const notes = (state.items ?? []).map((item) => item.id).sort().join(',');
+  const rooms = (state.rooms ?? []).map((room) => room.id).sort().join(',');
+  const emergency = (state.emergency ?? []).map((row) => row.id).sort().join(',');
+  return `photos:${photos}|notes:${notes}|rooms:${rooms}|emergency:${emergency}`;
+}
+
+export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }>): {
+  items: KbItem[];
+  rooms: RoomGuide[];
+  emergency: EmergencyRecord[];
+} {
+  const notes: KbItem[] = [];
+  const rooms: RoomGuide[] = [];
+  const emergency: EmergencyRecord[] = [];
+  for (const item of items) {
+    const payload = item as unknown as Record<string, unknown>;
+    if (isRoomRecord(payload)) {
+      rooms.push(roomFromPayload(payload, item.id));
+      continue;
+    }
+    if (isEmergencyRecord(payload)) {
+      emergency.push(emergencyFromPayload(payload, item.id));
+      continue;
+    }
+    notes.push(item);
+  }
+  return { items: notes, rooms, emergency };
+}
+
+export function mergeRepoRows<T extends { id: string; updatedAt?: string }>(local: T[], incoming: T[]): T[] {
+  const map = new Map(local.map((row) => [row.id, row]));
+  for (const row of incoming) {
+    const current = map.get(row.id);
+    const localTime = Date.parse(current?.updatedAt ?? '') || 0;
+    const remoteTime = Date.parse(row.updatedAt ?? '') || 0;
+    if (!current || remoteTime >= localTime) map.set(row.id, row);
+  }
+  return [...map.values()];
+}
+
+/** Fill rooms and emergency from the household file, then leftover device caches. */
+export function ensureHomeRepo(
+  state: State,
+  demo: boolean,
+  storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage,
+): State {
+  const split = splitHomeRepoItems(state.items as Array<KbItem & { recordType?: string }>);
+  let rooms = Array.isArray(state.rooms) && state.rooms.length ? state.rooms : split.rooms;
+  let emergency = Array.isArray(state.emergency) && state.emergency.length ? state.emergency : split.emergency;
+  if (!rooms.length && storage) {
+    rooms = readRooms(storage, demo);
+    if (rooms.length && !demo) {
+      try {
+        (storage as Storage).removeItem?.(ROOMS_KEY);
+      } catch {
+        /* Keep the adopted rooms even if the old key stays. */
+      }
+    }
+  }
+  if (!rooms.length && demo) rooms = demoRooms();
+  if (!emergency.length && demo) emergency = demoEmergency();
+  return {
+    ...state,
+    items: split.items,
+    rooms: rooms.map((room) => ({ ...room, photo: persistablePhoto(room.photo) })),
+    emergency,
+  };
+}
+
+export function adoptLegacyRooms(storage: Pick<Storage, 'getItem' | 'removeItem'> = localStorage): RoomGuide[] {
+  const rooms = readRooms(storage, false);
+  if (rooms.length) {
+    try {
+      storage.removeItem(ROOMS_KEY);
+    } catch {
+      /* Keep going if storage is locked. */
+    }
+  }
+  return rooms;
+}

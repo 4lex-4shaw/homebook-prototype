@@ -92,7 +92,7 @@ export function SpToday() {
           <div className="cluster" style={{ marginTop: 12 }}>
             <a className="btn" href={googleMapsDirUrl([{ lat: clientById(visits[0].clientId)?.lat ?? 0, lng: clientById(visits[0].clientId)?.lng ?? 0, address: clientById(visits[0].clientId)?.address ?? address }])} target="_blank" rel="noreferrer">Open Maps</a>
             <Link className="btn btn-ghost" to={`/visits/${visits[0].id}`}>I’ve arrived</Link>
-            <Link className="btn btn-ghost" to="/house">Entry & Wi-Fi</Link>
+            <Link className="btn btn-ghost" to="/house" data-testid="open-my-home">My home</Link>
             <Link className="btn btn-ghost" to="/emergency">Emergency</Link>
           </div>
         </section>
