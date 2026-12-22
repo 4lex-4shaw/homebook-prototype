@@ -86,7 +86,6 @@ export function HouseHome() {
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
   const oneTime = (state.oneTimeNotes ?? []).filter((note) => !note.readAt || +new Date(note.expiresAt) > Date.now());
   const accessNotes = state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi');
-  const door = accessNotes.find((item) => item.category === 'apartment_access');
   const wifi = accessNotes.find((item) => item.category === 'wifi' && parseWifiSecret(item.body));
 
   useEffect(() => {
@@ -217,21 +216,12 @@ export function HouseHome() {
   }
 
   if (tab === 'access') {
-    const code = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || door?.body || (demo ? '# 4 8 2 9 *' : 'No door code saved');
+    const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '1948#' : '');
+    const code = spacedDoorCode(rawCode) || 'No door code saved';
     return (
       <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
         <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
         <ScreenHeader title="Access & Security" sub="Auto-locks outside scheduled visits" backTo="/house" right={<span className="hb-pill">FaceID ✓</span>} />
-        <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} data-testid="homebook-tabs">
-          {([
-            ['book', 'Book'],
-            ['access', 'Access'],
-            ['onetime', `1-Time (${oneTime.length})`],
-            ['pending', `Pending${pending.length ? ` •${pending.length}` : ''}`],
-          ] as const).map(([id, label]) => (
-            <button key={id} type="button" className={`hb-seg-item${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
-          ))}
-        </div>
         <section className="hb-card-forest stack" data-testid="access-vault">
           <div className="split">
             <span>Front Building & Apt 4B</span>
@@ -242,7 +232,7 @@ export function HouseHome() {
           ) : unlocked ? (
             <div data-testid="vault-unlocked">
               <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
-              <div className="muted">{door?.body || 'Lobby buzzer: #04B · Lockbox on left rail if keypad battery is low.'}</div>
+              <div className="muted">Lobby buzzer: #04B · Lockbox on left rail if keypad battery is low.</div>
             </div>
           ) : (
             <div data-testid="vault-unlock">
@@ -252,25 +242,32 @@ export function HouseHome() {
           )}
         </section>
         {!helper ? (
-          <label className="card split vault-lock-toggle">
+          <div className="card split vault-lock-toggle">
             <span>
               <strong>Visit-Window Auto-Lock</strong>
               <div className="muted">SPs see codes 30m before → 30m after</div>
             </span>
-            <input type="checkbox" checked={visitWindowLock} onChange={(event) => {
-              writeVaultSettings({ visitWindowLock: event.target.checked });
-              setVisitWindowLock(event.target.checked);
-            }} />
-          </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={visitWindowLock}
+              aria-label="Visit-Window Auto-Lock"
+              className={`hb-toggle${visitWindowLock ? '' : ' off'}`}
+              onClick={() => {
+                writeVaultSettings({ visitWindowLock: !visitWindowLock });
+                setVisitWindowLock(!visitWindowLock);
+              }}
+            />
+          </div>
         ) : null}
         {windowOpen && unlocked ? (
           <div className="card split">
             <div>
               <strong>Home Wi-Fi</strong>
-              <div style={{ color: '#165B33' }}>{wifi ? parseWifiSecret(wifi.body)?.ssid || wifi.body : 'No Wi-Fi saved'}</div>
+              <div style={{ color: '#165B33' }}>{wifi ? `${parseWifiSecret(wifi.body)?.ssid} · ${parseWifiSecret(wifi.body)?.password}` : 'No Wi-Fi saved'}</div>
               <div className="muted">Tap to copy or scan QR</div>
             </div>
-            {wifi ? <WifiQrCard value={wifi.body} /> : null}
+            {wifi ? <WifiQrCard value={wifi.body} compact /> : null}
           </div>
         ) : (
           <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
@@ -339,12 +336,6 @@ export function HouseHome() {
                       <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
                         <span><strong>{room.label}</strong> · {room.blurb}</span>
                         <span className="hb-pill">{kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : 'cleaner') as never)}</span>
-                      </Link>
-                    ))}
-                    {groupNotes.slice(0, 3).map((item) => (
-                      <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                        <span>{item.title}</span>
-                        <span className="hb-pill">{item.audience.includes('all') ? 'All' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
                       </Link>
                     ))}
                   </div>
@@ -418,4 +409,10 @@ export function HouseHome() {
       ) : null}
     </div>
   );
+}
+
+function spacedDoorCode(value: string): string {
+  const compact = value.replace(/\s+/g, '');
+  if (!compact) return '';
+  return `# ${compact.replace(/#/g, '').split('').join(' ')}`;
 }

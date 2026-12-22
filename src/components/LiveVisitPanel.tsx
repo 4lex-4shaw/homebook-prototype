@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { money } from '../lib/time';
 import { capturePhoto } from '../lib/native';
 import { cacheMedia, mediaSrc, PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { fileToJpegBlob } from '../lib/images';
@@ -19,7 +21,23 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const helper = state.persona === 'provider';
   const mine = helper && visit.spId === state.activeSpId;
   const [issueKind, setIssueKind] = useState<IssueKind | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!ready.checkedInAt || ready.checkedOutAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [ready.checkedInAt, ready.checkedOutAt]);
   if (!mine && !visit.checkedInAt && visit.status !== 'scheduled') return null;
+  const oneTime = (state.oneTimeNotes ?? []).find((note) => note.visitId === visit.id && !note.readAt);
+  const provider = state.providers.find((row) => row.id === visit.spId);
+  const elapsedMs = ready.checkedInAt ? Math.max(0, now - +new Date(ready.checkedInAt)) : 0;
+  const elapsed = [Math.floor(elapsedMs / 3600000), Math.floor(elapsedMs / 60000) % 60, Math.floor(elapsedMs / 1000) % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+  const scheduledHours = Math.max(0.25, (+new Date(visit.end) - +new Date(visit.start)) / 3600000);
+  const estimate = visit.amount || (provider?.rate ?? 0) * scheduledHours;
+  const doneCount = (ready.checklist ?? []).filter((task) => task.done).length;
 
   const addProof = async (taskId?: string) => {
     const photo = await capturePhoto();
@@ -51,6 +69,64 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     });
     toast(photoSaveFeedback(photoSrc));
   };
+
+  if (mine && ready.checkedInAt && !ready.checkedOutAt) {
+    return (
+      <section className="stack" data-testid="live-visit">
+        <div className="hb-card-forest split">
+          <div>
+            <div style={{ fontSize: 11, color: '#C6E2D1' }}>CLOCKED IN {new Date(ready.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</div>
+            <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800 }}>{elapsed}</div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 11, color: '#C6E2D1' }}>SESSION EST.</div>
+            <div className="hb-mono" style={{ fontSize: 16, fontWeight: 800 }}>{money(estimate)}</div>
+          </div>
+        </div>
+        <span className="chip" data-testid="live-visit-status" hidden>{liveVisitLabel(ready)}</span>
+        {oneTime ? (
+          <div className="card" style={{ borderColor: '#F59E0B', background: '#FFFBEB' }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#92400E' }}>1-TIME NOTE FOR TODAY</div>
+            <div>{oneTime.body}</div>
+          </div>
+        ) : null}
+        <div className="card stack" data-testid="visit-checklist">
+          <strong>Checklist ({doneCount}/{(ready.checklist ?? []).length})</strong>
+          {(ready.checklist ?? []).map((task) => (
+            <button key={task.id} type="button" className={`task-row${task.done ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id)}>
+              <span>{task.done ? '✓' : '○'}</span>
+              <span>{task.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="cluster">
+          <Link className="btn btn-soft" to="/receipt-scan">Add Receipt</Link>
+          <button type="button" className="btn btn-ghost" onClick={() => void addProof()}>Proof Photo</button>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          data-testid="check-out"
+          disabled={!leaveReady(ready)}
+          onClick={() => {
+            checkOutVisit(visit.id);
+            navigate('/clock-out');
+          }}
+        >
+          Clock Out & Log to Invoice
+        </button>
+        <div className="stack" data-testid="before-you-leave">
+          {(ready.leaveChecklist ?? []).map((task) => (
+            <button key={task.id} type="button" className={`task-row${task.done ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id, true)}>
+              <span>{task.done ? '✓' : '○'}</span>
+              <span>{task.label}</span>
+            </button>
+          ))}
+        </div>
+        {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
+      </section>
+    );
+  }
 
   return (
     <section className="card stack" data-testid="live-visit">

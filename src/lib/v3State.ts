@@ -130,13 +130,44 @@ export function invoiceTotal(invoice: HomeInvoice): number {
 }
 
 export function ensureV3State(state: State, demo: boolean): State {
-  const members = Array.isArray(state.householdMembers) ? state.householdMembers : demo ? demoHouseholdMembers() : [];
-  const upcoming = (state.visits ?? []).find((visit) => visit.status === 'scheduled');
+  const seededMembers = demo ? demoHouseholdMembers() : [];
+  const members = Array.isArray(state.householdMembers) && state.householdMembers.length
+    ? state.householdMembers.map((row) => row.photo ? row : { ...row, photo: seededMembers.find((seed) => seed.id === row.id)?.photo })
+    : seededMembers;
+  const upcoming = (state.visits ?? []).find((visit) => visit.id === 'visit-maria-alex-today')
+    ?? (state.visits ?? []).find((visit) => visit.status === 'scheduled');
   const oneTimeNotes = Array.isArray(state.oneTimeNotes) && state.oneTimeNotes.length
     ? state.oneTimeNotes
     : demo && upcoming
       ? demoOneTimeNotes(upcoming.id, upcoming.end)
       : [];
+  const kbProposals = Array.isArray(state.kbProposals) && state.kbProposals.length
+    ? state.kbProposals
+    : demo
+      ? [{
+          id: 'kbp-jordan-harness',
+          spId: 'sp-jordan',
+          clientId: 'client-alex',
+          status: 'pending' as const,
+          title: 'Use green step-in harness for Miso',
+          body: 'Miso pulls less with the green step-in harness hanging on the 2nd hook. The blue collar chafes her neck.',
+          category: 'pets' as const,
+          topic: 'Pets › Miso › Walks',
+          createdAt: new Date().toISOString(),
+          history: [{
+            id: 'kbp-jordan-harness-1',
+            at: new Date().toISOString(),
+            action: 'submitted' as const,
+            actor: 'provider' as const,
+            note: '',
+            title: 'Use green step-in harness for Miso',
+            body: 'Miso pulls less with the green step-in harness hanging on the 2nd hook. The blue collar chafes her neck.',
+            category: 'pets' as const,
+            topic: 'Pets › Miso › Walks',
+          }],
+        }]
+      : state.kbProposals ?? [];
+  const providers = state.providers;
   const invoices = Array.isArray(state.invoices) ? state.invoices : demo ? demoInvoices() : [];
   const notifyPrefs = state.notifyPrefs ?? DEFAULT_NOTIFY_PREFS;
   const ownerProfile = state.ownerProfile ?? {
@@ -152,7 +183,7 @@ export function ensureV3State(state: State, demo: boolean): State {
     code: demo ? 'ALEX-HOME25' : 'HOMEBOOK',
     joined: demo ? [{ name: 'Maya Lin (Homeowner)', status: 'joined' as const }, { name: 'Carlos D. (Cleaner)', status: 'pending' as const }] : [],
   };
-  return { ...state, householdMembers: members, oneTimeNotes, invoices, notifyPrefs, ownerProfile, referrals };
+  return { ...state, householdMembers: members, oneTimeNotes, invoices, notifyPrefs, ownerProfile, referrals, kbProposals, providers };
 }
 
 export function isV3Record(payload: { recordType?: unknown }): boolean {

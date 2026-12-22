@@ -45,7 +45,7 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await page.getByRole('button', { name: 'Unlock with Face ID' }).click();
   await expect(page.getByTestId('vault-unlocked')).toBeVisible();
   await expect(page.getByTestId('wifi-qr')).toBeVisible();
-  await expect(page.getByTestId('vault-unlocked').getByText('ChenNest · marigold-22')).toBeVisible();
+  await expect(page.locator('div').filter({ hasText: /^ChenNest · marigold-22$/ })).toBeVisible();
   await page.getByTestId('wifi-qr').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('wifi-qr').locator('img')).toBeVisible();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);

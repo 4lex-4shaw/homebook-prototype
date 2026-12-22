@@ -116,6 +116,7 @@ export interface Provider {
   preferredContact?: PreferredContact;
   notes?: string;
   language?: string;
+  photo?: string;
   appleCash?: string;
   invitedAt?: string;
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */

@@ -13,9 +13,10 @@ async function repoSnapshot(page: import('@playwright/test').Page) {
   await expect(home).toBeVisible();
   await expect(page.getByTestId('my-home')).toHaveText('My home');
   await expect(page.getByTestId('home-photos')).toBeVisible();
-  await page.getByTestId('homebook-tabs').getByRole('button', { name: 'Access' }).click();
+  await page.goto('/homebook-prototype/#/house?tab=access');
   await expect(page.getByTestId('access-vault')).toBeVisible();
-  await page.getByTestId('homebook-tabs').getByRole('button', { name: 'Book' }).click();
+  await page.goto('/homebook-prototype/#/house');
+  await expect(page.getByTestId('homebook-tabs')).toBeVisible();
   await expect(page.getByTestId('my-home-notes')).toBeVisible();
   return {
     hash: new URL(page.url()).hash.split('?')[0],

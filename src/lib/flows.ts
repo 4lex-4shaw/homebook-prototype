@@ -62,6 +62,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/knowledge', flow: 'knowledge', step: 'list', screen: 'MyHomeRedirect' },
   { path: '/packet', flow: 'knowledge', step: 'packet-alias', screen: 'MyHomeRedirect' },
   { path: '/knowledge/new', flow: 'knowledge', step: 'new-note', screen: 'KnowledgeItem' },
+  { path: '/knowledge/dictate', flow: 'knowledge', step: 'dictate', screen: 'DictateNotePage' },
   { path: '/knowledge/proposals', flow: 'knowledge', step: 'provider-proposals', screen: 'KnowledgeProposals' },
   { path: '/knowledge/:id', flow: 'knowledge', step: 'note-detail', screen: 'KnowledgeItem' },
   { path: '/note/:id', flow: 'knowledge', step: 'note-redirect', screen: 'NoteRedirect' },

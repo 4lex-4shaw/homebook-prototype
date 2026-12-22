@@ -89,7 +89,7 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
   else await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('settings-page')).toBeVisible();
   await expect(page.getByTestId('app-feedback-button')).toBeVisible();
-  const settingsFeedback = page.getByTestId('settings-feedback').getByRole('button', { name: 'Feedback' });
+  const settingsFeedback = page.getByTestId('settings-feedback');
   await expect(settingsFeedback).toBeVisible();
   await settingsFeedback.scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) {

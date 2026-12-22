@@ -76,7 +76,7 @@ export function ProvidersPage() {
         const live = state.visits.find((visit) => visit.spId === provider.id && visit.checkedInAt && !visit.checkedOutAt);
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
-            <PhotoAvatar name={provider.name} tone={live ? 'sage' : provider.active ? 'warn' : 'muted'} />
+            <PhotoAvatar name={provider.name} tone={live ? 'sage' : provider.active ? 'warn' : 'muted'} src={provider.photo} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="split">
                 <strong>{provider.name}</strong>
@@ -123,7 +123,7 @@ export function ProviderPage() {
       />
       <div className="hb-card-forest split">
         <div className="person">
-          <PhotoAvatar name={provider.name} />
+          <PhotoAvatar name={provider.name} src={provider.photo} />
           <div>
             <div className="hb-mono" style={{ fontSize: 18, fontWeight: 800 }}>{money(provider.rate)} / hr</div>
             <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>

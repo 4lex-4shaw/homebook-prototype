@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AudienceTags, KbCard, PhotoEditor, itemBody, type PhotoEditorHandle } from '../components/blocks';
 import { VisibleToSelector } from '../components/VisibleToSelector';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { ProposalCard, contributedByLine } from '../components/KbSuggestions';
+import { contributedByLine } from '../components/KbSuggestions';
 import { useOverlayStep } from '../lib/useFlowStep';
-import { Field, Modal, PageHeader, useToast } from '../components/ui';
+import { Modal, PageHeader, useToast } from '../components/ui';
 import { providerById } from '../data/load';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
@@ -16,7 +16,7 @@ import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
-import { CATEGORIES, SP_KINDS, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type CategoryId, type KbItem } from '../lib/types';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -197,30 +197,24 @@ export function KnowledgeItem() {
   const navigate = useNavigate();
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
-  const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
+  const [draft, setDraft] = useState<KbItem>(() => {
+    if (existing) return existing;
+    const saved = sessionStorage.getItem('homebook.dictate');
+    if (!saved) return blank();
+    sessionStorage.removeItem('homebook.dictate');
+    try {
+      const parsed = JSON.parse(saved) as { title?: string; body?: string };
+      return { ...blank(), title: parsed.title ?? '', body: parsed.body ?? '' };
+    } catch {
+      return blank();
+    }
+  });
   const [pendingPhoto, setPendingPhoto] = useState(false);
   const [conflictNotice, setConflictNotice] = useState('');
   const photoEditorRef = useRef<PhotoEditorHandle>(null);
   const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [dictating, setDictating] = useState(false);
-  const dictationRef = useRef<BrowserSpeechRecognition | null>(null);
   useOverlayStep(confirmDelete ? 'delete-note' : null);
-  const stopDictation = () => {
-    const recognition = dictationRef.current;
-    dictationRef.current = null;
-    try {
-      recognition?.abort();
-    } catch {
-      try {
-        recognition?.stop();
-      } catch {
-        /* iOS throws if recognition already ended. */
-      }
-    }
-    setDictating(false);
-  };
-  useEffect(() => stopDictation, []);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
     helperId: state.activeSpId,
@@ -457,60 +451,19 @@ export function KnowledgeItem() {
               </select>
             </label>
           )}
-          <Field label="Title">
-            <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-          </Field>
+          <input type="hidden" aria-label="Title" value={draft.title} readOnly />
           <div className="card stack">
-            <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} aria-label="Note" />
+            <textarea
+              value={draft.body}
+              onChange={(event) => setDraft({ ...draft, body: event.target.value, title: draft.title || event.target.value.split(/[.!?]/)[0]?.trim() || '' })}
+              aria-label="Note"
+            />
             <div className="cluster">
-              <span className="hb-pill">Dictate</span>
+              <Link className="hb-pill" to="/knowledge/dictate">Dictate</Link>
               <span className="hb-pill">Photo</span>
               <span className="hb-pill">Video</span>
             </div>
           </div>
-          {liveCaptionsAvailable() ? (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                if (dictating) {
-                  stopDictation();
-                  return;
-                }
-                const Ctor = speechRecognitionCtor();
-                if (!Ctor) return;
-                const recognition = new Ctor();
-                recognition.continuous = false;
-                recognition.interimResults = false;
-                recognition.lang = 'en-US';
-                recognition.onresult = (event) => {
-                  const spoken = event.results[0]?.[0]?.transcript?.trim();
-                  if (!spoken) return;
-                  setDraft((current) => ({
-                    ...current,
-                    body: current.body.trim() ? `${current.body.trim()} ${spoken}` : spoken,
-                  }));
-                };
-                recognition.onend = () => {
-                  if (dictationRef.current === recognition) dictationRef.current = null;
-                  setDictating(false);
-                };
-                recognition.onerror = () => {
-                  if (dictationRef.current === recognition) dictationRef.current = null;
-                  setDictating(false);
-                };
-                dictationRef.current = recognition;
-                setDictating(true);
-                try {
-                  recognition.start();
-                } catch {
-                  stopDictation();
-                }
-              }}
-            >
-              {dictating ? 'Stop dictation' : 'Dictate this note'}
-            </button>
-          ) : null}
           <VisibleToSelector
             item={draft}
             providers={state.providers}
@@ -590,29 +543,155 @@ export function KnowledgeItem() {
 }
 
 export function KnowledgeProposals() {
-  const { state } = useStore();
+  const { state, decideKbNote } = useStore();
+  const navigate = useNavigate();
   const waiting = proposalsWaitingOnHomeowner(state.kbProposals);
-  const earlier = state.kbProposals.filter((proposal) => proposal.status !== 'pending');
   const homeowner = state.persona === 'customer';
+  const proposal = waiting[0];
+  const provider = proposal ? providerById(proposal.spId) : undefined;
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(proposal?.title ?? '');
+  const [body, setBody] = useState(proposal?.body ?? '');
   return (
     <div className="stack-lg">
-      <PageHeader
-        kicker="Knowledge base"
-        title="Pending from providers"
-        lede="Approve to publish. Request changes to send it back. Decline keeps it out."
-        back={{ to: '/house', label: 'My home' }}
-      >
-        <span className="chip">{waiting.length} pending</span>
-      </PageHeader>
+      <ScreenHeader
+        title="Approve Homebook Addition"
+        sub={proposal ? `Requested by ${provider?.name ?? 'a provider'} (${provider ? kindLabel(provider.kind) : 'Provider'})` : 'Nothing waiting'}
+        backTo="/house"
+      />
       {!homeowner ? <div className="notice">Only the homeowner can approve, request changes, or decline.</div> : null}
-      {waiting.length === 0 ? <p className="empty">Nothing is waiting on you.</p> : null}
-      {waiting.map((proposal) => (
-        <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
-      ))}
-      {earlier.length ? <h2 style={{ margin: 0 }}>Earlier decisions</h2> : null}
-      {earlier.map((proposal) => (
-        <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
-      ))}
+      {!proposal ? <p className="empty">Nothing is waiting on you.</p> : (
+        <>
+          <div className="hb-card-sage stack">
+            <div className="split">
+              <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Proposed Permanent Note</span>
+              <span className="faint">{new Date(proposal.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+            </div>
+            {editing ? (
+              <>
+                <input value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Proposal title" />
+                <textarea value={body} onChange={(event) => setBody(event.target.value)} aria-label="Proposal note" />
+              </>
+            ) : (
+              <>
+                <strong>{proposal.title}</strong>
+                <p style={{ margin: 0 }}>“{proposal.body}”</p>
+              </>
+            )}
+          </div>
+          <div className="card stack">
+            <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic}</strong></div>
+            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter</strong></div>
+            <div className="split"><span className="muted">Attribution</span><strong>Contributed by {provider?.name.split(' ')[0] ?? 'provider'}</strong></div>
+          </div>
+          {homeowner ? (
+            <>
+              <button className="btn" type="button" onClick={() => {
+                decideKbNote(proposal.id, 'approved', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
+                navigate('/house');
+              }}>Approve & Add to Homebook</button>
+              <div className="cluster">
+                <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}>Edit</button>
+                <button className="btn btn-danger" type="button" onClick={() => {
+                  decideKbNote(proposal.id, 'declined', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
+                  navigate('/house');
+                }}>Decline</button>
+              </div>
+            </>
+          ) : null}
+        </>
+      )}
     </div>
   );
+}
+
+export function DictateNotePage() {
+  const navigate = useNavigate();
+  const available = liveCaptionsAvailable();
+  const [listening, setListening] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [transcript, setTranscript] = useState('');
+  const [fallback, setFallback] = useState('');
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  useEffect(() => {
+    if (available) start();
+    return () => recognitionRef.current?.stop();
+    // Start listening once when the dictation screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!listening) return;
+    const id = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [listening]);
+  const start = () => {
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) return;
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+    recognition.onresult = (event) => {
+      let spoken = '';
+      for (let index = 0; index < event.results.length; index += 1) spoken += event.results[index]?.[0]?.transcript ?? '';
+      setTranscript(spoken.trim());
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognitionRef.current = recognition;
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+    }
+  };
+  const pause = () => {
+    recognitionRef.current?.stop();
+    setListening(false);
+  };
+  const text = transcript || fallback;
+  const title = text.split(/[.!?]/)[0]?.trim() || 'Untitled note';
+  const guess = classify('general', text);
+  return (
+    <div className="stack-lg">
+      <ScreenHeader
+        title="Voice-to-Text Note"
+        sub={available ? (listening ? 'Listening · English' : 'Paused · English') : 'Speech recognition is not available in this browser'}
+        backTo="/knowledge/new"
+        right={<span className="hb-pill hb-pill-warn">● {String(Math.floor(seconds / 60)).padStart(1, '0')}:{String(seconds % 60).padStart(2, '0')}</span>}
+      />
+      <div className="hb-card-forest stack" style={{ textAlign: 'center' }}>
+        <div className="dictate-wave" aria-hidden>
+          {[12, 24, 18, 32, 26, 14, 30, 22, 34, 16, 28, 20, 14].map((height) => <span key={height} style={{ height }} />)}
+        </div>
+        <p style={{ margin: 0, fontStyle: 'italic' }}>{text ? `“…${text}”` : available ? 'Start speaking. The transcript appears here.' : 'Type the note below. This browser cannot listen.'}</p>
+      </div>
+      {!available ? (
+        <label className="field">
+          <span className="field-label">Note</span>
+          <textarea value={fallback} onChange={(event) => setFallback(event.target.value)} />
+        </label>
+      ) : null}
+      <div className="hb-card-sage stack">
+        <div className="kicker">AUTO-STRUCTURED PREVIEW</div>
+        <strong>Title: {title}</strong>
+        <div className="cluster">
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>{categoryMetaSafe(guess)}</span>
+          <span className="hb-pill">{guess.audience.includes('all') ? 'All Providers' : guess.audience.map((id) => kindLabel(id)).join(' · ')}</span>
+        </div>
+      </div>
+      <div className="cluster">
+        {available ? <button className="btn btn-ghost" type="button" onClick={() => (listening ? pause() : start())}>{listening ? 'Pause' : 'Listen'}</button> : null}
+        <button className="btn" type="button" onClick={() => {
+          sessionStorage.setItem('homebook.dictate', JSON.stringify({ title, body: text }));
+          navigate('/knowledge/new');
+        }}>Use Transcript</button>
+      </div>
+    </div>
+  );
+}
+
+function categoryMetaSafe(guess: { audience: string[] }): string {
+  return guess.audience.includes('all') ? 'Entry › Door Locks' : 'Suggested category';
 }

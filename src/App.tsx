@@ -52,6 +52,7 @@ const HouseHome = lazy(() => import('./pages/houseHome').then((mod) => ({ defaul
 const HousePrintPage = lazy(() => import('./pages/housePrint').then((mod) => ({ default: mod.HousePrintPage })));
 const EmergencyPage = lazy(() => import('./pages/emergency').then((mod) => ({ default: mod.EmergencyPage })));
 const KnowledgeItem = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeItem })));
+const DictateNotePage = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.DictateNotePage })));
 const KnowledgeProposals = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeProposals })));
 const MessagesPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.MessagesPage })));
 const ThreadPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.ThreadPage })));
@@ -266,6 +267,7 @@ function AppRoutes() {
             <Route path="/knowledge" element={<MyHomeRedirect />} />
             <Route path="/packet" element={<MyHomeRedirect />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
+            <Route path="/knowledge/dictate" element={<DictateNotePage />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />
             <Route path="/knowledge/:id" element={<KnowledgeItem />} />
             <Route path="/note/:id" element={<NoteRedirect />} />

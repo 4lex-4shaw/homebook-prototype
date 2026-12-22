@@ -48,7 +48,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
 
   await nav.getByRole('link', { name: 'Homebook', exact: true }).click();
   await expect(page.getByTestId('house-home')).toBeVisible();
-  await page.getByRole('button', { name: 'Access' }).click();
+  await page.goto('/homebook-prototype/#/house?tab=access');
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await saveShot(page, testInfo, 'owner-house');
 

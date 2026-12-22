@@ -136,7 +136,7 @@ function ShellFrame() {
             const Icon = ICONS[item.icon];
             const badge = badgeFor(item.to);
             return (
-              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => sideClass(isActive, item.to, location.pathname, state.persona)}>
+              <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => sideClass(isActive, item.to, location.pathname, state.persona)}>
                 <Icon size={18} strokeWidth={2} aria-hidden />
                 {item.label}
                 {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
@@ -262,7 +262,7 @@ function ShellFrame() {
           const Icon = ICONS[item.icon];
           const badge = badgeFor(item.to);
           return (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
+            <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
               <span className="bn-icon">
                 <Icon size={22} strokeWidth={2} aria-hidden />
                 {badge > 0 ? <span className="nav-badge">{badge}</span> : null}

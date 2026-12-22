@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { providerById } from '../data/load';
+import { PhotoImg } from './PhotoImg';
 
 export function homeDisplayName(demo: boolean, name: string): string {
   if (demo) return 'Chelsea Apt 4B';
@@ -62,7 +63,14 @@ export function ScreenHeader({
   );
 }
 
-export function PhotoAvatar({ name, tone = 'sage' }: { name: string; tone?: 'sage' | 'warn' | 'muted' | 'blue' }) {
+export function PhotoAvatar({ name, tone = 'sage', src }: { name: string; tone?: 'sage' | 'warn' | 'muted' | 'blue'; src?: string }) {
   const initial = name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+  if (src) {
+    return (
+      <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>
+        <PhotoImg src={src} alt="" />
+      </span>
+    );
+  }
   return <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>{initial}</span>;
 }

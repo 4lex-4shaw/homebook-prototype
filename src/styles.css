@@ -736,6 +736,13 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .vault-lock-toggle { min-height: 44px; }
 .wifi-qr { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .wifi-qr img { border-radius: 12px; background: #fff; }
+.wifi-qr.is-compact { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.wifi-qr.is-compact img { width: 54px; height: 54px; }
+.v3-photo-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; }
+.hb-toggle { width: 42px; height: 24px; border-radius: 999px; border: 0; background: #165B33; position: relative; padding: 0; }
+.hb-toggle::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 999px; background: #fff; }
+.hb-toggle.off { background: #E2DFD6; }
+.hb-toggle.off::after { right: auto; left: 3px; }
 .hotspot-frame { position: relative; overflow: hidden; border-radius: 16px; background: var(--bg-deep); }
 .hotspot-frame img { display: block; width: 100%; height: 220px; object-fit: cover; pointer-events: none; }
 .hotspot-frame.is-edit { cursor: crosshair; }
@@ -964,4 +971,11 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 @media (max-width: 959px) {
   .main { padding-top: 10px; }
 }
+.dictate-wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 36px; }
+.dictate-wave span { width: 4px; border-radius: 99px; background: #86EFAC; display: block; }
+.settings-page .btn { scroll-margin-bottom: 110px; }
+[hidden] { display: none !important; }
+[data-testid="live-visit"] .task-row { min-height: 28px; padding: 2px 8px; }
+[data-testid="live-visit"] .card { padding: 8px 10px; }
+.proposal-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 

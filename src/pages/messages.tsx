@@ -13,6 +13,7 @@ import { markMessagesSeen } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
+import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 
 export function MessagesPage() {
   const { state } = useStore();
@@ -45,7 +46,7 @@ export function MessagesPage() {
               : last ? richPreview(last) : 'No texts yet.';
           return (
             <Link key={provider.id} to={proposal ? `/propose/${threadId}` : `/messages/${threadId}`} className="card card-link people-row">
-              <PhotoAvatar name={provider.name} tone={provider.id === 'sp-jordan' ? 'warn' : 'sage'} />
+              <PhotoAvatar name={provider.name} tone={provider.id === 'sp-jordan' ? 'warn' : 'sage'} src={provider.photo} />
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span className="split">
                   <strong>{state.persona === 'provider' ? (name || 'Home') : provider.name}</strong>
@@ -104,6 +105,13 @@ export function ThreadPage() {
         backTo="/messages"
         right={<span className="hb-pill">On Site</span>}
       />
+      {state.persona === 'customer' && proposalsWaitingOnHomeowner(state.kbProposals).some((row) => row.spId === provider?.id) ? (
+        <Link to="/knowledge/proposals" className="hb-card-sage card-link proposal-inline">
+          <span className="hb-pill" style={{ background: '#165B33', color: '#fff', alignSelf: 'flex-start' }}>Proposed Permanent Note</span>
+          <strong>{proposalsWaitingOnHomeowner(state.kbProposals).find((row) => row.spId === provider?.id)?.title}</strong>
+          <span>Review and add to Homebook ›</span>
+        </Link>
+      ) : null}
       <ThreadView threadId={threadId} />
     </div>
   );

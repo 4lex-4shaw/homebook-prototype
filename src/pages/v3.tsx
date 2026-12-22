@@ -12,7 +12,7 @@ import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
 import { openAppFeedback } from '../lib/feedbackOpen';
-import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
+import { MY_HOME_PATH } from '../lib/myHome';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
@@ -61,7 +61,11 @@ export function InviteHubPage() {
   const packet = provider ? instructionsFor(state.items, provider) : [];
   return (
     <div className="stack-lg">
-      {role === 'coowner' ? null : <ScreenHeader title={`Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`} sub="Choose who is joining your household" backTo="/people" />}
+      <ScreenHeader
+        title={role === 'coowner' ? 'Invite a Co-owner' : `Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`}
+        sub={role === 'coowner' ? 'Share day-to-day management' : 'Choose who is joining your household'}
+        backTo={role === 'coowner' ? '/invite-hub' : '/people'}
+      />
       <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <button type="button" className={`hb-seg-item${role === 'provider' ? ' on' : ''}`} onClick={() => setParams({ role: 'provider' })}>Provider</button>
         <button type="button" className={`hb-seg-item${role === 'coowner' ? ' on' : ''}`} onClick={() => setParams({ role: 'coowner' })}>Co-owner</button>
@@ -93,7 +97,6 @@ export function InviteHubPage() {
       ) : null}
       {role === 'coowner' ? (
         <>
-          <ScreenHeader title="Invite a Co-owner" sub="Share day-to-day management" backTo="/invite-hub" />
           <label className="field">
             <span className="field-label">Co-owner Name</span>
             <input defaultValue="" placeholder="Partner name" />
@@ -153,7 +156,7 @@ export function ProfilePage() {
     <div className="stack-lg">
       <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
       <div className="card person">
-        <PhotoAvatar name={profile?.name || 'Alex Chen'} />
+        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo} />
         <div>
           <strong>{profile?.name || 'Homeowner'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
@@ -204,7 +207,7 @@ export function HouseholdPage() {
         {kids.map((row) => (
           <div key={row.id} className="split">
             <div className="person">
-              <PhotoAvatar name={row.name} tone="warn" />
+              <PhotoAvatar name={row.name} tone="warn" src={row.photo} />
               <div>
                 <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
                 <div className="muted">{row.detail}</div>
@@ -218,7 +221,7 @@ export function HouseholdPage() {
       {pets.map((row) => (
         <div key={row.id} className="hb-card-sage split">
           <div className="person">
-            <PhotoAvatar name={row.name} />
+            <PhotoAvatar name={row.name} src={row.photo} />
             <div>
               <strong>{row.name}{row.detail ? ` · ${row.detail.split('·')[0]}` : ''}</strong>
               <div>{row.detail}</div>
@@ -727,12 +730,12 @@ export function ProposeTimePage() {
         </div>
         <p style={{ margin: 0 }}>{proposal?.body || 'Can we shift the Thursday lesson slightly this week?'}</p>
         {(slots.length ? slots : [{ start: '', end: '' }, { start: '', end: '' }]).map((slot, index) => (
-          <div key={index} className="card split">
-            <div>
+          <div key={index} className="card stack">
+            <div className="split">
               <strong>{slot.start ? formatRangeSafe(slot.start, slot.end) : index === 0 ? 'Thu · 5:00 – 6:00 PM' : 'Fri · 10:00 – 11:00 AM'}</strong>
-              {index === 0 ? <div style={{ color: '#165B33', fontSize: 12 }}>No conflicts</div> : null}
+              <button type="button" className="btn btn-small" onClick={() => proposal && acceptSlot(proposal.id, index)}>Accept</button>
             </div>
-            <button type="button" className="btn btn-small" onClick={() => proposal && acceptSlot(proposal.id, index)}>Accept</button>
+            {index === 0 ? <div style={{ color: '#165B33', fontSize: 12 }}>No conflicts</div> : null}
           </div>
         ))}
       </div>
@@ -758,7 +761,12 @@ export function ProposeTimePage() {
 
 function formatRangeSafe(start: string, end: string): string {
   try {
-    return `${new Date(start).toLocaleString()} – ${new Date(end).toLocaleTimeString()}`;
+    const from = new Date(start);
+    const to = new Date(end);
+    const day = from.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
+    const clock = (value: Date) => value.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const startClock = clock(from).replace(/\s?(AM|PM)$/, '');
+    return `${day} · ${startClock} – ${clock(to)}`;
   } catch {
     return start;
   }
@@ -774,13 +782,14 @@ export function SettingsHubExtras() {
       <div className="card stack">
         <Link to="/profile" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Profile & Household Members</span><span>›</span></Link>
         <Link to="/notify-settings" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Notifications (Digest & Immediate)</span><span>›</span></Link>
+        <Link to="/profile" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Language & Auto-Translate</span><span className="muted">English ›</span></Link>
         <Link to="/house/print" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Print / Export Homebook PDF</span><span>›</span></Link>
       </div>
-      <button type="button" className="card split" onClick={() => openAppFeedback()}>
-        <div><strong>Send Feedback to Homebook</strong><div className="muted">Bug, voice idea, or screen context</div></div>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Open</span>
-      </button>
-      <Link className="btn" to={MY_HOME_PATH}>{OPEN_MY_HOME_LABEL}</Link>
+      <button type="button" className="btn" data-testid="settings-feedback" onClick={() => openAppFeedback()}>Feedback</button>
+      <Link className="card split" to={MY_HOME_PATH} data-testid="open-my-home" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <span>My home</span>
+        <span>›</span>
+      </Link>
     </>
   );
 }

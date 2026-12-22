@@ -186,11 +186,12 @@ export function VisitPage() {
   return (
     <div className="stack-lg">
       <ScreenHeader
-        title={visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
-        sub={formatRange(visit.start, visit.end)}
+        title={state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? `${client.shortName} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        sub={state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
-        right={<span className="hb-pill hb-pill-warn">{visit.status === 'awaiting' ? 'Confirm' : 'LIVE'}</span>}
+        right={<span className={`hb-pill${visit.checkedInAt && !visit.checkedOutAt ? '' : ' hb-pill-warn'}`} style={visit.checkedInAt && !visit.checkedOutAt ? { background: '#165B33', color: '#fff' } : undefined}>{visit.status === 'awaiting' ? 'Confirm' : visit.checkedInAt && !visit.checkedOutAt ? 'LIVE' : 'LIVE'}</span>}
       />
+      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
       <div className="hb-card-forest person">
         <PhotoAvatar name={provider.name} />
         <div>
@@ -198,6 +199,8 @@ export function VisitPage() {
           <div style={{ color: '#D6ECDF', fontSize: 12 }}>{client.shortName} · {formatRange(visit.start, visit.end)}</div>
         </div>
       </div>
+      )}
+      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
       <div className="card stack">
         <div>
           {client.address}, {client.neighborhood}
@@ -250,14 +253,17 @@ export function VisitPage() {
           </div>
         ) : null}
       </div>
+      )}
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
       {visit.status !== 'cancelled' && visit.status !== 'awaiting' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
-      <PaymentBox visit={visit} />
+      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : <PaymentBox visit={visit} />}
+      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>
         {visit.status === 'cancelled' ? <p className="muted">Cancelled visits don’t take feedback.</p> : <FeedbackEditor visit={visit} />}
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.visitId === visit.id)} />
       </section>
+      )}
       {state.persona === 'customer' && visit.status !== 'cancelled' ? (
         <VoiceFeedbackForm spId={visit.spId} visitId={visit.id} heading="Voice feedback for this visit" />
       ) : null}
