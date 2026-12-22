@@ -313,6 +313,17 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   }
   for (const room of state.rooms ?? []) push('note', { id: roomRecordId(room.id), updatedAt: room.updatedAt }, roomRecordPayload(room));
   for (const row of state.emergency ?? []) push('note', row, emergencyRecordPayload(row));
+  for (const note of state.voiceNotes ?? []) {
+    push('note', { id: note.id, updatedAt: note.createdAt }, {
+      ...note,
+      recordType: 'voice',
+      title: 'Voice note',
+      body: note.transcript,
+      category: 'general',
+      audience: ['all'],
+      images: [],
+    });
+  }
   for (const visit of state.visits) push('visit', visit, visitPayload(visit));
   for (const appointment of state.appointments) push('appointment', appointment, { ...appointment });
   for (const tomb of tombstones) {
@@ -439,6 +450,7 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     items: split.items,
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
+    voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? []),
     visits: mergeKind(local.visits, rows, 'visit', (_prev, incoming) => incoming),
     appointments: mergeKind(local.appointments, rows, 'appointment', (_prev, incoming) => incoming),
   };

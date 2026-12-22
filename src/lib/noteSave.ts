@@ -18,6 +18,8 @@ export function prepareNoteSave(draft: Pick<KbItem, 'title' | 'body' | 'images'>
   const body = draft.body.trim();
   if (!title) return { ok: false, reason: 'Add a title and a note before saving.' };
   if (!body && !hasPhoto) return { ok: false, reason: 'Add a title and a note before saving.' };
+  const bytes = new TextEncoder().encode(`${title}\n${body}`).length;
+  if (bytes > 48_000) return { ok: false, reason: 'This note is too long to save. Shorten it to under 48,000 characters.' };
   return { ok: true, title, body };
 }
 

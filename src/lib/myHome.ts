@@ -40,6 +40,10 @@ export function isRoomRecord(payload: { recordType?: unknown }): boolean {
   return payload.recordType === 'room';
 }
 
+export function isVoiceRecord(payload: { recordType?: unknown }): boolean {
+  return payload.recordType === 'voice';
+}
+
 export function isEmergencyRecord(payload: { recordType?: unknown }): boolean {
   return payload.recordType === 'emergency';
 }
@@ -305,10 +309,12 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
   items: KbItem[];
   rooms: RoomGuide[];
   emergency: EmergencyRecord[];
+  voiceNotes: import('./types').VoiceFeedback[];
 } {
   const notes: KbItem[] = [];
   const rooms: RoomGuide[] = [];
   const emergency: EmergencyRecord[] = [];
+  const voiceNotes: import('./types').VoiceFeedback[] = [];
   for (const item of items) {
     const payload = item as unknown as Record<string, unknown>;
     if (isRoomRecord(payload)) {
@@ -319,9 +325,25 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
       emergency.push(emergencyFromPayload(payload, item.id));
       continue;
     }
+    if (isVoiceRecord(payload)) {
+      voiceNotes.push({
+        id: item.id,
+        kind: 'voice',
+        spId: typeof payload.spId === 'string' ? payload.spId : '',
+        visitId: typeof payload.visitId === 'string' ? payload.visitId : undefined,
+        createdAt: typeof payload.createdAt === 'string' ? payload.createdAt : item.createdAt,
+        transcript: typeof payload.transcript === 'string' ? payload.transcript : item.body,
+        rating: typeof payload.rating === 'number' ? payload.rating : undefined,
+        audioId: typeof payload.audioId === 'string' ? payload.audioId : '',
+        mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'audio/webm',
+        durationSec: typeof payload.durationSec === 'number' ? payload.durationSec : undefined,
+        source: payload.source === 'upload' ? 'upload' : 'recording',
+      });
+      continue;
+    }
     notes.push(item);
   }
-  return { items: notes, rooms, emergency };
+  return { items: notes, rooms, emergency, voiceNotes };
 }
 
 export function mergeRepoRows<T extends { id: string; updatedAt?: string }>(
@@ -370,9 +392,11 @@ export function ensureHomeRepo(
   }
   if (!rooms.length && demo) rooms = demoRooms();
   if (!emergency.length && demo) emergency = demoEmergency();
+  const voiceNotes = Array.isArray(state.voiceNotes) && state.voiceNotes.length ? state.voiceNotes : split.voiceNotes;
   return {
     ...state,
     items: split.items,
+    voiceNotes,
     rooms: rooms.map((room) => ({
       ...room,
       photo: localPhotoSrc(room.photo),

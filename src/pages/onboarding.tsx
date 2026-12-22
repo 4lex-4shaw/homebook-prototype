@@ -272,8 +272,8 @@ export function BackupPage() {
             }
             const nextName = homeName.trim();
             const nextAddress = homeAddress.trim();
-            if (!nextName && !nextAddress) {
-              setHomeMessage('Add a name or an address.');
+            if (!nextAddress) {
+              setHomeMessage('Add the home address.');
               return;
             }
             const label = nextName || nextAddress;

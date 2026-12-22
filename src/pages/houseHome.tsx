@@ -10,7 +10,7 @@ import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
-import { cacheMedia, mediaSrc, resolveMediaSrc } from '../lib/media';
+import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { roomById, type RoomGuide } from '../lib/rooms';
@@ -25,7 +25,7 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let stop = false;
-    void resolveMediaSrc(mediaId).then((url) => {
+    void resolveDisplaySrc(mediaId).then((url) => {
       if (!stop) setSrc(url || mediaId);
     });
     return () => {
