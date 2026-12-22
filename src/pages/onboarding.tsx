@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { keyOk, normalizeKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
-import { homePush } from '../lib/householdRemote';
+import { isHomeAdminMeta } from '../lib/coOwner';
+import { homePush, memberPush } from '../lib/householdRemote';
 import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
 import { readMeta, writeMeta } from '../lib/householdCache';
@@ -47,7 +48,7 @@ function HomeSwitcher() {
 
 function homeLabel(home: AccountHome): string {
   const place = home.address?.trim();
-  const role = home.role === 'provider' ? 'Provider' : 'Owner';
+  const role = home.role === 'provider' ? 'Provider' : home.role === 'co_owner' ? 'Co-owner' : 'Owner';
   return [home.name, place, role].filter(Boolean).join(' · ');
 }
 
@@ -170,10 +171,18 @@ export function BackupPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState(() => feedbackMuted());
-  const homeId = readMeta()?.homeId ?? '';
+  const meta = readMeta();
+  const homeId = meta?.homeId ?? '';
+  const isCoOwner = Boolean(homeId && (meta?.role === 'co_owner' || meta?.coOwner));
+  const canAdmin = Boolean(recoveryKey || isCoOwner);
 
   useEffect(() => {
-    if (!recoveryKey || !homeId) return;
+    setHomeName(name);
+    setHomeAddress(address);
+  }, [name, address]);
+
+  useEffect(() => {
+    if (!canAdmin || !homeId) return;
     let stop = false;
     void myOutgoingTransfers(homeId)
       .then((rows) => {
@@ -185,7 +194,7 @@ export function BackupPage() {
     return () => {
       stop = true;
     };
-  }, [recoveryKey, homeId, transferMessage]);
+  }, [canAdmin, homeId, transferMessage]);
 
   if (demo) {
     return (
@@ -251,13 +260,13 @@ export function BackupPage() {
         {lines.status ? <p data-testid="sync-status">{lines.status}</p> : null}
         {lines.notice ? <p className="notice" data-testid={lines.status ? undefined : 'sync-status'}>{lines.notice}</p> : null}
       </header>
-      {recoveryKey ? (
+      {canAdmin ? (
         <form
           className="card stack"
           onSubmit={(event) => {
             event.preventDefault();
-            const meta = readMeta();
-            if (!meta?.key) {
+            const currentMeta = readMeta();
+            if (!currentMeta || !isHomeAdminMeta(currentMeta)) {
               setHomeMessage('Open the home on this phone first.');
               return;
             }
@@ -268,10 +277,17 @@ export function BackupPage() {
               return;
             }
             const label = nextName || nextAddress;
+            const now = new Date().toISOString();
+            const nextProfile = profileForPush({ name: label, address: nextAddress, phone, updated_at: now });
             setBusy(true);
-            void homePush(meta.key, [], profileForPush({ name: label, address: nextAddress, phone, updated_at: new Date().toISOString() }))
+            const save = currentMeta.key
+              ? homePush(currentMeta.key, [], nextProfile)
+              : currentMeta.homeId
+                ? memberPush(currentMeta.homeId, [], nextProfile)
+                : Promise.reject(new Error('Open the home on this phone first.'));
+            void save
               .then(() => {
-                writeMeta({ ...meta, name: label, address: nextAddress });
+                writeMeta({ ...currentMeta, name: label, address: nextAddress, profileUpdatedAt: now });
                 setProfile(label, nextAddress, phone);
                 setHomeMessage('Saved.');
               })
@@ -292,7 +308,7 @@ export function BackupPage() {
           <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save home'}</button>
         </form>
       ) : null}
-      {recoveryKey && showPhoneCard({ ask: true, syncPhase, syncWarning }) ? (
+      {canAdmin && showPhoneCard({ ask: true, syncPhase, syncWarning }) ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-settings">
           <h2 style={{ margin: 0 }}>Your phone</h2>
           <CustomerPhoneForm />
@@ -322,9 +338,11 @@ export function BackupPage() {
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Shared with you</h2>
           <p className="muted">
-            {readMeta()?.role === 'provider'
+            {meta?.role === 'provider'
               ? 'The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.'
-              : 'The recovery code stays with the owner. You can use this home. You cannot delete it or transfer it.'}
+              : isCoOwner
+                ? 'You are a co-owner on this home and have the same controls as the owner.'
+                : 'The recovery code stays with the owner. You can use this home. You cannot delete it or transfer it.'}
           </p>
         </section>
       ) : null}
@@ -349,7 +367,7 @@ export function BackupPage() {
           {muted ? 'Turn sounds on' : 'Mute sounds and haptics'}
         </button>
       </section>
-      {recoveryKey ? <section className="card stack">
+      {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Transfer this home</h2>
         <p className="muted">They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here.</p>
         {outgoing.map((offer) => (
@@ -431,7 +449,7 @@ export function BackupPage() {
           </button>
         )}
       </section> : null}
-      {recoveryKey ? <section className="card stack">
+      {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
         <p className="muted">Removes the server copy and this phone’s copy. The demo is left alone.</p>
         {error ? <p className="notice">{error}</p> : null}

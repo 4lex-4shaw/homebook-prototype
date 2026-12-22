@@ -36,7 +36,10 @@ export function ProvidersPage() {
     <div className="stack-lg">
       <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.filter(isListedProvider).length ? `${state.providers.filter(isListedProvider).length} ${state.providers.filter(isListedProvider).length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
         {state.persona === 'customer' ? (
-          <button className="btn" type="button" onClick={() => setParams({ invite: '1' })}>Invite helper</button>
+          <div className="cluster">
+            <button className="btn" type="button" onClick={() => setParams({ invite: '1' })}>Invite helper</button>
+            <Link className="btn btn-ghost" to="/providers/new">Add manually</Link>
+          </div>
         ) : null}
       </PageHeader>
       {state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}

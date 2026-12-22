@@ -108,12 +108,17 @@ export function HomeSync() {
             const now = new Date().toISOString();
             const tombs = current.tombstones ?? [];
             const built = recordsFromState(stateRef.current, tombs, now);
-            if (recordsNeedPush(built.records, pulled.records)) {
+            const memberPlan = planHomePush({
+              hasLocalChanges: recordsNeedPush(built.records, pulled.records),
+              local: current,
+              remote: pulled.home,
+            });
+            if (memberPlan.push) {
               await memberPush(meta.homeId, built.records, profileForPush({
                 name: current.name,
                 address: current.address,
-                phone: current.phone,
                 updated_at: current.profileUpdatedAt || now,
+                ...(memberPlan.phone ? { phone: memberPlan.phone } : {}),
               }));
               forgetTombstones(tombs);
             }

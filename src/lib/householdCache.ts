@@ -28,7 +28,7 @@ export interface HomeMeta {
   spId?: string | null;
 }
 
-function metaCanOpen(meta: HomeMeta): boolean {
+export function metaCanOpen(meta: HomeMeta): boolean {
   if (meta.key) return true;
   if (meta.role === 'provider' && meta.homeId) return true;
   if (meta.role === 'co_owner' && meta.homeId) return true;

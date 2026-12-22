@@ -42,6 +42,8 @@ export function inviteFromRemote(token: string, row: Record<string, unknown>): M
     contact: text(row.contact),
     expiresAt: text(row.expires_at),
     createdAt: text(row.created_at),
+    spId: text(row.sp_id) || undefined,
+    homeId: text(row.home_id) || undefined,
   });
   if (status === 'accepted') {
     invite.acceptedAt = text(row.accepted_at) || new Date().toISOString();
@@ -64,6 +66,7 @@ export async function createLiveMagicInvite(input: {
   role: string;
   language: string;
   contact: string;
+  spId?: string;
 }): Promise<LiveInviteResult> {
   const homeId = await signedInHomeId();
   const result = await supabase.functions.invoke('magic-invite', {
@@ -75,6 +78,7 @@ export async function createLiveMagicInvite(input: {
       language: input.language,
       contact: input.contact,
       channel: input.contact.includes('@') ? 'email' : 'whatsapp',
+      ...(input.spId ? { spId: input.spId } : {}),
     },
   });
   const payload = asRecord(result.data);
@@ -91,6 +95,8 @@ export async function createLiveMagicInvite(input: {
     contact: input.contact,
     token: payload.token,
     expiresAt: text(payload.expires_at),
+    spId: input.spId,
+    homeId,
   }));
   return {
     invite,
@@ -233,10 +239,12 @@ export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string
   return { homeId: text(row?.home_id) };
 }
 
-export async function acceptLiveHelperInvite(token: string): Promise<void> {
-  if (!token || token.startsWith('demo-')) return;
+export async function acceptLiveHelperInvite(token: string): Promise<{ homeId: string; spId: string }> {
+  if (!token || token.startsWith('demo-')) return { homeId: '', spId: '' };
   const accepted = await supabase.rpc('accept_magic_invite', { p_token: token });
   if (accepted.error) throw new Error(accepted.error.message);
+  const row = asRecord(accepted.data);
+  return { homeId: text(row?.home_id), spId: text(row?.sp_id) };
 }
 
 export async function listLiveCoOwnerInvites(): Promise<CoOwnerInvite[]> {

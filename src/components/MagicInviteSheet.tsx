@@ -6,12 +6,15 @@ import { ShareActions } from './ShareActions';
 import { Modal } from './ui';
 import { HELPER_LANGUAGES } from '../lib/languages';
 import { useHousehold } from '../lib/householdContext';
+import { ensureProviderOnServer } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { whatsappInviteNotice } from '../lib/inviteSms';
 import { resolveInviteSender } from '../lib/inviteSender';
 import { inviteProblem, inviteShareText, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
-import { TRADES } from '../lib/types';
+import { phoneDigits } from '../lib/providers';
+import { useStore } from '../lib/store';
+import { TRADES, type Provider, type TradeId } from '../lib/types';
 
 export function MagicInviteSheet({
   homeName,
@@ -25,8 +28,9 @@ export function MagicInviteSheet({
   onSent: (invite: MagicInvite, notice: string) => void;
 }) {
   const { demo } = useHousehold();
+  const { state, saveProvider, markInvited } = useStore();
   const [name, setName] = useState('');
-  const [role, setRole] = useState('cleaner');
+  const [role, setRole] = useState<TradeId>('cleaner');
   const [language, setLanguage] = useState('en');
   const [channel, setChannel] = useState<InviteChannel>('email');
   const [contact, setContact] = useState('');
@@ -36,10 +40,45 @@ export function MagicInviteSheet({
   const [busy, setBusy] = useState(false);
   const [sender, setSender] = useState('I');
 
+  const ensureProviderEntry = (): { ok: true; provider: Provider } | { ok: false; reason: string } => {
+    const trimmedContact = contact.trim();
+    const isEmail = channel === 'email' || trimmedContact.includes('@');
+    const email = isEmail ? trimmedContact : '';
+    const phone = isEmail ? '' : trimmedContact;
+    const digits = phoneDigits(phone);
+    const existing = state.providers.find((row) => {
+      if (row.removedAt) return false;
+      if (email && (row.email ?? '').trim().toLowerCase() === email.toLowerCase()) return true;
+      if (digits && phoneDigits(row.phone) === digits) return true;
+      return false;
+    });
+    const saved = saveProvider({
+      id: existing?.id,
+      name: name.trim(),
+      company: existing?.company ?? '',
+      trade: role,
+      phone: phone || existing?.phone || '',
+      email: email || existing?.email || '',
+      website: existing?.website ?? '',
+      serviceArea: existing?.serviceArea ?? '',
+      preferredContact: isEmail ? 'email' : 'text',
+      notes: existing?.notes ?? '',
+      language,
+    });
+    if (!saved.ok) return saved;
+    markInvited(saved.id);
+    return { ok: true, provider: saved.provider };
+  };
+
   const send = async () => {
     const problem = inviteProblem({ name, role, language, contact, channel });
     if (problem) {
       setError(problem);
+      return;
+    }
+    const ensured = ensureProviderEntry();
+    if (!ensured.ok) {
+      setError(ensured.reason);
       return;
     }
     setBusy(true);
@@ -56,9 +95,11 @@ export function MagicInviteSheet({
           role: roleLabel,
           language,
           contact,
+          spId: ensured.provider.id,
         }));
         line = 'Demo invite stays on this phone. Sign in to send a live link that opens on another device.';
       } else {
+        await ensureProviderOnServer(ensured.provider);
         const live = await createLiveMagicInvite({
           homeName,
           address,
@@ -66,6 +107,7 @@ export function MagicInviteSheet({
           role: roleLabel,
           language,
           contact,
+          spId: ensured.provider.id,
         });
         next = live.invite;
         if (channel === 'email') {
@@ -111,7 +153,7 @@ export function MagicInviteSheet({
             </label>
             <label className="field">
               <span className="field-label">Role</span>
-              <select value={role} onChange={(event) => setRole(event.target.value)}>
+              <select value={role} onChange={(event) => setRole(event.target.value as TradeId)}>
                 {TRADES.map((trade) => (
                   <option key={trade.id} value={trade.id}>{trade.label}</option>
                 ))}

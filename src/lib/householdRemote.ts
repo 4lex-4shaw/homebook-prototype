@@ -57,6 +57,11 @@ export async function homeDelete(key: string): Promise<void> {
   unwrap(true, error, true);
 }
 
+export async function homeDeleteById(homeId: string): Promise<void> {
+  const { error } = await supabase.rpc('home_delete_by_id', { p_home_id: homeId });
+  unwrap(true, error, true);
+}
+
 export async function memberPull(homeId: string): Promise<HomePull> {
   const { data, error } = await supabase.rpc('member_pull', { p_home_id: homeId });
   const row = unwrap(data as HomePull | null, error);

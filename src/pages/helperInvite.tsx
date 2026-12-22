@@ -4,7 +4,8 @@ import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
-import { listAccountHomes, requestEmailOtp, verifyEmailOtp } from '../lib/account';
+import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
+import { inviteThreadPath } from '../lib/inbox';
 import {
   contactIsPhone,
   inviteAuthError,
@@ -147,6 +148,44 @@ export function HelperInvitePage() {
   const signInEmail = phone ? email : invite.contact;
   const redirectTo = inviteAuthRedirect(invite.token);
 
+  const enterHelperHome = async (destination: 'home' | 'chat') => {
+    if (!invite) return;
+    if (invite.token.startsWith('demo-')) {
+      tryDemo();
+      navigate(destination === 'chat' ? '/messages' : MY_HOME_PATH);
+      return;
+    }
+    setBusy(true);
+    setAcceptError('');
+    try {
+      const signedIn = await sessionEmail();
+      if (!signedIn) {
+        setOpened(false);
+        setError('Verify your email above so Homebook can open this home for you.');
+        return;
+      }
+      const accepted = await acceptLiveHelperInvite(invite.token);
+      const homes = await listAccountHomes();
+      const home = homes.find((row) => row.id === (accepted.homeId || invite.homeId))
+        ?? homes.find((row) => row.role === 'provider');
+      if (!home) {
+        setAcceptError('This home is not on your account yet. Verify with the email on your invite and try again.');
+        return;
+      }
+      await openAccountHome(home);
+      clearPendingInvite();
+      if (destination === 'chat' && home.sp_id) {
+        navigate(inviteThreadPath(home.sp_id), { replace: true });
+      } else {
+        navigate(destination === 'chat' ? '/messages' : MY_HOME_PATH, { replace: true });
+      }
+    } catch (caught) {
+      setAcceptError(caught instanceof Error ? caught.message : 'Could not open this home yet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openPacket = () => {
     saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
     if (!demo) {
@@ -232,20 +271,16 @@ export function HelperInvitePage() {
               type="button"
               className="btn"
               data-testid="open-my-home"
-              onClick={() => {
-                tryDemo();
-                navigate(MY_HOME_PATH);
-              }}
+              disabled={busy}
+              onClick={() => void enterHelperHome('home')}
             >
               {OPEN_MY_HOME_LABEL}
             </button>
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => {
-                tryDemo();
-                navigate('/messages');
-              }}
+              disabled={busy}
+              onClick={() => void enterHelperHome('chat')}
             >
               {copy.openChat}
             </button>

@@ -40,7 +40,8 @@ export function shouldListJoinRequests(input: {
   /** When set, the call waits until this home is still in the account list. */
   ownedHomeIds?: string[];
 }): boolean {
-  if (!input.signedIn || !input.homeId || input.role === 'provider' || input.isOwner === false) return false;
+  if (!input.signedIn || !input.homeId || input.role === 'provider') return false;
+  if (input.isOwner === false && input.role !== 'co_owner') return false;
   if (input.ownedHomeIds && !input.ownedHomeIds.includes(input.homeId)) return false;
   return true;
 }
