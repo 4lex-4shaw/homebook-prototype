@@ -507,7 +507,7 @@ export function KnowledgeItem() {
             });
           }}
         >
-          <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <div className="hb-seg note-kind-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <Link to="/knowledge/new" className="hb-seg-item on">📌 Permanent Book</Link>
             <Link to="/knowledge/new?once=1" className="hb-seg-item">⏱ 1-Time Visit</Link>
           </div>

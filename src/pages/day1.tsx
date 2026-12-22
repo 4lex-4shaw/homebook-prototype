@@ -11,11 +11,11 @@ import type { FeedbackType } from '../lib/tickets';
 export function AnnotatePhotoPage() {
   const navigate = useNavigate();
   const [pins, setPins] = useState([
-    { id: 'pin-1', n: 1, x: 38, y: 46, note: 'Turn dial to Delicates / Cold' },
-    { id: 'pin-2', n: 2, x: 72, y: 64, note: 'Use 1 cap unscented detergent only' },
+    { id: 'pin-1', n: 1, x: 32, y: 39, note: 'Turn dial to Delicates / Cold' },
+    { id: 'pin-2', n: 2, x: 70, y: 61, note: 'Use 1 cap unscented detergent only' },
   ]);
   return (
-    <div className="note-flow" data-testid="note-annotate">
+    <div className="note-flow note-annotate" data-testid="note-annotate">
       <ScreenHeader
         title="Annotate Photo"
         sub="Tap image to drop a numbered pin"
@@ -33,7 +33,7 @@ export function AnnotatePhotoPage() {
           setPins((current) => [...current, { id: `pin-${current.length + 1}`, n: current.length + 1, x, y, note: `Pin ${current.length + 1}` }]);
         }}
       >
-        <span className="annotate-photo-art" aria-hidden />
+        <img src="images/washer-dial.svg" alt="Washer control dial" />
         <span className="annotate-chip annotate-chip-left">Washer Control Dial</span>
         <span className="annotate-chip annotate-chip-right">{pins.length} Pins</span>
         {pins.map((pin) => (

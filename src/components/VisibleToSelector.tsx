@@ -31,12 +31,12 @@ export function VisibleToSelector({
 
   return (
     <div className="stack" data-testid="visible-to">
-      <div className="card split">
+      <div className="card split visible-to-row">
         <div>
           <strong>Visible to Provider Types</strong>
-          <div style={{ color: '#165B33', fontSize: 12 }}>Auto-gated: {trades}</div>
+          <div className="visible-to-trades">Auto-gated: {trades}</div>
         </div>
-        <button type="button" className="hb-pill" onClick={() => setEditing((value) => !value)}>Edit ›</button>
+        <button type="button" className="hb-pill visible-to-edit" onClick={() => setEditing((value) => !value)}>Edit ›</button>
       </div>
       <span className="field-label" id="visible-to-label" hidden>Visible to</span>
       {editing ? (
