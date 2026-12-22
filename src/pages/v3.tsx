@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
-import { PayHandoff } from '../components/PayHandoff';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMode } from '../lib/v3State';
@@ -10,11 +9,23 @@ import { money } from '../lib/time';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
-import { openAppFeedback } from '../lib/feedbackOpen';
 import { MY_HOME_PATH } from '../lib/myHome';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
+
+function cash(amount: number): string {
+  return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+function sessionHours(label: string): string {
+  const match = label.match(/\(([\d.]+)h\)/) ?? label.match(/([\d.]+)h/);
+  return match?.[1] ?? '';
+}
+
+function sessionDay(label: string): string {
+  return label.split('·')[0]?.trim() || label;
+}
 
 export function ScanInvitePage() {
   const code = 'HB-4B92-MA';
@@ -412,72 +423,78 @@ export function WalletPage() {
   const invoices = (state.invoices ?? []).filter((row) => row.status === 'sent' || row.status === 'draft');
   const spend = demo ? 1142.01 : (state.invoices ?? []).filter((row) => row.status === 'paid' || row.status === 'confirmed' || row.status === 'sent').reduce((sum, row) => sum + invoiceTotal(row), 0);
   const profile = state.ownerProfile;
+  const dueCount = demo ? 2 : invoices.length;
   return (
-    <div className="stack-lg">
+    <div className="v3-flow wallet-hub">
       <HomeTopBar />
-      <h1 className="page-title">Wallet</h1>
-      <div className="hb-card-forest">
-        <div className="split"><span>TRACKED SPEND</span><span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>0% Fee</span></div>
-        <div style={{ fontSize: 28, fontWeight: 800 }}>{money(spend)}</div>
-        <div className="muted">My Methods: Venmo {profile?.venmo ? `@${profile.venmo}` : '—'} · Zelle {profile?.zelle || '—'}</div>
+      <div className="hb-card-forest wallet-spend">
+        <div className="split">
+          <span className="wallet-kicker">{demo ? 'DECEMBER TRACKED SPEND' : 'TRACKED SPEND'}</span>
+          <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>0% Fee</span>
+        </div>
+        <div className="wallet-amount hb-mono">{cash(spend)}</div>
+        <div className="wallet-methods">My Methods: Venmo {profile?.venmo ? `@${profile.venmo}` : '—'} · Zelle {profile?.zelle || '—'}</div>
       </div>
-      <p className="kicker">Invoices to pay ({demo ? invoices.length + 1 : invoices.length})</p>
+      <p className="wallet-section">INVOICES TO PAY ({dueCount})</p>
       {invoices.map((invoice) => {
         const provider = state.providers.find((row) => row.id === invoice.spId);
+        const receipt = invoice.lines.find((line) => line.kind === 'receipt');
+        const visits = invoice.lines.filter((line) => line.kind === 'session').length;
         return (
-          <Link key={invoice.id} to={`/invoice/${invoice.id}`} className="card card-link split">
+          <Link key={invoice.id} to={`/invoice/${invoice.id}`} className="card card-link wallet-due is-primary">
             <div>
-              <strong>{provider?.name ?? 'Provider'} · {invoice.lines.filter((line) => line.kind === 'session').length} visits</strong>
-              <div className="muted">{invoice.status === 'draft' ? 'Held in draft' : 'Ready to pay'}</div>
+              <strong>{provider?.name ?? 'Provider'} · {visits} Visits</strong>
+              <div className="muted">{receipt ? `Incl. ${cash(receipt.amount)} receipt · Venmo ready` : invoice.status === 'draft' ? 'Held in draft' : 'Ready to pay'}</div>
             </div>
-            <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Pay {money(invoiceTotal(invoice))}</span>
+            <span className="hb-pill wallet-pay">Pay {cash(invoiceTotal(invoice))}</span>
           </Link>
         );
       })}
       {demo ? (
-        <div className="card split">
+        <Link to="/cancel-fee" className="card card-link wallet-due">
           <div>
             <strong>Lena Petrov · Cancel Fee</strong>
             <div className="muted">Late cancel · Zelle ready</div>
           </div>
-          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Pay $45</span>
-        </div>
+          <span className="hb-pill">Pay $45</span>
+        </Link>
       ) : null}
-      <Link to="/profile" className="card card-link split">
+      <Link to="/profile" className="card card-link wallet-due">
         <div>
           <strong>Saved Payment Handles</strong>
           <div className="muted">Venmo & Zelle preferences</div>
         </div>
-        <span style={{ color: '#165B33', fontWeight: 700 }}>Edit ›</span>
+        <span className="wallet-edit">Edit ›</span>
       </Link>
     </div>
   );
 }
 
 export function ClockOutInvoicePage() {
-  const { state, replaceState } = useStore();
+  const { state } = useStore();
   const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId) ?? (state.invoices ?? [])[0];
   return (
-    <div className="stack-lg">
-      <div className="hb-card-forest" style={{ textAlign: 'center' }}>
-        <span className="hb-pill" style={{ background: '#22C55E', color: '#0E3B23' }}>Clocked Out ✓</span>
-        <strong>Chelsea Apt 4B Complete</strong>
-        <div className="muted">09:02 AM → 11:47 AM · 2h 45m · $45/hr</div>
+    <div className="v3-flow clock-out-flow">
+      <div className="hb-card-forest clock-out-hero">
+        <span className="hb-pill clock-out-pill">Clocked Out ✓</span>
+        <div className="clock-out-title">Chelsea Apt 4B Complete</div>
+        <div className="clock-out-meta hb-mono">9:02 AM → 11:47 AM · 2h 45m × $45/hr</div>
       </div>
-      <div className="card split">
+      <div className="card split clock-labor">
         <div>
           <strong>Session Labor Calculated</strong>
-          <div className="muted">2.75 hrs verified by Clock In/Out</div>
+          <div className="muted">2.75 hrs verified by Clock-In/Out</div>
         </div>
-        <strong style={{ color: '#165B33' }}>$123.75</strong>
+        <strong className="hb-mono clock-labor-amt">$123.75</strong>
       </div>
-      <div className="hb-card-sage stack">
-        <strong>Open Draft for Chelsea Apt 4B</strong>
-        <p className="muted" style={{ margin: 0 }}>Already holding 2 earlier visits ($247.50). Add today’s visit and push 1 combined invoice later!</p>
-        <Link className="btn" to="/invoice-draft">+ Add to Draft Invoice (Hold)</Link>
+      <div className="hb-card-sage clock-draft">
+        <div className="clock-draft-title">📂 Open Draft for Chelsea Apt 4B</div>
+        <p>Already holding <strong>2 earlier visits</strong> ($247.50). Add today’s visit and push 1 combined invoice later!</p>
+        <Link className="btn btn-block" to="/invoice-draft">+ Add to Draft Invoice (Hold) →</Link>
       </div>
-      <Link className="btn btn-ghost" to={invoice ? `/invoice/${invoice.id}` : '/sp/payments'}>Send Single-Visit Invoice Now ($123.75)</Link>
-      <button className="btn btn-soft" type="button" onClick={() => replaceState({ ...state })}>Keep session on this phone</button>
+      <div className="v3-flow-cta">
+        <Link className="btn btn-ghost btn-block" to={invoice ? `/invoice/${invoice.id}` : '/sp/payments'}>Send Single-Visit Invoice Now ($123.75)</Link>
+      </div>
     </div>
   );
 }
@@ -486,21 +503,58 @@ export function DraftInvoicePage() {
   const { state } = useStore();
   const invoice = (state.invoices ?? [])[0];
   if (!invoice) return <PageHeader title="No draft invoice" />;
+  const sessions = invoice.lines.filter((line) => line.kind === 'session');
+  const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
+  const sessionTotal = sessions.reduce((sum, line) => sum + line.amount, 0);
   return (
-    <div className="stack-lg">
+    <div className="v3-flow draft-invoice">
       <ScreenHeader title={`Draft Invoice #${invoice.id}`} sub="Chelsea Apt 4B · Held in Draft (Not sent)" backTo="/sp/payments" right={<span className="hb-pill hb-pill-warn">DRAFT</span>} />
-      <div className="card stack">
-        <p className="kicker">ACCUMULATED SESSIONS ({invoice.lines.filter((line) => line.kind === 'session').length} VISITS)</p>
-        {invoice.lines.filter((line) => line.kind === 'session').map((line) => (
-          <div key={line.id} className="split"><span>{line.label}</span><strong>{money(line.amount)}</strong></div>
+      <div className="card stack draft-sessions">
+        <p className="kicker">ACCUMULATED SESSIONS ({sessions.length} VISITS)</p>
+        {sessions.map((line, index) => (
+          <div key={line.id} className={`split${index ? ' draft-line' : ''}`}>
+            <span>{line.label}</span>
+            <strong className="hb-mono">{cash(line.amount)}</strong>
+          </div>
         ))}
       </div>
-      <Link className="hb-card-sage card-link split" to="/receipt-scan">
-        <span><strong>Reimbursable Receipts</strong><div className="muted">Ingest supply receipts into this draft</div></span>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Scan</span>
-      </Link>
-      <div className="card split"><strong>Draft Subtotal ({invoice.lines.filter((line) => line.kind === 'session').length} visits)</strong><strong style={{ color: '#165B33' }}>{money(invoice.lines.filter((line) => line.kind === 'session').reduce((sum, line) => sum + line.amount, 0))}</strong></div>
-      <div className="cluster">
+      <div className="hb-card-sage draft-receipts">
+        <div className="split">
+          <div>
+            <strong>Reimbursable Receipts</strong>
+            <div className="draft-receipt-copy">Ingest supply receipts into this draft</div>
+          </div>
+          <Link to="/receipt-scan" className="hb-pill draft-scan">📷 Scan</Link>
+        </div>
+        {receipts.length ? (
+          <div className="draft-receipt-lines">
+            {receipts.map((line) => (
+              <div key={line.id} className="draft-receipt-card">
+                <div className="draft-receipt-row">
+                  <span className="draft-receipt-thumb" aria-hidden>
+                    <span>TJ</span>
+                  </span>
+                  <div>
+                    <strong>Trader Joe’s Receipt</strong>
+                    <div className="muted">Photo ✓ · 12/22/2026</div>
+                  </div>
+                  <strong className="hb-mono">{cash(line.amount)}</strong>
+                </div>
+                <div className="draft-receipt-items">
+                  <div className="split"><span>DISHWASHER PODS</span><span>$8.99</span></div>
+                  <div className="split"><span>MICROFIBER CLOTHS</span><span>$5.49</span></div>
+                  <div className="split"><span>TAX</span><span>$1.28</span></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="card split">
+        <strong>Draft Subtotal ({sessions.length} visits)</strong>
+        <strong className="hb-mono draft-subtotal">{cash(sessionTotal)}</strong>
+      </div>
+      <div className="v3-flow-cta draft-actions">
         <Link className="btn btn-ghost" to="/sp/payments">Keep in Draft</Link>
         <Link className="btn" to="/invoice-push">Push Invoice →</Link>
       </div>
@@ -509,71 +563,120 @@ export function DraftInvoicePage() {
 }
 
 export function ReceiptScanPage() {
+  const { state, replaceState } = useStore();
+  const ingest = () => {
+    const invoice = (state.invoices ?? [])[0];
+    if (!invoice) return;
+    const hasReceipt = invoice.lines.some((line) => line.kind === 'receipt');
+    replaceState({
+      ...state,
+      invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? {
+        ...row,
+        lines: hasReceipt ? row.lines : [...row.lines, { id: 'ln-receipt', kind: 'receipt' as const, label: 'Trader Joe’s receipt', amount: 15.76 }],
+        updatedAt: new Date().toISOString(),
+      } : row),
+    });
+  };
   return (
     <div className="receipt-scan">
-      <div className="split">
-        <Link to="/invoice-draft" className="hb-pill">Cancel</Link>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Receipt OCR Active</span>
-        <span className="hb-pill">Gallery</span>
+      <div className="receipt-scan-bar">
+        <Link to="/invoice-draft" className="receipt-scan-link">✕ Cancel</Link>
+        <span className="hb-pill receipt-ocr">Receipt OCR Active</span>
+        <span className="receipt-scan-link">Gallery</span>
       </div>
-      <div className="receipt-frame">
-        <strong>TRADER JOE'S #542</strong>
-        <div>12/22/2026 · 08:41 AM</div>
-        <div className="split"><span>DISHWASHER PODS</span><strong>$8.99</strong></div>
-        <div className="split"><span>MICROFIBER CLOTHS</span><strong>$5.49</strong></div>
-        <div className="split"><span>TAX</span><strong>$1.28</strong></div>
-        <div className="split"><span>TOTAL DETECTED</span><strong>$15.76</strong></div>
+      <div className="receipt-stage">
+        <div className="receipt-photo" aria-label="Photographed Trader Joe's receipt">
+          <div className="receipt-paper">
+            <div className="receipt-store">TRADER JOE'S #542</div>
+            <div className="receipt-when">12/22/2026 · 08:41 AM</div>
+            <div className="receipt-item"><span>DISHWASHER PODS</span><strong>$8.99</strong></div>
+            <div className="receipt-item"><span>MICROFIBER CLOTHS</span><strong>$5.49</strong></div>
+            <div className="receipt-tax"><span>TAX</span><span>$1.28</span></div>
+            <div className="receipt-total"><span>TOTAL DETECTED</span><span>$15.76</span></div>
+          </div>
+        </div>
       </div>
-      <p className="receipt-extracted">✓ Extracted $15.76 · Ready to add to Draft #HB-2048</p>
-      <Link className="btn" to="/invoice-draft">Ingest $15.76 into Draft Invoice</Link>
+      <div className="receipt-scan-foot">
+        <p className="receipt-extracted">✓ Extracted $15.76 · Ready to add to Draft #HB-2048</p>
+        <Link className="btn btn-block" to="/invoice-draft?ingested=1" onClick={ingest}>Ingest $15.76 into Draft Invoice →</Link>
+      </div>
     </div>
   );
 }
 
 export function PayoutGatePage() {
   const { state, replaceState } = useStore();
-  const provider = state.providers.find((row) => row.id === state.activeSpId);
+  const navigate = useNavigate();
+  const provider = state.providers.find((row) => row.id === (state.activeSpId || 'sp-maria')) ?? state.providers.find((row) => row.id === 'sp-maria');
   const { demo } = useHousehold();
+  const invoice = (state.invoices ?? [])[0];
   const [venmo, setVenmo] = useState(demo ? 'maria-clean' : provider?.venmo ?? '');
-  const [zelle, setZelle] = useState(demo ? 'maria@cleanpro.co' : provider?.zelle ?? '');
+  const [zelle, setZelle] = useState(demo ? '' : provider?.zelle ?? '');
+  const valid = /^@?[a-z0-9._-]{3,}$/i.test(venmo.trim());
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Add How You Get Paid" sub="Required before pushing an invoice" backTo="/invoice-draft" right={<span className="hb-pill hb-pill-warn">Missing</span>} />
-      <div className="card" style={{ background: '#FFFBEB', borderColor: '#F59E0B' }}>{demo ? 'No Venmo or Zelle on your profile yet. Add at least one below so Alex can pay your $387.01 invoice in 1 tap.' : 'Add at least one payout handle so the homeowner can pay in 1 tap.'}</div>
-      <label className="field"><span className="field-label">Venmo Handle</span><span className="split"><input value={venmo} onChange={(e) => setVenmo(e.target.value)} />{demo && venmo ? <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>✓ Valid</span> : null}</span></label>
-      <label className="field"><span className="field-label">Zelle Email or Phone (Optional)</span><input value={zelle} onChange={(e) => setZelle(e.target.value)} /></label>
-      {demo ? <div className="hb-card-sage">✓ We’ll also save this to your Provider Profile for all future invoices.</div> : null}
-      <button className="btn" type="button" onClick={() => {
-        if (!provider) return;
-        replaceState({ ...state, providers: state.providers.map((row) => row.id === provider.id ? { ...row, venmo, zelle } : row) });
-      }}>Save Payout Info & Review Invoice</button>
+    <div className="v3-flow payout-gate">
+      <ScreenHeader title="Add How You Get Paid" sub={`Required before pushing Invoice #${invoice?.id ?? 'HB-2048'}`} backTo="/invoice-draft" right={<span className="hb-pill hb-pill-warn">Missing</span>} />
+      <div className="payout-warn">
+        <strong>No Venmo or Zelle on your profile yet.</strong> Add at least one below so Alex can pay your <strong>$387.01</strong> invoice in 1 tap.
+      </div>
+      <div className="card payout-fields">
+        <label className="field">
+          <span className="field-label">Venmo Handle</span>
+          <span className="hb-input payout-input">
+            <input className="hb-mono" value={venmo.startsWith('@') ? venmo : venmo ? `@${venmo}` : ''} onChange={(e) => setVenmo(e.target.value.replace(/^@/, ''))} aria-label="Venmo Handle" />
+            {valid ? <span className="hb-pill">✓ Valid</span> : null}
+          </span>
+        </label>
+        <label className="field">
+          <span className="field-label">Zelle Email or Phone (Optional)</span>
+          <span className="hb-input payout-input">
+            <input value={zelle} onChange={(e) => setZelle(e.target.value)} placeholder="maria@cleanpro.co or (917)…" aria-label="Zelle Email or Phone" />
+          </span>
+        </label>
+      </div>
+      <div className="hb-card-sage payout-save-note">✓ We’ll also save this to your Provider Profile for all future invoices.</div>
+      <div className="v3-flow-cta">
+        <button className="btn btn-block" type="button" onClick={() => {
+          if (provider) {
+            replaceState({ ...state, providers: state.providers.map((row) => row.id === provider.id ? { ...row, venmo, zelle: zelle || row.zelle } : row) });
+          }
+          navigate('/invoice-push');
+        }}>Save Payout Info & Review Invoice →</button>
+      </div>
     </div>
   );
 }
 
 export function PushInvoicePage() {
   const { state, replaceState } = useStore();
+  const navigate = useNavigate();
   const invoice = (state.invoices ?? [])[0];
   if (!invoice) return <PageHeader title="No invoice" />;
+  const total = invoiceTotal(invoice);
   return (
-    <div className="stack-lg">
+    <div className="v3-flow push-invoice">
       <ScreenHeader title="Ready to Push Invoice" sub={`Invoice #${invoice.id} · Chelsea Apt 4B`} backTo="/invoice-draft" />
-      <div className="card stack">
-        <div className="split"><span>3 Cleaning Visits (8.25 hrs · $45)</span><strong>$371.25</strong></div>
-        <div className="split"><span>Trader Joe’s Receipt (Photo ✓)</span><strong>$15.76</strong></div>
-        <div className="split"><strong>Total Due</strong><strong style={{ color: '#165B33' }}>{money(invoiceTotal(invoice))}</strong></div>
+      <div className="card stack push-lines">
+        <div className="split"><span>3 Cleaning Visits (8.25 hrs × $45)</span><strong className="hb-mono">$371.25</strong></div>
+        <div className="split draft-line"><span>🧾 Trader Joe’s Receipt (Photo ✓)</span><strong className="hb-mono">$15.76</strong></div>
+        <div className="split push-total"><strong>Total Due</strong><strong className="hb-mono">$387.01</strong></div>
       </div>
-      <div className="card split">
+      <div className="hb-card-sage split">
         <div>
-          <strong>Payment Destination</strong>
-          <div className="muted">Venmo: @{invoice.venmo || 'maria-clean'}</div>
+          <div className="push-dest-label">Payment Destination</div>
+          <div className="hb-mono">Venmo @{invoice.venmo || 'maria-clean'}</div>
         </div>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Ready ✓</span>
+        <span className="hb-pill push-ready">Ready ✓</span>
       </div>
-      <p className="muted">Alex & Sarah will get an immediate notification to pay via Venmo or Zelle.</p>
-      <button className="btn" type="button" onClick={() => replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'sent', updatedAt: new Date().toISOString() } : row) })}>
-        Push Invoice ({money(invoiceTotal(invoice))}) to Homeowner
-      </button>
+      <p className="push-note">Alex & Sarah will get an immediate notification to pay via Venmo or Zelle.</p>
+      <div className="v3-flow-cta">
+        <button className="btn btn-block" type="button" onClick={() => {
+          replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'sent', updatedAt: new Date().toISOString() } : row) });
+          navigate(`/invoice/${invoice.id}`);
+        }}>
+          Push Invoice ({cash(total)}) to Homeowner →
+        </button>
+      </div>
     </div>
   );
 }
@@ -627,32 +730,36 @@ export function PayInvoicePage() {
   const provider = state.providers.find((row) => row.id === invoice?.spId);
   if (!invoice || !provider) return <PageHeader title="Invoice not found" />;
   const total = invoiceTotal(invoice);
+  const venmo = invoice.venmo || provider.venmo || 'maria-clean';
+  const zelle = invoice.zelle || provider.zelle || 'maria@cleanpro.co';
   return (
-    <div className="stack-lg">
+    <div className="v3-flow pay-handoff-page">
       <ScreenHeader title={`Pay ${provider.name}`} sub={`Invoice #${invoice.id} · 3 visits + receipt`} backTo={`/invoice/${invoice.id}`} />
-      <div className="card" style={{ textAlign: 'center' }}>
-        <div className="kicker">AMOUNT DUE</div>
-        <div style={{ fontSize: 32, fontWeight: 800, color: '#165B33' }}>{money(total)}</div>
-        <div className="muted">Memo: Homebook_{invoice.id} · 3 visits + 1 receipt</div>
+      <div className="card pay-amount">
+        <div className="pay-amount-kicker">AMOUNT DUE</div>
+        <div className="pay-amount-value hb-mono">{cash(total)}</div>
+        <div className="muted">Memo: Homebook #{invoice.id} (3 visits + TJ receipt)</div>
       </div>
-      <div className="card stack">
-        <div className="split"><strong>Venmo</strong><span>@{invoice.venmo || 'maria-clean'}</span></div>
-        <button className="btn" type="button" onClick={() => replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'paid' } : row) })}>
-          Open Venmo Pre-Filled ({money(total)})
+      <div className="hb-card-sage pay-venmo">
+        <div className="split"><strong>Venmo</strong><span className="hb-mono pay-handle">@{venmo}</span></div>
+        <button className="btn btn-block" type="button" onClick={() => replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'paid' } : row) })}>
+          Open Venmo Pre-Filled ({cash(total)}) ↗
         </button>
       </div>
-      <div className="card stack">
-        <div className="split"><strong>Zelle</strong><span>{invoice.zelle || 'maria@cleanpro.co'}</span></div>
-        <button className="btn btn-ghost" type="button" onClick={() => { void navigator.clipboard?.writeText(invoice.zelle || 'maria@cleanpro.co'); }}>
-          Copy Zelle & Amount ({money(total)})
+      <div className="card pay-zelle">
+        <div className="split"><strong>Zelle</strong><span className="hb-mono">{zelle}</span></div>
+        <button className="btn btn-ghost btn-block" type="button" onClick={() => { void navigator.clipboard?.writeText(zelle); }}>
+          ⧉ Copy Zelle & Amount ({cash(total)})
         </button>
       </div>
-      <button className="btn btn-soft" type="button" onClick={() => {
-        replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'paid' } : row) });
-        navigate(`/invoice/${invoice.id}/paid`);
-      }}>
-        ✓ I Sent Payment (Notify Maria & Sarah)
-      </button>
+      <div className="v3-flow-cta">
+        <button className="btn btn-soft btn-block" type="button" onClick={() => {
+          replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'paid' } : row) });
+          navigate(`/invoice/${invoice.id}/paid`);
+        }}>
+          ✓ I Sent Payment (Notify Maria & Sarah)
+        </button>
+      </div>
     </div>
   );
 }
@@ -663,20 +770,22 @@ export function PaidInvoicePage() {
   const invoice = (state.invoices ?? []).find((row) => row.id === id);
   const total = invoice ? invoiceTotal(invoice) : 387.01;
   return (
-    <div className="stack-lg">
-      <div className="hb-card-forest" style={{ textAlign: 'center' }}>
-        <div className="splash-mark">✓</div>
-        <strong>Invoice Paid & Confirmed</strong>
-        <div style={{ fontSize: 28, fontWeight: 800 }}>{money(total)}</div>
-        <div className="muted">Paid by Alex via Venmo · Confirmed by Maria</div>
+    <div className="v3-flow paid-invoice">
+      <div className="hb-card-forest paid-hero">
+        <div className="paid-check" aria-hidden>✓</div>
+        <div className="paid-title">Invoice Paid & Confirmed</div>
+        <div className="paid-amount hb-mono">{cash(total)}</div>
+        <div className="paid-meta">Paid by Alex via Venmo · Confirmed by Maria</div>
       </div>
-      <div className="card stack">
-        <div className="split"><span className="muted">Invoice</span><strong>#{invoice?.id ?? id}</strong></div>
+      <div className="card stack paid-ledger">
+        <div className="split"><span className="muted">Invoice</span><strong className="hb-mono">#{invoice?.id ?? id}</strong></div>
         <div className="split"><span className="muted">Covered</span><span>3 visits (Dec 10, 17, 22) + TJ rcpt</span></div>
         <div className="split"><span className="muted">Shared With</span><span>Alex, Sarah (Co-owner) & Maria</span></div>
       </div>
-      <button className="btn btn-soft" type="button">Download PDF Summary</button>
-      <Link className="btn btn-ghost" to="/wallet">Back to Wallet</Link>
+      <div className="v3-flow-cta paid-actions">
+        <button className="btn btn-soft btn-block" type="button">Download PDF Summary</button>
+        <Link className="btn btn-ghost btn-block" to="/wallet">Back to Wallet</Link>
+      </div>
     </div>
   );
 }
@@ -686,53 +795,45 @@ export function InvoicePage() {
   const { state } = useStore();
   const invoice = (state.invoices ?? []).find((row) => row.id === id);
   const provider = state.providers.find((row) => row.id === invoice?.spId);
-  const [pay, setPay] = useState(false);
   if (!invoice || !provider) return <PageHeader title="Invoice not found" />;
   const total = invoiceTotal(invoice);
   if (invoice.status === 'paid' || invoice.status === 'confirmed') {
-    return (
-      <div className="stack-lg">
-        <div className="hb-card-forest" style={{ textAlign: 'center' }}>
-          <div className="splash-mark">✓</div>
-          <strong>Invoice Paid & Confirmed</strong>
-          <div style={{ fontSize: 28, fontWeight: 800 }}>{money(total)}</div>
-        </div>
-        <div className="card stack">
-          <div className="split"><span className="muted">Invoice</span><strong>{invoice.id}</strong></div>
-          <div className="split"><span className="muted">Covered</span><span>{invoice.lines.length} lines</span></div>
-        </div>
-        <Link className="btn btn-soft" to="/wallet">Back to Wallet</Link>
-      </div>
-    );
+    return <PaidInvoicePage />;
   }
+  const sessions = invoice.lines.filter((line) => line.kind === 'session');
+  const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
+  const firstName = provider.name.split(' ')[0] || provider.name;
+  const venmo = invoice.venmo || provider.venmo || 'maria-clean';
+  const zelle = invoice.zelle || provider.zelle || 'maria@cleanpro.co';
   return (
-    <div className="stack-lg">
-      <ScreenHeader title={`Invoice from ${provider.name}`} sub={`${invoice.id} · ${invoice.lines.length} lines`} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
-      <div className="card stack">
-        {invoice.lines.map((line) => (
-          <div key={line.id} className="split"><span>{line.label}</span><strong>{money(line.amount)}</strong></div>
+    <div className="v3-flow owner-invoice">
+      <ScreenHeader title={`Invoice from ${firstName}`} sub={`#${invoice.id} · ${sessions.length} visits + ${receipts.length} receipt`} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
+      <div className="card stack owner-sessions">
+        <p className="kicker">VERIFIED SESSIONS</p>
+        {sessions.map((line) => (
+          <div key={line.id} className="split">
+            <span>{sessionDay(line.label)} · {sessionHours(line.label)}h (Clocked ✓)</span>
+            <strong className="hb-mono">{cash(line.amount)}</strong>
+          </div>
         ))}
-        <div className="split"><strong>Total Due</strong><strong style={{ color: '#165B33' }}>{money(total)}</strong></div>
+        {receipts.map((line) => (
+          <div key={line.id} className="split draft-line">
+            <span>🧾 Trader Joe’s (Tap photo)</span>
+            <strong className="hb-mono">{cash(line.amount)}</strong>
+          </div>
+        ))}
+        <div className="split push-total"><strong>Total Due</strong><strong className="hb-mono">{cash(total)}</strong></div>
       </div>
-      <button className="btn" type="button" onClick={() => setPay(true)}>Pay {money(total)} via Venmo (@{invoice.venmo || provider.venmo})</button>
-      <button
-        className="btn btn-ghost"
-        type="button"
-        onClick={() => {
-          void navigator.clipboard?.writeText(invoice.zelle || provider.zelle);
-          setPay(true);
-        }}
-      >
-        Zelle · Copy {invoice.zelle || provider.zelle}
-      </button>
-      {pay ? (
-        <PayHandoff
-          handles={{ venmo: invoice.venmo || provider.venmo, zelle: invoice.zelle || provider.zelle, appleCash: provider.appleCash ?? '' }}
-          amount={total}
-          memo={`Homebook ${invoice.id}`}
-          spId={provider.id}
-        />
-      ) : null}
+      <div className="v3-flow-cta owner-pay">
+        <Link className="btn btn-block" to={`/invoice/${invoice.id}/pay`}>Pay {cash(total)} via Venmo (@{venmo})</Link>
+        <button
+          className="btn btn-soft btn-block"
+          type="button"
+          onClick={() => { void navigator.clipboard?.writeText(zelle); }}
+        >
+          Pay via Zelle (Copy {zelle})
+        </button>
+      </div>
     </div>
   );
 }
@@ -749,36 +850,42 @@ export function NotifySettingsPage() {
     ['door', 'Door Code Accessed'],
   ];
   const cycle = (mode: NotifyMode): NotifyMode => (mode === 'immediate' ? 'digest' : mode === 'digest' ? 'off' : 'immediate');
+  const hourLabel = prefs.digestHour === 18 ? '6:00 PM' : `${prefs.digestHour}:00`;
   return (
-    <div className="stack-lg">
+    <div className="v3-flow notify-settings">
       <ScreenHeader title="Notification Settings" sub="Choose Immediate vs. Daily Summary" backTo="/settings" />
-      <div className="hb-card-sage split">
+      <div className="hb-card-sage split notify-digest">
         <div>
           <strong>Daily Summary Delivery</strong>
           <div>Bundles non-urgent alerts into 1 recap</div>
         </div>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>{prefs.digestHour}:00</span>
+        <span className="hb-pill notify-pill-on">{hourLabel} ▾</span>
       </div>
-      <div className="card stack">
-        {rows.map(([id, label]) => (
-          <div key={id} className="split">
-            <span>{label}</span>
-            <button
-              type="button"
-              className="hb-pill"
-              onClick={() => replaceState({
-                ...state,
-                notifyPrefs: {
-                  ...prefs,
-                  events: { ...prefs.events, [id]: cycle(prefs.events[id] ?? 'digest') },
-                  updatedAt: new Date().toISOString(),
-                },
-              })}
-            >
-              {prefs.events[id] === 'immediate' ? 'Immediate' : prefs.events[id] === 'off' ? 'Off' : 'Daily 6pm'}
-            </button>
-          </div>
-        ))}
+      <div className="card stack notify-rows">
+        <div className="kicker">PER-EVENT DELIVERY MODE</div>
+        {rows.map(([id, label]) => {
+          const mode = prefs.events[id] ?? 'digest';
+          const immediate = mode === 'immediate';
+          return (
+            <div key={id} className="split notify-row">
+              <span>{label}</span>
+              <button
+                type="button"
+                className={`hb-pill${immediate ? ' notify-pill-on' : ' notify-pill-off'}`}
+                onClick={() => replaceState({
+                  ...state,
+                  notifyPrefs: {
+                    ...prefs,
+                    events: { ...prefs.events, [id]: cycle(mode) },
+                    updatedAt: new Date().toISOString(),
+                  },
+                })}
+              >
+                {immediate ? 'Immediate ▾' : mode === 'off' ? 'Off ▾' : 'Daily 6pm ▾'}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -790,25 +897,30 @@ export function ReferralsPage() {
   const toast = useToast();
   const [qr, setQr] = useState('');
   useEffect(() => {
-    void import('qrcode').then((QRCode) => QRCode.toDataURL(referrals?.code ?? 'ALEX-HOME25', { width: 148, margin: 1 })).then(setQr).catch(() => undefined);
+    void import('qrcode').then((QRCode) => QRCode.toDataURL(referrals?.code ?? 'ALEX-HOME25', { width: 184, margin: 1 })).then(setQr).catch(() => undefined);
   }, [referrals?.code]);
   return (
-    <div className="stack-lg">
+    <div className="v3-flow referrals-page">
       <ScreenHeader title="Refer & Earn" sub="Share Homebook with friends or clients" backTo="/settings" right={<span className="hb-pill">3 Joined</span>} />
-      <div className="hb-card-forest" style={{ textAlign: 'center' }}>
-        <strong>Give 1 Month Free, Get $25 Reward</strong>
-        {qr ? <img src={qr} alt="Referral QR" width={148} height={148} style={{ margin: '12px auto 0', background: '#fff', borderRadius: 12 }} /> : <div className="splash-mark" style={{ marginTop: 12 }}>H</div>}
-        <div className="hb-pill" style={{ background: '#fff', color: '#0E3B23', marginTop: 8 }}>{referrals?.code ?? 'HOMEBOOK'}</div>
-        <p style={{ margin: '8px 0 0' }}>Share with neighbors or other households. Rewards unlock after their first completed visit.</p>
+      <div className="hb-card-forest referral-hero">
+        <div className="referral-title">Give 1 Month Free, Get $25 Reward</div>
+        <div className="referral-qr-wrap">
+          {qr ? <img src={qr} alt="Referral QR" width={112} height={112} /> : <div className="referral-qr-fallback">H</div>}
+        </div>
+        <div className="hb-pill referral-code hb-mono">{referrals?.code ?? 'ALEX-HOME25'}</div>
+        <p>Share with neighbors or other households. Rewards unlock after their first completed visit.</p>
       </div>
-      <div className="cluster">
-        <button className="btn" type="button" onClick={() => { void navigator.clipboard?.writeText(referrals?.code ?? 'HOMEBOOK'); toast('Referral link copied'); }}>Share Link</button>
-        <button className="btn btn-soft" type="button" onClick={() => { void navigator.clipboard?.writeText(referrals?.code ?? 'HOMEBOOK'); toast('Code copied'); }}>Copy Code</button>
+      <div className="referral-actions">
+        <button className="btn" type="button" onClick={() => { void navigator.clipboard?.writeText(`https://homebook.app/r/${referrals?.code ?? 'ALEX-HOME25'}`); toast('Referral link copied'); }}>↗ Share Link</button>
+        <button className="btn btn-soft" type="button" onClick={() => { void navigator.clipboard?.writeText(referrals?.code ?? 'ALEX-HOME25'); toast('Code copied'); }}>⧉ Copy Code</button>
       </div>
-      <div className="card stack">
+      <div className="card stack referral-list">
         <strong>Your Referrals</strong>
         {(referrals?.joined ?? []).map((row) => (
-          <div key={row.name} className="split"><span>{row.name}</span><span className={`hb-pill${row.status === 'pending' ? ' hb-pill-warn' : ''}`}>{row.status === 'joined' ? 'Joined' : 'Pending 1st job'}</span></div>
+          <div key={row.name} className="split">
+            <span>{row.name}</span>
+            <span className={`hb-pill${row.status === 'pending' ? ' hb-pill-warn' : ''}`}>{row.status === 'joined' ? 'Joined ✓' : 'Pending 1st job'}</span>
+          </div>
         ))}
       </div>
     </div>
@@ -946,24 +1058,21 @@ export function ProposeTimePage() {
 export function SettingsHubExtras() {
   return (
     <>
-      <Link to="/referrals" className="hb-card-sage card-link split">
-        <div><strong>Refer & Earn</strong><div>Share QR code</div></div>
-        <span style={{ color: '#165B33', fontWeight: 800 }}>Open ›</span>
+      <Link to="/referrals" className="hb-card-sage card-link split settings-refer">
+        <div><strong>🎁 Refer & Earn</strong><div>Share QR code · 3 referrals</div></div>
+        <span className="settings-open">Open ›</span>
       </Link>
-      <div className="card stack">
-        <Link to="/profile" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Profile & Household Members</span><span>›</span></Link>
-        <Link to="/notify-settings" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Notifications (Digest & Immediate)</span><span>›</span></Link>
-        <Link to="/profile" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Language & Auto-Translate</span><span className="muted">English ›</span></Link>
-        <Link to="/house/print" className="split" style={{ textDecoration: 'none', color: 'inherit' }}><span>Print / Export Homebook PDF</span><span>›</span></Link>
+      <div className="card stack settings-rows">
+        <Link to="/profile" className="split settings-row"><span>🧑🏻 Profile & Household Members</span><span>›</span></Link>
+        <Link to="/notify-settings" className="split settings-row"><span>🔔 Notifications (Digest & Immediate)</span><span>›</span></Link>
+        <Link to="/profile" className="split settings-row"><span>🌐 Language & Auto-Translate</span><span className="muted">English ›</span></Link>
+        <Link to="/house/print" className="split settings-row"><span>🖨 Print / Export Homebook PDF</span><span>›</span></Link>
       </div>
-      <button type="button" className="card split" data-testid="settings-feedback" onClick={() => openAppFeedback()}>
-        <div><strong>Send Feedback to Homebook</strong><div className="muted">Bug, voice idea, or screen context</div></div>
-        <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Open</span>
-      </button>
-      <Link className="card split" to={MY_HOME_PATH} data-testid="open-my-home" style={{ textDecoration: 'none', color: 'inherit' }}>
-        <span>My home</span>
-        <span>›</span>
+      <Link to="/feedback" className="card card-link split settings-feedback" data-testid="settings-feedback">
+        <div><strong>💬 Send Feedback to Homebook</strong><div className="muted">Bug, voice idea, or screen context</div></div>
+        <span className="hb-pill settings-feedback-open">Open</span>
       </Link>
+      <Link to={MY_HOME_PATH} data-testid="open-my-home" hidden>My home</Link>
     </>
   );
 }

@@ -5,7 +5,7 @@ import { useStore } from '../lib/store';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
 import { submitToSupabase } from '../lib/feedbackRemote';
-import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
+import { speechRecognitionCtor } from '../lib/speech';
 import type { FeedbackType } from '../lib/tickets';
 
 export function AnnotatePhotoPage() {
@@ -230,11 +230,11 @@ export function CancelAppointmentPage() {
 
 export function FeedbackPage() {
   const [type, setType] = useState<FeedbackType>('idea');
-  const [text, setText] = useState('Multi-session draft invoices are a lifesaver! Would love a 1-tap button to add a returning Venmo reminder on Day 2.');
+  const [text, setText] = useState('Multi-session draft invoices are a lifesaver! Would love a 1-tap button to add a recurring Venmo reminder on Day 2.');
   const [attach, setAttach] = useState(true);
   const [notice, setNotice] = useState('');
   const [dictating, setDictating] = useState(false);
-  const chips: Array<[FeedbackType, string]> = [['idea', 'Idea'], ['bug', 'Bug'], ['confusing', 'Confusing'], ['other', 'Praise']];
+  const chips: Array<[FeedbackType, string]> = [['idea', '💡 Idea'], ['bug', '🐛 Bug'], ['confusing', '😕 Confusing'], ['other', '★ Praise']];
   const dictate = () => {
     const Ctor = speechRecognitionCtor();
     if (!Ctor) {
@@ -283,28 +283,34 @@ export function FeedbackPage() {
     setNotice(result.status === 'sent' ? 'Sent to the review queue.' : 'Queued, will send');
   };
   return (
-    <div className="stack-lg" data-testid="feedback-page">
+    <div className="v3-flow feedback-compose" data-testid="feedback-page">
       <ScreenHeader title="Feedback to Homebook" sub="Help us improve the app" backTo="/settings" />
-      <div className="cluster">
-        {chips.map(([id, label]) => (
-          <button key={id} type="button" className={`hb-pill${type === id ? ' hb-pill-dark' : ''}`} onClick={() => setType(id)}>{label}</button>
+      <div className="feedback-chips">
+        {chips.filter(([id]) => id !== 'other').map(([id, label]) => (
+          <button key={id} type="button" className={`feedback-chip${type === id ? ' on' : ''}`} onClick={() => setType(id)}>{label}</button>
         ))}
       </div>
-      <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" />
-      <div className="split">
-        <button type="button" className="btn btn-ghost" onClick={dictate}>{dictating ? 'Listening…' : 'Dictate Feedback'}</button>
-        <span className="faint">{text.length} chars</span>
+      <div className="feedback-chips">
+        <button type="button" className={`feedback-chip${type === 'other' ? ' on' : ''}`} onClick={() => setType('other')}>★ Praise</button>
       </div>
-      {!liveCaptionsAvailable() ? <p className="muted">Dictation needs a browser that can listen. You can still type.</p> : null}
+      <div className="card feedback-box">
+        <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" />
+        <div className="split feedback-box-foot">
+          <button type="button" className="hb-pill" onClick={dictate}>{dictating ? 'Listening…' : '🎙 Dictate Feedback'}</button>
+          <span className="faint">{text.length} chars</span>
+        </div>
+      </div>
       <div className="card split">
         <div>
           <strong>Attach current screen context</strong>
-          <div className="muted">Screen: Invoicing · Draft #HB-2048</div>
+          <div className="muted">Screen: Invoicing › Draft #HB-2048</div>
         </div>
         <button type="button" role="switch" aria-checked={attach} aria-label="Attach current screen context" className={`hb-toggle${attach ? '' : ' off'}`} onClick={() => setAttach(!attach)} />
       </div>
       {notice ? <p className="notice" role="status">{notice}</p> : null}
-      <button type="button" className="btn" onClick={() => void submit()}>Send Feedback to Team</button>
+      <div className="v3-flow-cta">
+        <button type="button" className="btn btn-block" onClick={() => void submit()}>Send Feedback to Team →</button>
+      </div>
     </div>
   );
 }
