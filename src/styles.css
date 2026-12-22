@@ -1131,40 +1131,23 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .v3-flow-page { display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 96px); }
 .v3-bottom-cta { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .v3-back { background: none; border: 0; padding: 0; color: #165B33; font-weight: 700; font-size: 13px; text-align: left; }
-.splash-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
-.splash-copy { color: #D6ECDF; line-height: 1.4; }
-.splash-points { gap: 10px; }
-.splash-point { display: flex; align-items: center; gap: 8px; }
+.splash-hero { padding: 28px 22px 26px; border-radius: 22px; gap: 10px; }
+.splash-mark { width: 52px; height: 52px; border-radius: 16px; background: #FFFFFF; }
+.splash-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: #FFFFFF; }
+.splash-copy { color: #D6ECDF; line-height: 1.4; max-width: 16.5em; margin: 0 auto; }
+.splash-points { gap: 12px; padding: 16px 16px; }
+.splash-point { display: flex; align-items: center; gap: 10px; }
+.splash-check {
+  width: 28px; height: 28px; border-radius: 999px; background: #E6F3EC; color: #165B33;
+  display: grid; place-items: center; font-size: 13px; font-weight: 800; flex: none;
+}
+.splash-label { line-height: 1.3; font-size: 15px; color: #111312; }
+.splash-label strong { font-weight: 800; }
+.splash-scan { background: #E6F3EC; color: #165B33; border: 1.5px solid #C6E2D1; }
+.splash-grid { font-size: 15px; }
 .splash-signin { text-align: center; margin: 0; color: #444A46; font-size: 13px; }
-.splash-signin .demo-link { min-height: 0; padding: 0; }
-.onboard.splash-screen {
-  background: linear-gradient(180deg, #165B33 0%, #0E3B23 100%);
-  min-height: 100dvh;
-  padding: 28px 20px 120px;
-}
-.splash-screen .splash-hero {
-  background: transparent;
-  padding: 8px 8px 4px;
-}
-.splash-screen .splash-points {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: #F7F6F1;
-  padding: 8px 4px;
-}
-.splash-screen .splash-point { color: #F7F6F1; font-size: 15px; }
-.splash-icon {
-  width: 22px; height: 22px; border-radius: 999px;
-  background: rgba(247, 246, 241, 0.16); color: #F7F6F1;
-  display: grid; place-items: center; font-size: 12px; flex: none;
-}
-.splash-screen .splash-create { background: #FFFFFF; color: #0E3B23; }
-.splash-screen .splash-scan {
-  background: transparent; color: #FFFFFF; border: 1.5px solid rgba(255,255,255,0.78);
-}
-.splash-screen .splash-signin { color: #D6ECDF; }
-.splash-screen .splash-signin .demo-link { color: #FFFFFF; }
+.splash-signin .demo-link { min-height: 0; padding: 0; color: #165B33; }
+.splash-signin strong { font-weight: 800; }
 .role-card { text-align: left; }
 .role-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .role-head strong { font-size: 15px; line-height: 1.25; color: #0E3B23; }

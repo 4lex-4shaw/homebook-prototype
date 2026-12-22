@@ -226,7 +226,7 @@ export function Onboarding() {
   const showProviderSetup = !signedIn && !splash && pickedRole && accountReady && role === 'sp' && !providerReady;
 
   return (
-    <div className={`onboard onboard-flow${!signedIn && splash ? ' splash-screen' : ''}`}>
+    <div className="onboard onboard-flow">
       <div className="onboard-card v3-flow-page" data-testid="welcome-onboarding">
         {!signedIn && splash ? (
           <div className="v3-flow-page splash-layout">
@@ -235,17 +235,17 @@ export function Onboarding() {
               <div className="splash-title">Homebook</div>
               <div className="splash-copy">One living manual for your home, your co-owners, and every trusted person who comes inside.</div>
             </div>
-            <div className="splash-points">
-              <div className="splash-point"><span className="splash-icon" aria-hidden>▣</span><span>Portable notes gated by provider trade</span></div>
-              <div className="splash-point"><span className="splash-icon" aria-hidden>◷</span><span>Clock-in invoicing & Venmo/Zelle pay</span></div>
-              <div className="splash-point"><span className="splash-icon" aria-hidden>⌂</span><span>Smart access unlocked only during visits</span></div>
+            <div className="card stack splash-points">
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Portable notes</strong> gated by<br />provider trade</span></div>
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Clock-in invoicing</strong> &<br />Venmo/Zelle pay</span></div>
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Smart access</strong> unlocked only<br />during visits</span></div>
             </div>
             <div className="v3-bottom-cta">
-              <button className="btn btn-block splash-create" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
-              <Link className="btn btn-block splash-scan" to="/scan">Have an invite QR code? Scan it</Link>
+              <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
+              <Link className="btn btn-soft btn-block splash-scan" to="/scan"><span className="splash-grid" aria-hidden>⊞</span> Have an invite QR code? Scan it</Link>
               <p className="splash-signin">
                 Already have an account?{' '}
-                <button className="demo-link" type="button" onClick={() => { setSplash(false); setPickedRole(true); setSignInMode(true); setAccountReady(false); }}>Sign in</button>
+                <button className="demo-link" type="button" onClick={() => { setSplash(false); setPickedRole(true); setSignInMode(true); setAccountReady(false); }}><strong>Sign in</strong></button>
               </p>
               <button
                 className="demo-link splash-demo"
