@@ -6,6 +6,7 @@ import {
   homeCanPullPhone,
   phoneAfterPull,
   planHomePush,
+  profileForPush,
   savedCustomerPhone,
   showCustomerPhonePrompt,
 } from './customerPhone';
@@ -193,5 +194,46 @@ describe('customer phone push', () => {
       remote: { updated_at: '2026-06-01T00:00:00.000Z' },
     });
     expect(plan).toEqual({ push: false });
+  });
+});
+
+describe('push profile phone', () => {
+  it('omits a blank or whitespace phone so member_push never receives phone: ""', () => {
+    expect(profileForPush({
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    })).toEqual({
+      name: 'Photo home',
+      address: '1 Photo St',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    });
+    expect(profileForPush({
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '   ',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    }).phone).toBeUndefined();
+    expect(JSON.stringify(profileForPush({
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    }))).not.toContain('"phone"');
+  });
+
+  it('trims a saved phone onto the push profile', () => {
+    expect(profileForPush({
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '  917-555-0100 ',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    })).toEqual({
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '917-555-0100',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    });
   });
 });

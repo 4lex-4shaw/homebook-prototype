@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
+import { profileForPush } from '../lib/customerPhone';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import {
   acceptInvites,
@@ -128,7 +129,7 @@ export function Onboarding() {
       const key = generateHouseholdKey();
       const label = homeNameFromAddress(address);
       await homeCreate(key, label, address.trim());
-      await homePush(key, [], { name: label, address: address.trim(), phone: '', updated_at: new Date().toISOString() });
+      await homePush(key, [], profileForPush({ name: label, address: address.trim(), phone: '', updated_at: new Date().toISOString() }));
       await claimHome(key);
       await openKey(key);
       navigate('/');

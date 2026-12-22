@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
-import { phoneAfterPull, planHomePush } from './customerPhone';
+import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
 import { applyProviderView, collectTombstones, homeSignature, mergeHousehold, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
@@ -109,12 +109,12 @@ export function HomeSync() {
             const tombs = current.tombstones ?? [];
             const built = recordsFromState(stateRef.current, tombs, now);
             if (recordsNeedPush(built.records, pulled.records)) {
-              await memberPush(meta.homeId, built.records, {
+              await memberPush(meta.homeId, built.records, profileForPush({
                 name: current.name,
                 address: current.address,
                 phone: current.phone,
                 updated_at: current.profileUpdatedAt || now,
-              });
+              }));
               forgetTombstones(tombs);
             }
           }

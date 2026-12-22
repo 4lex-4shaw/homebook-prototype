@@ -1,3 +1,4 @@
+import { profileForPush } from './customerPhone';
 import { readMeta, readMode } from './householdCache';
 import { privacyPushBatches, recordsFromState } from './household';
 import { homePush, memberPush } from './householdRemote';
@@ -33,22 +34,22 @@ export async function pushSharedHomeNow(state: State): Promise<void> {
   try {
     if (meta.role === 'provider') throw new Error(PHOTO_SHARE_SYNC_FAILED);
     if (meta.role === 'co_owner' || meta.isOwner === false) {
-      await memberPush(meta.homeId, built.records, {
+      await memberPush(meta.homeId, built.records, profileForPush({
         name: meta.name,
         address: meta.address,
         phone: meta.phone,
         updated_at: meta.profileUpdatedAt || now,
-      });
+      }));
       return;
     }
     if (!meta.key) throw new Error(PHOTO_SHARE_SYNC_FAILED);
     for (const chunk of privacyPushBatches(built.records)) {
-      await homePush(meta.key, chunk, {
+      await homePush(meta.key, chunk, profileForPush({
         name: meta.name,
         address: meta.address,
         phone: meta.phone,
         updated_at: meta.profileUpdatedAt || now,
-      });
+      }));
     }
   } catch (caught) {
     if (caught instanceof Error && caught.message === PHOTO_SHARE_SYNC_FAILED) throw caught;
