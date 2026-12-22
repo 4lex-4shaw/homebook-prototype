@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AudienceTags, KbCard, PhotoEditor, itemBody } from '../components/blocks';
+import { AudienceTags, KbCard, PhotoEditor, itemBody, type PhotoEditorHandle } from '../components/blocks';
 import { VisibleToSelector } from '../components/VisibleToSelector';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { ProposalCard, contributedByLine } from '../components/KbSuggestions';
@@ -20,6 +20,8 @@ import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, typ
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
+import { NOTE_CONFLICT_COPY, NOTE_REMOTE_WHILE_TYPING_COPY, noteDraftIsDirty, noteFromRemotePayload, noteRemoteIsNewer, noteStamp } from '../lib/noteConflict';
+import { pullLatestHomeRecords } from '../lib/homePull';
 import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow } from '../lib/sharedPhoto';
 import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
@@ -193,6 +195,10 @@ export function KnowledgeItem() {
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
   const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
+  const [pendingPhoto, setPendingPhoto] = useState(false);
+  const [conflictNotice, setConflictNotice] = useState('');
+  const photoEditorRef = useRef<PhotoEditorHandle>(null);
+  const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dictating, setDictating] = useState(false);
   const dictationRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -220,8 +226,12 @@ export function KnowledgeItem() {
     visitWindowLock: currentVisitLock(),
   });
   const codesLocked = readOnly && !windowOpen && (draft.category === 'apartment_access' || draft.category === 'wifi');
-  const unsavedPhoto = !readOnly && noteHasUnsavedPhotos(isNew, draft.images);
-  const unsavedText = isNew && !readOnly && Boolean(draft.title.trim() || draft.body.trim());
+  const unsavedPhoto = !readOnly && (pendingPhoto || noteHasUnsavedPhotos(isNew, draft.images) || (!isNew && pendingPhoto));
+  const unsavedText = !readOnly && (
+    (isNew && Boolean(draft.title.trim() || draft.body.trim()))
+    || (!isNew && noteDraftIsDirty(draft, baselineRef.current))
+  );
+  const onPendingPhoto = useCallback((pending: boolean) => setPendingPhoto(pending), []);
 
   useEffect(() => {
     if (!unsavedPhoto && !unsavedText) return;
@@ -247,23 +257,34 @@ export function KnowledgeItem() {
     };
   }, [unsavedPhoto, unsavedText]);
 
-  const loadedUpdatedAt = useRef(existing?.updatedAt ?? existing?.createdAt ?? '');
+  const loadedUpdatedAt = useRef(noteStamp(existing));
   useEffect(() => {
-    if (isNew) setDraft(blank());
-    else if (existing) {
+    if (isNew) {
+      const next = blank();
+      setDraft(next);
+      baselineRef.current = next;
+      setConflictNotice('');
+    } else if (existing) {
       setDraft(existing);
-      loadedUpdatedAt.current = existing.updatedAt ?? existing.createdAt ?? '';
+      baselineRef.current = existing;
+      loadedUpdatedAt.current = noteStamp(existing);
+      setConflictNotice('');
     }
   }, [isNew, existing?.id]);
 
   useEffect(() => {
     if (isNew || !existing) return;
-    const remoteStamp = existing.updatedAt ?? existing.createdAt ?? '';
-    if (remoteStamp && loadedUpdatedAt.current && remoteStamp > loadedUpdatedAt.current) {
-      setDraft(existing);
-      loadedUpdatedAt.current = remoteStamp;
+    const remoteStamp = noteStamp(existing);
+    if (!noteRemoteIsNewer(remoteStamp, loadedUpdatedAt.current)) return;
+    if (noteDraftIsDirty(draft, baselineRef.current)) {
+      setConflictNotice(NOTE_REMOTE_WHILE_TYPING_COPY);
+      return;
     }
-  }, [existing, isNew]);
+    setDraft(existing);
+    baselineRef.current = existing;
+    loadedUpdatedAt.current = remoteStamp;
+    setConflictNotice('');
+  }, [existing, isNew, draft]);
 
   if (!isNew && !existing) {
     return <PageHeader title="That note is gone" lede="It may have been deleted in this browser." />;
@@ -272,19 +293,39 @@ export function KnowledgeItem() {
   const info = effective(draft);
 
   const persistNote = async (images?: KbItem['images']) => {
-    const liveImages = images ?? draft.images;
+    let liveImages = images ?? (isNew ? draft.images : (existing?.images ?? draft.images));
+    if (!images && photoEditorRef.current?.hasPending()) {
+      const committed = await photoEditorRef.current.commitPending();
+      if (!committed) return false;
+      liveImages = committed;
+      setDraft((current) => ({ ...current, images: committed }));
+    }
     const nextDraft = { ...draft, images: liveImages };
     const prepared = prepareNoteSave(nextDraft);
     if (!prepared.ok) {
       toast(prepared.reason);
       return false;
     }
-    const remoteStamp = existing?.updatedAt ?? existing?.createdAt ?? '';
-    if (!isNew && remoteStamp && loadedUpdatedAt.current && remoteStamp > loadedUpdatedAt.current) {
-      setDraft(existing!);
-      loadedUpdatedAt.current = remoteStamp;
-      toast('This note changed on another device. Review the newer text, then save again.');
-      return false;
+    if (!isNew && existing) {
+      const pulled = await pullLatestHomeRecords();
+      const remoteRow = pulled?.find((row) => row.kind === 'note' && row.id === existing.id && !row.deleted_at);
+      const remoteNote = remoteRow ? noteFromRemotePayload(remoteRow.payload, remoteRow.id, remoteRow.updated_at) : existing;
+      const remoteStamp = remoteRow?.updated_at || noteStamp(existing);
+      if (!pulled && noteRemoteIsNewer(noteStamp(existing), loadedUpdatedAt.current)) {
+        setConflictNotice(NOTE_CONFLICT_COPY);
+        toast(NOTE_CONFLICT_COPY);
+        return false;
+      }
+      if (noteRemoteIsNewer(remoteStamp, loadedUpdatedAt.current)) {
+        if (remoteNote) {
+          setDraft(remoteNote);
+          baselineRef.current = remoteNote;
+        }
+        loadedUpdatedAt.current = remoteStamp;
+        setConflictNotice(NOTE_CONFLICT_COPY);
+        toast(NOTE_CONFLICT_COPY);
+        return false;
+      }
     }
     const now = new Date().toISOString();
     const item: KbItem = {
@@ -315,6 +356,8 @@ export function KnowledgeItem() {
       void pushSharedHomeNow({ ...state, items: nextItems }).catch(() => undefined);
     }
     loadedUpdatedAt.current = now;
+    baselineRef.current = item;
+    setConflictNotice('');
     toast('Note saved');
     navigate(`/knowledge/${item.id}`);
     return true;
@@ -334,6 +377,7 @@ export function KnowledgeItem() {
           },
         }}
       />
+      {conflictNotice ? <p className="notice" data-testid="note-conflict">{conflictNotice}</p> : null}
       {readOnly ? (
         <div className="notice">
           {demo
@@ -459,11 +503,13 @@ export function KnowledgeItem() {
         <h2 style={{ margin: 0 }}>Photos of the home</h2>
         {unsavedPhoto ? <p className="notice" data-testid="photo-draft-status">{UNSAVED_PHOTO_COPY}</p> : null}
         <PhotoEditor
+          ref={photoEditorRef}
           item={isNew ? draft : (existing ?? draft)}
           locked={readOnly}
           unsaved={unsavedPhoto}
+          onPendingChange={onPendingPhoto}
           onChange={isNew && !readOnly ? (images) => setDraft((current) => ({ ...current, images })) : undefined}
-          onSaveNote={isNew && !readOnly ? async (images) => {
+          onSaveNote={!readOnly ? async (images) => {
             setDraft((current) => ({ ...current, images }));
             return persistNote(images);
           } : undefined}

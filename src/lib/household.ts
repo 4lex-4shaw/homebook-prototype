@@ -314,7 +314,7 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   for (const room of state.rooms ?? []) push('note', { id: roomRecordId(room.id), updatedAt: room.updatedAt }, roomRecordPayload(room));
   for (const row of state.emergency ?? []) push('note', row, emergencyRecordPayload(row));
   for (const note of state.voiceNotes ?? []) {
-    push('note', { id: note.id, updatedAt: note.createdAt }, {
+    push('note', { id: note.id, updatedAt: note.updatedAt || note.createdAt }, {
       ...note,
       recordType: 'voice',
       title: 'Voice note',

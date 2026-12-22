@@ -338,6 +338,7 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
         mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'audio/webm',
         durationSec: typeof payload.durationSec === 'number' ? payload.durationSec : undefined,
         source: payload.source === 'upload' ? 'upload' : 'recording',
+        updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined,
       });
       continue;
     }

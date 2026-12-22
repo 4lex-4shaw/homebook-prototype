@@ -45,6 +45,13 @@ vi.mock('./media', async () => {
   };
 });
 
+vi.mock('./audioStore', () => ({
+  loadClip: async (id: string) => {
+    const blob = cache.get(id);
+    return blob ? { blob, mimeType: blob.type || 'audio/webm' } : null;
+  },
+}));
+
 describe('home photo upload and sync', () => {
   beforeEach(() => {
     cache.clear();
@@ -159,6 +166,61 @@ describe('home photo upload and sync', () => {
     expect(roomRecord?.payload.images).toEqual([
       { id: 'room-photo-my-home', src: saved.src, caption: 'Hall closet' },
     ]);
+  });
+
+  it('uploads a voice note that was stored only in the clip database', async () => {
+    cache.set('aud-1', new Blob(['voice-bytes'], { type: 'audio/wav' }));
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.voiceNotes = [{
+      id: 'voice-1',
+      kind: 'voice',
+      spId: 'sp-pat',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      transcript: 'The sink drips.',
+      audioId: 'aud-1',
+      mimeType: 'audio/wav',
+      source: 'upload',
+    }];
+    const published = await publishHomePhotos(local, '2026-12-22T12:01:00.000Z');
+    expect(published.failed).toBe(false);
+    expect(published.state.voiceNotes?.[0]?.audioId).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/voice/aud-1');
+    expect(upload).toHaveBeenCalled();
+  });
+
+  it('uploads a chat voice memo and records the storage path', async () => {
+    cache.set('voice-1', new Blob(['memo-bytes'], { type: 'audio/webm' }));
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.messages = [{
+      id: 'msg-voice',
+      threadId: 'thread-pat',
+      from: 'customer',
+      body: 'Voice memo',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      kind: 'voice',
+      media: { mediaId: 'voice-1', mimeType: 'audio/webm', transcript: 'Voice memo' },
+    }];
+    const published = await publishHomePhotos(local, '2026-12-22T12:01:00.000Z');
+    expect(published.state.messages[0]?.media?.mediaPath).toBe('ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/messages/voice-1');
+  });
+
+  it('uploads a room clip that still has a device-only media id', async () => {
+    cache.set('clip-kitchen', new Blob(['clip-bytes'], { type: 'video/mp4' }));
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.rooms = [{
+      id: 'kitchen',
+      label: 'Kitchen',
+      category: 'kitchen',
+      photo: '',
+      blurb: '',
+      hotspots: [],
+      clip: { id: 'clip-kitchen', mediaId: 'media:clip-kitchen', durationSec: 8, caption: 'Sink' },
+      updatedAt: '2026-12-22T11:00:00.000Z',
+    }];
+    const published = await publishHomePhotos(local, '2026-12-22T12:01:00.000Z');
+    expect(published.state.rooms?.[0]?.clip?.mediaId).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/clips/clip-kitchen');
   });
 
   it('lets a co-owner or helper resolve a storage photo through a signed URL', async () => {

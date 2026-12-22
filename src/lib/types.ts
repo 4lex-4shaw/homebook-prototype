@@ -440,6 +440,7 @@ export interface VoiceFeedback {
   mimeType: string;
   durationSec?: number;
   source: 'recording' | 'upload';
+  updatedAt?: string;
 }
 
 export const THEME_SUGGESTIONS = [

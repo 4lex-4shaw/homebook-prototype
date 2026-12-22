@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { saveClip } from '../lib/audioStore';
+import { rememberVoiceBlob } from '../lib/voiceMedia';
 import { canRecordAudio, liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
 import { transcribeBlob } from '../lib/transcribe';
 import { uid } from '../lib/time';
@@ -291,6 +292,7 @@ export function VoiceFeedbackForm({
     try {
       if (clip && clip.blob.size > 0 && built.note.audioId) {
         await saveClip(built.note.audioId, clip.blob, clip.mimeType);
+        await rememberVoiceBlob(built.note.audioId, clip.blob, clip.mimeType);
         audioSaved = true;
       }
     } catch {
