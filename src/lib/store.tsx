@@ -47,7 +47,7 @@ import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders
 import { ensureHomeRepo } from './myHome';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
-import { readMode } from './householdCache';
+import { readMeta, readMode } from './householdCache';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
@@ -360,10 +360,14 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           }
           saved = true;
           const from = current.persona === 'customer' ? 'customer' : 'provider';
+          const authorName = from === 'provider'
+            ? (current.providers.find((row) => row.id === thread.spId)?.name || 'Provider')
+            : (readMeta()?.role === 'co_owner' ? 'Co-owner' : 'Homeowner');
           const message: Message = {
             id,
             threadId: thread.id,
             from,
+            authorName,
             body: text,
             createdAt: new Date().toISOString(),
             pending: readMode() === 'home' ? true : undefined,

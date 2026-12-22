@@ -29,7 +29,14 @@ describe('retest fixes for booking, chat, and leftover observations', () => {
       persona: 'customer',
       demo: false,
       providerFirst: 'Pat',
-    })).toBe('You');
+    })).toBe('Alex');
+    expect(messageAuthorLabel({
+      message: { from: 'customer', authorUserId: 'user-a', authorName: 'fv5z2nvm+pm2conf' },
+      viewerUserId: 'user-b',
+      persona: 'customer',
+      demo: false,
+      providerFirst: 'Pat',
+    })).toBe('Homeowner');
   });
 
   it('keeps confirmProfile off the household backup payload', () => {
