@@ -52,6 +52,22 @@ function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+function mergeRemoteReactions(messages: State['messages'], remote: unknown): State['messages'] {
+  if (!Array.isArray(remote) || remote.length === 0) return messages;
+  return messages.map((message) => {
+    const rows = remote.filter((row) => row && typeof row === 'object' && (row as { message_id?: string }).message_id === message.id) as Array<{ emoji: string; actor_role: string }>;
+    if (!rows.length) return message;
+    return {
+      ...message,
+      reactions: rows.map((row) => ({
+        emoji: row.emoji as '👍' | '❤️' | '✅',
+        by: row.actor_role === 'provider' ? 'provider' as const : 'customer' as const,
+        at: new Date().toISOString(),
+      })),
+    };
+  });
+}
+
 export function mergePhase4(state: State, remote: Record<string, unknown> | null): State {
   if (!remote) return state;
   const issues = Array.isArray(remote.issues) ? remote.issues : [];
@@ -120,6 +136,7 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
     kbProposals: nextProposals.length ? nextProposals : state.kbProposals,
+    messages: mergeRemoteReactions(state.messages, remote.reactions),
     visits: state.visits.map((visit) => {
       const live = visitPatch.get(visit.id);
       if (!live) return visit;

@@ -124,7 +124,7 @@ function OwnHome() {
           <p className="lede">
             <a className="tap-inline" href={telHref(phone)} data-testid="customer-phone-display">{phone}</a>
             {' · '}
-            <Link className="tap-inline" to="/backup" data-testid="customer-phone-edit">Edit</Link>
+            <Link className="tap-inline" to="/settings" data-testid="customer-phone-edit">Edit phone</Link>
           </p>
         ) : null}
         <p data-testid="sync-status">{syncLabel}</p>
@@ -138,7 +138,7 @@ function OwnHome() {
         <div className="quick-actions" style={{ marginTop: 14 }}>
           <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
+          <Link to="/schedule" className="btn btn-ghost">Book a visit</Link>
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
@@ -179,7 +179,7 @@ function OwnHome() {
           <div className="stack">
             <h2 style={{ margin: 0 }}>People</h2>
             {state.providers.length === 0 ? <p className="muted">No providers yet.</p> : null}
-            {state.providers.slice(0, 4).map((provider) => (
+            {state.providers.filter((provider) => !provider.removedAt).slice(0, 4).map((provider) => (
               <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link">
                 <strong>{provider.name}</strong>
                 <div className="muted">{provider.service}</div>
@@ -244,7 +244,7 @@ function DemoHome() {
         <div className="quick-actions" style={{ marginTop: 14 }}>
           <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/schedule" className="btn btn-ghost">Visit</Link>
+          <Link to="/schedule" className="btn btn-ghost">Book a visit</Link>
         </div>
       </section>
       <QuickSetupCard demo />
