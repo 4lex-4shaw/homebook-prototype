@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from 'react';
 import { placeHotspot, type PhotoHotspot } from '../lib/hotspots';
-import { asset } from '../lib/links';
+import { PhotoImg } from './PhotoImg';
 import { Field } from './ui';
 
 export function PhotoHotspotEditor({
@@ -27,7 +27,7 @@ export function PhotoHotspotEditor({
   return (
     <div className="stack" data-testid="hotspot-editor">
       <div className="hotspot-frame is-edit" onClick={drop} role="presentation">
-        <img src={asset(src)} alt={alt} />
+        <PhotoImg src={src} alt={alt} />
         {pins.map((pin) => (
           <span
             key={pin.id}

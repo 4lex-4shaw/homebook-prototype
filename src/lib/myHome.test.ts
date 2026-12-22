@@ -83,7 +83,7 @@ describe('unified home photo and information repository', () => {
       id: 'kitchen',
       label: 'Kitchen',
       category: 'kitchen',
-      photo: 'media:room-kitchen',
+      photo: 'storage:home-1/rooms/room-kitchen.jpg',
       blurb: 'Espresso',
       hotspots: [],
       updatedAt: '2026-04-01T00:00:00.000Z',
@@ -94,7 +94,7 @@ describe('unified home photo and information repository', () => {
       title: 'Main water shutoff',
       location: 'Hall closet',
       detail: 'Blue valve',
-      photo: 'media:em-water',
+      photo: 'storage:home-1/emergency/em-water.jpg',
       updatedAt: '2026-04-01T00:00:00.000Z',
     }];
     const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
@@ -102,8 +102,8 @@ describe('unified home photo and information repository', () => {
     expect(packed.records.some((row) => row.id === 'em-water' && row.payload.recordType === 'emergency')).toBe(true);
     const pulled = mergeHousehold(emptyHomeState(), packed.records);
     expect(pulled.items).toEqual([]);
-    expect(pulled.rooms?.[0]?.photo).toBe('media:room-kitchen');
+    expect(pulled.rooms?.[0]?.photo).toBe('storage:home-1/rooms/room-kitchen.jpg');
     expect(pulled.emergency?.[0]?.title).toBe('Main water shutoff');
-    expect(collectHomePhotos(pulled).map((photo) => photo.src).sort()).toEqual(['media:em-water', 'media:room-kitchen']);
+    expect(collectHomePhotos(pulled).map((photo) => photo.src).sort()).toEqual(['storage:home-1/emergency/em-water.jpg', 'storage:home-1/rooms/room-kitchen.jpg']);
   });
 });

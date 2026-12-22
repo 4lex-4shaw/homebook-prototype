@@ -10,7 +10,9 @@ import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
-import { cacheMedia, mediaSrc, resolveHomeMedia, resolveMediaSrc } from '../lib/media';
+import { cacheMedia, mediaSrc, resolveMediaSrc } from '../lib/media';
+import { PhotoImg } from '../components/PhotoImg';
+import { storeAndUploadPhoto } from '../lib/photoUpload';
 import { roomById, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
@@ -18,8 +20,6 @@ import { VendorPassManager } from './vendorPass';
 import { RestockQueue } from '../components/RestockQueue';
 import { KnowledgeList } from './knowledge';
 import { collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
-import { fileToStoredImage, publishHomePhoto } from '../lib/images';
-import { asset } from '../lib/links';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -38,20 +38,6 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
       <track kind="captions" />
     </video>
   );
-}
-
-function HomePhotoThumb({ src, alt }: { src: string; alt: string }) {
-  const [resolved, setResolved] = useState(src);
-  useEffect(() => {
-    let stop = false;
-    void resolveHomeMedia(src).then((url) => {
-      if (!stop) setResolved(url || src);
-    });
-    return () => {
-      stop = true;
-    };
-  }, [src]);
-  return <img src={asset(resolved)} alt={alt} />;
 }
 
 export function HouseHome() {
@@ -77,11 +63,6 @@ export function HouseHome() {
   const selected = roomById(rooms, roomId) ?? rooms[0];
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
-
-  useEffect(() => {
-    if (!selected?.photo.startsWith('media:')) return;
-    void resolveMediaSrc(selected.photo);
-  }, [selected?.photo]);
 
   const persistRooms = (next: RoomGuide[]) => {
     saveRooms(next);
@@ -139,7 +120,7 @@ export function HouseHome() {
                   void (async () => {
                     try {
                       const id = `room-${selected.id}-${Date.now()}`;
-                      const src = await fileToStoredImage(file, id);
+                      const src = await storeAndUploadPhoto(file, id, 'rooms');
                       persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, photo: src } : room));
                     } catch (error) {
                       toast(error instanceof Error ? error.message : 'Could not add that photo.');
@@ -154,7 +135,7 @@ export function HouseHome() {
           <div className="photo-grid" data-testid="home-photo-grid">
             {photos.map((photo) => (
               <figure className="photo card" key={`${photo.source}-${photo.id}`} style={{ margin: 0 }}>
-                <HomePhotoThumb src={photo.src} alt={photo.caption} />
+                <PhotoImg src={photo.src} alt={photo.caption} />
                 <figcaption className="muted">{photo.caption}</figcaption>
               </figure>
             ))}
@@ -217,7 +198,6 @@ export function HouseHome() {
                       }
                       const id = `clip-${selected.id}`;
                       await cacheMedia(id, file, file.type);
-                      await publishHomePhoto(id, file);
                       persistRooms(rooms.map((room) => room.id === selected.id ? {
                         ...room,
                         clip: { id, mediaId: mediaSrc(id), durationSec: 15, caption: file.name },

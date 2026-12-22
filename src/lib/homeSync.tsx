@@ -11,6 +11,7 @@ import { supabase } from './supabaseClient';
 import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
+import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
 import type { State } from './types';
 
@@ -95,7 +96,9 @@ export function HomeSync() {
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
           next = await absorbMessages(next);
           next = await deliverPending(next);
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
+          const publishedMember = await publishHomePhotos(next);
+          next = publishedMember.state;
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -125,7 +128,7 @@ export function HomeSync() {
             profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
           });
           setProfile(pulled.home.name, pulled.home.address, adopted.phone);
-          setSync('backed-up');
+          setSync('backed-up', publishedMember.failed ? PHOTO_SYNC_FAILED_COPY : '');
           setHomeListen(meta.homeId);
           continue;
         }
@@ -177,6 +180,8 @@ export function HomeSync() {
         }
         next = await absorbMessages(stateRef.current);
         next = await deliverPending(next);
+        const published = await publishHomePhotos(next);
+        next = published.state;
         if (next !== stateRef.current) {
           stateRef.current = next;
           skip.current = true;
@@ -225,7 +230,10 @@ export function HomeSync() {
           writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone });
           setProfile(current.name, current.address, adopted.phone);
         }
-        setSync('backed-up', built.skippedLarge ? 'A very long note could not sync yet.' : '');
+        setSync(
+          'backed-up',
+          published.failed ? PHOTO_SYNC_FAILED_COPY : built.skippedLarge ? 'A very long note could not sync yet.' : '',
+        );
       } while (again.current);
     } catch (caught) {
       const raw = caught instanceof HomeRequestError ? caught.serverMessage : caught instanceof Error ? caught.message : '';

@@ -44,6 +44,8 @@ describe('SMS invite sign-in', () => {
     expect(page).not.toContain('signInWithOtp');
     expect(page).not.toContain('If this invite is live');
     expect(page).toContain('Open the home packet');
+    expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('rememberPendingInvite');
     expect(page).toContain('invite-email-input');
     expect(page).toContain('MAGIC_LINK_COPY');
     expect(page).toContain('OTP_ALTERNATE_LABEL');

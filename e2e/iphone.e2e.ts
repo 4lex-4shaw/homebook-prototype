@@ -132,9 +132,11 @@ test('iPhone button labels stay on one line and inside their buttons', async ({ 
   await expect(page.getByRole('link', { name: 'Message', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Note', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Visit', exact: true })).toBeVisible();
+  await expect(page.getByTestId('app-feedback-button')).toBeVisible();
+  await expect(page.getByTestId('app-feedback-button')).toHaveText('Feedback');
 
   const problems = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger')];
+    const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger, .app-feedback-tab')];
     return buttons.flatMap((button) => {
       const style = getComputedStyle(button);
       if (style.display === 'none' || style.visibility === 'hidden' || button.getClientRects().length === 0) return [];
@@ -142,8 +144,16 @@ test('iPhone button labels stay on one line and inside their buttons', async ({ 
       range.selectNodeContents(button);
       const tops = [...range.getClientRects()]
         .filter((rect) => rect.width > 0 && rect.height > 0)
-        .map((rect) => Math.round(rect.top));
-      const lines = new Set(tops).size;
+        .map((rect) => rect.top)
+        .sort((a, b) => a - b);
+      let lines = 0;
+      let last = Number.NEGATIVE_INFINITY;
+      for (const top of tops) {
+        if (top - last > 4) {
+          lines += 1;
+          last = top;
+        }
+      }
       const overflow = button.scrollWidth > button.clientWidth + 1;
       const box = button.getBoundingClientRect();
       const parent = button.parentElement?.getBoundingClientRect();

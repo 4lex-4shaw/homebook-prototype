@@ -21,7 +21,7 @@ import type {
   VisitStatus,
   PaymentStatus,
 } from '../lib/types';
-import { persistableSrc } from '../lib/media';
+import { isDurablePhotoSrc, persistableSrc } from '../lib/media';
 import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
 import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
@@ -295,7 +295,7 @@ function withSeedVenmo(provider: Provider): Provider {
 }
 
 export function stripPersistedPhotos(state: State): State {
-  const keep = (src: string) => persistableSrc(src) ? src : src.startsWith('images/') || src.startsWith('media:') || src.startsWith('http') ? src : '';
+  const keep = (src: string) => persistableSrc(src) ? src : isDurablePhotoSrc(src) ? src : '';
   return {
     ...state,
     items: state.items.map((item) => ({

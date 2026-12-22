@@ -6,6 +6,7 @@ import {
   Home,
   House,
   Inbox,
+  MessageSquare,
   Settings,
   Users,
   Wallet,
@@ -23,6 +24,9 @@ import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
 import { MY_HOME_PATH } from '../lib/myHome';
 import { messageIsUnread } from '../lib/homeMessages';
 import { conversationFor } from '../lib/inbox';
+import { openAppFeedback } from '../lib/feedbackOpen';
+import { AppFeedback } from './AppFeedback';
+import { FeedbackThanks } from './FeedbackThanks';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   today: Home,
@@ -146,6 +150,10 @@ function ShellFrame() {
                 <Settings size={18} strokeWidth={2} aria-hidden />
                 Settings
               </NavLink>
+              <button type="button" className="side-link" onClick={() => openAppFeedback()}>
+                <MessageSquare size={18} strokeWidth={2} aria-hidden />
+                Feedback
+              </button>
               {!demo ? (
                 <NavLink to="/join-requests" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                   Address requests
@@ -184,6 +192,10 @@ function ShellFrame() {
               <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Settings
               </NavLink>
+              <button type="button" className="side-link" onClick={() => openAppFeedback()}>
+                <MessageSquare size={18} strokeWidth={2} aria-hidden />
+                Feedback
+              </button>
               {demo ? (
                 <>
                   <button type="button" className="side-link" onClick={() => setPersonaOpen(true)}>
@@ -217,6 +229,9 @@ function ShellFrame() {
             <input name="q" placeholder="Search notes and messages" aria-label="Search notes and messages" />
           </form>
           <div className="tools">
+            <button type="button" className="btn btn-small btn-ghost feedback-open desktop-only" onClick={() => openAppFeedback()}>
+              Feedback
+            </button>
             <Link to="/notifications" className="icon-btn" aria-label={unread ? `${unread} unread notifications` : 'Notifications'}>
               <span aria-hidden>🔔</span>
               {unread > 0 ? <span className="badge">{unread}</span> : null}
@@ -240,6 +255,7 @@ function ShellFrame() {
             <Outlet />
           </Suspense>
         </main>
+        <AppFeedback />
       </div>
       <nav className="bottom-nav" aria-label="Primary">
         {nav.map((item) => {
@@ -311,6 +327,7 @@ function ShellFrame() {
           </div>
         </Modal>
       ) : null}
+      <FeedbackThanks />
     </div>
   );
 }

@@ -67,6 +67,8 @@ export function venmoUrl(handle: string, amount: number, note: string): string {
 
 export function asset(src: string): string {
   if (!src) return src;
-  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http') || src.startsWith('media:')) return src;
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http')) return src;
+  // media: and storage: ids are not loadable URLs. Callers must resolve them first.
+  if (src.startsWith('media:') || src.startsWith('storage:')) return '';
   return `${import.meta.env.BASE_URL}${src.replace(/^\//, '')}`;
 }

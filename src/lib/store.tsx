@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearClips } from './audioStore';
-import { persistableSrc } from './media';
+import { isDurablePhotoSrc, persistableSrc } from './media';
 import { migrateAppointments } from './visit';
 import { markThreadSeen, saveMessageAsHouseRule, toggleReaction } from './inboxRich';
 import { addVisitProof, checkInVisit, checkOutVisit, toggleVisitTask } from './visitLive';
@@ -178,11 +178,11 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       ...state,
       items: state.items.map((item) => ({
         ...item,
-        images: item.images.map((image) => ({ ...image, src: persistableSrc(image.src) || (image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '') })),
+        images: item.images.map((image) => ({ ...image, src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : '') })),
       })),
       rooms: (state.rooms ?? []).map((room) => ({
         ...room,
-        photo: persistableSrc(room.photo) || (room.photo.startsWith('media:') || room.photo.startsWith('images/') || room.photo.startsWith('http') ? room.photo : ''),
+        photo: persistableSrc(room.photo) || (isDurablePhotoSrc(room.photo) ? room.photo : ''),
       })),
     };
     if (tryStoreJson(localStorage, key, durable)) {
@@ -208,12 +208,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ...item,
           images: item.images.map((image) => ({
             ...image,
-            src: persistableSrc(image.src) ? image.src : image.src.startsWith('media:') || image.src.startsWith('images/') || image.src.startsWith('http') ? image.src : '',
+            src: persistableSrc(image.src) ? image.src : isDurablePhotoSrc(image.src) ? image.src : '',
           })),
         })),
         rooms: (next.rooms ?? []).map((room) => ({
           ...room,
-          photo: persistableSrc(room.photo) || (room.photo.startsWith('media:') || room.photo.startsWith('images/') || room.photo.startsWith('http') ? room.photo : ''),
+          photo: persistableSrc(room.photo) || (isDurablePhotoSrc(room.photo) ? room.photo : ''),
         })),
       };
       if (!tryStoreJson(localStorage, key, durable)) return false;

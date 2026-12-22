@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyHomeState } from '../data/load';
+import { recordsFromState } from './household';
+import type { KbItem } from './types';
+
+const upload = vi.fn();
+const createSignedUrl = vi.fn();
+const remove = vi.fn();
+const readMeta = vi.fn();
+const cache = new Map<string, Blob>();
+
+vi.mock('./householdCache', () => ({
+  readMeta: () => readMeta(),
+}));
+
+vi.mock('./supabaseClient', () => ({
+  supabase: {
+    storage: {
+      from: () => ({
+        upload: (...args: unknown[]) => upload(...args),
+        createSignedUrl: (...args: unknown[]) => createSignedUrl(...args),
+        remove: (...args: unknown[]) => remove(...args),
+      }),
+    },
+  },
+}));
+
+vi.mock('./images', () => ({
+  fileToStoredImage: async (_file: File, imageId: string) => {
+    cache.set(imageId, new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
+    return `media:${imageId}`;
+  },
+  fileToJpegBlob: async (blob: Blob) => blob,
+}));
+
+vi.mock('./media', async () => {
+  const actual = await vi.importActual<typeof import('./media')>('./media');
+  return {
+    ...actual,
+    loadCachedMedia: async (id: string) => cache.get(id) ?? null,
+    cacheMedia: async (id: string, blob: Blob) => {
+      cache.set(id, blob);
+    },
+  };
+});
+
+describe('home photo upload and sync', () => {
+  beforeEach(() => {
+    cache.clear();
+    upload.mockReset();
+    createSignedUrl.mockReset();
+    remove.mockReset();
+    readMeta.mockReset();
+    readMeta.mockReturnValue({ homeId: 'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc' });
+    upload.mockResolvedValue({ error: null });
+    remove.mockResolvedValue({ error: null });
+  });
+
+  it('uploads a note JPEG to homebook-media and returns a storage path', async () => {
+    const { storeAndUploadPhoto } = await import('./photoUpload');
+    const src = await storeAndUploadPhoto(new File(['x'], 'lock.jpg', { type: 'image/jpeg' }), 'img-1');
+    expect(upload).toHaveBeenCalledWith(
+      'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg',
+      expect.any(Blob),
+      expect.objectContaining({ contentType: 'image/jpeg', upsert: true }),
+    );
+    expect(src).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg');
+
+    const local = emptyHomeState();
+    const note: KbItem = {
+      id: 'kb-lock',
+      title: 'Lockbox',
+      body: 'Black box.',
+      category: 'apartment_access',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [{ id: 'img-1', src, caption: 'Lockbox' }],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    local.items = [note];
+    const packed = recordsFromState(local, [], '2026-01-01T00:00:00.000Z');
+    expect(packed.records[0]?.payload.images).toEqual([
+      { id: 'img-1', src: 'storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg', caption: 'Lockbox' },
+    ]);
+  });
+
+  it('does not pretend a photo is saved when the storage upload fails', async () => {
+    upload.mockResolvedValue({ error: { message: 'new row violates row-level security policy' } });
+    const { storeAndUploadPhoto } = await import('./photoUpload');
+    await expect(storeAndUploadPhoto(new File(['x'], 'lock.jpg', { type: 'image/jpeg' }), 'img-fail')).rejects.toThrow(
+      /row-level security|Could not save that photo/,
+    );
+  });
+
+  it('backfills a device-only media photo onto the home backup', async () => {
+    cache.set('img-old', new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.items = [{
+      id: 'kb-lock',
+      title: 'Lockbox',
+      body: 'Black box.',
+      category: 'apartment_access',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [{ id: 'img-old', src: 'media:img-old', caption: 'Lockbox' }],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }];
+    const published = await publishHomePhotos(local, '2026-01-03T00:00:00.000Z');
+    expect(published.failed).toBe(false);
+    expect(published.state.items[0]?.images[0]?.src).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-old.jpg');
+    expect(published.state.items[0]?.updatedAt).toBe('2026-01-03T00:00:00.000Z');
+  });
+
+  it('lets a co-owner or helper resolve a storage photo through a signed URL', async () => {
+    createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://example.test/signed-photo' }, error: null });
+    const blob = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, blob: async () => blob })));
+    vi.stubGlobal('URL', {
+      createObjectURL: () => 'blob:resolved-photo',
+      revokeObjectURL: () => undefined,
+    });
+    const { resolveDisplaySrc } = await import('./media');
+    await expect(resolveDisplaySrc('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg')).resolves.toBe('blob:resolved-photo');
+    expect(createSignedUrl).toHaveBeenCalledWith('ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg', 3600);
+    vi.unstubAllGlobals();
+  });
+});

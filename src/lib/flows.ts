@@ -75,6 +75,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/yes/:token', flow: 'booking', step: 'provider-yes', screen: 'ConfirmYes' },
   { path: '/pass/:token', flow: 'handoff', step: 'vendor-pass', screen: 'VendorPassPublicPage' },
   { path: '/invite/:token', flow: 'account', step: 'magic-invite', screen: 'HelperInvitePage' },
+  { path: '/i/:token', flow: 'account', step: 'magic-invite', screen: 'HelperInvitePage' },
   { path: '/invite', flow: 'account', step: 'magic-invite-open', screen: 'HelperInvitePage' },
   { path: '*', flow: 'system', step: 'not-found', screen: 'NotFound' },
 ];
@@ -90,6 +91,7 @@ export const OVERLAYS: Record<string, OverlayStep> = {
   'voice-record': { flow: 'voice-feedback', step: 'record', screen: 'VoiceCapture' },
   'voice-transcribe': { flow: 'voice-feedback', step: 'transcribe', screen: 'VoiceCapture' },
   'voice-review': { flow: 'voice-feedback', step: 'review', screen: 'VoiceCapture' },
+  'app-feedback': { flow: 'app-feedback', step: 'compose', screen: 'AppFeedback' },
 };
 
 const NOT_FOUND: FlowMatch = {

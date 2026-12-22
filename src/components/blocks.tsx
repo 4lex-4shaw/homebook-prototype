@@ -3,7 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
-import { fileToStoredImage, photoOnThisDevice, remotePhotoLine } from '../lib/images';
+import { photoOnThisDevice, remotePhotoLine } from '../lib/images';
+import { photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { PHOTO_UPLOAD_FAILED } from '../lib/media';
+import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
 import { REMOVED_THREAD_COPY } from '../lib/providers';
@@ -33,7 +36,6 @@ import {
   type SpKind,
   type Visit,
 } from '../lib/types';
-import { asset } from '../lib/links';
 import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/honest';
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
@@ -155,7 +157,7 @@ export function KbCard({ item, handoff = false }: { item: KbItem; handoff?: bool
             {categoryMeta(item.category).label}
           </span>
           {item.images[0] ? (
-            <img src={asset(item.images[0].src)} alt="" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 8 }} />
+            <PhotoImg src={item.images[0].src} alt="" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 8 }} />
           ) : null}
         </div>
         <h2 style={{ fontSize: 22, margin: '6px 0' }}>{item.title}</h2>
@@ -209,17 +211,19 @@ export function PhotoEditor({
     const id = uid('img');
     setBusy(true);
     try {
-      const src = await fileToStoredImage(file, id);
+      const src = await storeAndUploadPhoto(file, id);
       const image = { id, src, caption: '' };
       if (onChange) {
         onChange([...item.images, image]);
+        toast(photoSaveFeedback(src));
         return;
       }
       const added = store.addImage(item.id, image);
       if (added === 'limit') toast('A note holds up to 6 photos.');
       else if (added === 'full') toast(STORAGE_FULL_COPY);
+      else toast(photoSaveFeedback(src));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not add that photo.');
+      toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
     } finally {
       setBusy(false);
     }
@@ -231,7 +235,7 @@ export function PhotoEditor({
       <div className="photo-grid">
         {item.images.filter((image) => photoOnThisDevice(image.src)).map((image) => (
           <figure className="photo card" key={image.id} style={{ margin: 0 }}>
-            <img src={asset(image.src)} alt={image.caption || item.title} />
+            <PhotoImg src={image.src} alt={image.caption || item.title} />
             <Field label="Annotation">
               <input
                 className="inline-input"
@@ -253,6 +257,7 @@ export function PhotoEditor({
                 onClick={() => {
                   if (onChange) onChange(item.images.filter((row) => row.id !== image.id));
                   else store.removeImage(item.id, image.id);
+                  void removeStoredPhoto(image.src).catch(() => undefined);
                 }}
               >
                 Remove photo
@@ -773,7 +778,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 ) : null}
                 {message.kind === 'photo' ? (
                   <div className="photo-bubble" data-testid="markup-photo">
-                    <img src={asset(message.media?.photoSrc || 'images/espresso.svg')} alt="" />
+                    <PhotoImg src={message.media?.photoSrc || 'images/espresso.svg'} alt="" />
                     {message.media?.markup ? <span className="chip">Marked up</span> : null}
                     <p style={{ margin: '8px 0 0' }}>{message.body}</p>
                   </div>
@@ -852,10 +857,18 @@ export function ThreadView({ threadId }: { threadId: string }) {
               const id = uid('mark');
               await writeMediaFile(id, blob, 'image/jpeg');
               await cacheMedia(id, blob, 'image/jpeg');
+              let photoSrc = mediaSrc(id);
+              try {
+                photoSrc = await publishLocalSrc(photoSrc, 'messages');
+              } catch (error) {
+                toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
+                return;
+              }
               sendRich(text.trim() || 'Marked-up photo', {
                 kind: 'photo',
-                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc: mediaSrc(id), markup: true },
+                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc, markup: true },
               });
+              toast(photoSaveFeedback(photoSrc));
               setMarkupSrc('');
               setText('');
             })();
@@ -900,7 +913,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 const file = event.target.files?.[0];
                 event.target.value = '';
                 if (!file) return;
-                setMarkupSrc(URL.createObjectURL(file));
+                void jpegFileFromBlob(file).then((jpeg) => {
+                  setMarkupSrc(URL.createObjectURL(jpeg));
+                }).catch(() => undefined);
               }}
             />
           </label>

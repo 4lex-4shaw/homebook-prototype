@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AppFeedback } from './components/AppFeedback';
+import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
@@ -9,6 +11,7 @@ import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { loadHomeState, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
+import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
@@ -57,6 +60,17 @@ function MyHomeRedirect() {
   return <Navigate to={myHomePath(query)} replace />;
 }
 
+function ShortInviteRedirect() {
+  const { token = '' } = useParams();
+  return <Navigate to={token ? `/invite/${token}` : '/invite'} replace />;
+}
+
+function PendingInviteRedirect() {
+  const pending = readPendingInvite();
+  if (pending) return <Navigate to={pendingInvitePath(pending)} replace />;
+  return <HelperInvitePage />;
+}
+
 function ReviewGate() {
   if (!devReviewEnabled()) return <NotFound />;
   return (
@@ -98,12 +112,19 @@ function InviteArrival() {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
-    if (!wantsInvite()) return;
+    const pending = readPendingInvite();
+    if (!wantsInvite() && !pending) return;
     let cancel = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
+        if (pending) {
+          if (wantsInvite()) clearInviteFlag();
+          navigate(pendingInvitePath(pending), { replace: true });
+          return;
+        }
+        if (!wantsInvite()) return;
         const accepted = await acceptInvites();
         if (cancel) return;
         const homes = await listAccountHomes();
@@ -142,10 +163,13 @@ function AppRoutes() {
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="/pass/:token" element={<VendorPassPublicPage />} />
             <Route path="/invite/:token" element={<HelperInvitePage />} />
-            <Route path="/invite" element={<HelperInvitePage />} />
+            <Route path="/i/:token" element={<ShortInviteRedirect />} />
+            <Route path="/invite" element={<PendingInviteRedirect />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
+          <AppFeedback dock="page" />
+          <FeedbackThanks />
         </FlowProvider>
       </ToastProvider>
     );
@@ -182,7 +206,8 @@ function AppRoutes() {
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route path="/pass/:token" element={<VendorPassPublicPage />} />
           <Route path="/invite/:token" element={<HelperInvitePage />} />
-          <Route path="/invite" element={<HelperInvitePage />} />
+          <Route path="/i/:token" element={<ShortInviteRedirect />} />
+          <Route path="/invite" element={<PendingInviteRedirect />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />

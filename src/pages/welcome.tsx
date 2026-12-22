@@ -28,6 +28,7 @@ import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
+import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
@@ -55,6 +56,11 @@ export function Onboarding() {
       const who = await sessionEmail();
       if (stop) return;
       setSession(who);
+      const pending = readPendingInvite();
+      if (who && pending) {
+        navigate(pendingInvitePath(pending), { replace: true });
+        return;
+      }
       if (!who) {
         setHomes([]);
         setOffers([]);

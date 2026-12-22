@@ -273,7 +273,7 @@ export function noteReadyToSave(item: KbItem): KbItem {
 }
 
 function persistableImageSrc(src: string): string {
-  if (!src || src.startsWith('data:') || src.startsWith('blob:')) return '';
+  if (!src || src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('media:')) return '';
   return src;
 }
 
@@ -284,6 +284,14 @@ function notePayload(item: KbItem): Record<string, unknown> {
     src: persistableImageSrc(image.src),
   }));
   return { ...item, images };
+}
+
+function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
+  return {
+    ...visit,
+    proof: visit.proof?.map((row) => ({ ...row, photoSrc: persistableImageSrc(row.photoSrc ?? '') })),
+    checklist: visit.checklist?.map((task) => ({ ...task, photoSrc: task.photoSrc ? persistableImageSrc(task.photoSrc) : task.photoSrc })),
+  };
 }
 
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
@@ -305,7 +313,7 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   }
   for (const room of state.rooms ?? []) push('note', { id: roomRecordId(room.id), updatedAt: room.updatedAt }, roomRecordPayload(room));
   for (const row of state.emergency ?? []) push('note', row, emergencyRecordPayload(row));
-  for (const visit of state.visits) push('visit', visit, { ...visit });
+  for (const visit of state.visits) push('visit', visit, visitPayload(visit));
   for (const appointment of state.appointments) push('appointment', appointment, { ...appointment });
   for (const tomb of tombstones) {
     records.push({
@@ -394,7 +402,10 @@ function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
   const images = Array.isArray(incoming.images) ? incoming.images : [];
   const withImages = {
     ...incoming,
-    images: images.map((image) => ({ ...image, src: image.src || prev?.images.find((row) => row.id === image.id)?.src || '' })),
+    images: images.map((image) => ({
+      ...image,
+      src: persistableImageSrc(image.src) || prev?.images.find((row) => row.id === image.id)?.src || '',
+    })),
   };
   return withImages;
 }

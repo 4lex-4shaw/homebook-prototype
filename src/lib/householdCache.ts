@@ -1,7 +1,7 @@
 import { HOME_CLIENT_ID, HOME_STORAGE_KEY, STATE_VERSION, emptyHomeState } from '../data/load';
 import { clearSeenAccountHomes } from './homeNotice';
 import type { Tombstone } from './household';
-import { persistableSrc } from './media';
+import { isDurablePhotoSrc, persistableSrc } from './media';
 import { ensurePhase4State } from './phase4State';
 import { migrateAppointments } from './visit';
 import { ensureHomeRepo } from './myHome';
@@ -134,7 +134,7 @@ export function loadHomeState(): State {
         ...item,
         images: item.images.map((image) => ({
           ...image,
-          src: persistableSrc(image.src) || (image.src.startsWith('images/') || image.src.startsWith('media:') || image.src.startsWith('http') ? image.src : ''),
+          src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : ''),
         })),
       })),
     }, false);

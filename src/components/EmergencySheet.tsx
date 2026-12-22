@@ -1,5 +1,5 @@
 import { SHUTOFF_LABEL, type EmergencyRecord } from '../lib/emergency';
-import { asset } from '../lib/links';
+import { PhotoImg } from './PhotoImg';
 import { telHref } from '../lib/providers';
 import { Modal } from './ui';
 
@@ -23,7 +23,7 @@ export function EmergencySheet({
             </div>
             <p className="muted" style={{ margin: 0 }}>{row.location}</p>
             <p style={{ margin: 0 }}>{row.detail}</p>
-            {row.photo ? <img src={asset(row.photo)} alt="" style={{ width: '100%', maxHeight: 120, objectFit: 'cover', borderRadius: 12 }} /> : null}
+            {row.photo ? <PhotoImg src={row.photo} alt="" style={{ width: '100%', maxHeight: 120, objectFit: 'cover', borderRadius: 12 }} /> : null}
             {row.phone ? <a className="btn btn-small" href={telHref(row.phone)}>Call</a> : null}
           </article>
         ))}

@@ -129,9 +129,10 @@ export function emergencyRecordPayload(row: EmergencyRecord): Record<string, unk
 
 function persistablePhoto(src: string): string {
   if (!src) return '';
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('media:')) return '';
   const kept = persistableSrc(src);
   if (kept) return kept;
-  if (src.startsWith('images/') || src.startsWith('media:') || src.startsWith('http')) return src;
+  if (src.startsWith('images/') || src.startsWith('storage:') || src.startsWith('http')) return src;
   return '';
 }
 
