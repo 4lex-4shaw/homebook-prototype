@@ -95,6 +95,57 @@ describe('shared home photo persistence', () => {
     expect(room?.payload.photo).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/rooms/room-my-home.jpg');
     expect(note?.payload.images?.[0]?.src).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-1.jpg');
     expect(JSON.stringify(pushed)).not.toContain('media:');
+    const profile = homePush.mock.calls[0]?.[2] as { phone?: string };
+    expect(profile.phone).toBeUndefined();
+    expect(JSON.stringify(profile)).not.toContain('"phone":""');
+  });
+
+  it('lets a co-owner photo push omit a blank phone', async () => {
+    readMeta.mockReturnValue({
+      homeId: 'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc',
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '',
+      profileUpdatedAt: '2026-04-02T00:00:00.000Z',
+      tombstones: [],
+      role: 'co_owner',
+      isOwner: false,
+    });
+    const { pushSharedHomeNow } = await import('./sharedPhoto');
+    const local = emptyHomeState();
+    local.rooms = [{
+      id: 'my-home',
+      label: 'My home',
+      category: 'general',
+      photo: 'storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/rooms/room-my-home.jpg',
+      blurb: '',
+      hotspots: [],
+      updatedAt: '2026-04-02T00:00:00.000Z',
+    }];
+    await pushSharedHomeNow(local);
+    expect(memberPush).toHaveBeenCalled();
+    expect(homePush).not.toHaveBeenCalled();
+    const profile = memberPush.mock.calls[0]?.[2] as { phone?: string };
+    expect(profile.phone).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(profile, 'phone')).toBe(false);
+    expect(JSON.stringify(profile)).not.toContain('"phone"');
+  });
+
+  it('lets a co-owner photo push send a trimmed saved phone', async () => {
+    readMeta.mockReturnValue({
+      homeId: 'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc',
+      name: 'Photo home',
+      address: '1 Photo St',
+      phone: '  917-555-0100 ',
+      profileUpdatedAt: '2026-04-02T00:00:00.000Z',
+      tombstones: [],
+      role: 'co_owner',
+      isOwner: false,
+    });
+    const { pushSharedHomeNow } = await import('./sharedPhoto');
+    await pushSharedHomeNow(emptyHomeState());
+    const profile = memberPush.mock.calls[0]?.[2] as { phone?: string };
+    expect(profile.phone).toBe('917-555-0100');
   });
 
   it('lets a co-owner and a helper keep storage photos from the pulled household file', async () => {

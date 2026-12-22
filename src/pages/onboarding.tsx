@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { keyOk, normalizeKey } from '../lib/household';
+import { profileForPush } from '../lib/customerPhone';
 import { homePush } from '../lib/householdRemote';
 import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
@@ -268,7 +269,7 @@ export function BackupPage() {
             }
             const label = nextName || nextAddress;
             setBusy(true);
-            void homePush(meta.key, [], { name: label, address: nextAddress, phone, updated_at: new Date().toISOString() })
+            void homePush(meta.key, [], profileForPush({ name: label, address: nextAddress, phone, updated_at: new Date().toISOString() }))
               .then(() => {
                 writeMeta({ ...meta, name: label, address: nextAddress });
                 setProfile(label, nextAddress, phone);

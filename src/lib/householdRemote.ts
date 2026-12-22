@@ -1,3 +1,4 @@
+import { profileForPush } from './customerPhone';
 import { friendlyHomeError, type HomeProfile, type RemoteRecord } from './household';
 import { supabase } from './supabaseClient';
 
@@ -43,7 +44,11 @@ export async function homePush(
   records: RemoteRecord[],
   profile: { name: string; address: string; phone?: string; updated_at: string } | null,
 ): Promise<void> {
-  const { error } = await supabase.rpc('home_push', { p_key: key, p_records: records, p_profile: profile });
+  const { error } = await supabase.rpc('home_push', {
+    p_key: key,
+    p_records: records,
+    p_profile: profile ? profileForPush(profile) : null,
+  });
   unwrap(true, error);
 }
 
@@ -64,7 +69,11 @@ export async function memberPush(
   records: RemoteRecord[],
   profile: { name: string; address: string; phone?: string; updated_at: string } | null,
 ): Promise<void> {
-  const { error } = await supabase.rpc('member_push', { p_home_id: homeId, p_records: records, p_profile: profile });
+  const { error } = await supabase.rpc('member_push', {
+    p_home_id: homeId,
+    p_records: records,
+    p_profile: profile ? profileForPush(profile) : null,
+  });
   unwrap(true, error);
 }
 

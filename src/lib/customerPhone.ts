@@ -81,3 +81,30 @@ export function planHomePush(input: {
     ...(push && phone ? { phone } : {}),
   };
 }
+
+export type HomePushProfile = {
+  name: string;
+  address: string;
+  phone?: string;
+  updated_at: string;
+};
+
+/**
+ * Profile payload for home_push and member_push.
+ * Trim the phone and leave a blank or invalid number off so the server
+ * cannot store "" and fail homes_phone_check.
+ */
+export function profileForPush(input: {
+  name: string;
+  address: string;
+  phone?: string | null;
+  updated_at: string;
+}): HomePushProfile {
+  const phone = savedCustomerPhone(input.phone) ? cleanPhone(input.phone ?? '') : undefined;
+  return {
+    name: input.name,
+    address: input.address,
+    updated_at: input.updated_at,
+    ...(phone ? { phone } : {}),
+  };
+}
