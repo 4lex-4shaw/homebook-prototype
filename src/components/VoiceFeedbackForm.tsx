@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { saveClip } from '../lib/audioStore';
 import { rememberVoiceBlob } from '../lib/voiceMedia';
+import { encodeAudioForStorage } from '../lib/homeAudio';
+import { homeBackupId } from '../lib/photoUpload';
+import { cacheIdForPath, storageSrc, uploadHomeMedia } from '../lib/media';
 import { canRecordAudio, liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
 import { transcribeBlob } from '../lib/transcribe';
 import { uid } from '../lib/time';
@@ -294,6 +297,23 @@ export function VoiceFeedbackForm({
         await saveClip(built.note.audioId, clip.blob, clip.mimeType);
         await rememberVoiceBlob(built.note.audioId, clip.blob, clip.mimeType);
         audioSaved = true;
+        const homeId = homeBackupId();
+        if (homeId) {
+          try {
+            const prepared = await encodeAudioForStorage(clip.blob, clip.mimeType);
+            const path = await uploadHomeMedia({
+              homeId,
+              path: `voice/${built.note.audioId}`,
+              blob: prepared.blob,
+              contentType: prepared.contentType,
+            });
+            await rememberVoiceBlob(cacheIdForPath(path), prepared.blob, prepared.contentType);
+            built.note.audioId = storageSrc(path);
+            built.note.mimeType = prepared.contentType;
+          } catch {
+            setStatus('The audio is on this phone. Homebook will retry sending it so other devices can play it.');
+          }
+        }
       }
     } catch {
       built.note.audioId = '';

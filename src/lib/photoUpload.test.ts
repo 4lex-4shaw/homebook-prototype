@@ -23,6 +23,7 @@ vi.mock('./supabaseClient', () => ({
         remove: (...args: unknown[]) => remove(...args),
       }),
     },
+    rpc: async () => ({ data: null, error: null }),
   },
 }));
 
