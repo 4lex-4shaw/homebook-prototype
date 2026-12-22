@@ -224,7 +224,7 @@ export function ProviderFormPage() {
         <button className="btn" type="submit">{isNew ? 'Save & Show Invite QR' : 'Save Changes'}</button>
       </form>
       {!isNew && existing ? (
-        <Link className="btn btn-danger" to={`/providers/${existing.id}/remove`}>Remove {existing.name.split(' ')[0]} from Chelsea Apt 4B</Link>
+        <Link className="provider-remove-link" to={`/providers/${existing.id}/remove`}>Remove {existing.name.split(' ')[0]} from Chelsea Apt 4B</Link>
       ) : null}
     </div>
   );

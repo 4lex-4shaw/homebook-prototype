@@ -153,15 +153,15 @@ export function ProviderPage() {
           <PhotoAvatar name={provider.name} src={provider.photo} emoji={demo ? photo?.emoji : undefined} tone={photo?.tone ?? 'sage'} size={44} />
           <div>
             <div className="hb-mono" style={{ fontSize: 20, fontWeight: 800 }}>{rateLabel}</div>
-            <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {demo && provider.id === 'sp-maria' ? '@maria-clean' : provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? '📅 Cal Synced' : 'Chat'}</div>
+            <div style={{ fontSize: 12, color: '#D6ECDF' }}>{demo && provider.id === 'sp-maria' ? 'Venmo @maria-clean · Zelle $45/hr' : `Venmo ${provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · ${provider.bookable ? 'Cal Synced' : 'Chat'}`}</div>
           </div>
         </div>
         {rating ? <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>★ {rating.toFixed(1)}</span> : null}
       </div>
-      <div className="quick-actions provider-actions">
-        <Link className="btn" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
-        <Link className="btn btn-soft" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
-        {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>📞 Call</a> : <span className="btn btn-ghost">📞 Call</span>}
+      <div className="provider-action-cards">
+        <Link className="provider-action-card" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
+        <Link className="provider-action-card" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
+        {provider.phone ? <a className="provider-action-card" href={telHref(provider.phone)}>📞 Call</a> : <span className="provider-action-card">📞 Call</span>}
       </div>
       <Link to={`/packet/${provider.kind}`} className="card card-link stack">
         <div className="split">
