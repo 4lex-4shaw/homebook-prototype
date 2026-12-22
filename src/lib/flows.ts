@@ -86,6 +86,7 @@ export const OVERLAYS: Record<string, OverlayStep> = {
   'voice-record': { flow: 'voice-feedback', step: 'record', screen: 'VoiceCapture' },
   'voice-transcribe': { flow: 'voice-feedback', step: 'transcribe', screen: 'VoiceCapture' },
   'voice-review': { flow: 'voice-feedback', step: 'review', screen: 'VoiceCapture' },
+  'app-feedback': { flow: 'app-feedback', step: 'compose', screen: 'AppFeedback' },
 };
 
 const NOT_FOUND: FlowMatch = {

@@ -8,7 +8,8 @@ import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
 import { countPendingTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
 import type { FeedbackSeverity, FeedbackType } from '../lib/tickets';
-import { useResolvedFlow } from '../lib/useFlowStep';
+import { OPEN_APP_FEEDBACK } from '../lib/feedbackOpen';
+import { useOverlayStep, useResolvedFlow } from '../lib/useFlowStep';
 import { useToast } from './ui';
 
 const TYPES: { id: FeedbackType; label: string }[] = [
@@ -47,6 +48,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
   const [severity, setSeverity] = useState<FeedbackSeverity | ''>('');
   const [dictating, setDictating] = useState(false);
   const [sheet, setSheet] = useState(false);
+  useOverlayStep(open ? 'app-feedback' : null);
   const panelRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const textId = useId();
@@ -142,6 +144,12 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
   }, [open]);
 
   useEffect(() => {
+    const openComposer = () => setOpen(true);
+    window.addEventListener(OPEN_APP_FEEDBACK, openComposer);
+    return () => window.removeEventListener(OPEN_APP_FEEDBACK, openComposer);
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     const field = panelRef.current?.querySelector('textarea');
     field?.focus();
@@ -233,6 +241,8 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       <button
         type="button"
         className="app-feedback-tab"
+        data-testid="app-feedback-button"
+        aria-label={pending > 0 ? `Feedback, ${pending} pending` : 'Feedback'}
         aria-expanded={open}
         aria-controls={open ? titleId : undefined}
         onClick={() => setOpen((value) => {
@@ -241,7 +251,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         })}
       >
         <span>Feedback</span>
-        {pending > 0 ? <span className="app-feedback-count">{pending}</span> : null}
+        {pending > 0 ? <span className="app-feedback-count" aria-hidden>{pending}</span> : null}
       </button>
       {open ? (
         <div className="app-feedback-panel" ref={panelRef} role="dialog" aria-labelledby={titleId}>
