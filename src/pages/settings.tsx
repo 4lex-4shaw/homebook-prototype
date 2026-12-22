@@ -31,33 +31,30 @@ export function SettingsPage() {
           <p className="muted" style={{ margin: 0 }}>Open this home on another phone, or transfer it.</p>
           <Link className="btn" to="/backup">Account recovery</Link>
         </section>
-      ) : (
+      ) : null}
+      {!demo ? (
         <section className="card stack">
-          <h2 style={{ margin: 0 }}>Demo</h2>
-          <p className="muted">This sample apartment stays in this browser.</p>
+          <h2 style={{ margin: 0 }}>Alerts</h2>
+          <p className="muted" style={{ margin: 0 }}>Get a ping when someone checks in, flags a supply, or sends a receipt.</p>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => {
+              void registerPush().then((status) => {
+                if (status === 'native' || status === 'web') {
+                  toast('Alerts are on for this device.');
+                } else if (status === 'denied') {
+                  toast('Alerts are off on this device.');
+                } else {
+                  toast('Alerts are not available on this device.');
+                }
+              });
+            }}
+          >
+            Turn on alerts
+          </button>
         </section>
-      )}
-      <section className="card stack">
-        <h2 style={{ margin: 0 }}>Alerts</h2>
-        <p className="muted" style={{ margin: 0 }}>Get a ping when someone checks in, flags a supply, or sends a receipt.</p>
-        <button
-          type="button"
-          className="btn btn-soft"
-          onClick={() => {
-            void registerPush().then((status) => {
-              if (status === 'native' || status === 'web') {
-                toast('Alerts are on for this device.');
-              } else if (status === 'denied') {
-                toast('Alerts are off on this device.');
-              } else {
-                toast('Alerts are not available on this device.');
-              }
-            });
-          }}
-        >
-          Turn on alerts
-        </button>
-      </section>
+      ) : null}
     </div>
   );
 }

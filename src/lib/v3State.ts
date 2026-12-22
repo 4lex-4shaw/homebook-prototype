@@ -113,9 +113,9 @@ export function demoInvoices(): HomeInvoice[] {
       spId: 'sp-maria',
       status: 'sent',
       lines: [
-        { id: 'ln-1', kind: 'session', label: 'Dec 10 · 2.5h', amount: 112.5, visitId: 'visit-maria-1' },
-        { id: 'ln-2', kind: 'session', label: 'Dec 17 · 3.0h', amount: 135 },
-        { id: 'ln-3', kind: 'session', label: 'Dec 22 · 2.75h', amount: 123.75 },
+        { id: 'ln-1', kind: 'session', label: 'Dec 10 · 9:00–11:30 AM (2.5h)', amount: 112.5, visitId: 'visit-maria-1' },
+        { id: 'ln-2', kind: 'session', label: 'Dec 17 · 9:00–12:00 PM (3.0h)', amount: 135 },
+        { id: 'ln-3', kind: 'session', label: 'Dec 22 · 9:02–11:47 AM (2.75h)', amount: 123.75 },
         { id: 'ln-4', kind: 'receipt', label: 'Trader Joe’s receipt', amount: 15.76 },
       ],
       venmo: 'maria-clean',

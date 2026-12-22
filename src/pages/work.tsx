@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { KbCard, PaymentBox, VisitSummary } from '../components/blocks';
+import { KbCard, VisitSummary } from '../components/blocks';
 import { SuggestKbNote } from '../components/KbSuggestions';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { DayMap } from '../components/MapView';
@@ -13,12 +13,10 @@ import { splitPacket } from '../lib/packet';
 import { dayLegs } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
-import { addDays, formatRange, formatTime, money, sameDay, startOfDay } from '../lib/time';
+import { addDays, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { URBAN_KMH } from '../lib/travel';
 import { kindLabel, type IssueKind } from '../lib/types';
 import { RestockSheet } from '../components/RestockSheet';
-import { ReimbursePanel } from '../components/ReimbursePanel';
-import { PayHandoff } from '../components/PayHandoff';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
@@ -292,38 +290,50 @@ export function SpClient() {
 }
 
 export function SpPayments() {
-  const { state } = useStore();
+  const { state, replaceState } = useStore();
+  const { demo } = useHousehold();
   const provider = providerById(state.activeSpId);
-  const visits = state.visits
-    .filter((visit) => visit.spId === state.activeSpId && visit.status !== 'cancelled')
-    .sort((a, b) => +new Date(a.start) - +new Date(b.start));
-  const unpaid = visits.filter((visit) => visit.paymentStatus !== 'paid');
-  const paid = visits.filter((visit) => visit.paymentStatus === 'paid');
+  const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId) ?? (state.invoices ?? [])[0];
+  const venmo = demo ? 'maria-clean' : (provider?.venmo || invoice?.venmo || '');
+  const zelle = demo ? 'maria@cleanpro.co' : (provider?.zelle || invoice?.zelle || '');
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · Cleaner` : 'Provider'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
-      <div className="hb-card-forest stack">
-        <div style={{ fontSize: 11, color: '#C6E2D1' }}>PAYOUT HANDLES ON INVOICES</div>
-        <div className="hb-mono" style={{ fontWeight: 800 }}>Venmo: @maria-clean</div>
-        <div className="hb-mono" style={{ color: '#D6ECDF' }}>Zelle: maria@cleanpro.co</div>
+    <div className="v3-flow provider-wallet">
+      <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · Cleaner` : 'Maria Alvarez · Cleaner'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
+      <div className="hb-card-forest provider-handles">
+        <div className="wallet-kicker">PAYOUT HANDLES ON INVOICES</div>
+        <div className="hb-mono provider-venmo">Venmo: @{venmo.replace(/^@/, '')} ✓</div>
+        <div className="hb-mono provider-zelle">Zelle: {zelle} ✓</div>
       </div>
-      <p className="kicker">AWAITING YOUR CONFIRMATION</p>
-      <div className="card stack">
-        <div className="split"><strong>Chelsea Apt 4B ·</strong><span className="hb-pill">Venmo</span></div>
-        <div style={{ fontSize: 28, fontWeight: 800 }}>$387.01</div>
-        <div className="muted">Alex marked paid via Venmo 2m ago</div>
-        <button className="btn" type="button">✓ Confirm Payment Received</button>
+      <p className="wallet-section">AWAITING YOUR CONFIRMATION</p>
+      <div className="hb-card-sage provider-await">
+        <div className="split">
+          <strong>Chelsea Apt 4B · $387.01</strong>
+          <span className="hb-pill">Venmo Sent</span>
+        </div>
+        <div className="provider-await-note">Alex marked paid via Venmo 2m ago</div>
+        <button
+          className="btn btn-block"
+          type="button"
+          onClick={() => {
+            if (!invoice) return;
+            replaceState({
+              ...state,
+              invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'confirmed', updatedAt: new Date().toISOString() } : row),
+            });
+          }}
+        >
+          ✓ Confirm Payment Received
+        </button>
       </div>
-      <p className="kicker">HELD MULTI-SESSION DRAFTS (1)</p>
-      <Link to="/invoice-draft" className="card card-link split">
+      <p className="wallet-section">HELD MULTI-SESSION DRAFTS (1)</p>
+      <Link to="/invoice-draft" className="card card-link split provider-draft">
         <div>
           <strong>Brooklyn Heights (Maya)</strong>
           <div className="muted">2 visits held in draft · $270.00</div>
         </div>
         <span className="hb-pill hb-pill-warn">Open ›</span>
       </Link>
-      <ReimbursePanel />
-      {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
+      {!demo && (state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
         <section className="stack" data-testid="pay-history">
           <h2 style={{ margin: 0 }}>History</h2>
           {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).map((row) => (
@@ -334,36 +344,6 @@ export function SpPayments() {
           ))}
         </section>
       ) : null}
-      {provider ? (
-        <PayHandoff
-          handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash || provider.phone }}
-          amount={unpaid[0]?.amount ?? 0}
-          memo={`Homebook · ${provider.service}`}
-          spId={provider.id}
-          visitId={unpaid[0]?.id}
-        />
-      ) : null}
-      <section className="stack">
-        <h2 style={{ margin: 0 }}>Open</h2>
-        {unpaid.map((visit) => (
-          <div key={visit.id} className="stack">
-            <div className="muted">{formatRange(visit.start, visit.end)} · {clientById(visit.clientId)?.name}</div>
-            <PaymentBox visit={visit} />
-          </div>
-        ))}
-        {unpaid.length === 0 ? <p className="empty">Nothing waiting on payment.</p> : null}
-      </section>
-      <section className="stack">
-        <h2 style={{ margin: 0 }}>Paid</h2>
-        {paid.map((visit) => (
-          <div key={visit.id} className="card split">
-            <span>
-              {formatRange(visit.start, visit.end)} · {clientById(visit.clientId)?.shortName}
-            </span>
-            <span>{money(visit.amount)} · Paid</span>
-          </div>
-        ))}
-      </section>
     </div>
   );
 }
