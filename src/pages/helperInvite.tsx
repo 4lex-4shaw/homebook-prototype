@@ -27,8 +27,8 @@ export function HelperInvitePage() {
   const { token: routeToken = '' } = useParams();
   const token = routeToken || readPendingInvite();
   const local = token ? findMagicInvite(token) : null;
-  const [invite, setInvite] = useState<MagicInvite | null>(local);
-  const [loading, setLoading] = useState(Boolean(token) && !local?.token.startsWith('demo-'));
+  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') ? local : null);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-'));
   const copy = packetCopy(invite?.language ?? 'en');
   const { tryDemo, openAccountHome } = useHousehold();
   const navigate = useNavigate();
@@ -69,7 +69,7 @@ export function HelperInvitePage() {
     void lookupMagicInvite(token)
       .then((remote) => {
         if (stop) return;
-        setInvite(remote ?? findMagicInvite(token));
+        setInvite(remote);
       })
       .catch(() => {
         if (!stop) setInvite(findMagicInvite(token));
