@@ -287,7 +287,7 @@ export function VendorPassManager() {
 export function VendorPassOwnerPage() {
   return (
     <div className="stack-lg">
-      <PageHeader kicker="House" title="Guest passes" lede="Time-boxed links for a plumber, guest, or vendor." back={{ to: '/house', label: 'House' }} />
+      <PageHeader kicker="My home" title="Guest passes" lede="Time-boxed links for a plumber, guest, or vendor." back={{ to: '/house', label: 'My home' }} />
       <VendorPassManager />
     </div>
   );

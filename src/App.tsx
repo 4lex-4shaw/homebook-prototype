@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppFeedback } from './components/AppFeedback';
 import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
@@ -14,6 +14,7 @@ import { inviteThreadPath } from './lib/inbox';
 import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
+import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { HelperInvitePage } from './pages/helperInvite';
 import { VendorPassPublicPage } from './pages/vendorPass';
@@ -28,7 +29,6 @@ const HouseHome = lazy(() => import('./pages/houseHome').then((mod) => ({ defaul
 const HousePrintPage = lazy(() => import('./pages/housePrint').then((mod) => ({ default: mod.HousePrintPage })));
 const EmergencyPage = lazy(() => import('./pages/emergency').then((mod) => ({ default: mod.EmergencyPage })));
 const KnowledgeItem = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeItem })));
-const KnowledgeList = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeList })));
 const KnowledgeProposals = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeProposals })));
 const MessagesPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.MessagesPage })));
 const ThreadPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.ThreadPage })));
@@ -51,7 +51,13 @@ const SpGate = lazy(() => import('./pages/work').then((mod) => ({ default: mod.S
 
 function NoteRedirect() {
   const { id = '' } = useParams();
-  return <Navigate to={id ? `/knowledge/${id}` : '/house'} replace />;
+  return <Navigate to={id ? `/knowledge/${id}` : MY_HOME_PATH} replace />;
+}
+
+function MyHomeRedirect() {
+  const [params] = useSearchParams();
+  const query = params.toString();
+  return <Navigate to={myHomePath(query)} replace />;
 }
 
 function ShortInviteRedirect() {
@@ -208,9 +214,13 @@ function AppRoutes() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
             <Route path="/house" element={<HouseHome />} />
+            <Route path="/home" element={<MyHomeRedirect />} />
+            <Route path="/my-home" element={<MyHomeRedirect />} />
+            <Route path="/today" element={<Navigate to="/" replace />} />
             <Route path="/house/print" element={<HousePrintPage />} />
             <Route path="/emergency" element={<EmergencyPage />} />
-            <Route path="/knowledge" element={<KnowledgeList />} />
+            <Route path="/knowledge" element={<MyHomeRedirect />} />
+            <Route path="/packet" element={<MyHomeRedirect />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />
             <Route path="/knowledge/:id" element={<KnowledgeItem />} />

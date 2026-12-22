@@ -14,6 +14,7 @@ import {
   smsInviteAction,
 } from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
+import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
 import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
 
@@ -230,6 +231,17 @@ export function HelperInvitePage() {
             <button
               type="button"
               className="btn"
+              data-testid="open-my-home"
+              onClick={() => {
+                tryDemo();
+                navigate(MY_HOME_PATH);
+              }}
+            >
+              {OPEN_MY_HOME_LABEL}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
               onClick={() => {
                 tryDemo();
                 navigate('/messages');

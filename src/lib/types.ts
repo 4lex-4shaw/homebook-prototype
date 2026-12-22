@@ -421,6 +421,10 @@ export interface State {
   issues: HouseIssue[];
   reimbursements: Reimbursement[];
   payRecords: PayRecord[];
+  /** Room photos, pins, and clips. Synced as household.records notes with recordType room. */
+  rooms?: import('./rooms').RoomGuide[];
+  /** Shutoffs and emergency contacts. Synced as household.records notes with recordType emergency. */
+  emergency?: import('./emergency').EmergencyRecord[];
 }
 
 export interface VoiceFeedback {

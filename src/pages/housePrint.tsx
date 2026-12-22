@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
-import { ensureEmergencyCache } from '../lib/emergency';
 import { useHousehold } from '../lib/householdContext';
-import { readRooms, notePath, roomPath, stickerHref } from '../lib/rooms';
+import { notePath, roomPath, stickerHref } from '../lib/rooms';
 import { useStore } from '../lib/store';
+import { MY_HOME_LABEL, MY_HOME_PATH } from '../lib/myHome';
 import { qrDataUrl } from '../lib/wifiQr';
 
 export function HousePrintPage() {
   const { state } = useStore();
   const { demo, name } = useHousehold();
-  const rooms = readRooms(localStorage, demo);
-  const sheet = ensureEmergencyCache(demo);
+  const rooms = state.rooms ?? [];
+  const sheet = state.emergency ?? [];
   const [qr, setQr] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function HousePrintPage() {
 
   return (
     <div className="stack-lg print-root" data-testid="house-print">
-      <PageHeader kicker="House" title="Binder & stickers" lede="Print room stickers and a one-page house summary." back={{ to: '/house', label: 'House' }}>
+      <PageHeader kicker="My home" title="Binder & stickers" lede="Print room stickers and a one-page house summary." back={{ to: MY_HOME_PATH, label: MY_HOME_LABEL }}>
         <button type="button" className="btn" onClick={() => window.print()}>Print</button>
       </PageHeader>
       <section className="stack print-stickers">
@@ -76,7 +76,7 @@ export function HousePrintPage() {
           <p key={row.id}><strong>{row.title}</strong> · {row.location}. {row.detail}</p>
         ))}
       </section>
-      <Link to="/house" className="btn btn-ghost no-print">House</Link>
+      <Link to={MY_HOME_PATH} className="btn btn-ghost no-print">My home</Link>
     </div>
   );
 }

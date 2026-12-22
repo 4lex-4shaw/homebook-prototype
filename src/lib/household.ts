@@ -1,4 +1,13 @@
 import { cleanPhone } from './providers';
+import {
+  emergencyRecordPayload,
+  isEmergencyRecord,
+  isRoomRecord,
+  mergeRepoRows,
+  roomRecordId,
+  roomRecordPayload,
+  splitHomeRepoItems,
+} from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
@@ -156,6 +165,8 @@ export function stampState(prev: State, next: State, now = new Date().toISOStrin
     items: stampList(prev.items, next.items, now),
     visits: stampList(prev.visits, next.visits, now),
     appointments: stampList(prev.appointments, next.appointments, now),
+    rooms: stampList(prev.rooms ?? [], next.rooms ?? [], now),
+    emergency: stampList(prev.emergency ?? [], next.emergency ?? [], now),
   };
 }
 
@@ -169,6 +180,8 @@ export function collectTombstones(prev: State, next: State, now: string): Tombst
   };
   take('provider', prev.providers, next.providers);
   take('note', prev.items, next.items);
+  take('note', (prev.rooms ?? []).map((room) => ({ id: roomRecordId(room.id) })), (next.rooms ?? []).map((room) => ({ id: roomRecordId(room.id) })));
+  take('note', prev.emergency ?? [], next.emergency ?? []);
   take('visit', prev.visits, next.visits);
   take('appointment', prev.appointments, next.appointments);
   return out;
@@ -294,7 +307,12 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     records.push({ kind, id: row.id, payload: body, updated_at, deleted_at: null });
   };
   for (const provider of state.providers) push('provider', provider, { ...provider });
-  for (const item of state.items) push('note', item, notePayload(item));
+  for (const item of state.items) {
+    if (isRoomRecord(item as { recordType?: unknown }) || isEmergencyRecord(item as { recordType?: unknown })) continue;
+    push('note', item, notePayload(item));
+  }
+  for (const room of state.rooms ?? []) push('note', { id: roomRecordId(room.id), updatedAt: room.updatedAt }, roomRecordPayload(room));
+  for (const row of state.emergency ?? []) push('note', row, emergencyRecordPayload(row));
   for (const visit of state.visits) push('visit', visit, visitPayload(visit));
   for (const appointment of state.appointments) push('appointment', appointment, { ...appointment });
   for (const tomb of tombstones) {
@@ -405,10 +423,14 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     if (delta !== 0) return delta;
     return (a.deleted_at ? 1 : 0) - (b.deleted_at ? 1 : 0);
   });
+  const mergedItems = mergeKind(local.items, rows, 'note', stitchNote);
+  const split = splitHomeRepoItems(mergedItems as Array<KbItem & { recordType?: string }>);
   return {
     ...local,
     providers: mergeKind(local.providers, rows, 'provider', (_prev, incoming) => incoming),
-    items: mergeKind(local.items, rows, 'note', stitchNote),
+    items: split.items,
+    rooms: mergeRepoRows(local.rooms ?? [], split.rooms),
+    emergency: mergeRepoRows(local.emergency ?? [], split.emergency),
     visits: mergeKind(local.visits, rows, 'visit', (_prev, incoming) => incoming),
     appointments: mergeKind(local.appointments, rows, 'appointment', (_prev, incoming) => incoming),
   };
@@ -490,9 +512,9 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
   return false;
 }
 
-export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments'>): string {
+export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments' | 'rooms' | 'emergency'>): string {
   const ids = (rows: Stampable[]) => rows.map((row) => `${row.id}:${row.updatedAt ?? ''}`).sort().join('|');
-  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments)].join('~');
+  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments), ids(state.rooms ?? []), ids(state.emergency ?? [])].join('~');
 }
 
 export type SyncedRow = Provider | KbItem | Visit | Appointment;

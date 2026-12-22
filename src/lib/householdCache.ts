@@ -4,6 +4,7 @@ import type { Tombstone } from './household';
 import { isDurablePhotoSrc, persistableSrc } from './media';
 import { ensurePhase4State } from './phase4State';
 import { migrateAppointments } from './visit';
+import { ensureHomeRepo } from './myHome';
 import type { State } from './types';
 
 export const MODE_KEY = 'homebook.mode';
@@ -112,9 +113,9 @@ export function forgetTombstones(rows: Tombstone[]) {
 export function loadHomeState(): State {
   try {
     const raw = localStorage.getItem(HOME_STORAGE_KEY);
-    if (!raw) return emptyHomeState();
+    if (!raw) return ensureHomeRepo(emptyHomeState(), false);
     const parsed = JSON.parse(raw) as State;
-    if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return emptyHomeState();
+    if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return ensureHomeRepo(emptyHomeState(), false);
     if (parsed.persona !== 'provider') parsed.persona = 'customer';
     if (!Array.isArray(parsed.providers)) parsed.providers = [];
     if (!Array.isArray(parsed.visits)) parsed.visits = [];
@@ -127,7 +128,7 @@ export function loadHomeState(): State {
     if (!Array.isArray(parsed.voiceNotes)) parsed.voiceNotes = [];
     if (!Array.isArray(parsed.kbProposals)) parsed.kbProposals = [];
     const migrated = ensurePhase4State(migrateAppointments(parsed, HOME_CLIENT_ID), false);
-    return {
+    return ensureHomeRepo({
       ...migrated,
       items: migrated.items.map((item) => ({
         ...item,
@@ -136,8 +137,8 @@ export function loadHomeState(): State {
           src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : ''),
         })),
       })),
-    };
+    }, false);
   } catch {
-    return emptyHomeState();
+    return ensureHomeRepo(emptyHomeState(), false);
   }
 }

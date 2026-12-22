@@ -46,7 +46,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
   await saveShot(page, testInfo, 'owner-inbox');
 
-  await nav.getByRole('link', { name: 'House' }).click();
+  await nav.getByRole('link', { name: 'My home' }).click();
   await expect(page.getByTestId('house-home')).toBeVisible();
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await saveShot(page, testInfo, 'owner-house');

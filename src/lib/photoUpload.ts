@@ -132,6 +132,18 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     reimbursements.push(receiptSrc === row.receiptSrc ? row : { ...row, receiptSrc });
   }
 
+  const rooms = [];
+  for (const room of state.rooms ?? []) {
+    const photo = await publish(room.photo, 'rooms');
+    rooms.push(stampIfChanged({ ...room, photo: photo ?? room.photo }, photo !== room.photo, now));
+  }
+
+  const emergency = [];
+  for (const row of state.emergency ?? []) {
+    const photo = await publish(row.photo, 'emergency');
+    emergency.push(stampIfChanged({ ...row, photo }, photo !== row.photo, now));
+  }
+
   const messages = [];
   for (const message of state.messages) {
     const photoSrc = await publish(message.media?.photoSrc, 'messages');
@@ -156,6 +168,8 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     issues: state.issues ? issues : state.issues,
     reimbursements: state.reimbursements ? reimbursements : state.reimbursements,
     messages,
+    rooms: state.rooms ? rooms : state.rooms,
+    emergency: state.emergency ? emergency : state.emergency,
   };
   return { state: next, failed };
 }

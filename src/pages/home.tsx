@@ -4,7 +4,8 @@ import { showCustomerPhonePrompt } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
-import { countPhotos, splitPacket, themesFor } from '../lib/packet';
+import { countHomePhotos, splitPacket, themesFor } from '../lib/packet';
+import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
@@ -160,7 +161,7 @@ function OwnHome() {
         <p className="muted" style={{ margin: 0 }}>
           Keep door codes, photos, and spoken instructions here, then choose which providers should follow each one.
         </p>
-        <Link className="btn" to="/knowledge">Open My home</Link>
+        <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
         <Link className="btn btn-ghost" to="/emergency">Emergency</Link>
       </section>
       {empty ? (
@@ -169,7 +170,7 @@ function OwnHome() {
           <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
-            <Link className="btn btn-soft" to="/knowledge">My home</Link>
+            <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">My home</Link>
             <Link className="btn btn-ghost" to="/schedule">Add a visit</Link>
           </div>
         </section>
@@ -276,19 +277,19 @@ function DemoHome() {
         <div className="card stack">
           <h2 style={{ margin: 0 }}>The house file</h2>
           <p className="muted" style={{ margin: 0 }}>
-            {state.items.length} notes · {countPhotos(state.items)} photos
+            {state.items.length} notes · {countHomePhotos(state)} photos
           </p>
           <div className="cluster">
             {CATEGORIES.filter((category) =>
               ['apartment_access', 'pets', 'laundry', 'kitchen', 'plants', 'piano'].includes(category.id),
             ).map((category) => (
-              <Link key={category.id} to={`/knowledge?category=${category.id}`} className={`chip cat-${category.id}`}>
+              <Link key={category.id} to={`${MY_HOME_PATH}?category=${category.id}`} className={`chip cat-${category.id}`}>
                 {category.label}
               </Link>
             ))}
           </div>
-          <Link to="/knowledge" className="btn btn-soft">
-            Open the knowledge base
+          <Link to={MY_HOME_PATH} className="btn btn-soft" data-testid="open-my-home">
+            Open my home
           </Link>
           <Link to="/emergency" className="btn btn-ghost">Emergency</Link>
         </div>

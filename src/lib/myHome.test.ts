@@ -1,0 +1,109 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { emptyHomeState, freshState } from '../data/load';
+import { recordsFromState, mergeHousehold } from './household';
+import {
+  collectHomePhotos,
+  ensureHomeRepo,
+  homeRepoFingerprint,
+  isMyHomeAlias,
+  MY_HOME_PATH,
+  myHomePath,
+  roomRecordId,
+} from './myHome';
+import { demoRooms } from './rooms';
+import { primaryNav } from '../shells/nav';
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return walk(path);
+    return path.endsWith('.ts') || path.endsWith('.tsx') ? [path] : [];
+  });
+}
+
+describe('canonical My home destination', () => {
+  it('uses /house as the one My home route and treats list aliases as redirects', () => {
+    expect(MY_HOME_PATH).toBe('/house');
+    expect(myHomePath('category=kitchen')).toBe('/house?category=kitchen');
+    expect(isMyHomeAlias('/knowledge')).toBe(true);
+    expect(isMyHomeAlias('/home')).toBe(true);
+    expect(isMyHomeAlias('/packet')).toBe(true);
+    expect(isMyHomeAlias('/house')).toBe(false);
+    expect(primaryNav('customer', 'phone').find((item) => item.label === 'My home')?.to).toBe(MY_HOME_PATH);
+    expect(primaryNav('customer', 'phone').filter((item) => /home|house/i.test(item.label)).map((item) => item.label)).toEqual(['My home']);
+  });
+
+  it('sends every My home and Open my home control to the same route', () => {
+    const files = walk(new URL('..', import.meta.url).pathname);
+    const hits: string[] = [];
+    for (const file of files) {
+      if (file.endsWith('.test.ts') || file.endsWith('.test.tsx')) continue;
+      const source = readFileSync(file, 'utf8');
+      const labels = [...source.matchAll(/>(Open my home|Open My home|My home)</g)];
+      if (!labels.length && !source.includes('OPEN_MY_HOME_LABEL') && !source.includes('MY_HOME_PATH') && !source.includes('data-testid="open-my-home"')) continue;
+      if (source.includes('to="/knowledge"') && (source.includes('Open my home') || source.includes('Open My home') || source.includes('>My home<'))) {
+        hits.push(`${file} still sends My home to /knowledge`);
+      }
+      if ((source.includes('Open my home') || source.includes('Open My home') || source.includes('OPEN_MY_HOME_LABEL'))
+        && !source.includes('MY_HOME_PATH')
+        && !source.includes('to="/house"')
+        && !source.includes("navigate('/house')")
+        && !source.includes('navigate(MY_HOME_PATH)')) {
+        hits.push(`${file} has an Open my home control that does not use the canonical route`);
+      }
+    }
+    expect(hits).toEqual([]);
+    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('path="/house"');
+    expect(app).toContain('path="/knowledge" element={<MyHomeRedirect />}');
+    expect(app).toContain('path="/home" element={<MyHomeRedirect />}');
+    expect(app).toContain('path="/my-home" element={<MyHomeRedirect />}');
+    expect(app).toContain('path="/packet" element={<MyHomeRedirect />}');
+  });
+});
+
+describe('unified home photo and information repository', () => {
+  it('collects note photos and room photos from the same household file', () => {
+    const demo = freshState();
+    const photos = collectHomePhotos(demo);
+    expect(demo.rooms?.length).toBe(demoRooms().length);
+    expect(photos.some((photo) => photo.source === 'note')).toBe(true);
+    expect(photos.some((photo) => photo.source === 'room')).toBe(true);
+    expect(photos.some((photo) => photo.src.includes('lockbox'))).toBe(true);
+    expect(homeRepoFingerprint(demo)).toContain('rooms:entry');
+    const again = collectHomePhotos(ensureHomeRepo(demo, true, null));
+    expect(again.map((photo) => photo.id).sort()).toEqual(photos.map((photo) => photo.id).sort());
+  });
+
+  it('syncs rooms and emergency rows through household.records notes', () => {
+    const local = emptyHomeState();
+    local.rooms = [{
+      id: 'kitchen',
+      label: 'Kitchen',
+      category: 'kitchen',
+      photo: 'storage:home-1/rooms/room-kitchen.jpg',
+      blurb: 'Espresso',
+      hotspots: [],
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    }];
+    local.emergency = [{
+      id: 'em-water',
+      kind: 'water',
+      title: 'Main water shutoff',
+      location: 'Hall closet',
+      detail: 'Blue valve',
+      photo: 'storage:home-1/emergency/em-water.jpg',
+      updatedAt: '2026-04-01T00:00:00.000Z',
+    }];
+    const packed = recordsFromState(local, [], '2026-04-01T00:00:00.000Z');
+    expect(packed.records.some((row) => row.id === roomRecordId('kitchen') && row.payload.recordType === 'room')).toBe(true);
+    expect(packed.records.some((row) => row.id === 'em-water' && row.payload.recordType === 'emergency')).toBe(true);
+    const pulled = mergeHousehold(emptyHomeState(), packed.records);
+    expect(pulled.items).toEqual([]);
+    expect(pulled.rooms?.[0]?.photo).toBe('storage:home-1/rooms/room-kitchen.jpg');
+    expect(pulled.emergency?.[0]?.title).toBe('Main water shutoff');
+    expect(collectHomePhotos(pulled).map((photo) => photo.src).sort()).toEqual(['storage:home-1/emergency/em-water.jpg', 'storage:home-1/rooms/room-kitchen.jpg']);
+  });
+});
