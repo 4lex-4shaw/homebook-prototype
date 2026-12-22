@@ -4,7 +4,8 @@ import { ALEX_ID, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { photoOnThisDevice, remotePhotoLine } from '../lib/images';
-import { storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
@@ -214,13 +215,15 @@ export function PhotoEditor({
       const image = { id, src, caption: '' };
       if (onChange) {
         onChange([...item.images, image]);
+        toast(photoSaveFeedback(src));
         return;
       }
       const added = store.addImage(item.id, image);
       if (added === 'limit') toast('A note holds up to 6 photos.');
       else if (added === 'full') toast(STORAGE_FULL_COPY);
+      else toast(photoSaveFeedback(src));
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not add that photo.');
+      toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
     } finally {
       setBusy(false);
     }
@@ -254,6 +257,7 @@ export function PhotoEditor({
                 onClick={() => {
                   if (onChange) onChange(item.images.filter((row) => row.id !== image.id));
                   else store.removeImage(item.id, image.id);
+                  void removeStoredPhoto(image.src).catch(() => undefined);
                 }}
               >
                 Remove photo
@@ -853,10 +857,18 @@ export function ThreadView({ threadId }: { threadId: string }) {
               const id = uid('mark');
               await writeMediaFile(id, blob, 'image/jpeg');
               await cacheMedia(id, blob, 'image/jpeg');
+              let photoSrc = mediaSrc(id);
+              try {
+                photoSrc = await publishLocalSrc(photoSrc, 'messages');
+              } catch (error) {
+                toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
+                return;
+              }
               sendRich(text.trim() || 'Marked-up photo', {
                 kind: 'photo',
-                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc: mediaSrc(id), markup: true },
+                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc, markup: true },
               });
+              toast(photoSaveFeedback(photoSrc));
               setMarkupSrc('');
               setText('');
             })();

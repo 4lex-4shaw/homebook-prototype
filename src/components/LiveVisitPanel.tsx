@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { capturePhoto } from '../lib/native';
-import { cacheMedia, mediaSrc } from '../lib/media';
+import { cacheMedia, mediaSrc, PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { fileToJpegBlob } from '../lib/images';
+import { photoSaveFeedback, publishLocalSrc } from '../lib/photoUpload';
+import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
 import { useStore } from '../lib/store';
@@ -11,6 +13,7 @@ import { RestockSheet } from './RestockSheet';
 
 export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const { state, checkInVisit, checkOutVisit, toggleVisitTask, addVisitProof } = useStore();
+  const toast = useToast();
   const ready = ensureVisitLists(visit);
   const helper = state.persona === 'provider';
   const mine = helper && visit.spId === state.activeSpId;
@@ -29,14 +32,22 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     }
     await writeMediaFile(id, jpeg, jpeg.type || 'image/jpeg');
     await cacheMedia(id, jpeg, jpeg.type || 'image/jpeg');
+    let photoSrc = mediaSrc(id);
+    try {
+      photoSrc = await publishLocalSrc(photoSrc, 'visits');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
+      return;
+    }
     addVisitProof(visit.id, {
       id,
       taskId,
       mediaId: id,
-      photoSrc: mediaSrc(id),
+      photoSrc,
       caption: taskId ? 'Task photo' : 'Visit photo',
       createdAt: new Date().toISOString(),
     });
+    toast(photoSaveFeedback(photoSrc));
   };
 
   return (

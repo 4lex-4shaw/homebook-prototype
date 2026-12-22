@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { capturePhoto } from '../lib/native';
-import { cacheMedia, mediaSrc } from '../lib/media';
+import { cacheMedia, mediaSrc, PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { fileToJpegBlob } from '../lib/images';
+import { photoSaveFeedback, publishLocalSrc } from '../lib/photoUpload';
+import { useToast } from './ui';
 import { PhotoImg } from './PhotoImg';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { statusLabel, visibleReimbursements } from '../lib/pay';
@@ -13,6 +15,7 @@ import { providerById } from '../data/load';
 
 export function ReimbursePanel() {
   const { state, submitReimbursement, reviewReimbursement } = useStore();
+  const toast = useToast();
   const [amount, setAmount] = useState('12.40');
   const [note, setNote] = useState('');
   const rows = visibleReimbursements(state);
@@ -56,7 +59,15 @@ export function ReimbursePanel() {
                   }
                   await writeMediaFile(mediaId, jpeg, jpeg.type || 'image/jpeg');
                   await cacheMedia(mediaId, jpeg, jpeg.type || 'image/jpeg');
-                  submitReimbursement({ amount: Number(amount), note: note || 'Household receipt', receiptSrc: mediaSrc(mediaId), mediaId });
+                  let receiptSrc = mediaSrc(mediaId);
+                  try {
+                    receiptSrc = await publishLocalSrc(receiptSrc, 'receipts');
+                  } catch (error) {
+                    toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
+                    return;
+                  }
+                  submitReimbursement({ amount: Number(amount), note: note || 'Household receipt', receiptSrc, mediaId });
+                  toast(photoSaveFeedback(receiptSrc));
                   setNote('');
                 })();
               }}

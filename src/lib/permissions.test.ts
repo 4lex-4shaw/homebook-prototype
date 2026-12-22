@@ -48,6 +48,22 @@ describe('helper permission boundaries', () => {
   });
 });
 
+describe('home media storage policies', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261222013000_home_media_storage_rls.sql', import.meta.url), 'utf8');
+
+  it('lets home members read media and guards non-UUID folders', () => {
+    expect(sql).toContain('homebook_media_member_select');
+    expect(sql).toContain('homebook_media_member_insert');
+    expect(sql).toContain('homebook_media_member_update');
+    expect(sql).toContain('homebook_media_member_delete');
+    expect(sql).toContain("m.role in ('customer', 'co_owner', 'provider')");
+    expect(sql).toContain('home_id_from_storage_path');
+    expect(sql).toContain('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    expect(sql).toContain('drop policy if exists homebook_media_member_select');
+    expect(sql).toContain('homebook-vault');
+  });
+});
+
 describe('phase 1 vault migration', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261221010000_unified_visits_storage_vault.sql', import.meta.url), 'utf8');
 

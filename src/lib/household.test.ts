@@ -98,6 +98,31 @@ describe('household keys and sync', () => {
     expect(merged.providers.map((row) => row.id)).toEqual(['sp-other']);
   });
 
+  it('syncs a storage photo path and drops a device-only media id', () => {
+    const local = emptyHomeState();
+    const note: KbItem = {
+      id: 'kb-photo',
+      title: 'Lockbox',
+      body: 'Black box on the rail.',
+      category: 'apartment_access',
+      audienceMode: 'auto',
+      audience: ['all'],
+      images: [
+        { id: 'img-cloud', src: 'storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-cloud.jpg', caption: 'Lockbox' },
+        { id: 'img-local', src: 'media:img-local', caption: 'Keys' },
+      ],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+    };
+    local.items = [note];
+    const packed = recordsFromState(local, [], '2026-01-02T00:00:00.000Z');
+    const images = packed.records[0]?.payload.images as { id: string; src: string }[];
+    expect(images).toEqual([
+      { id: 'img-cloud', src: 'storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/notes/img-cloud.jpg', caption: 'Lockbox' },
+      { id: 'img-local', src: '', caption: 'Keys' },
+    ]);
+  });
+
   it('stamps an edit and records a delete for the backup', () => {
     const prev = emptyHomeState();
     prev.providers = [provider('sp-a', 'Ada', '2026-01-01T00:00:00.000Z')];
@@ -291,6 +316,7 @@ describe('household keys and sync', () => {
     const built = recordsFromState(local, [], now);
     expect(built.records[0]?.payload).toMatchObject({ body: 'Front door 4821 then turn left.' });
     expect(JSON.stringify(built.records[0]?.payload)).not.toContain('data:image');
+    expect(JSON.stringify(built.records[0]?.payload)).not.toContain('media:');
     const stamped = stampPrivacySync(built.records, [plain], now);
     expect(stamped[0]?.payload).toMatchObject({ body: 'Front door 4821 then turn left.' });
 
