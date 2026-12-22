@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { capturePhoto } from '../lib/native';
 import { cacheMedia, mediaSrc } from '../lib/media';
+import { fileToJpegBlob } from '../lib/images';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
 import { useStore } from '../lib/store';
@@ -20,8 +21,14 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     const photo = await capturePhoto();
     if (!photo) return;
     const id = uid('proof');
-    await writeMediaFile(id, photo.blob, photo.mimeType);
-    await cacheMedia(id, photo.blob, photo.mimeType);
+    let jpeg: Blob;
+    try {
+      jpeg = await fileToJpegBlob(photo.blob);
+    } catch {
+      return;
+    }
+    await writeMediaFile(id, jpeg, jpeg.type || 'image/jpeg');
+    await cacheMedia(id, jpeg, jpeg.type || 'image/jpeg');
     addVisitProof(visit.id, {
       id,
       taskId,

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { capturePhoto } from '../lib/native';
 import { cacheMedia, mediaSrc } from '../lib/media';
+import { fileToJpegBlob } from '../lib/images';
+import { PhotoImg } from './PhotoImg';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { statusLabel, visibleReimbursements } from '../lib/pay';
 import { useStore } from '../lib/store';
@@ -46,8 +48,14 @@ export function ReimbursePanel() {
                   const photo = await capturePhoto().catch(() => null);
                   if (!photo) return;
                   const mediaId = uid('rcpt');
-                  await writeMediaFile(mediaId, photo.blob, photo.mimeType);
-                  await cacheMedia(mediaId, photo.blob, photo.mimeType);
+                  let jpeg: Blob;
+                  try {
+                    jpeg = await fileToJpegBlob(photo.blob);
+                  } catch {
+                    return;
+                  }
+                  await writeMediaFile(mediaId, jpeg, jpeg.type || 'image/jpeg');
+                  await cacheMedia(mediaId, jpeg, jpeg.type || 'image/jpeg');
                   submitReimbursement({ amount: Number(amount), note: note || 'Household receipt', receiptSrc: mediaSrc(mediaId), mediaId });
                   setNote('');
                 })();
@@ -67,6 +75,7 @@ export function ReimbursePanel() {
               <span className="chip">{statusLabel(row.status)}</span>
             </div>
             <p className="muted" style={{ margin: 0 }}>{provider?.name.split(' ')[0]} · {row.note}</p>
+            {row.receiptSrc ? <PhotoImg src={row.receiptSrc} alt="Receipt" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} /> : null}
             {!helper && row.status === 'submitted' ? (
               <div className="cluster">
                 <button type="button" className="btn btn-small" onClick={() => reviewReimbursement(row.id, 'approved')}>Approve</button>
