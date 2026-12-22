@@ -144,11 +144,24 @@ export function VisitPage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
-  const provider = providerById(visit.spId);
-  const client = clientById(visit.clientId) ?? (!demo && visit.clientId
-    ? householdClient({ id: visit.clientId, name, address, phone })
-    : undefined);
-  if (!provider || !client) return <PageHeader title="That visit isn’t on the calendar" />;
+  const provider = providerById(visit.spId) ?? {
+    id: visit.spId || 'none',
+    name: visit.title || 'Home visit',
+    kind: 'other' as const,
+    service: 'Visit',
+    bio: '',
+    rate: visit.amount,
+    durationMin: 60,
+    venmo: '',
+    zelle: '',
+    phone: '',
+    active: true,
+    bookable: false,
+    color: '#1f4d3c',
+    slotTemplates: [],
+  };
+  const client = clientById(visit.clientId) ?? householdClient({ id: visit.clientId || 'self', name, address, phone });
+  if (!client) return <PageHeader title="That visit isn’t on the calendar" />;
   const thread = state.threads.find((row) => row.spId === visit.spId);
   const proposalMessage = state.messages.find(
     (message) => message.proposal?.visitId === visit.id && message.proposal.status !== 'declined',

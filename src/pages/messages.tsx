@@ -14,7 +14,7 @@ import { kindLabel } from '../lib/types';
 
 export function MessagesPage() {
   const { state } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name } = useHousehold();
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
     : [...state.providers].filter((provider) => isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0).sort((a, b) => {
@@ -41,7 +41,7 @@ export function MessagesPage() {
               <Avatar name={provider.name} color={provider.color} />
               <span>
                 <strong>
-                  {provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
+                  {state.persona === 'provider' ? (name || 'Home') : provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
                 </strong>
                 <span className="muted" style={{ display: 'block' }}>
                   {last ? `${richPreview(last).slice(0, 90)}${richPreview(last).length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
@@ -65,9 +65,10 @@ export function ThreadPage() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
   const { state, markThreadSeen } = useStore();
+  const { name } = useHousehold();
   const thread = state.threads.find((row) => row.id === threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
-  usePageTitle(provider ? provider.name : 'Message');
+  usePageTitle(state.persona === 'provider' ? (name || 'Home') : provider ? provider.name : 'Message');
   useEffect(() => {
     markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));
     markThreadSeen(threadId);

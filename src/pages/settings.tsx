@@ -15,7 +15,7 @@ export function SettingsPage() {
 
   return (
     <div className="stack-lg settings-page" data-testid="settings-page">
-      <PageHeader kicker="Account" title="Settings" lede="Home details, support, and sign-in." />
+      <PageHeader kicker="Account" title="Settings" lede="Home details, phone, backup, support, and sign-in." />
       {helper ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Homes</h2>

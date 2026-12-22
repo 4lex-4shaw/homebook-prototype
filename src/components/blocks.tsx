@@ -546,7 +546,7 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
         />
       </Field>
       <div className="cluster">
-        {THEME_SUGGESTIONS.map((theme) => (
+        {(demo ? THEME_SUGGESTIONS : ['On time', 'Careful with the home', 'Clear communication', 'Left the place as asked', 'Felt rushed', 'Missed a task']).map((theme) => (
           <button type="button" key={theme} className={`chip-button${themes.includes(theme) ? ' chip-on' : ''}`} aria-pressed={themes.includes(theme)} onClick={() => toggle(theme)}>
             {theme}
           </button>
@@ -868,7 +868,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
       <div className="person">
         <Avatar name={provider.name} color={provider.color} large />
         <div>
-          <h1 className="page-title" style={{ fontSize: 32 }}>{provider.name}</h1>
+          <h1 className="page-title" style={{ fontSize: 32 }}>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
           <p className="muted" style={{ margin: 0 }}>
             {kindLabel(provider.kind)} · {provider.removedAt ? 'Removed' : provider.active ? 'Active' : 'Past provider'}
           </p>
@@ -921,7 +921,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 <span className="meta">
                   <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
                   {' · '}
-                  {message.from === 'customer' ? (demo ? 'Alex' : name || 'You') : provider.name.split(' ')[0]}
+                  {mine ? 'You' : message.from === 'customer' ? (demo ? 'Alex' : 'Home') : provider.name.split(' ')[0]}
                   {status ? ` · ${status}` : ''}
                 </span>
               </div>

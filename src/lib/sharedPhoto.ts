@@ -20,6 +20,7 @@ export function requireCloudPhotoSrc(src: string): string {
 }
 
 export function sharedPhotoError(caught: unknown): string {
+  if (caught instanceof Error && /not a photo|could not read/i.test(caught.message)) return caught.message;
   if (liveSharedHome()) return PHOTO_SHARE_SYNC_FAILED;
   return caught instanceof Error ? caught.message : PHOTO_SHARE_SYNC_FAILED;
 }

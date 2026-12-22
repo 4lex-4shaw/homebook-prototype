@@ -229,6 +229,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       toast('Sent to the review queue.');
       setText('');
       setSeverity('');
+      setOpen(false);
       panelRef.current?.querySelector('.app-feedback-scroll')?.scrollTo({ top: 0 });
     } else {
       const message = `Queued, will send. ${result.error ?? 'Supabase is unreachable.'}`;

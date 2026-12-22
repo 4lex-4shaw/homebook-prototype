@@ -189,7 +189,9 @@ export function HouseHome() {
           <article className="card stack" data-testid="room-card">
             <TranslatedText text={selected.label} to={language} as="h3" />
             <TranslatedText text={selected.blurb} to={language} />
-            {editing && !helper ? (
+            {!selected.photo ? (
+              <p className="muted" data-testid="room-empty-photo">No photo yet. Add one for this room.</p>
+            ) : editing && !helper ? (
               <PhotoHotspotEditor
                 src={selected.photo}
                 alt={selected.label}
@@ -199,6 +201,32 @@ export function HouseHome() {
             ) : (
               <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
             )}
+            {!helper ? (
+              <div className="cluster">
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost"
+                  onClick={() => {
+                    const next = window.prompt('Room name', selected.label)?.trim();
+                    if (!next) return;
+                    persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, label: next, updatedAt: new Date().toISOString() } : room));
+                  }}
+                >
+                  Rename room
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-small btn-danger"
+                  onClick={() => {
+                    if (!window.confirm(`Remove ${selected.label}?`)) return;
+                    persistRooms(rooms.filter((room) => room.id !== selected.id));
+                    setParams({});
+                  }}
+                >
+                  Remove room
+                </button>
+              </div>
+            ) : null}
             {selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : null}
             {!helper ? (
               <HomePhotoAdd

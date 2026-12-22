@@ -241,6 +241,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 .hero a.btn:not(.btn-ghost) { color: var(--accent-ink); }
 .hero a.btn-ghost { color: #f6f3ec; }
 .hero .muted, .hero .lede { color: rgba(246, 241, 231, 0.8); }
+.hero .notice { color: #1c1915; background: #f6f3ec; }
 
 .btn, .btn-ghost, .btn-soft, .btn-danger {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

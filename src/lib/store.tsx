@@ -1031,6 +1031,21 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               : message,
           ),
         }));
+        const message = ref.current.messages.find((row) => row.id === messageId);
+        const homeId = typeof localStorage === 'undefined' ? '' : '';
+        void homeId;
+        if (message) {
+          void import('./householdCache').then(({ readMeta }) => {
+            const meta = readMeta();
+            if (!meta?.homeId) return;
+            return import('./supabaseClient').then(({ supabase }) => supabase.rpc('toggle_message_reaction', {
+              p_home_id: meta.homeId,
+              p_message_id: message.id,
+              p_thread_id: message.threadId,
+              p_emoji: emoji,
+            }));
+          }).catch(() => undefined);
+        }
       },
       markThreadSeen: (threadId) => {
         update((current) => ({

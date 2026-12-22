@@ -111,8 +111,8 @@ export function ProvidersPage() {
                 </Link>
               ) : null}
               {provider.bookable && canMaintainHome({ demo, persona: state.persona }) ? (
-                <Link className="btn btn-soft" to={demo ? `/book/${provider.id}` : '/visits'}>
-                  {demo ? 'Book a visit' : 'Log a visit'}
+                <Link className="btn btn-soft" to={`/book/${provider.id}`}>
+                  Book a visit
                 </Link>
               ) : provider.bookable ? null : (
                 <Link className="btn btn-soft" to={`/packet/${provider.kind}`}>
@@ -163,7 +163,7 @@ export function ProviderPage() {
           </Link>
         ) : null}
         <Link className={`btn btn-small ${provider.bookable ? 'btn-ghost' : 'btn-soft'}`} to={`/packet/${provider.kind}`}>
-          {provider.bookable ? `What ${provider.name.split(' ')[0]} can see` : 'Open their packet'}
+          {provider.bookable ? `Packet for ${provider.name.split(' ')[0]}` : 'Open their packet'}
         </Link>
       </div>
       <section className="card stack">
