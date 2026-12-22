@@ -9,10 +9,8 @@ import {
   claimHome,
   listAccountHomes,
   requestEmailOtp,
-  requestPhoneOtp,
   sessionEmail,
   signInAccount,
-  signInWithProvider,
   signOutAccount,
   verifyEmailOtp,
   verifyPhoneOtp,
@@ -40,6 +38,7 @@ export function Onboarding() {
   const [showCode, setShowCode] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
+  const [homesLoading, setHomesLoading] = useState(false);
   const [address, setAddress] = useState('');
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [passwordMode, setPasswordMode] = useState(false);
@@ -66,8 +65,10 @@ export function Onboarding() {
         setHomes([]);
         setOffers([]);
         setMine([]);
+        setHomesLoading(false);
         return;
       }
+      setHomesLoading(true);
       await acceptInvites();
       try {
         const rows = await listAccountHomes();
@@ -83,9 +84,16 @@ export function Onboarding() {
         if (!stop) setHomes(rows);
         if (!stop) setMine(await myJoinRequests());
         if (!stop) setOffers(await myTransferOffers().catch(() => []));
+        if (!stop && rows.length === 1 && !readPendingInvite()) {
+          await openAccountHome(rows[0]);
+          navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });
+          return;
+        }
         if (!stop && rows.length === 0) setStep('home');
       } catch {
         if (!stop) setStep('home');
+      } finally {
+        if (!stop) setHomesLoading(false);
       }
     };
     void load();
@@ -143,11 +151,11 @@ export function Onboarding() {
       <div className="onboard-card stack-lg" data-testid="welcome-onboarding">
         <header className="stack">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">{signedIn ? 'Add your home' : 'Open your home'}</h1>
+          <h1 className="page-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Open your home'}</h1>
           <p className="lede">
             {signedIn
-              ? 'One address is enough. You can add notes after you land on Today.'
-              : 'A sign-in link by email, or a code by phone. No password to invent.'}
+              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'One address is enough. You can add notes after you land on Today.')
+              : 'A sign-in link by email. No password to invent.'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -190,23 +198,27 @@ export function Onboarding() {
                 return;
               }
               if (!kind) {
-                setError('Use an email or a phone number.');
+                setError('Use an email address.');
+                return;
+              }
+              if (kind === 'phone') {
+                setError('Text codes are turned off. Use an email address.');
                 return;
               }
               setBusy(true);
-              const send = kind === 'phone' ? requestPhoneOtp(contact) : requestEmailOtp(contact);
+              const send = requestEmailOtp(contact);
               void send
                 .then(() => {
                   setStep('code');
-                  setShowCode(kind === 'phone');
-                  setNotice(kind === 'phone' ? 'Check your texts for the code.' : MAGIC_LINK_COPY);
+                  setShowCode(false);
+                  setNotice(MAGIC_LINK_COPY);
                 })
                 .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a code.'))
                 .finally(() => setBusy(false));
             }}
           >
             <label className="field">
-              <span className="field-label">Email or phone</span>
+              <span className="field-label">Email</span>
               <input
                 value={contact}
                 onChange={(event) => setContact(event.target.value)}
@@ -245,14 +257,6 @@ export function Onboarding() {
                 Use a different email or phone
               </button>
             ) : null}
-            <div className="cluster">
-              <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void signInWithProvider('apple').catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Apple sign-in did not start.'))}>
-                Apple
-              </button>
-              <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void signInWithProvider('google').catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Google sign-in did not start.'))}>
-                Google
-              </button>
-            </div>
             <button className="btn btn-ghost" type="button" onClick={() => setPasswordMode(true)}>Use a password</button>
           </form>
         ) : null}
@@ -282,6 +286,8 @@ export function Onboarding() {
 
         {signedIn ? (
           <section className="card stack">
+            {homesLoading ? <p className="muted">Loading your homes…</p> : null}
+            {homes.length > 1 ? <h2 style={{ margin: 0 }}>Your homes</h2> : null}
             {homes.map((home) => (
               <button
                 key={home.id}
@@ -294,7 +300,7 @@ export function Onboarding() {
                     .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not open that home.'));
                 }}
               >
-                {home.name}
+                {home.name} · {home.role === 'provider' ? 'Helper' : home.role === 'co_owner' ? 'Co-owner' : 'Owner'}
               </button>
             ))}
             {offers.map((offer) => (
