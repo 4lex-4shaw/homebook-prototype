@@ -12,6 +12,9 @@ function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'
 const url = requiredEnv('VITE_SUPABASE_URL');
 const key = requiredEnv('VITE_SUPABASE_PUBLISHABLE_KEY');
 
+export const SUPABASE_URL = url;
+export const SUPABASE_PUBLISHABLE_KEY = key;
+
 export const AUTH_REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
 
 /** The client exchanges ?code= once during startup. Do not exchange it again. */

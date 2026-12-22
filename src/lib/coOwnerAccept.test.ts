@@ -81,14 +81,13 @@ describe('co-owner accept migration', () => {
     expect(sql).toContain('accepted_at is null');
   });
 
-  it('does not let a co-owner look accepted before sign-in and accept_co_owner', () => {
+  it('joins a live co-owner invite in one tap without a sign-in screen', () => {
     expect(page).toContain('rememberPendingInvite');
-    expect(page).toContain('acceptLiveCoOwner');
-    expect(page).toContain('invite-accept-co-owner');
-    expect(page).toContain('co-owner-sign-in-required');
-    expect(page).toContain('Sign in first, then accept this co-owner invite.');
-    expect(page).toContain('inviteAuthRedirect');
-    expect(page).not.toMatch(/if \(invite\.role === 'co_owner' && !demo\) \{\s*void acceptLiveCoOwner/);
+    expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('co-owner-joining');
+    expect(page).toContain('invite-retry-co-owner');
+    expect(page).not.toContain('co-owner-sign-in-required');
+    expect(page).not.toContain('Sign in first, then accept this co-owner invite.');
   });
 
   it('shows accepted co-owners apart from pending invites and refreshes on return', () => {

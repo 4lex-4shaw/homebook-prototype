@@ -212,10 +212,11 @@ describe('live magic invites', () => {
     expect(rpc).toHaveBeenCalledWith('revoke_co_owner_invite', { p_invite_id: 'live-2' });
   });
 
-  it('refuses to accept a co-owner invite before sign-in', async () => {
-    getSession.mockResolvedValue({ data: { session: null } });
-    await expect(acceptLiveCoOwner('co-token')).rejects.toThrow('Sign in first');
-    expect(rpc).not.toHaveBeenCalled();
+  it('still exposes signed-in accept_co_owner for an already authenticated caller', async () => {
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
+    rpc.mockResolvedValue({ data: { home_id: 'home-1', role: 'co_owner', status: 'accepted' }, error: null });
+    await expect(acceptLiveCoOwner('co-token')).resolves.toEqual({ homeId: 'home-1' });
+    expect(rpc).toHaveBeenCalledWith('accept_co_owner', { p_token: 'co-token' });
   });
 
   it('lists accepted co-owners from list_co_owners', async () => {
