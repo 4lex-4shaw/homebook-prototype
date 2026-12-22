@@ -20,6 +20,7 @@ import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, typ
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
+import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow } from '../lib/sharedPhoto';
 import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
@@ -235,7 +236,37 @@ export function KnowledgeItem() {
   }
 
   const info = effective(draft);
-  const live = classify(draft.category, `${draft.title}\n${draft.body}\n${draft.images.map((image) => image.caption).join('\n')}`);
+
+  const persistNote = async (images = draft.images) => {
+    const nextDraft = { ...draft, images };
+    const prepared = prepareNoteSave(nextDraft);
+    if (!prepared.ok) {
+      toast(prepared.reason);
+      return false;
+    }
+    const item = {
+      ...nextDraft,
+      title: prepared.title,
+      body: prepared.body,
+      audience: nextDraft.audienceMode === 'auto' ? classify(nextDraft.category, `${nextDraft.title}\n${nextDraft.body}\n${images.map((image) => image.caption).join('\n')}`).audience : nextDraft.audience,
+    };
+    const nextItems = state.items.some((row) => row.id === item.id)
+      ? state.items.map((row) => (row.id === item.id ? item : row))
+      : [item, ...state.items];
+    try {
+      await pushSharedHomeNow({ ...state, items: nextItems });
+    } catch {
+      toast(PHOTO_SHARE_SYNC_FAILED);
+      return false;
+    }
+    if (!saveItem(item)) {
+      toast(STORAGE_FULL_COPY);
+      return false;
+    }
+    toast('Note saved');
+    navigate(`/knowledge/${item.id}`);
+    return true;
+  };
 
   return (
     <div className="stack-lg">
@@ -278,26 +309,9 @@ export function KnowledgeItem() {
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
-            const prepared = prepareNoteSave(draft);
-            if (!prepared.ok) {
-              markSubmit(event, 'error');
-              toast(prepared.reason);
-              return;
-            }
-            markSubmit(event, 'success');
-            const item = {
-              ...draft,
-              title: prepared.title,
-              body: prepared.body,
-              audience: draft.audienceMode === 'auto' ? live.audience : draft.audience,
-            };
-            if (!saveItem(item)) {
-              markSubmit(event, 'error');
-              toast(STORAGE_FULL_COPY);
-              return;
-            }
-            toast('Note saved');
-            navigate(`/knowledge/${item.id}`);
+            void persistNote().then((ok) => {
+              markSubmit(event, ok ? 'success' : 'error');
+            });
           }}
         >
           <Field label="Title">
@@ -388,6 +402,10 @@ export function KnowledgeItem() {
           locked={readOnly}
           unsaved={unsavedPhoto}
           onChange={isNew && !readOnly ? (images) => setDraft((current) => ({ ...current, images })) : undefined}
+          onSaveNote={isNew && !readOnly ? async (images) => {
+            setDraft((current) => ({ ...current, images }));
+            return persistNote(images);
+          } : undefined}
         />
         {!isNew && !readOnly ? <p className="faint">Captions save as you type.</p> : null}
       </section>

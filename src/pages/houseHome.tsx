@@ -12,7 +12,7 @@ import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveMediaSrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
-import { PHOTO_SAVED_COPY, photoSaveFeedback, saveHomePhoto } from '../lib/photoUpload';
+import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { roomById, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
@@ -68,30 +68,10 @@ export function HouseHome() {
     saveRooms(next);
   };
   const [roomName, setRoomName] = useState('');
-  const [addingPhoto, setAddingPhoto] = useState(false);
 
-  const addHomePhoto = (file: File | undefined) => {
-    if (!file) {
-      toast('Choose a photo to add.');
-      return;
-    }
-    setAddingPhoto(true);
-    void (async () => {
-      try {
-        const saved = await saveHomePhoto({
-          rooms,
-          selectedRoomId: selected?.id,
-          file,
-        });
-        persistRooms(saved.rooms);
-        if (saved.roomId) setParams({ room: saved.roomId });
-        toast(photoSaveFeedback(saved.src) || PHOTO_SAVED_COPY);
-      } catch (error) {
-        toast(error instanceof Error ? error.message : 'Could not add that photo.');
-      } finally {
-        setAddingPhoto(false);
-      }
-    })();
+  const keepHomePhoto = (saved: { rooms: RoomGuide[]; src: string; roomId: string }) => {
+    persistRooms(saved.rooms);
+    if (saved.roomId) setParams({ room: saved.roomId });
   };
 
   const addRoom = (event: FormEvent) => {
@@ -146,23 +126,15 @@ export function HouseHome() {
       <section className="stack" data-testid="home-photos">
         <div className="split">
           <h2 style={{ margin: 0 }}>Photos</h2>
-          {!helper ? (
-            <label className="btn btn-small btn-ghost">
-              {addingPhoto ? 'Saving…' : 'Add photo'}
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                data-testid="home-add-photo"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  addHomePhoto(file);
-                }}
-              />
-            </label>
-          ) : null}
         </div>
+        {!helper ? (
+          <HomePhotoAdd
+            rooms={rooms}
+            selectedRoomId={selected?.id}
+            homeState={state}
+            onSaved={keepHomePhoto}
+          />
+        ) : null}
         {photos.length === 0 ? <p className="empty">No photos yet.</p> : (
           <div className="photo-grid" data-testid="home-photo-grid">
             {photos.map((photo) => (
@@ -222,6 +194,16 @@ export function HouseHome() {
               <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
             )}
             {selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : null}
+            {!helper ? (
+              <HomePhotoAdd
+                rooms={rooms}
+                selectedRoomId={selected.id}
+                inputTestId="room-add-photo"
+                addLabel="Add photo"
+                homeState={state}
+                onSaved={keepHomePhoto}
+              />
+            ) : null}
             {!helper ? (
               <label className="btn btn-ghost btn-small">
                 Add clip

@@ -57,11 +57,13 @@ export function roomFromPayload(payload: Record<string, unknown>, fallbackId: st
   const photo = typeof payload.photo === 'string' ? persistablePhoto(payload.photo) : '';
   const hotspots = Array.isArray(payload.hotspots) ? payload.hotspots as RoomGuide['hotspots'] : [];
   const clip = payload.clip && typeof payload.clip === 'object' ? payload.clip as RoomGuide['clip'] : undefined;
+  const photoCaption = typeof payload.photoCaption === 'string' ? payload.photoCaption : undefined;
   return {
     id: rawId,
     label: typeof payload.label === 'string' ? payload.label : typeof payload.title === 'string' ? payload.title : rawId,
     category: (typeof payload.category === 'string' ? payload.category : 'general') as RoomGuide['category'],
     photo,
+    photoCaption,
     blurb: typeof payload.blurb === 'string' ? payload.blurb : typeof payload.body === 'string' ? payload.body : '',
     hotspots,
     clip,
@@ -93,13 +95,14 @@ export function roomRecordPayload(room: RoomGuide): Record<string, unknown> {
     label: room.label,
     category: room.category,
     photo,
+    photoCaption: room.photoCaption,
     blurb: room.blurb,
     hotspots: room.hotspots,
     clip: room.clip,
     audienceMode: 'override',
     audience: ['all'],
     providerIds: ['all'],
-    images: photo ? [{ id: `room-photo-${room.id}`, src: photo, caption: room.label }] : [],
+    images: photo ? [{ id: `room-photo-${room.id}`, src: photo, caption: room.photoCaption || room.label }] : [],
     createdAt: room.updatedAt ?? new Date().toISOString(),
     updatedAt: room.updatedAt,
   };
@@ -202,8 +205,10 @@ export function attachPhotoToRooms(
   roomId: string,
   src: string,
   now = new Date().toISOString(),
+  caption?: string,
 ): RoomGuide[] {
-  return rooms.map((room) => (room.id === roomId ? { ...room, photo: src, updatedAt: now } : room));
+  const photoCaption = caption?.replace(/\s+/g, ' ').trim() || undefined;
+  return rooms.map((room) => (room.id === roomId ? { ...room, photo: src, photoCaption, updatedAt: now } : room));
 }
 
 /** One gallery of every home photo: notes, rooms, and emergency shutoffs. */
@@ -232,7 +237,7 @@ export function collectHomePhotos(state: Pick<State, 'items' | 'rooms' | 'emerge
     take({
       id: `room-photo-${room.id}`,
       src: room.photo,
-      caption: room.label,
+      caption: room.photoCaption || room.label,
       source: 'room',
       ownerId: room.id,
     });

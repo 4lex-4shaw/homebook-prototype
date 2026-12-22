@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
-import { photoOnThisDevice, remotePhotoLine } from '../lib/images';
-import { photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
+import { PHOTO_SAVED_COPY, photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
 import { PHOTO_UPLOAD_FAILED } from '../lib/media';
+import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, sharedPhotoError } from '../lib/sharedPhoto';
+import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
 import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
+import { PhotoConfirmCard } from './PhotoConfirmCard';
 import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
@@ -195,41 +198,96 @@ export function PhotoEditor({
   onChange,
   locked = false,
   unsaved = false,
+  onSaveNote,
 }: {
   item: KbItem;
   onChange?: (images: KbItem['images']) => void;
   locked?: boolean;
   unsaved?: boolean;
+  onSaveNote?: (images: KbItem['images']) => boolean | Promise<boolean>;
 }) {
   const store = useStore();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const previewRef = useRef('');
+  const [pending, setPending] = useState<{ file: File; previewUrl: string } | null>(null);
+  const [caption, setCaption] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const add = async (file: File | null) => {
+  useEffect(() => () => revokePreviewUrl(previewRef.current), []);
+
+  const clearPending = () => {
+    revokePreviewUrl(previewRef.current);
+    previewRef.current = '';
+    setPending(null);
+    setCaption('');
+    setError('');
+    setSaving(false);
+  };
+
+  const choose = (file: File | null) => {
     if (!file) return;
     if (item.images.length >= 6) {
       toast('A note holds up to 6 photos.');
       return;
     }
-    const id = uid('img');
-    setBusy(true);
-    try {
-      const src = await storeAndUploadPhoto(file, id);
-      const image = { id, src, caption: '' };
-      if (onChange) {
-        onChange([...item.images, image]);
-        toast(UNSAVED_PHOTO_COPY);
-        return;
-      }
-      const added = store.addImage(item.id, image);
-      if (added === 'limit') toast('A note holds up to 6 photos.');
-      else if (added === 'full') toast(STORAGE_FULL_COPY);
-      else toast(photoSaveFeedback(src));
-    } catch (error) {
-      toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
-    } finally {
-      setBusy(false);
+    const problem = imageTypeProblem(file);
+    if (problem) {
+      toast(problem);
+      return;
     }
+    revokePreviewUrl(previewRef.current);
+    const previewUrl = previewObjectUrl(file);
+    previewRef.current = previewUrl;
+    setPending({ file, previewUrl });
+    setCaption('');
+    setError('');
+  };
+
+  const keepPhoto = () => {
+    if (!pending || saving) return;
+    setSaving(true);
+    setError('');
+    void (async () => {
+      const id = uid('img');
+      try {
+        const src = requireCloudPhotoSrc(await storeAndUploadPhoto(pending.file, id));
+        const image = { id, src, caption: caption.replace(/\s+/g, ' ').trim() };
+        const images = [...item.images, image];
+        if (onSaveNote) {
+          const kept = await onSaveNote(images);
+          if (!kept) {
+            setSaving(false);
+            return;
+          }
+        } else if (onChange) {
+          onChange(images);
+        } else {
+          const nextItems = store.state.items.map((row) => (
+            row.id === item.id ? { ...row, images } : row
+          ));
+          await pushSharedHomeNow({ ...store.state, items: nextItems });
+          const added = store.addImage(item.id, image);
+          if (added === 'limit') {
+            toast('A note holds up to 6 photos.');
+            setSaving(false);
+            return;
+          }
+          if (added === 'full') {
+            toast(STORAGE_FULL_COPY);
+            setSaving(false);
+            return;
+          }
+        }
+        toast(PHOTO_SAVED_COPY);
+        clearPending();
+      } catch (caught) {
+        const message = sharedPhotoError(caught) || PHOTO_SHARE_SYNC_FAILED;
+        setError(message);
+        toast(message);
+        setSaving(false);
+      }
+    })();
   };
 
   return (
@@ -248,10 +306,10 @@ export function PhotoEditor({
                 placeholder="e.g. this is where the vacuum lives"
                 readOnly={locked}
                 onChange={(event) => {
-                  const caption = event.target.value;
+                  const nextCaption = event.target.value;
                   if (locked) return;
-                  if (onChange) onChange(item.images.map((row) => (row.id === image.id ? { ...row, caption } : row)));
-                  else store.setCaption(item.id, image.id, caption);
+                  if (onChange) onChange(item.images.map((row) => (row.id === image.id ? { ...row, caption: nextCaption } : row)));
+                  else store.setCaption(item.id, image.id, nextCaption);
                 }}
               />
             </Field>
@@ -271,21 +329,50 @@ export function PhotoEditor({
           </figure>
         ))}
       </div>
+      {pending ? (
+        <PhotoConfirmCard
+          previewUrl={pending.previewUrl}
+          caption={caption}
+          onCaption={setCaption}
+          saving={saving}
+          error={error}
+          onSave={keepPhoto}
+          onCancel={clearPending}
+        />
+      ) : null}
       {locked ? null : (
         <label className="btn btn-ghost">
-          {busy ? 'Adding photo…' : 'Add a photo'}
+          {saving ? 'Saving…' : 'Add a photo'}
           <input
             type="file"
             accept="image/*"
             hidden
+            data-testid="note-add-photo"
+            disabled={saving}
             onChange={(event) => {
               const file = event.target.files?.[0] ?? null;
-              void add(file);
+              choose(file);
               event.target.value = '';
             }}
           />
         </label>
       )}
+      {!locked && onSaveNote && (pending || item.images.length > 0) ? (
+        <button
+          type="button"
+          className="btn"
+          data-testid="save-note-near-photo"
+          onClick={() => {
+            if (pending) {
+              keepPhoto();
+              return;
+            }
+            onSaveNote(item.images);
+          }}
+        >
+          {SAVE_NOTE_LABEL}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -195,13 +195,28 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
     if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
 
     const jpeg = await cameraJpeg(page, 1200, 900);
-    const photoPush = page.waitForResponse((response) => response.url().includes('home_push') && response.ok(), { timeout: 20_000 });
-    const toastSeen = page.locator('.toast').filter({ hasText: /Photo saved|Could not save|only on this phone/ }).waitFor({ timeout: 12_000 }).then(() => true).catch(() => false);
-    await page.getByTestId('home-photos').locator('input[type="file"][accept="image/*"]').setInputFiles({
+    await page.getByTestId('home-add-photo').setInputFiles({
       name: 'IMG_2201.jpg',
       mimeType: 'image/jpeg',
       buffer: jpeg,
     });
+
+    await expect(page.getByTestId('photo-confirm')).toBeVisible();
+    await expect(page.getByTestId('save-photo')).toBeVisible();
+    await expect(page.getByTestId('save-photo')).toHaveText('Save photo');
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(page.getByTestId('house-home')).toHaveAttribute('data-photo-count', '0');
+    if (testInfo.project.name.includes('iphone')) {
+      await assertOneLineButtons(page);
+      const saveBox = await page.getByTestId('save-photo').boundingBox();
+      const navBox = await page.locator('.bottom-nav').boundingBox();
+      expect(saveBox).toBeTruthy();
+      expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual((navBox?.y ?? 844) + 1);
+    }
+
+    const photoPush = page.waitForResponse((response) => response.url().includes('home_push') && response.ok(), { timeout: 20_000 });
+    const toastSeen = page.locator('.toast').filter({ hasText: /Photo saved|Could not save|only on this phone/ }).waitFor({ timeout: 12_000 }).then(() => true).catch(() => false);
+    await page.getByTestId('save-photo').click();
 
     await expect(page.getByTestId('home-photo-grid').locator('img').first()).toBeVisible();
     await expect.poll(async () => page.getByTestId('house-home').getAttribute('data-photo-count')).not.toBe('0');
@@ -209,6 +224,7 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
     const stored = await page.evaluate(() => localStorage.getItem('homebook.home.v1') ?? '');
     expect(stored).toContain('storage:');
     expect(stored).toContain('/rooms/');
+    expect(stored).not.toMatch(/"photo":"media:/);
     await photoPush;
 
     for (let reload = 0; reload < 3; reload += 1) {
@@ -221,6 +237,27 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
     expect(consoleErrors.filter((line) => line.includes('ERR_FILE_NOT_FOUND'))).toEqual([]);
     if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
     await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-empty-home-photo.png` });
+  } finally {
+    await deleteHome(homeKey);
+  }
+});
+
+test('canceling a selected My home photo does not save it', async ({ page }) => {
+  let homeKey = '';
+  try {
+    homeKey = await openEmptyHome(page);
+    const jpeg = await cameraJpeg(page, 800, 600);
+    await page.getByTestId('home-add-photo').setInputFiles({
+      name: 'IMG_2202.jpg',
+      mimeType: 'image/jpeg',
+      buffer: jpeg,
+    });
+    await expect(page.getByTestId('photo-confirm')).toBeVisible();
+    await page.getByTestId('cancel-photo').click();
+    await expect(page.getByTestId('photo-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('house-home')).toHaveAttribute('data-photo-count', '0');
+    const stored = await page.evaluate(() => localStorage.getItem('homebook.home.v1') ?? '');
+    expect(stored).not.toContain('/rooms/');
   } finally {
     await deleteHome(homeKey);
   }

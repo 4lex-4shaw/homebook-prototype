@@ -13,6 +13,7 @@ export interface RoomGuide {
   label: string;
   category: CategoryId;
   photo: string;
+  photoCaption?: string;
   blurb: string;
   hotspots: PhotoHotspot[];
   clip?: RoomClip;
