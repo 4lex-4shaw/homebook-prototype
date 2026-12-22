@@ -568,6 +568,7 @@ export function KnowledgeItem() {
 
 export function KnowledgeProposals() {
   const { state, decideKbNote } = useStore();
+  const { demo } = useHousehold();
   const navigate = useNavigate();
   const waiting = proposalsWaitingOnHomeowner(state.kbProposals);
   const homeowner = state.persona === 'customer';
@@ -576,20 +577,21 @@ export function KnowledgeProposals() {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(proposal?.title ?? '');
   const [body, setBody] = useState(proposal?.body ?? '');
+  const walker = provider?.kind === 'dog_walker' ? 'Walker' : provider ? kindLabel(provider.kind) : 'Provider';
   return (
-    <div className="stack-lg">
+    <div className="v3-approve-page">
       <ScreenHeader
         title="Approve Homebook Addition"
-        sub={proposal ? `Requested by ${provider?.name ?? 'a provider'} (${provider ? kindLabel(provider.kind) : 'Provider'})` : 'Nothing waiting'}
-        backTo="/house"
+        sub={proposal ? `Requested by ${provider?.name ?? 'a provider'} (${walker})` : 'Nothing waiting'}
+        backTo="/messages/thread-jordan"
       />
       {!homeowner ? <div className="notice">Only the homeowner can approve, request changes, or decline.</div> : null}
       {!proposal ? <p className="empty">Nothing is waiting on you.</p> : (
         <>
-          <div className="hb-card-sage stack">
+          <div className="hb-card-sage v3-approve-note">
             <div className="split">
               <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Proposed Permanent Note</span>
-              <span className="faint">{new Date(proposal.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+              <span className="faint">{demo ? '12:22 PM' : new Date(proposal.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
             </div>
             {editing ? (
               <>
@@ -598,30 +600,30 @@ export function KnowledgeProposals() {
               </>
             ) : (
               <>
-                <strong>{proposal.title}</strong>
-                <p style={{ margin: 0 }}>“{proposal.body}”</p>
+                <strong className="v3-approve-title">{proposal.title}</strong>
+                <p className="v3-approve-body">“{proposal.body}”</p>
               </>
             )}
           </div>
-          <div className="card stack">
-            <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic}</strong></div>
-            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter</strong></div>
+          <div className="card v3-approve-meta">
+            <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic} ▾</strong></div>
+            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter ▾</strong></div>
             <div className="split"><span className="muted">Attribution</span><strong>Contributed by {provider?.name.split(' ')[0] ?? 'provider'}</strong></div>
           </div>
           {homeowner ? (
-            <>
-              <button className="btn" type="button" onClick={() => {
+            <div className="v3-approve-actions">
+              <button className="btn btn-block" type="button" onClick={() => {
                 decideKbNote(proposal.id, 'approved', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
                 navigate('/house');
-              }}>Approve & Add to Homebook</button>
-              <div className="cluster">
+              }}>✓ Approve & Add to Homebook</button>
+              <div className="v3-approve-row">
                 <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}>Edit</button>
-                <button className="btn btn-danger" type="button" onClick={() => {
+                <button className="btn v3-decline" type="button" onClick={() => {
                   decideKbNote(proposal.id, 'declined', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
                   navigate('/house');
                 }}>Decline</button>
               </div>
-            </>
+            </div>
           ) : null}
         </>
       )}
