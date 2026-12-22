@@ -63,14 +63,35 @@ export function ScreenHeader({
   );
 }
 
-export function PhotoAvatar({ name, tone = 'sage', src }: { name: string; tone?: 'sage' | 'warn' | 'muted' | 'blue'; src?: string }) {
+export function PhotoAvatar({
+  name,
+  tone = 'sage',
+  src,
+  emoji,
+  size,
+  camera,
+}: {
+  name: string;
+  tone?: 'sage' | 'warn' | 'muted' | 'blue' | 'pink' | 'plain';
+  src?: string;
+  emoji?: string;
+  size?: number;
+  camera?: boolean;
+}) {
   const initial = name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
-  if (src) {
-    return (
-      <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>
-        <PhotoImg src={src} alt="" />
-      </span>
-    );
-  }
-  return <span className={`v3-photo-avatar tone-${tone}`} aria-hidden>{initial}</span>;
+  const style = size ? { width: size, height: size, fontSize: Math.round(size * 0.46) } : undefined;
+  const face = src ? (
+    <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>
+      <PhotoImg src={src} alt="" />
+    </span>
+  ) : (
+    <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>{emoji || initial}</span>
+  );
+  if (!camera) return face;
+  return (
+    <span className="v3-avatar-wrap">
+      {face}
+      <span className="v3-avatar-cam" aria-hidden>📷</span>
+    </span>
+  );
 }
