@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
@@ -12,14 +12,14 @@ import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveMediaSrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
-import { storeAndUploadPhoto } from '../lib/photoUpload';
+import { PHOTO_SAVED_COPY, photoSaveFeedback, saveHomePhoto } from '../lib/photoUpload';
 import { roomById, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
 import { VendorPassManager } from './vendorPass';
 import { RestockQueue } from '../components/RestockQueue';
 import { KnowledgeList } from './knowledge';
-import { collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
+import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -67,6 +67,46 @@ export function HouseHome() {
   const persistRooms = (next: RoomGuide[]) => {
     saveRooms(next);
   };
+  const [roomName, setRoomName] = useState('');
+  const [addingPhoto, setAddingPhoto] = useState(false);
+
+  const addHomePhoto = (file: File | undefined) => {
+    if (!file) {
+      toast('Choose a photo to add.');
+      return;
+    }
+    setAddingPhoto(true);
+    void (async () => {
+      try {
+        const saved = await saveHomePhoto({
+          rooms,
+          selectedRoomId: selected?.id,
+          file,
+        });
+        persistRooms(saved.rooms);
+        if (saved.roomId) setParams({ room: saved.roomId });
+        toast(photoSaveFeedback(saved.src) || PHOTO_SAVED_COPY);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : 'Could not add that photo.');
+      } finally {
+        setAddingPhoto(false);
+      }
+    })();
+  };
+
+  const addRoom = (event: FormEvent) => {
+    event.preventDefault();
+    const next = addNamedRoom(rooms, roomName);
+    if (next.length === rooms.length) {
+      toast('Name the room.');
+      return;
+    }
+    persistRooms(next);
+    const created = next[next.length - 1];
+    setRoomName('');
+    if (created) setParams({ room: created.id });
+    toast('Room added');
+  };
 
   return (
     <div
@@ -108,24 +148,16 @@ export function HouseHome() {
           <h2 style={{ margin: 0 }}>Photos</h2>
           {!helper ? (
             <label className="btn btn-small btn-ghost">
-              Add photo
+              {addingPhoto ? 'Saving…' : 'Add photo'}
               <input
                 type="file"
                 accept="image/*"
                 hidden
+                data-testid="home-add-photo"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
-                  if (!file || !selected) return;
-                  void (async () => {
-                    try {
-                      const id = `room-${selected.id}-${Date.now()}`;
-                      const src = await storeAndUploadPhoto(file, id, 'rooms');
-                      persistRooms(rooms.map((room) => room.id === selected.id ? { ...room, photo: src } : room));
-                    } catch (error) {
-                      toast(error instanceof Error ? error.message : 'Could not add that photo.');
-                    }
-                  })();
+                  addHomePhoto(file);
                 }}
               />
             </label>
@@ -152,6 +184,17 @@ export function HouseHome() {
             </button>
           ) : null}
         </div>
+        {!helper ? (
+          <form className="add-room-row" data-testid="add-room" onSubmit={addRoom}>
+            <input
+              value={roomName}
+              onChange={(event) => setRoomName(event.target.value)}
+              placeholder="Kitchen"
+              aria-label="Room name"
+            />
+            <button type="submit" className="btn btn-small">Add room</button>
+          </form>
+        ) : null}
         <div className="cluster">
           {rooms.map((room) => (
             <button

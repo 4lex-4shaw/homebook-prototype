@@ -4,6 +4,10 @@ import { asset } from './links';
 const DB_NAME = 'homebook.media';
 const STORE = 'files';
 const memory = new Map<string, string>();
+const localFiles = new Map<string, { bytes: ArrayBuffer; mimeType: string }>();
+const blobBytes = new Map<string, ArrayBuffer>();
+const inflight = new Map<string, Promise<string>>();
+const REVOKE_GRACE_MS = 30_000;
 
 export const MEDIA_BUCKET = 'homebook-media';
 export const VAULT_BUCKET = 'homebook-vault';
@@ -68,23 +72,45 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function cacheMedia(id: string, blob: Blob, mimeType: string): Promise<void> {
-  const bytes = await blob.arrayBuffer();
-  if (bytes.byteLength === 0) throw new Error('The file was empty.');
+function bytesEqual(left: ArrayBuffer, right: ArrayBuffer): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  const a = new Uint8Array(left);
+  const b = new Uint8Array(right);
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function scheduleRevoke(url: string): void {
+  setTimeout(() => {
+    if ([...memory.values()].includes(url)) return;
+    URL.revokeObjectURL(url);
+  }, REVOKE_GRACE_MS);
+}
+
+function once(key: string, work: () => Promise<string>): Promise<string> {
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const next = work().finally(() => {
+    if (inflight.get(key) === next) inflight.delete(key);
+  });
+  inflight.set(key, next);
+  return next;
+}
+
+async function writeIdb(id: string, bytes: ArrayBuffer, mimeType: string): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put({ bytes, mimeType: mimeType || blob.type || 'application/octet-stream' }, id);
+    tx.objectStore(STORE).put({ bytes, mimeType }, id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('Could not cache the file.'));
   });
   db.close();
-  const previous = memory.get(id);
-  if (previous) URL.revokeObjectURL(previous);
-  memory.set(id, URL.createObjectURL(new Blob([bytes], { type: mimeType || blob.type })));
 }
 
-export async function loadCachedMedia(id: string): Promise<Blob | null> {
+async function readIdb(id: string): Promise<{ bytes?: ArrayBuffer; mimeType?: string } | undefined> {
   const db = await openDb();
   const row = await new Promise<{ bytes?: ArrayBuffer; mimeType?: string } | undefined>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly');
@@ -93,19 +119,62 @@ export async function loadCachedMedia(id: string): Promise<Blob | null> {
     request.onerror = () => reject(request.error ?? new Error('Could not read the cache.'));
   });
   db.close();
-  if (!row?.bytes || row.bytes.byteLength === 0) return null;
-  return new Blob([row.bytes], { type: row.mimeType || 'application/octet-stream' });
+  return row;
+}
+
+export async function cacheMedia(id: string, blob: Blob, mimeType: string): Promise<void> {
+  const bytes = await blob.arrayBuffer();
+  if (bytes.byteLength === 0) throw new Error('The file was empty.');
+  const type = mimeType || blob.type || 'application/octet-stream';
+  localFiles.set(id, { bytes, mimeType: type });
+  try {
+    await writeIdb(id, bytes, type);
+  } catch {
+    /* The in-memory copy still lets this session show the photo. */
+  }
+  rememberBlob(id, new Blob([bytes], { type }), bytes);
+}
+
+export async function loadCachedMedia(id: string): Promise<Blob | null> {
+  const local = localFiles.get(id);
+  if (local?.bytes && local.bytes.byteLength > 0) {
+    return new Blob([local.bytes], { type: local.mimeType || 'application/octet-stream' });
+  }
+  try {
+    const row = await readIdb(id);
+    if (!row?.bytes || row.bytes.byteLength === 0) return null;
+    localFiles.set(id, { bytes: row.bytes, mimeType: row.mimeType || 'application/octet-stream' });
+    return new Blob([row.bytes], { type: row.mimeType || 'application/octet-stream' });
+  } catch {
+    return null;
+  }
 }
 
 export function cachedObjectUrl(id: string): string | null {
   return memory.get(id) ?? null;
 }
 
-function rememberBlob(id: string, blob: Blob): string {
+/** Drop in-memory blob: URLs without deleting cached bytes, so resolve can race again. */
+export function resetMediaMemory(): void {
+  memory.clear();
+  blobBytes.clear();
+  inflight.clear();
+}
+
+/** Reuse the live blob: URL for this media key unless the bytes actually changed. */
+export function rememberBlob(id: string, blob: Blob, bytes?: ArrayBuffer): string {
   const previous = memory.get(id);
-  if (previous) URL.revokeObjectURL(previous);
+  const previousBytes = blobBytes.get(id);
+  if (previous) {
+    if (!bytes || !previousBytes || bytesEqual(previousBytes, bytes)) {
+      if (bytes && !previousBytes) blobBytes.set(id, bytes);
+      return previous;
+    }
+  }
   const url = URL.createObjectURL(blob);
   memory.set(id, url);
+  if (bytes) blobBytes.set(id, bytes);
+  if (previous && previous !== url) scheduleRevoke(previous);
   return url;
 }
 
@@ -114,13 +183,18 @@ export async function resolveMediaSrc(src: string): Promise<string> {
   const id = src.slice('media:'.length);
   const hit = memory.get(id);
   if (hit) return hit;
-  try {
-    const blob = await loadCachedMedia(id);
-    if (!blob) return '';
-    return rememberBlob(id, blob);
-  } catch {
-    return '';
-  }
+  return once(`media:${id}`, async () => {
+    const cached = memory.get(id);
+    if (cached) return cached;
+    try {
+      const blob = await loadCachedMedia(id);
+      if (!blob) return '';
+      const bytes = await blob.arrayBuffer();
+      return rememberBlob(id, blob, bytes);
+    } catch {
+      return '';
+    }
+  });
 }
 
 export const PHOTO_UPLOAD_FAILED =
@@ -172,16 +246,24 @@ export async function resolveHomeMedia(src: string, objectPath?: string): Promis
   const cacheId = cacheIdForPath(path);
   const hit = memory.get(cacheId);
   if (hit) return hit;
-  const local = await loadCachedMedia(cacheId).catch(() => null);
-  if (local) return rememberBlob(cacheId, local);
-  const blob = await downloadHomeMedia(path);
-  if (!blob) return '';
-  try {
-    await cacheMedia(cacheId, blob, blob.type || 'application/octet-stream');
-    return resolveMediaSrc(mediaSrc(cacheId));
-  } catch {
-    return rememberBlob(cacheId, blob);
-  }
+  return once(`home:${cacheId}`, async () => {
+    const cached = memory.get(cacheId);
+    if (cached) return cached;
+    const local = await loadCachedMedia(cacheId).catch(() => null);
+    if (local) {
+      const bytes = await local.arrayBuffer();
+      return rememberBlob(cacheId, local, bytes);
+    }
+    const blob = await downloadHomeMedia(path);
+    if (!blob) return '';
+    try {
+      await cacheMedia(cacheId, blob, blob.type || 'application/octet-stream');
+      return cachedObjectUrl(cacheId) || resolveMediaSrc(mediaSrc(cacheId));
+    } catch {
+      const bytes = await blob.arrayBuffer();
+      return rememberBlob(cacheId, blob, bytes);
+    }
+  });
 }
 
 /**
@@ -208,12 +290,19 @@ export function immediateDisplaySrc(src: string): string {
 export async function clearMediaCache(): Promise<void> {
   for (const url of memory.values()) URL.revokeObjectURL(url);
   memory.clear();
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('Could not clear media cache.'));
-  });
-  db.close();
+  localFiles.clear();
+  blobBytes.clear();
+  inflight.clear();
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Could not clear media cache.'));
+    });
+    db.close();
+  } catch {
+    /* Tests and private mode can run without IndexedDB. */
+  }
 }

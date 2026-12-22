@@ -136,6 +136,76 @@ function persistablePhoto(src: string): string {
   return '';
 }
 
+/** Keep a device-only media: photo on this phone until the home backup upload finishes. */
+export function localPhotoSrc(src: string): string {
+  if (!src) return '';
+  if (src.startsWith('data:') || src.startsWith('blob:')) return '';
+  if (src.startsWith('media:')) return src;
+  return persistablePhoto(src);
+}
+
+export const DEFAULT_HOME_ROOM_ID = 'my-home';
+export const DEFAULT_HOME_ROOM_LABEL = 'My home';
+
+export function defaultHomeRoom(now = new Date().toISOString()): RoomGuide {
+  return {
+    id: DEFAULT_HOME_ROOM_ID,
+    label: DEFAULT_HOME_ROOM_LABEL,
+    category: 'general',
+    photo: '',
+    blurb: '',
+    hotspots: [],
+    updatedAt: now,
+  };
+}
+
+export function roomIdFromLabel(label: string, existing: RoomGuide[]): string {
+  const base = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'room';
+  let id = base;
+  let n = 2;
+  while (existing.some((room) => room.id === id)) {
+    id = `${base}-${n}`;
+    n += 1;
+  }
+  return id;
+}
+
+export function addNamedRoom(rooms: RoomGuide[], label: string, now = new Date().toISOString()): RoomGuide[] {
+  const trimmed = label.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return rooms;
+  return [...rooms, {
+    id: roomIdFromLabel(trimmed, rooms),
+    label: trimmed,
+    category: 'general',
+    photo: '',
+    blurb: '',
+    hotspots: [],
+    updatedAt: now,
+  }];
+}
+
+/** Pick the selected room, or create a default home room so a photo is never dropped. */
+export function roomsForPhoto(
+  rooms: RoomGuide[],
+  selectedRoomId?: string,
+  now = new Date().toISOString(),
+): { rooms: RoomGuide[]; room: RoomGuide } {
+  const selected = selectedRoomId ? rooms.find((room) => room.id === selectedRoomId) : undefined;
+  if (selected) return { rooms, room: selected };
+  if (rooms[0]) return { rooms, room: rooms[0] };
+  const room = defaultHomeRoom(now);
+  return { rooms: [room], room };
+}
+
+export function attachPhotoToRooms(
+  rooms: RoomGuide[],
+  roomId: string,
+  src: string,
+  now = new Date().toISOString(),
+): RoomGuide[] {
+  return rooms.map((room) => (room.id === roomId ? { ...room, photo: src, updatedAt: now } : room));
+}
+
 /** One gallery of every home photo: notes, rooms, and emergency shutoffs. */
 export function collectHomePhotos(state: Pick<State, 'items' | 'rooms' | 'emergency'>): HomePhoto[] {
   const photos: HomePhoto[] = [];
@@ -246,7 +316,7 @@ export function ensureHomeRepo(
   return {
     ...state,
     items: split.items,
-    rooms: rooms.map((room) => ({ ...room, photo: persistablePhoto(room.photo) })),
+    rooms: rooms.map((room) => ({ ...room, photo: localPhotoSrc(room.photo) })),
     emergency,
   };
 }

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyHomeState, freshState } from '../data/load';
 import { recordsFromState, mergeHousehold } from './household';
 import {
+  addNamedRoom,
   collectHomePhotos,
   ensureHomeRepo,
   homeRepoFingerprint,
@@ -11,6 +12,7 @@ import {
   MY_HOME_PATH,
   myHomePath,
   roomRecordId,
+  roomsForPhoto,
 } from './myHome';
 import { demoRooms } from './rooms';
 import { primaryNav } from '../shells/nav';
@@ -105,5 +107,13 @@ describe('unified home photo and information repository', () => {
     expect(pulled.rooms?.[0]?.photo).toBe('storage:home-1/rooms/room-kitchen.jpg');
     expect(pulled.emergency?.[0]?.title).toBe('Main water shutoff');
     expect(collectHomePhotos(pulled).map((photo) => photo.src).sort()).toEqual(['storage:home-1/emergency/em-water.jpg', 'storage:home-1/rooms/room-kitchen.jpg']);
+  });
+
+  it('creates a default My home room when a photo is added to an empty home', () => {
+    const prepared = roomsForPhoto([], undefined, '2026-04-02T00:00:00.000Z');
+    expect(prepared.rooms).toHaveLength(1);
+    expect(prepared.room.label).toBe('My home');
+    const named = addNamedRoom(prepared.rooms, 'Kitchen', '2026-04-02T00:00:00.000Z');
+    expect(named.map((room) => room.label)).toEqual(['My home', 'Kitchen']);
   });
 });
