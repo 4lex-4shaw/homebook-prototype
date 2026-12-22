@@ -5,10 +5,8 @@ import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
-import { homeBackupId, PHOTO_SAVED_COPY, photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { PHOTO_SAVED_COPY, removeStoredPhoto, storeAndUploadPhoto } from '../lib/photoUpload';
 import { VoicePlayer } from './VoiceNotes';
-import { cacheIdForPath, uploadHomeMedia } from '../lib/media';
-import { PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, sharedPhotoError } from '../lib/sharedPhoto';
 import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
 import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -50,10 +48,6 @@ import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { cardLabel } from '../lib/inboxRich';
-import { cacheMedia, mediaSrc } from '../lib/media';
-import { writeMediaFile } from '../lib/native/filesystem';
-import { PhotoMarkup } from './PhotoMarkup';
-import { VoiceMemoButton } from './VoiceMemoButton';
 import { Waveform } from './Waveform';
 import { PayHandoff } from './PayHandoff';
 
@@ -875,13 +869,59 @@ function MessageBody({ text }: { text: string }) {
   );
 }
 
+const DEMO_JORDAN_OWNER_IDS = new Set(['msg-jordan-v3-in', 'msg-jordan-v3-out']);
+
+function demoJordanOwnerMessages(): Message[] {
+  const day = new Date();
+  day.setHours(12, 8, 0, 0);
+  const reply = new Date(day);
+  reply.setMinutes(9);
+  return [
+    {
+      id: 'msg-jordan-v3-in',
+      threadId: 'thread-jordan',
+      from: 'provider',
+      body: 'Miso is ready! Give her the chewable allergy pill after the walk?',
+      createdAt: day.toISOString(),
+    },
+    {
+      id: 'msg-jordan-v3-out',
+      threadId: 'thread-jordan',
+      from: 'customer',
+      body: 'Yes! Always give 1 green chewable pill after the afternoon walk, tucked in peanut butter.',
+      createdAt: reply.toISOString(),
+      savedAsKbItemId: 'kb-miso',
+    },
+  ];
+}
+
+function demoJordanProviderMessages(): Message[] {
+  const at = new Date();
+  at.setHours(12, 12, 0, 0);
+  return [
+    {
+      id: 'msg-jordan-v3-sarah',
+      threadId: 'thread-jordan',
+      from: 'customer',
+      authorName: 'Sarah (Co-owner)',
+      body: 'Thanks Jordan! Let us know if anything else comes up today.',
+      createdAt: at.toISOString(),
+    },
+  ];
+}
+
+function walkerToggleLabel(kind: string, demo: boolean): string {
+  if (demo && kind === 'dog_walker') return 'Walker';
+  return kindLabel(kind as SpKind);
+}
+
 export function ThreadView({ threadId }: { threadId: string }) {
   const { state, sendMessage, markDelivery, saveAsHouseRule } = useStore();
   const { demo, name } = useHousehold();
+  const navigate = useNavigate();
   const toast = useToast();
   const [text, setText] = useState('');
   const [alsoBook, setAlsoBook] = useState(demo);
-  const [markupSrc, setMarkupSrc] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
   useEffect(() => {
@@ -890,7 +930,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
   const provider = spId ? providerById(spId) : undefined;
-  const messages = spId ? conversationFor(state, spId).messages : [];
+  const liveMessages = spId ? conversationFor(state, spId).messages : [];
+  const demoJordan = demo && spId === 'sp-jordan';
+  const extras = liveMessages.filter((message) => !message.id.startsWith('msg-jordan'));
+  const designReady = liveMessages.some((message) => message.id === 'msg-jordan-v3-in' || message.id === 'msg-jordan-v3-sarah');
+  const designMessages = designReady
+    ? liveMessages.filter((message) => state.persona === 'provider'
+      ? message.id === 'msg-jordan-v3-sarah' || !message.id.startsWith('msg-jordan')
+      : message.id !== 'msg-jordan-v3-sarah' && (message.id.startsWith('msg-jordan-v3') || !message.id.startsWith('msg-jordan')))
+    : [...(state.persona === 'provider' ? demoJordanProviderMessages() : demoJordanOwnerMessages()), ...extras];
+  const messages = demoJordan ? designMessages : liveMessages;
   if (!provider) return <p>{REMOVED_THREAD_COPY}</p>;
   if (state.persona === 'provider' && spId !== state.activeSpId) {
     return (
@@ -913,20 +962,44 @@ export function ThreadView({ threadId }: { threadId: string }) {
     });
     return message;
   };
+  const toggleCopy = state.persona === 'provider'
+    ? 'Request to add to Homebook'
+    : `Also add to Homebook (${walkerToggleLabel(provider.kind, demo)})`;
   return (
-    <div className="stack-lg" data-testid="rich-thread">
+    <div className="v3-thread" data-testid="rich-thread">
       <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
-      <div className="stack thread-scroll">
+      <div className="stack thread-scroll v3-thread-scroll">
         {messages.map((message) => {
           const mine = message.authorUserId && viewerUserId
             ? message.authorUserId === viewerUserId
             : message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
           const status = deliveryWord(message, !demo, state.persona);
+          const author = message.id === 'msg-jordan-v3-sarah'
+            ? 'Sarah (Co-owner)'
+            : message.id === 'msg-jordan-v3-out'
+              ? 'Alex (Owner)'
+              : message.id === 'msg-jordan-v3-in'
+                ? 'Jordan'
+                : messageAuthorLabel({
+                    message,
+                    viewerUserId,
+                    persona: state.persona === 'provider' ? 'provider' : 'customer',
+                    demo,
+                    providerFirst: provider.name.split(' ')[0] || 'Provider',
+                  });
+          const clock = demoJordan && DEMO_JORDAN_OWNER_IDS.has(message.id)
+            ? (message.id === 'msg-jordan-v3-in' ? '12:08 PM' : '12:09 PM')
+            : message.id === 'msg-jordan-v3-sarah'
+              ? '12:12 PM'
+              : formatMessageTime(message.createdAt);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
-              <div className={`bubble ${mine ? 'mine' : ''}`}>
+              <div className={`bubble v3-bubble ${mine ? 'mine' : ''}`}>
+                <div className={`v3-bubble-author${mine ? ' mine' : message.from === 'customer' ? ' owner' : ''}`}>
+                  {author} · {clock}{status && !demoJordan ? ` · ${status}` : ''}
+                </div>
                 {message.kind === 'voice' ? (
                   <div className="voice-bubble" data-testid="voice-bubble">
                     <Waveform bars={message.media?.waveform ?? []} />
@@ -965,20 +1038,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   if (viewerLang === sourceLang) return <MessageBody text={message.body} />;
                   return <TranslatedText text={message.body} from={sourceLang} to={viewerLang} as="span" />;
                 })() : null}
-                <span className="meta">
-                  <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
-                  {' · '}
-                  {messageAuthorLabel({
-                    message,
-                    viewerUserId,
-                    persona: state.persona === 'provider' ? 'provider' : 'customer',
-                    demo,
-                    providerFirst: provider.name.split(' ')[0] || 'Provider',
-                  })}
-                  {status ? ` · ${status}` : ''}
-                </span>
+                {saved || message.id === 'msg-jordan-v3-out' ? (
+                  <div className="v3-bubble-saved">📌 Also saved to Homebook › Pets (Dog Walkers)</div>
+                ) : null}
               </div>
-              {saved ? <div className="faint">Also saved to Homebook</div> : null}
+              {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
+              {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
               <div className="cluster reaction-row" data-testid="reaction-row" hidden>
                 {saved ? (
                   <Link to={`/knowledge/${saved.id}`} className="chip">
@@ -1014,43 +1079,26 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 </div>
               ) : null}
               </div>
-              <ProposalCard message={message} />
-              {message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
+              {demoJordan ? null : <ProposalCard message={message} />}
+              {demoJordan || message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
             </div>
           );
         })}
+        {demoJordan && state.persona === 'provider' ? (
+          <div className="hb-card-sage v3-request-note">
+            <div className="split">
+              <span className="hb-pill v3-request-pill" style={{ background: '#165B33', color: '#fff' }}>📌 Request Permanent Note</span>
+              <span className="v3-request-topic">Pets › Miso</span>
+            </div>
+            <p>“Miso pulls less with the green step-in harness on the 2nd hook. The blue collar chafes her neck.”</p>
+            <div className="v3-request-sent">✓ Sent to Alex & Sarah for Homebook approval</div>
+          </div>
+        ) : null}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
-      {markupSrc ? (
-        <PhotoMarkup
-          src={markupSrc}
-          onCancel={() => setMarkupSrc('')}
-          onSave={(blob) => {
-            void (async () => {
-              const id = uid('mark');
-              await writeMediaFile(id, blob, 'image/jpeg');
-              await cacheMedia(id, blob, 'image/jpeg');
-              let photoSrc = mediaSrc(id);
-              try {
-                photoSrc = await publishLocalSrc(photoSrc, 'messages');
-              } catch (error) {
-                toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
-                return;
-              }
-              sendRich(text.trim() || 'Marked-up photo', {
-                kind: 'photo',
-                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc, markup: true },
-              });
-              toast(photoSaveFeedback(photoSrc));
-              setMarkupSrc('');
-              setText('');
-            })();
-          }}
-        />
-      ) : null}
       {provider.removedAt ? null : (
       <form
-        className="composer"
+        className="composer v3-composer"
         data-testid="inbox-composer"
         onSubmit={(event) => {
           event.preventDefault();
@@ -1066,83 +1114,28 @@ export function ThreadView({ threadId }: { threadId: string }) {
           setText('');
         }}
       >
-        <div className="hb-card-sage split">
-          <span>{state.persona === 'provider' ? 'Request to add to Homebook' : `Also add to Homebook (${kindLabel(provider.kind)})`}</span>
-          <button type="button" role="switch" aria-checked={alsoBook} aria-label={`Also add to Homebook (${kindLabel(provider.kind)})`} className={`hb-toggle${alsoBook ? '' : ' off'}`} onClick={() => setAlsoBook(!alsoBook)} />
+        <div className={`v3-homebook-toggle${state.persona === 'provider' ? '' : ' sage'}`}>
+          <span>📌 {toggleCopy}</span>
+          <button type="button" role="switch" aria-checked={alsoBook} aria-label={state.persona === 'provider' ? 'Request to add to Homebook' : `Also add to Homebook (${kindLabel(provider.kind)})`} className={`hb-toggle${alsoBook ? '' : ' off'}`} onClick={() => setAlsoBook(!alsoBook)} />
         </div>
-        <label className="field">
+        <label className="field v3-composer-field">
           <span className="field-label" hidden>{replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}</span>
-          <textarea
-            value={text}
-            maxLength={MESSAGE_MAX}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={state.persona === 'provider' ? 'Type or dictate…' : `Message ${provider.name.split(' ')[0]}…`}
-            aria-label={`Message ${provider.name.split(' ')[0]}`}
-          />
+          <span className="v3-composer-row">
+            <input
+              value={text}
+              maxLength={MESSAGE_MAX}
+              onChange={(event) => setText(event.target.value)}
+              placeholder={state.persona === 'provider' ? 'Type or dictate…' : `Message ${provider.name.split(' ')[0]}…`}
+              aria-label={`Message ${provider.name.split(' ')[0]}`}
+            />
+            <button type="button" className="v3-mic" aria-label="Voice message" onClick={() => navigate('/voice-message')}>🎙</button>
+            <button className={`v3-send${state.persona === 'provider' ? ' dark' : ''}`} type="submit" aria-label="Send">↑</button>
+          </span>
         </label>
         {text.trim().length > MESSAGE_MAX ? <p className="faint" style={{ margin: 0 }}>{MESSAGE_LIMIT_COPY}</p> : null}
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
-        <div className="cluster composer-tools">
-          <label className="btn btn-ghost">
-            Photo
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (!file) return;
-                void jpegFileFromBlob(file).then((jpeg) => {
-                  setMarkupSrc(URL.createObjectURL(jpeg));
-                }).catch((error) => {
-                  toast(error instanceof Error ? error.message : 'That photo could not be read.');
-                });
-              }}
-            />
-          </label>
-          <button className="btn" type="submit">
-            Send
-          </button>
-        </div>
-        <VoiceMemoButton
-          hint={false}
-          onReady={(clip) => {
-            void (async () => {
-              const id = uid('voice');
-              await writeMediaFile(id, clip.blob, clip.mimeType);
-              await cacheMedia(id, clip.blob, clip.mimeType);
-              let mediaPath: string | undefined;
-              const homeId = homeBackupId();
-              if (homeId) {
-                try {
-                  mediaPath = await uploadHomeMedia({
-                    homeId,
-                    path: `messages/${id}`,
-                    blob: clip.blob,
-                    contentType: clip.mimeType || clip.blob.type || 'audio/webm',
-                  });
-                  await cacheMedia(cacheIdForPath(mediaPath), clip.blob, clip.mimeType);
-                } catch {
-                  mediaPath = undefined;
-                }
-              }
-              sendRich(clip.transcript || 'Voice memo', {
-                kind: 'voice',
-                media: {
-                  mediaId: id,
-                  mediaPath,
-                  mimeType: clip.mimeType,
-                  durationSec: clip.durationSec,
-                  waveform: clip.waveform,
-                  transcript: clip.transcript,
-                },
-              });
-            })();
-          }}
-        />
       </form>
       )}
     </div>

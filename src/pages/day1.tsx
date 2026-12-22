@@ -90,30 +90,32 @@ export function VideoWalkthroughPage() {
 export function VoiceMessagePage() {
   const { state, sendMessage } = useStore();
   const navigate = useNavigate();
-  const [transcript, setTranscript] = useState('Hi Maria, we’re running low on unscented dishwasher pods — feel free to grab a pack at Trader Joe’s and add the receipt to your draft invoice!');
+  const [transcript, setTranscript] = useState('“Hi Maria, we’re running low on unscented dishwasher pods — feel free to grab a pack at Trader Joe’s and add the receipt to your draft invoice!”');
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Voice Message · Maria" sub="Auto-transcribing & translating to ES" backTo="/messages/thread-maria" right={<span className="hb-pill hb-pill-warn">● 0:09</span>} />
-      <label className="field">
-        <span className="field-label">Live transcript (editable)</span>
-        <textarea value={transcript} onChange={(event) => setTranscript(event.target.value)} />
-      </label>
-      <div className="hb-card-sage">
-        <span className="hb-pill">ES</span>
-        <p style={{ margin: '8px 0 0' }}>Spanish preview sent: “Hola Maria, nos quedan pocos platillos...”</p>
+    <div className="v3-voice-page">
+      <ScreenHeader title="Voice Message · Maria" sub="Auto-transcribing & translating to ES" backTo="/messages/thread-maria" right={<span className="hb-pill hb-pill-red">● 0:09</span>} />
+      <div className="card v3-voice-card">
+        <div className="v3-voice-kicker">LIVE TRANSCRIPT (EDITABLE)</div>
+        <textarea
+          className="v3-voice-transcript"
+          value={transcript}
+          onChange={(event) => setTranscript(event.target.value)}
+          aria-label="Live transcript (editable)"
+        />
+        <div className="v3-voice-preview">🌐 Spanish preview sent: “Hola Maria, nos quedan pocas pastillas…”</div>
       </div>
-      <div className="hb-card-forest split">
+      <div className="hb-card-forest v3-voice-wave">
         <div className="dictate-wave" aria-hidden>
-          {[12, 22, 16, 28, 18, 24, 14].map((height) => <span key={height} style={{ height }} />)}
+          {[10, 20, 14, 26, 18, 24, 12, 22, 16].map((height) => <span key={height} style={{ height }} />)}
         </div>
         <strong>0:09</strong>
       </div>
-      <div className="cluster">
+      <div className="v3-voice-actions">
         <button type="button" className="btn btn-ghost" onClick={() => navigate('/messages/thread-maria')}>Cancel</button>
         <button type="button" className="btn" onClick={() => {
-          sendMessage('thread-maria', transcript);
+          sendMessage('thread-maria', transcript.replace(/^[“"]|[”"]$/g, ''));
           navigate('/messages/thread-maria');
-        }}>Send Transcript + Audio</button>
+        }}>Send Transcript + Audio ↑</button>
       </div>
       <span hidden>{state.persona}</span>
     </div>
