@@ -8,7 +8,7 @@ import { HELPER_LANGUAGES } from '../lib/languages';
 import { useHousehold } from '../lib/householdContext';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
-import { smsInviteNotice } from '../lib/inviteSms';
+import { whatsappInviteNotice } from '../lib/inviteSms';
 import { inviteProblem, inviteShareText, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { TRADES } from '../lib/types';
 
@@ -32,8 +32,6 @@ export function MagicInviteSheet({
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<MagicInvite | null>(null);
   const [notice, setNotice] = useState('');
-  const [texted, setTexted] = useState(false);
-  const [smsError, setSmsError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
@@ -48,8 +46,6 @@ export function MagicInviteSheet({
     try {
       let next: MagicInvite;
       let line: string;
-      let sentText = false;
-      let sendError = '';
       if (demo) {
         next = saveMagicInvite(makeMagicInvite({
           homeName,
@@ -77,15 +73,11 @@ export function MagicInviteSheet({
               ? `Invite saved. Email did not send: ${live.emailError}`
               : 'Invite saved. Copy the link or open Mail to send it.';
         } else {
-          sentText = live.texted;
-          sendError = live.smsError;
-          line = smsInviteNotice({ texted: live.texted, smsError: live.smsError, phone: contact.trim() });
+          line = whatsappInviteNotice(contact.trim());
         }
       }
       setInvite(next);
       setNotice(line);
-      setTexted(sentText);
-      setSmsError(sendError);
       onSent(next, line);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The invite could not be sent.');
@@ -143,9 +135,9 @@ export function MagicInviteSheet({
             <FormActions label={busy ? 'Sending…' : 'Send invite'} disabled={busy} />
           </form>
         ) : (
-          <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-sms-ready'}>
-            {channel === 'sms' && !demo ? (
-              <InviteSmsNotice texted={texted} smsError={smsError} phone={invite.contact} />
+          <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-whatsapp-ready'}>
+            {channel === 'whatsapp' && !demo ? (
+              <InviteSmsNotice phone={invite.contact} />
             ) : notice ? <p className="notice">{notice}</p> : null}
             <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
             <ShareActions

@@ -45,9 +45,20 @@ export function smsHref(phone: string, text: string, ios = isIos()): string {
   return smsHrefFor(phone, text, ios);
 }
 
+/** E.164 digits without the leading +, so wa.me opens that exact chat on iPhone. */
+export function whatsappDigits(phone: string): string {
+  const trimmed = phone.trim();
+  const hadPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+  if (hadPlus) return digits;
+  if (digits.length === 10) return `1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return digits;
+  return digits;
+}
+
 export function whatsappHref(phone: string, text: string): string {
-  const digits = phone.replace(/\D/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${whatsappDigits(phone)}?text=${encodeURIComponent(text)}`;
 }
 
 export function emailHref(email: string, subject: string, text: string): string {

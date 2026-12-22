@@ -1,13 +1,9 @@
-import { smsInviteNotice } from '../lib/inviteSms';
+import { whatsappInviteNotice } from '../lib/inviteSms';
 
 export function InviteSmsNotice({
-  texted,
-  smsError,
   phone,
 }: {
-  texted?: boolean;
-  smsError?: string;
   phone: string;
 }) {
-  return <p className="notice">{smsInviteNotice({ texted, smsError, phone })}</p>;
+  return <p className="notice">{whatsappInviteNotice(phone)}</p>;
 }

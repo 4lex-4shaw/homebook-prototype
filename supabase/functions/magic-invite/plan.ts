@@ -63,13 +63,13 @@ export function inviteEmailAddress(contact: string): string | null {
   return trimmed;
 }
 
-/** SMS when the client asked for SMS, or when the contact is a phone rather than an email. */
+/** Automated SMS only when the client asked for SMS. WhatsApp invites stay on the free one-tap route. */
 export function isSmsInvite(body: MagicInviteRequest): boolean {
-  const channel = (body.channel ?? '').trim().toLowerCase();
-  if (channel === 'sms') return true;
-  if (channel === 'email') return false;
-  const contact = (body.contact ?? '').trim();
-  return Boolean(contact) && !inviteEmailAddress(contact);
+  return (body.channel ?? '').trim().toLowerCase() === 'sms';
+}
+
+export function isWhatsAppInvite(body: MagicInviteRequest): boolean {
+  return (body.channel ?? '').trim().toLowerCase() === 'whatsapp';
 }
 
 /**

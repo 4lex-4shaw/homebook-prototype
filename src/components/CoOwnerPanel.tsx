@@ -6,7 +6,7 @@ import { useHousehold } from '../lib/householdContext';
 import { inviteLiveCoOwner, listLiveCoOwnerInvites, revokeLiveCoOwnerInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { coOwnerInviteProblem, demoCoOwners, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
-import { smsInviteNotice } from '../lib/inviteSms';
+import { whatsappInviteNotice } from '../lib/inviteSms';
 import { inviteUrl } from '../lib/magicInvite';
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
@@ -18,8 +18,6 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [texted, setTexted] = useState(false);
-  const [smsError, setSmsError] = useState('');
   const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
   const [cancelling, setCancelling] = useState('');
 
@@ -78,15 +76,13 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const finish = (url: string, noticeContact: string, line: string, sentText = false, sendError = '') => {
+          const finish = (url: string, noticeContact: string, line: string) => {
             setShare({
               contact: noticeContact,
               url,
               text: `${name.trim()}, ${homeName || 'this home'} invited you to share Homebook as a co-owner.`,
             });
             setNotice(line);
-            setTexted(sentText);
-            setSmsError(sendError);
             setName('');
             setContact('');
           };
@@ -116,14 +112,14 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             .then(async (live) => {
               const email = channel === 'email' || inviteContact.includes('@');
               const line = !email
-                ? smsInviteNotice({ texted: live.texted, smsError: live.smsError, phone: inviteContact })
+                ? whatsappInviteNotice(inviteContact)
                 : live.emailed
                   ? `Email sent to ${inviteContact}`
                   : live.emailError
                     ? `Invite saved. Email did not send: ${live.emailError}`
                     : 'Invite saved. Copy the link or open Mail to send it.';
               await loadLiveInvites();
-              finish(live.url, inviteContact, line, !email && live.texted, !email ? live.smsError : '');
+              finish(live.url, inviteContact, line);
             })
             .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.'))
             .finally(() => setBusy(false));
@@ -150,7 +146,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         <div className="stack" data-testid="co-owner-share">
           {!demo && share.contact && !share.contact.includes('@') ? (
             <div data-testid="co-owner-notice">
-              <InviteSmsNotice texted={texted} smsError={smsError} phone={share.contact} />
+              <InviteSmsNotice phone={share.contact} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
           <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>

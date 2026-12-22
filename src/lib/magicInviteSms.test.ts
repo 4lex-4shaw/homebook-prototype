@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deliverInviteSms, inviteSmsBody, isSmsInvite, normalizeE164, readSmsEnv, readTwilioEnv, selectSmsProvider, sendPingramSms, sendTwilioSms, type SmsEnv } from '../../supabase/functions/magic-invite/plan';
-import { smsInviteNotice } from './inviteSms';
+import { readFileSync } from 'node:fs';
+import { deliverInviteSms, inviteSmsBody, isSmsInvite, isWhatsAppInvite, normalizeE164, readSmsEnv, readTwilioEnv, selectSmsProvider, sendPingramSms, sendTwilioSms, type SmsEnv } from '../../supabase/functions/magic-invite/plan';
+import { smsInviteNotice, whatsappInviteNotice } from './inviteSms';
 
 const twilio = {
   accountSid: 'ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
@@ -32,10 +33,26 @@ describe('E.164 phone normalization', () => {
 });
 
 describe('magic-invite Twilio SMS dispatch', () => {
-  it('treats helper and co-owner phone invites as SMS', () => {
-    expect(isSmsInvite({ kind: 'helper', contact: '5083082958' })).toBe(true);
+  it('treats only an explicit SMS channel as an automated text invite', () => {
+    expect(isSmsInvite({ kind: 'helper', contact: '5083082958' })).toBe(false);
+    expect(isSmsInvite({ kind: 'helper', contact: '5083082958', channel: 'whatsapp' })).toBe(false);
     expect(isSmsInvite({ kind: 'co_owner', contact: '5083082958', channel: 'sms' })).toBe(true);
     expect(isSmsInvite({ kind: 'co_owner', contact: 'jamie@example.com', channel: 'email' })).toBe(false);
+    expect(isWhatsAppInvite({ kind: 'helper', contact: '5083082958', channel: 'whatsapp' })).toBe(true);
+    expect(isWhatsAppInvite({ kind: 'co_owner', contact: '5083082958', channel: 'sms' })).toBe(false);
+  });
+
+  it('does not call Pingram or Twilio for a WhatsApp invite', async () => {
+    const fetchImpl = vi.fn();
+    const result = await deliverInviteSms({
+      body: { kind: 'helper', contact: '5083082958', channel: 'whatsapp' },
+      homeName: 'Chelsea apartment',
+      inviteUrl: 'https://example.test/#/invite/tok-wa',
+      env: smsEnv({ pingramApiKey: pingramKey, twilio }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ texted: false });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('returns texted true and the Twilio sid when Messages.json succeeds', async () => {
@@ -237,5 +254,16 @@ describe('SMS invite confirmation copy', () => {
       phone: '5083082958',
     })).toBe("Couldn't text automatically — The number +15083082958 is unverified. (21608). Use Open in Messages or Copy link below.");
     expect(smsInviteNotice({ texted: false, phone: '5083082958' })).toBe('Invite saved. Text the link, or copy it if Messages does not open.');
+  });
+});
+
+describe('WhatsApp invite confirmation copy', () => {
+  it('asks the owner to tap WhatsApp instead of warning about an automatic text', () => {
+    expect(whatsappInviteNotice('5083082958')).toBe('Invite ready — tap WhatsApp below to send it to 5083082958.');
+    const source = readFileSync(new URL('../../supabase/functions/magic-invite/index.ts', import.meta.url), 'utf8');
+    expect(source).toContain("channel: 'whatsapp'");
+    expect(source).toContain('isWhatsAppInvite');
+    expect(source).toContain('texted: false');
+    expect(source).toContain('isSmsInvite');
   });
 });

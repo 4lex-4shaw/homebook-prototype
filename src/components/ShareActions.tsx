@@ -26,15 +26,15 @@ export function ShareActions({
 
   return (
     <div className="stack" data-testid="share-actions">
-      <div className="cluster">
+      <div className="cluster share-actions-row">
         {email ? (
           <a className="btn" data-testid="share-email" href={emailHref(contact, subject, body)}>
             Open in Mail
           </a>
         ) : phone ? (
           <>
-            <a className="btn" data-testid="share-sms" href={smsHref(contact, body)}>Open in Messages</a>
-            <a className="btn btn-soft" data-testid="share-whatsapp" href={whatsappHref(contact, body)}>WhatsApp</a>
+            <a className="btn" data-testid="share-whatsapp" href={whatsappHref(contact, body)}>WhatsApp</a>
+            <a className="btn btn-soft" data-testid="share-sms" href={smsHref(contact, body)}>Messages</a>
           </>
         ) : null}
         <button

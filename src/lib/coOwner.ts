@@ -56,7 +56,7 @@ export function coOwnerInviteProblem(input: { name: string; contact: string; cha
   const name = input.name.trim();
   const contact = input.contact.trim();
   if (name.length < 2) return 'Add their name.';
-  const channel = input.channel ?? (contact.includes('@') ? 'email' : 'sms');
+  const channel = input.channel ?? (contact.includes('@') ? 'email' : 'whatsapp');
   return inviteContactProblem(channel, contact);
 }
 

@@ -35,6 +35,8 @@ describe('co-owner magic invite', () => {
     expect(plan).toContain('TWILIO_AUTH_TOKEN');
     expect(plan).toContain('TWILIO_FROM_NUMBER');
     expect(source).toContain('readSmsEnv');
+    expect(source).toContain('isWhatsAppInvite');
+    expect(source).toContain("channel: 'whatsapp'");
   });
 });
 
