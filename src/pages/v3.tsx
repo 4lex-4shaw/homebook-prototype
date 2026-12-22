@@ -576,8 +576,7 @@ export function PushInvoicePage() {
 export function CancelFeePage() {
   const fees = [
     { id: '25', label: '$25', bill: '$25' },
-    { id: '45', label: '$45 (1 hr)', bill: '$45' },
-    { id: 'half', label: '50% ($67.50)', bill: '$67.50' },
+    { id: '45', label: '$45', bill: '$45' },
     { id: 'custom', label: 'Custom', bill: '$45' },
   ] as const;
   const [feeId, setFeeId] = useState<(typeof fees)[number]['id']>('45');
@@ -592,7 +591,7 @@ export function CancelFeePage() {
       <div className="hb-card-sage flow08-sage-strong">
         <strong className="flow08-forest-title">Bill a Cancellation Fee?</strong>
         <p className="flow08-copy">Choose whether to waive the fee or add a cancellation charge to an invoice:</p>
-        <div className="flow08-fee-row">
+        <div className="flow08-fee-row flow08-fee-row-3">
           {fees.map((fee) => (
             <button
               key={fee.id}
@@ -604,11 +603,11 @@ export function CancelFeePage() {
             </button>
           ))}
         </div>
-        <Link className="btn" to="/invoice-push">Bill {selected.bill} Cancellation Fee Invoice →</Link>
+        <Link className="btn flow08-bill-btn" to="/invoice-push">Bill {selected.bill} Cancellation Fee Invoice →</Link>
       </div>
       <div className="v3-bottom-cta flow08-cta">
-        <Link className="btn btn-ghost" to="/sp">Waive Fee (Cancel Free)</Link>
-        <Link className="btn btn-soft" to="/messages/thread-maria">💬 Offer Alex a New Time</Link>
+        <Link className="btn btn-ghost flow08-outline-btn" to="/sp">Waive Fee (Cancel Free)</Link>
+        <Link className="btn btn-soft flow08-soft-btn" to="/messages/thread-maria">💬 Offer Alex a New Time</Link>
       </div>
     </div>
   );

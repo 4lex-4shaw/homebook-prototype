@@ -110,7 +110,7 @@ export function ConfirmAppointmentPage() {
       <div className="hb-card-forest flow08-person">
         <span className="flow08-avatar" aria-hidden>👩🏽</span>
         <div>
-          <strong>{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
+          <strong className="flow08-person-name">{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
           <div className="flow08-person-sub">Chelsea Apt 4B · Est. 3 hrs ($135)</div>
         </div>
       </div>
@@ -129,10 +129,8 @@ export function ConfirmAppointmentPage() {
       </div>
       <div className="v3-bottom-cta flow08-cta">
         <button type="button" className="btn" onClick={() => navigate('/schedule')}>✓ Confirm Appointment</button>
-        <div className="flow08-split-actions">
-          <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
-          <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
-        </div>
+        <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
+        <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
       </div>
     </div>
   );
@@ -187,7 +185,7 @@ export function CancelAppointmentPage() {
       </div>
       <label className="field">
         <span className="field-label">Reason / Note to Maria (Optional)</span>
-        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} />
+        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
       </label>
       <div className="card flow08-help">
         <strong>Note:</strong> Service Providers can also cancel an appointment from their end (e.g. illness/emergency) with 1-tap reschedule prompt.
