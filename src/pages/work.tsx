@@ -15,7 +15,7 @@ import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { addDays, formatRange, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { URBAN_KMH } from '../lib/travel';
-import { kindLabel } from '../lib/types';
+import { kindLabel, type IssueKind } from '../lib/types';
 import { RestockSheet } from '../components/RestockSheet';
 import { ReimbursePanel } from '../components/ReimbursePanel';
 import { PayHandoff } from '../components/PayHandoff';
@@ -48,7 +48,7 @@ export function SpToday() {
   const { name, address } = useHousehold();
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
-  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagKind, setFlagKind] = useState<IssueKind | null>(null);
   if (!provider) return <PageHeader title="Pick a provider" />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))
@@ -100,10 +100,10 @@ export function SpToday() {
         </section>
       ) : null}
       <div className="cluster" data-testid="helper-flags">
-        <button type="button" className="btn btn-soft" onClick={() => setFlagOpen(true)}>Running low</button>
-        <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
+        <button type="button" className="btn btn-soft" onClick={() => setFlagKind('restock')}>Running low</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setFlagKind('issue')}>Report issue</button>
       </div>
-      {flagOpen ? <RestockSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
+      {flagKind ? <RestockSheet visitId={visits[0]?.id} initialKind={flagKind} onClose={() => setFlagKind(null)} /> : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}
@@ -188,8 +188,8 @@ export function SpSchedule() {
           );
         })}
       </div>
-      <Link to="/visits" className="btn btn-ghost">
-        All jobs
+      <Link to="/sp" className="btn btn-ghost">
+        Today
       </Link>
     </div>
   );
@@ -322,6 +322,8 @@ export function SpPayments() {
           handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash || provider.phone }}
           amount={unpaid[0]?.amount ?? 0}
           memo={`Homebook · ${provider.service}`}
+          spId={provider.id}
+          visitId={unpaid[0]?.id}
         />
       ) : null}
       <section className="stack">

@@ -71,6 +71,7 @@ export function VendorPassPublicPage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">This pass has ended</h1>
           <p className="lede">The time window closed, or the home turned the pass off. Ask them for a new one if you still need to get in.</p>
+          <Link className="btn btn-ghost" to="/">Back to Homebook</Link>
         </div>
       </div>
     );
@@ -100,6 +101,7 @@ export function VendorPassPublicPage() {
             {active.taskNote.photo ? <PhotoImg src={active.taskNote.photo} alt="" /> : null}
           </section>
         ) : null}
+        <Link className="btn btn-ghost" to="/">Back to Homebook</Link>
       </div>
     </div>
   );
@@ -276,10 +278,12 @@ export function VendorPassManager() {
           </div>
         );
       })}
-      <div className="cluster">
-        <Link className="btn btn-ghost" to="/pass/demo-plumber-active">Sample pass</Link>
-        <Link className="btn btn-ghost" to="/pass/demo-plumber-expired">Ended pass</Link>
-      </div>
+      {demo ? (
+        <div className="cluster">
+          <Link className="btn btn-ghost" to="/pass/demo-plumber-active">Sample pass</Link>
+          <Link className="btn btn-ghost" to="/pass/demo-plumber-expired">Ended pass</Link>
+        </div>
+      ) : null}
     </section>
   );
 }

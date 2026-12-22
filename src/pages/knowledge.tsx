@@ -60,7 +60,7 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
       {embedded ? (
         <div className="split">
           <h2 style={{ margin: 0 }}>Notes</h2>
-          {demo || state.persona !== 'provider' ? (
+          {state.persona !== 'provider' ? (
             <div className="cluster">
               <Link to="/knowledge/new" className="btn btn-small">Add an instruction</Link>
               <Link to="/knowledge/proposals" className="btn btn-small btn-ghost">
@@ -75,7 +75,7 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
         title={demo ? 'Everything the apartment knows' : 'My home'}
         lede={demo ? 'Notes follow the kind of work. House rules go to everyone.' : 'Details, photos, and instructions for this home.'}
       >
-        {demo || state.persona !== 'provider' ? (
+        {state.persona !== 'provider' ? (
           <>
             <Link to="/knowledge/new" className="btn">
               Add an instruction
@@ -100,7 +100,16 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
         </section>
       ) : null}
       <div className="cluster">
-        <button type="button" className={`chip-button${category === '' ? ' chip-on' : ''}`} aria-pressed={category === ''} onClick={() => setParams(kind ? { kind } : {})}>
+        <button
+          type="button"
+          className={`chip-button${category === '' ? ' chip-on' : ''}`}
+          aria-pressed={category === ''}
+          onClick={() => {
+            const next = new URLSearchParams(params);
+            next.delete('category');
+            setParams(next);
+          }}
+        >
           All rooms
         </button>
         {CATEGORIES.map((row) => (
@@ -109,7 +118,11 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
             key={row.id}
             className={`chip-button${category === row.id ? ' chip-on' : ''}`}
             aria-pressed={category === row.id}
-            onClick={() => setParams({ ...(kind ? { kind } : {}), category: row.id })}
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.set('category', row.id);
+              setParams(next);
+            }}
           >
             {row.label}
           </button>
@@ -237,31 +250,41 @@ export function KnowledgeItem() {
 
   const info = effective(draft);
 
-  const persistNote = async (images = draft.images) => {
-    const nextDraft = { ...draft, images };
+  const persistNote = async (images?: KbItem['images']) => {
+    const liveImages = images ?? (isNew ? draft.images : (existing?.images ?? draft.images));
+    const nextDraft = { ...draft, images: liveImages };
     const prepared = prepareNoteSave(nextDraft);
     if (!prepared.ok) {
       toast(prepared.reason);
       return false;
     }
-    const item = {
+    const now = new Date().toISOString();
+    const item: KbItem = {
       ...nextDraft,
       title: prepared.title,
       body: prepared.body,
-      audience: nextDraft.audienceMode === 'auto' ? classify(nextDraft.category, `${nextDraft.title}\n${nextDraft.body}\n${images.map((image) => image.caption).join('\n')}`).audience : nextDraft.audience,
+      updatedAt: now,
+      audience: nextDraft.audienceMode === 'auto'
+        ? classify(nextDraft.category, `${prepared.title}\n${prepared.body}\n${liveImages.map((image) => image.caption).join('\n')}`).audience
+        : nextDraft.audience,
     };
     const nextItems = state.items.some((row) => row.id === item.id)
       ? state.items.map((row) => (row.id === item.id ? item : row))
       : [item, ...state.items];
-    try {
-      await pushSharedHomeNow({ ...state, items: nextItems });
-    } catch {
-      toast(PHOTO_SHARE_SYNC_FAILED);
-      return false;
+    if (liveImages.length > 0) {
+      try {
+        await pushSharedHomeNow({ ...state, items: nextItems });
+      } catch {
+        toast(PHOTO_SHARE_SYNC_FAILED);
+        return false;
+      }
     }
     if (!saveItem(item)) {
       toast(STORAGE_FULL_COPY);
       return false;
+    }
+    if (liveImages.length === 0) {
+      void pushSharedHomeNow({ ...state, items: nextItems }).catch(() => undefined);
     }
     toast('Note saved');
     navigate(`/knowledge/${item.id}`);

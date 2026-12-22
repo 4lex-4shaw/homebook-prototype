@@ -69,9 +69,15 @@ export function HouseHome() {
   };
   const [roomName, setRoomName] = useState('');
 
+  const selectRoom = (nextRoomId: string) => {
+    const next = new URLSearchParams(params);
+    next.set('room', nextRoomId);
+    setParams(next);
+  };
+
   const keepHomePhoto = (saved: { rooms: RoomGuide[]; src: string; roomId: string }) => {
     persistRooms(saved.rooms);
-    if (saved.roomId) setParams({ room: saved.roomId });
+    if (saved.roomId) selectRoom(saved.roomId);
   };
 
   const addRoom = (event: FormEvent) => {
@@ -84,7 +90,7 @@ export function HouseHome() {
     persistRooms(next);
     const created = next[next.length - 1];
     setRoomName('');
-    if (created) setParams({ room: created.id });
+    if (created) selectRoom(created.id);
     toast('Room added');
   };
 
@@ -150,7 +156,7 @@ export function HouseHome() {
       <section className="stack" data-testid="room-guide">
         <div className="split">
           <h2 style={{ margin: 0 }}>Rooms</h2>
-          {!helper ? (
+          {!helper && selected?.photo ? (
             <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing((value) => !value)}>
               {editing ? 'Done' : 'Pins'}
             </button>
@@ -173,7 +179,7 @@ export function HouseHome() {
               key={room.id}
               type="button"
               className={`chip-button${selected?.id === room.id ? ' chip-on' : ''}`}
-              onClick={() => setParams({ room: room.id })}
+              onClick={() => selectRoom(room.id)}
             >
               {room.label}
             </button>

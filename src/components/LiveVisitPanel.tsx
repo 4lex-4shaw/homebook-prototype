@@ -7,8 +7,9 @@ import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
 import { useStore } from '../lib/store';
-import type { Visit } from '../lib/types';
+import type { IssueKind, Visit } from '../lib/types';
 import { uid } from '../lib/time';
+import { PhotoImg } from './PhotoImg';
 import { RestockSheet } from './RestockSheet';
 
 export function LiveVisitPanel({ visit }: { visit: Visit }) {
@@ -17,7 +18,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const ready = ensureVisitLists(visit);
   const helper = state.persona === 'provider';
   const mine = helper && visit.spId === state.activeSpId;
-  const [issueOpen, setIssueOpen] = useState(false);
+  const [issueKind, setIssueKind] = useState<IssueKind | null>(null);
   if (!mine && !visit.checkedInAt && visit.status !== 'scheduled') return null;
 
   const addProof = async (taskId?: string) => {
@@ -27,7 +28,8 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     let jpeg: Blob;
     try {
       jpeg = await fileToJpegBlob(photo.blob);
-    } catch {
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'That photo could not be read.');
       return;
     }
     await writeMediaFile(id, jpeg, jpeg.type || 'image/jpeg');
@@ -68,7 +70,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
             key={task.id}
             type="button"
             className={`task-row${task.done ? ' is-done' : ''}`}
-            disabled={!ready.checkedInAt}
+            disabled={!mine || !ready.checkedInAt || Boolean(ready.checkedOutAt)}
             onClick={() => toggleVisitTask(visit.id, task.id)}
           >
             <span>{task.done ? '✓' : '○'}</span>
@@ -76,11 +78,24 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           </button>
         ))}
       </div>
-      {mine && ready.checkedInAt ? (
+      {mine && ready.checkedInAt && !ready.checkedOutAt ? (
         <div className="cluster">
           <button type="button" className="btn btn-ghost" onClick={() => void addProof()}>Add photo</button>
-          <button type="button" className="btn btn-soft" onClick={() => setIssueOpen(true)}>Running low</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setIssueOpen(true)}>Report issue</button>
+          <button type="button" className="btn btn-soft" onClick={() => setIssueKind('restock')}>Running low</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setIssueKind('issue')}>Report issue</button>
+        </div>
+      ) : null}
+      {(ready.proof ?? []).some((entry) => entry.photoSrc) ? (
+        <div className="stack" data-testid="visit-proof-photos">
+          <h3 style={{ margin: 0 }}>Visit photos</h3>
+          <div className="photo-grid">
+            {(ready.proof ?? []).filter((entry) => Boolean(entry.photoSrc)).map((entry) => (
+              <figure key={entry.id} className="photo card" style={{ margin: 0 }}>
+                <PhotoImg src={entry.photoSrc!} alt={entry.caption || 'Visit photo'} />
+                {entry.caption ? <figcaption className="muted">{entry.caption}</figcaption> : null}
+              </figure>
+            ))}
+          </div>
         </div>
       ) : null}
       <div className="stack" data-testid="before-you-leave">
@@ -90,7 +105,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
             key={task.id}
             type="button"
             className={`task-row${task.done ? ' is-done' : ''}`}
-            disabled={!ready.checkedInAt}
+            disabled={!mine || !ready.checkedInAt || Boolean(ready.checkedOutAt)}
             onClick={() => toggleVisitTask(visit.id, task.id, true)}
           >
             <span>{task.done ? '✓' : '○'}</span>
@@ -114,7 +129,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           {helper ? 'Check in when you arrive. The house sees that you are here.' : 'Waiting for check-in.'}
         </p>
       ) : null}
-      {issueOpen ? <RestockSheet visitId={visit.id} onClose={() => setIssueOpen(false)} /> : null}
+      {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
     </section>
   );
 }
