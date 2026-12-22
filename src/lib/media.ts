@@ -123,23 +123,33 @@ export async function resolveMediaSrc(src: string): Promise<string> {
   }
 }
 
+export const PHOTO_UPLOAD_FAILED =
+  'Could not save that photo for this home. Other people cannot see it until the upload succeeds.';
+
 export async function uploadHomeMedia(input: {
   homeId: string;
   path: string;
   blob: Blob;
   contentType: string;
-}): Promise<string | null> {
+}): Promise<string> {
   const objectPath = `${input.homeId}/${input.path}`;
   const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(objectPath, input.blob, {
     contentType: input.contentType,
     upsert: true,
   });
-  if (error) return null;
+  if (error) throw new Error(error.message || PHOTO_UPLOAD_FAILED);
   return objectPath;
 }
 
+export async function deleteHomeMedia(objectPath: string): Promise<void> {
+  const path = storageObjectPath(objectPath);
+  if (!path) return;
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+  if (error) throw new Error(error.message || 'Could not delete that photo from the home backup.');
+}
+
 export async function downloadHomeMedia(objectPath: string): Promise<Blob | null> {
-  const { data, error } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrl(objectPath, 60);
+  const { data, error } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrl(objectPath, 60 * 60);
   if (error || !data?.signedUrl) return null;
   try {
     const response = await fetch(data.signedUrl);
@@ -166,8 +176,12 @@ export async function resolveHomeMedia(src: string, objectPath?: string): Promis
   if (local) return rememberBlob(cacheId, local);
   const blob = await downloadHomeMedia(path);
   if (!blob) return '';
-  await cacheMedia(cacheId, blob, blob.type || 'application/octet-stream');
-  return resolveMediaSrc(mediaSrc(cacheId));
+  try {
+    await cacheMedia(cacheId, blob, blob.type || 'application/octet-stream');
+    return resolveMediaSrc(mediaSrc(cacheId));
+  } catch {
+    return rememberBlob(cacheId, blob);
+  }
 }
 
 /**

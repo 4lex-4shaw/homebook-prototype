@@ -1,11 +1,33 @@
 import { readMeta } from './householdCache';
 import { fileToJpegBlob, fileToStoredImage } from './images';
-import { cacheIdForPath, cacheMedia, loadCachedMedia, mediaSrc, storageSrc, uploadHomeMedia } from './media';
+import {
+  cacheIdForPath,
+  cacheMedia,
+  deleteHomeMedia,
+  isMediaSrc,
+  isStorageSrc,
+  loadCachedMedia,
+  mediaSrc,
+  PHOTO_UPLOAD_FAILED,
+  storageObjectPath,
+  storageSrc,
+  uploadHomeMedia,
+} from './media';
+import type { State } from './types';
+
+export const PHOTO_SAVED_COPY = 'Photo saved';
+export const PHOTO_WAITING_BACKUP_COPY = 'Photo saved on this phone. It will upload when the home backup finishes.';
+export const PHOTO_SYNC_FAILED_COPY =
+  'A photo is only on this phone. Homebook will retry saving it for everyone in this home.';
+
+export function homeBackupId(): string | null {
+  return readMeta()?.homeId ?? null;
+}
 
 /** Cache a camera/library file, then upload the JPEG when this home has a backup id. */
-export async function storeAndUploadPhoto(file: File, imageId: string): Promise<string> {
+export async function storeAndUploadPhoto(file: File, imageId: string, folder = 'notes'): Promise<string> {
   const media = await fileToStoredImage(file, imageId);
-  const uploaded = await uploadCachedPhoto(imageId);
+  const uploaded = await uploadCachedPhoto(imageId, folder);
   return uploaded ?? media;
 }
 
@@ -14,22 +36,134 @@ export async function jpegFileFromBlob(blob: Blob, name = 'photo.jpg'): Promise<
   return new File([jpeg], name, { type: jpeg.type || 'image/jpeg' });
 }
 
-export async function uploadCachedPhoto(imageId: string): Promise<string | null> {
-  const homeId = readMeta()?.homeId;
+export async function uploadCachedPhoto(imageId: string, folder = 'notes'): Promise<string | null> {
+  const homeId = homeBackupId();
   if (!homeId) return null;
   const blob = await loadCachedMedia(imageId);
-  if (!blob) return null;
+  if (!blob) throw new Error(PHOTO_UPLOAD_FAILED);
   const contentType = blob.type && blob.type !== 'application/octet-stream' ? blob.type : 'image/jpeg';
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) return null;
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType) && contentType !== 'image/jpg') {
+    throw new Error(PHOTO_UPLOAD_FAILED);
+  }
   const objectPath = await uploadHomeMedia({
     homeId,
-    path: `notes/${imageId}.jpg`,
+    path: `${folder}/${imageId}.jpg`,
     blob,
     contentType: 'image/jpeg',
   });
-  if (!objectPath) return null;
   await cacheMedia(cacheIdForPath(objectPath), blob, 'image/jpeg');
   return storageSrc(objectPath);
+}
+
+export async function publishLocalSrc(src: string, folder = 'notes'): Promise<string> {
+  if (!src || isStorageSrc(src) || !isMediaSrc(src)) return src;
+  const uploaded = await uploadCachedPhoto(src.slice('media:'.length), folder);
+  return uploaded ?? src;
+}
+
+export async function removeStoredPhoto(src: string): Promise<void> {
+  if (!isStorageSrc(src) || !homeBackupId()) return;
+  await deleteHomeMedia(storageObjectPath(src));
+}
+
+function stampIfChanged<T extends { updatedAt?: string }>(row: T, changed: boolean, now: string): T {
+  return changed ? { ...row, updatedAt: now } : row;
+}
+
+/** Upload device-only media: photos so the next home push stores storage: paths. */
+export async function publishHomePhotos(state: State, now = new Date().toISOString()): Promise<{ state: State; failed: boolean }> {
+  if (!homeBackupId()) return { state, failed: false };
+  let failed = false;
+
+  const publish = async (src: string | undefined, folder: string): Promise<string | undefined> => {
+    if (!src) return src;
+    try {
+      return await publishLocalSrc(src, folder);
+    } catch {
+      failed = true;
+      return src;
+    }
+  };
+
+  const items = [];
+  for (const item of state.items) {
+    let changed = false;
+    const images = [];
+    for (const image of item.images) {
+      const src = (await publish(image.src, 'notes')) ?? image.src;
+      if (src !== image.src) changed = true;
+      images.push(src === image.src ? image : { ...image, src });
+    }
+    items.push(stampIfChanged({ ...item, images }, changed, now));
+  }
+
+  const visits = [];
+  for (const visit of state.visits) {
+    let changed = false;
+    const proof = [];
+    for (const row of visit.proof ?? []) {
+      const photoSrc = await publish(row.photoSrc, 'visits');
+      if (photoSrc !== row.photoSrc) changed = true;
+      proof.push(photoSrc === row.photoSrc ? row : { ...row, photoSrc });
+    }
+    const checklist = [];
+    for (const task of visit.checklist ?? []) {
+      const photoSrc = await publish(task.photoSrc, 'visits');
+      if (photoSrc !== task.photoSrc) changed = true;
+      checklist.push(photoSrc === task.photoSrc ? task : { ...task, photoSrc });
+    }
+    visits.push(stampIfChanged({
+      ...visit,
+      proof: visit.proof ? proof : visit.proof,
+      checklist: visit.checklist ? checklist : visit.checklist,
+    }, changed, now));
+  }
+
+  const issues = [];
+  for (const issue of state.issues ?? []) {
+    const photoSrc = await publish(issue.photoSrc, 'issues');
+    const changed = photoSrc !== issue.photoSrc;
+    issues.push(stampIfChanged({ ...issue, photoSrc }, changed, now));
+  }
+
+  const reimbursements = [];
+  for (const row of state.reimbursements ?? []) {
+    const receiptSrc = await publish(row.receiptSrc, 'receipts');
+    reimbursements.push(receiptSrc === row.receiptSrc ? row : { ...row, receiptSrc });
+  }
+
+  const messages = [];
+  for (const message of state.messages) {
+    const photoSrc = await publish(message.media?.photoSrc, 'messages');
+    if (!message.media || photoSrc === message.media.photoSrc) {
+      messages.push(message);
+      continue;
+    }
+    messages.push({
+      ...message,
+      media: {
+        ...message.media,
+        photoSrc,
+        mediaPath: photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : message.media.mediaPath,
+      },
+    });
+  }
+
+  const next: State = {
+    ...state,
+    items,
+    visits,
+    issues: state.issues ? issues : state.issues,
+    reimbursements: state.reimbursements ? reimbursements : state.reimbursements,
+    messages,
+  };
+  return { state: next, failed };
+}
+
+export function photoSaveFeedback(src: string): string {
+  if (isStorageSrc(src)) return PHOTO_SAVED_COPY;
+  if (homeBackupId()) return PHOTO_UPLOAD_FAILED;
+  return PHOTO_WAITING_BACKUP_COPY;
 }
 
 export { mediaSrc };

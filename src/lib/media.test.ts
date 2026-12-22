@@ -16,6 +16,7 @@ vi.mock('./supabaseClient', () => ({
       from: () => ({
         createSignedUrl: async () => ({ data: null, error: { message: 'offline' } }),
         upload: async () => ({ error: { message: 'offline' } }),
+        remove: async () => ({ error: null }),
       }),
     },
   },
