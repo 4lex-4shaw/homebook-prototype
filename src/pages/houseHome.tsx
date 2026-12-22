@@ -26,13 +26,13 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   useEffect(() => {
     let stop = false;
     void resolveDisplaySrc(mediaId).then((url) => {
-      if (!stop) setSrc(url || mediaId);
+      if (!stop) setSrc(url);
     });
     return () => {
       stop = true;
     };
   }, [mediaId]);
-  if (!src) return <div className="skeleton" style={{ minHeight: 160 }} />;
+  if (!src) return <p className="faint">This clip is not on this phone yet.</p>;
   return (
     <video className="room-clip" controls playsInline src={src} data-testid="room-clip">
       <track kind="captions" />

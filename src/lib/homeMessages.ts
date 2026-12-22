@@ -47,7 +47,15 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
     const merged: Message = { ...message, pending: false, sendError: undefined };
     if (existing) {
       if (!merged.kind && existing.kind) merged.kind = existing.kind;
-      if ((!merged.media || !merged.media.photoSrc) && existing.media) merged.media = { ...existing.media, ...merged.media };
+      if (existing.media) {
+        merged.media = {
+          ...existing.media,
+          ...merged.media,
+          mediaId: merged.media?.mediaId || existing.media.mediaId,
+          mediaPath: merged.media?.mediaPath || existing.media.mediaPath,
+          photoSrc: merged.media?.photoSrc || existing.media.photoSrc,
+        };
+      }
       if (!merged.card && existing.card) merged.card = existing.card;
       if (!merged.reactions?.length && existing.reactions?.length) merged.reactions = existing.reactions;
       if (!merged.savedAsKbItemId && existing.savedAsKbItemId) merged.savedAsKbItemId = existing.savedAsKbItemId;

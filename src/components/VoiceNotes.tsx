@@ -1,25 +1,28 @@
 import { useEffect, useState } from 'react';
-import { loadClip } from '../lib/audioStore';
+import { loadVoiceBlob } from '../lib/voiceMedia';
 import { formatDayTime } from '../lib/time';
 import { categoryMeta } from '../lib/types';
 import type { VoiceFeedback } from '../lib/voiceFeedback';
 import { Stars } from './ui';
 
-export function VoicePlayer({ audioId }: { audioId: string }) {
+export function VoicePlayer({ audioId, mediaPath }: { audioId: string; mediaPath?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
     let objectUrl = '';
     let cancelled = false;
-    loadClip(audioId)
-      .then((clip) => {
+    const source = mediaPath
+      ? (mediaPath.startsWith('storage:') ? mediaPath : `storage:${mediaPath}`)
+      : audioId;
+    loadVoiceBlob(source)
+      .then((blob) => {
         if (cancelled) return;
-        if (!clip) {
+        if (!blob) {
           setMissing(true);
           return;
         }
-        objectUrl = URL.createObjectURL(clip.blob);
+        objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
       })
       .catch(() => {
@@ -29,7 +32,7 @@ export function VoicePlayer({ audioId }: { audioId: string }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [audioId]);
+  }, [audioId, mediaPath]);
 
   if (missing) return <p className="faint">This clip isn’t stored in this browser.</p>;
   if (!url) return <p className="faint">Loading clip…</p>;

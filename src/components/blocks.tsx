@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clientById, clients, providerById } from '../data/load';
 import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
-import { PHOTO_SAVED_COPY, photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { homeBackupId, PHOTO_SAVED_COPY, photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { VoicePlayer } from './VoiceNotes';
+import { cacheIdForPath, uploadHomeMedia } from '../lib/media';
 import { PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, sharedPhotoError } from '../lib/sharedPhoto';
 import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
@@ -194,19 +196,26 @@ export function PacketView({ kind, items }: { kind: SpKind; items: KbItem[] }) {
   );
 }
 
-export function PhotoEditor({
-  item,
-  onChange,
-  locked = false,
-  unsaved = false,
-  onSaveNote,
-}: {
+export interface PhotoEditorHandle {
+  hasPending: () => boolean;
+  commitPending: () => Promise<KbItem['images'] | null>;
+}
+
+export const PhotoEditor = forwardRef<PhotoEditorHandle, {
   item: KbItem;
   onChange?: (images: KbItem['images']) => void;
   locked?: boolean;
   unsaved?: boolean;
   onSaveNote?: (images: KbItem['images']) => boolean | Promise<boolean>;
-}) {
+  onPendingChange?: (pending: boolean) => void;
+}>(function PhotoEditor({
+  item,
+  onChange,
+  locked = false,
+  unsaved = false,
+  onSaveNote,
+  onPendingChange,
+}, ref) {
   const store = useStore();
   const toast = useToast();
   const previewRef = useRef('');
@@ -216,6 +225,9 @@ export function PhotoEditor({
   const [error, setError] = useState('');
 
   useEffect(() => () => revokePreviewUrl(previewRef.current), []);
+  useEffect(() => {
+    onPendingChange?.(Boolean(pending));
+  }, [pending, onPendingChange]);
 
   const clearPending = () => {
     revokePreviewUrl(previewRef.current);
@@ -245,16 +257,45 @@ export function PhotoEditor({
     setError('');
   };
 
+  const attachPending = async (): Promise<KbItem['images'] | null> => {
+    if (!pending) return item.images;
+    const id = uid('img');
+    const src = requireCloudPhotoSrc(await storeAndUploadPhoto(pending.file, id));
+    const image = { id, src, caption: caption.replace(/\s+/g, ' ').trim() };
+    return [...item.images, image];
+  };
+
+  useImperativeHandle(ref, () => ({
+    hasPending: () => Boolean(pending),
+    commitPending: async () => {
+      if (!pending) return item.images;
+      setSaving(true);
+      setError('');
+      try {
+        const images = await attachPending();
+        clearPending();
+        return images;
+      } catch (caught) {
+        const message = sharedPhotoError(caught) || PHOTO_SHARE_SYNC_FAILED;
+        setError(message);
+        toast(message);
+        setSaving(false);
+        return null;
+      }
+    },
+  }));
+
   const keepPhoto = () => {
     if (!pending || saving) return;
     setSaving(true);
     setError('');
     void (async () => {
-      const id = uid('img');
       try {
-        const src = requireCloudPhotoSrc(await storeAndUploadPhoto(pending.file, id));
-        const image = { id, src, caption: caption.replace(/\s+/g, ' ').trim() };
-        const images = [...item.images, image];
+        const images = await attachPending();
+        if (!images) {
+          setSaving(false);
+          return;
+        }
         if (onSaveNote) {
           const kept = await onSaveNote(images);
           if (!kept) {
@@ -264,6 +305,7 @@ export function PhotoEditor({
         } else if (onChange) {
           onChange(images);
         } else {
+          const image = images[images.length - 1]!;
           const nextItems = store.state.items.map((row) => (
             row.id === item.id ? { ...row, images, updatedAt: new Date().toISOString() } : row
           ));
@@ -376,7 +418,7 @@ export function PhotoEditor({
       ) : null}
     </div>
   );
-}
+});
 
 export function PaymentBox({ visit }: { visit: Visit }) {
   const { state, requestPayment, setPaymentStatus } = useStore();
@@ -886,6 +928,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 {message.kind === 'voice' ? (
                   <div className="voice-bubble" data-testid="voice-bubble">
                     <Waveform bars={message.media?.waveform ?? []} />
+                    {message.media?.mediaId || message.media?.mediaPath ? (
+                      <VoicePlayer audioId={message.media.mediaId} mediaPath={message.media.mediaPath} />
+                    ) : null}
                     <p style={{ margin: '8px 0 0' }}>{message.media?.transcript || message.body}</p>
                   </div>
                 ) : null}
@@ -1061,10 +1106,26 @@ export function ThreadView({ threadId }: { threadId: string }) {
               const id = uid('voice');
               await writeMediaFile(id, clip.blob, clip.mimeType);
               await cacheMedia(id, clip.blob, clip.mimeType);
+              let mediaPath: string | undefined;
+              const homeId = homeBackupId();
+              if (homeId) {
+                try {
+                  mediaPath = await uploadHomeMedia({
+                    homeId,
+                    path: `messages/${id}`,
+                    blob: clip.blob,
+                    contentType: clip.mimeType || clip.blob.type || 'audio/webm',
+                  });
+                  await cacheMedia(cacheIdForPath(mediaPath), clip.blob, clip.mimeType);
+                } catch {
+                  mediaPath = undefined;
+                }
+              }
               sendRich(clip.transcript || 'Voice memo', {
                 kind: 'voice',
                 media: {
                   mediaId: id,
+                  mediaPath,
                   mimeType: clip.mimeType,
                   durationSec: clip.durationSec,
                   waveform: clip.waveform,

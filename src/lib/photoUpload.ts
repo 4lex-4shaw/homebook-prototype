@@ -15,8 +15,9 @@ import {
 } from './media';
 import { attachPhotoToRooms, roomsForPhoto } from './myHome';
 import { liveSharedHome, PHOTO_SHARE_SYNC_FAILED, requireCloudPhotoSrc } from './sharedPhoto';
+import { loadVoiceBlob } from './voiceMedia';
 import type { RoomGuide } from './rooms';
-import type { State } from './types';
+import type { Message, State } from './types';
 
 export const PHOTO_SAVED_COPY = 'Photo saved';
 export const PHOTO_WAITING_BACKUP_COPY = 'Photo saved on this phone. It will upload when the home backup finishes.';
@@ -97,7 +98,46 @@ async function publishClip(mediaId: string): Promise<string> {
     blob,
     contentType: blob.type || 'video/mp4',
   });
+  await cacheMedia(cacheIdForPath(path), blob, blob.type || 'video/mp4');
   return storageSrc(path);
+}
+
+async function publishChatMedia(message: Message): Promise<Message> {
+  const media = message.media;
+  if (!media) return message;
+  const homeId = homeBackupId();
+  if (!homeId) return message;
+  let photoSrc = media.photoSrc;
+  if (photoSrc) {
+    try {
+      photoSrc = await publishLocalSrc(photoSrc, 'messages');
+    } catch {
+      photoSrc = media.photoSrc;
+    }
+  }
+  let mediaPath = media.mediaPath;
+  if (message.kind === 'voice' && media.mediaId && !mediaPath) {
+    const blob = await loadCachedMedia(media.mediaId);
+    if (blob) {
+      const path = await uploadHomeMedia({
+        homeId,
+        path: `messages/${media.mediaId}`,
+        blob,
+        contentType: media.mimeType || blob.type || 'audio/webm',
+      });
+      mediaPath = path;
+      await cacheMedia(cacheIdForPath(path), blob, media.mimeType || blob.type || 'audio/webm');
+    }
+  }
+  if (photoSrc === media.photoSrc && mediaPath === media.mediaPath) return message;
+  return {
+    ...message,
+    media: {
+      ...media,
+      photoSrc,
+      mediaPath: mediaPath || (photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : media.mediaPath),
+    },
+  };
 }
 
 export async function removeStoredPhoto(src: string): Promise<void> {
@@ -203,19 +243,12 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
 
   const messages = [];
   for (const message of state.messages) {
-    const photoSrc = await publish(message.media?.photoSrc, 'messages');
-    if (!message.media || photoSrc === message.media.photoSrc) {
+    try {
+      messages.push(await publishChatMedia(message));
+    } catch {
+      failed = true;
       messages.push(message);
-      continue;
     }
-    messages.push({
-      ...message,
-      media: {
-        ...message.media,
-        photoSrc,
-        mediaPath: photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : message.media.mediaPath,
-      },
-    });
   }
 
   const voiceNotes = [];
@@ -225,7 +258,7 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
       continue;
     }
     try {
-      const blob = await loadCachedMedia(note.audioId);
+      const blob = await loadVoiceBlob(note.audioId);
       if (!blob) {
         voiceNotes.push(note);
         continue;
@@ -236,7 +269,8 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
         blob,
         contentType: note.mimeType || blob.type || 'audio/webm',
       });
-      voiceNotes.push({ ...note, audioId: storageSrc(path) });
+      await cacheMedia(cacheIdForPath(path), blob, note.mimeType || blob.type || 'audio/webm');
+      voiceNotes.push({ ...note, audioId: storageSrc(path), updatedAt: now });
     } catch {
       failed = true;
       voiceNotes.push(note);
