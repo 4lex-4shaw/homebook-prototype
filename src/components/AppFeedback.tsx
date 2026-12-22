@@ -229,6 +229,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
       toast('Sent to the review queue.');
       setText('');
       setSeverity('');
+      panelRef.current?.querySelector('.app-feedback-scroll')?.scrollTo({ top: 0 });
     } else {
       const message = `Queued, will send. ${result.error ?? 'Supabase is unreachable.'}`;
       setNotice(message);
@@ -250,7 +251,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
           return !value;
         })}
       >
-        <span>Feedback</span>
+        Feedback
         {pending > 0 ? <span className="app-feedback-count" aria-hidden>{pending}</span> : null}
       </button>
       {open ? (

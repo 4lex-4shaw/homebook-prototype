@@ -20,9 +20,18 @@ async function feedbackLabelLines(page: import('@playwright/test').Page) {
     range.selectNodeContents(button);
     const tops = [...range.getClientRects()]
       .filter((rect) => rect.width > 0 && rect.height > 0)
-      .map((rect) => Math.round(rect.top));
+      .map((rect) => rect.top)
+      .sort((a, b) => a - b);
+    let lines = 0;
+    let last = Number.NEGATIVE_INFINITY;
+    for (const top of tops) {
+      if (top - last > 4) {
+        lines += 1;
+        last = top;
+      }
+    }
     return {
-      lines: new Set(tops).size,
+      lines,
       overflow: button.scrollWidth > button.clientWidth + 1,
       text: button.textContent?.trim() ?? '',
     };
@@ -61,7 +70,7 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
     const nav = await page.locator('.bottom-nav').boundingBox();
     expect(tab).toBeTruthy();
     expect(nav).toBeTruthy();
-    expect(tab!.y + tab!.height).toBeLessThanOrEqual(nav!.y + 1);
+    expect(tab!.y + tab!.height).toBeLessThanOrEqual(nav!.y - 6);
     expect(tab!.x).toBeGreaterThanOrEqual(0);
     expect(tab!.x + tab!.width).toBeLessThanOrEqual(390);
   } else {
@@ -78,8 +87,25 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
 
   await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('settings-page')).toBeVisible();
+  await expect(page.getByTestId('app-feedback-button')).toBeVisible();
   const settingsFeedback = page.getByTestId('settings-feedback').getByRole('button', { name: 'Feedback' });
   await expect(settingsFeedback).toBeVisible();
+  if (testInfo.project.name.includes('iphone')) {
+    const buttonBox = await settingsFeedback.boundingBox();
+    const fabBox = await page.getByTestId('app-feedback-button').boundingBox();
+    const navBox = await page.locator('.bottom-nav').boundingBox();
+    expect(buttonBox).toBeTruthy();
+    expect(fabBox).toBeTruthy();
+    expect(navBox).toBeTruthy();
+    expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(navBox!.y - 4);
+    const overlap = !(
+      buttonBox!.x + buttonBox!.width <= fabBox!.x + 1 ||
+      fabBox!.x + fabBox!.width <= buttonBox!.x + 1 ||
+      buttonBox!.y + buttonBox!.height <= fabBox!.y + 1 ||
+      fabBox!.y + fabBox!.height <= buttonBox!.y + 1
+    );
+    expect(overlap).toBe(false);
+  }
   if (testInfo.project.name.includes('iphone')) {
     const settingsLines = await settingsFeedback.evaluate((button) => {
       const range = document.createRange();
@@ -104,6 +130,6 @@ test('feedback composer submits through the review queue', async ({ page }, test
   await composer.getByPlaceholder('Remembered on this device').fill('Restore check');
   await composer.getByPlaceholder('A bug, a rough step, an idea…').fill('Feedback button restore check from Playwright.');
   await composer.getByRole('button', { name: 'Send feedback' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /Sent to the review queue|Queued, will send/ })).toBeVisible();
+  await expect(composer.getByRole('status')).toContainText(/Sent to the review queue|Queued, will send/);
   await saveShot(page, testInfo, 'submitted');
 });

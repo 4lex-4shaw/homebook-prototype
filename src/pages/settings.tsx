@@ -9,8 +9,15 @@ export function SettingsPage() {
   const toast = useToast();
 
   return (
-    <div className="stack-lg" data-testid="settings-page">
+    <div className="stack-lg settings-page" data-testid="settings-page">
       <PageHeader kicker="Account" title="Settings" lede="Home details, support, and sign-in." />
+      <section className="card stack" data-testid="settings-feedback">
+        <h2 style={{ margin: 0 }}>Feedback</h2>
+        <p className="muted" style={{ margin: 0 }}>Tell us what should change in Homebook. No account needed.</p>
+        <button type="button" className="btn" onClick={() => openAppFeedback()}>
+          Feedback
+        </button>
+      </section>
       {!demo ? <BackupPage /> : (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Demo</h2>
@@ -30,13 +37,6 @@ export function SettingsPage() {
           }}
         >
           Turn on alerts
-        </button>
-      </section>
-      <section className="card stack" data-testid="settings-feedback">
-        <h2 style={{ margin: 0 }}>Feedback</h2>
-        <p className="muted" style={{ margin: 0 }}>Tell us what should change in Homebook. No account needed.</p>
-        <button type="button" className="btn" onClick={() => openAppFeedback()}>
-          Feedback
         </button>
       </section>
     </div>
