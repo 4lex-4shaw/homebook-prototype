@@ -158,7 +158,17 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
   const rooms = [];
   for (const room of state.rooms ?? []) {
     const photo = await publish(room.photo, 'rooms');
-    rooms.push(stampIfChanged({ ...room, photo: photo ?? room.photo }, photo !== room.photo, now));
+    let changed = photo !== room.photo;
+    let photos = room.photos;
+    if (room.photos?.length) {
+      photos = [];
+      for (const entry of room.photos) {
+        const nextSrc = (await publish(entry.src, 'rooms')) ?? entry.src;
+        if (nextSrc !== entry.src) changed = true;
+        photos.push(nextSrc === entry.src ? entry : { ...entry, src: nextSrc });
+      }
+    }
+    rooms.push(stampIfChanged({ ...room, photo: photo ?? room.photo, ...(photos ? { photos } : {}) }, changed, now));
   }
 
   const emergency = [];

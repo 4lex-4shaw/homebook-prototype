@@ -4,9 +4,17 @@ import { useStore } from '../lib/store';
 import type { IssueKind, IssueUrgency } from '../lib/types';
 import { Modal } from './ui';
 
-export function RestockSheet({ visitId, onClose }: { visitId?: string; onClose: () => void }) {
+export function RestockSheet({
+  visitId,
+  initialKind = null,
+  onClose,
+}: {
+  visitId?: string;
+  initialKind?: IssueKind | null;
+  onClose: () => void;
+}) {
   const { flagHouseIssue } = useStore();
-  const [kind, setKind] = useState<IssueKind | null>(null);
+  const [kind, setKind] = useState<IssueKind | null>(initialKind);
   const [room, setRoom] = useState('Kitchen');
   const [urgency, setUrgency] = useState<IssueUrgency>('soon');
   const [note, setNote] = useState('');

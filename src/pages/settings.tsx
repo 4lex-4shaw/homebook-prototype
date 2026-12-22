@@ -5,19 +5,30 @@ import { BackupPage } from './onboarding';
 import { useHousehold } from '../lib/householdContext';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { registerPush } from '../lib/native';
+import { useStore } from '../lib/store';
 
 export function SettingsPage() {
   const { demo } = useHousehold();
+  const { state } = useStore();
   const toast = useToast();
+  const helper = state.persona === 'provider';
 
   return (
     <div className="stack-lg settings-page" data-testid="settings-page">
       <PageHeader kicker="Account" title="Settings" lede="Home details, support, and sign-in." />
-      <section className="card stack">
-        <h2 style={{ margin: 0 }}>My home</h2>
-        <p className="muted" style={{ margin: 0 }}>Photos, rooms, access, and notes live in one place.</p>
-        <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
-      </section>
+      {helper ? (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>Homes</h2>
+          <p className="muted" style={{ margin: 0 }}>Notes and visits shared with you.</p>
+          <Link className="btn" to="/sp/homes">Open homes</Link>
+        </section>
+      ) : (
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>My home</h2>
+          <p className="muted" style={{ margin: 0 }}>Photos, rooms, access, and notes live in one place.</p>
+          <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
+        </section>
+      )}
       <section className="card stack" data-testid="settings-feedback">
         <h2 style={{ margin: 0 }}>Feedback</h2>
         <p className="muted" style={{ margin: 0 }}>Tell us what should change in Homebook. No account needed.</p>
@@ -39,7 +50,13 @@ export function SettingsPage() {
           className="btn btn-soft"
           onClick={() => {
             void registerPush().then((status) => {
-              toast(status === 'denied' ? 'Alerts are off on this device.' : 'Alerts are on for this device.');
+              if (status === 'native' || status === 'web') {
+                toast('Alerts are on for this device.');
+              } else if (status === 'denied') {
+                toast('Alerts are off on this device.');
+              } else {
+                toast('Alerts are not available on this device.');
+              }
             });
           }}
         >

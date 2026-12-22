@@ -1,7 +1,7 @@
 import type { EmergencyRecord } from './emergency';
 import { demoEmergency } from './emergency';
 import { persistableSrc } from './media';
-import { demoRooms, readRooms, ROOMS_KEY, type RoomGuide } from './rooms';
+import { demoRooms, readRooms, ROOMS_KEY, type RoomGuide, type RoomPhoto } from './rooms';
 import type { KbItem, State } from './types';
 
 /** Canonical destination for every “My home” / “Open my home” control. */
@@ -58,12 +58,22 @@ export function roomFromPayload(payload: Record<string, unknown>, fallbackId: st
   const hotspots = Array.isArray(payload.hotspots) ? payload.hotspots as RoomGuide['hotspots'] : [];
   const clip = payload.clip && typeof payload.clip === 'object' ? payload.clip as RoomGuide['clip'] : undefined;
   const photoCaption = typeof payload.photoCaption === 'string' ? payload.photoCaption : undefined;
+  const rawPhotos = Array.isArray(payload.photos) ? payload.photos : [];
+  const photos: RoomPhoto[] = rawPhotos
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, index) => ({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : `room-photo-${rawId}-${index + 1}`,
+      src: typeof entry.src === 'string' ? persistablePhoto(entry.src) : '',
+      caption: typeof entry.caption === 'string' ? entry.caption : undefined,
+    }))
+    .filter((entry) => Boolean(entry.src));
   return {
     id: rawId,
     label: typeof payload.label === 'string' ? payload.label : typeof payload.title === 'string' ? payload.title : rawId,
     category: (typeof payload.category === 'string' ? payload.category : 'general') as RoomGuide['category'],
     photo,
     photoCaption,
+    ...(photos.length ? { photos } : {}),
     blurb: typeof payload.blurb === 'string' ? payload.blurb : typeof payload.body === 'string' ? payload.body : '',
     hotspots,
     clip,
@@ -86,6 +96,14 @@ export function emergencyFromPayload(payload: Record<string, unknown>, fallbackI
 
 export function roomRecordPayload(room: RoomGuide): Record<string, unknown> {
   const photo = persistablePhoto(room.photo);
+  const photos = (room.photos ?? [])
+    .map((entry) => ({ ...entry, src: persistablePhoto(entry.src) }))
+    .filter((entry) => Boolean(entry.src));
+  const images = photos.length
+    ? photos.map((entry) => ({ id: entry.id, src: entry.src, caption: entry.caption || room.label }))
+    : photo
+      ? [{ id: `room-photo-${room.id}`, src: photo, caption: room.photoCaption || room.label }]
+      : [];
   return {
     recordType: 'room',
     roomId: room.id,
@@ -96,13 +114,14 @@ export function roomRecordPayload(room: RoomGuide): Record<string, unknown> {
     category: room.category,
     photo,
     photoCaption: room.photoCaption,
+    ...(photos.length ? { photos } : {}),
     blurb: room.blurb,
     hotspots: room.hotspots,
     clip: room.clip,
     audienceMode: 'override',
     audience: ['all'],
     providerIds: ['all'],
-    images: photo ? [{ id: `room-photo-${room.id}`, src: photo, caption: room.photoCaption || room.label }] : [],
+    images,
     createdAt: room.updatedAt ?? new Date().toISOString(),
     updatedAt: room.updatedAt,
   };
@@ -206,9 +225,21 @@ export function attachPhotoToRooms(
   src: string,
   now = new Date().toISOString(),
   caption?: string,
+  photoId?: string,
 ): RoomGuide[] {
   const photoCaption = caption?.replace(/\s+/g, ' ').trim() || undefined;
-  return rooms.map((room) => (room.id === roomId ? { ...room, photo: src, photoCaption, updatedAt: now } : room));
+  return rooms.map((room) => {
+    if (room.id !== roomId) return room;
+    const existingPhotos: RoomPhoto[] = room.photos?.length
+      ? [...room.photos]
+      : room.photo
+        ? [{ id: `room-photo-${room.id}`, src: room.photo, caption: room.photoCaption }]
+        : [];
+    const nextId = photoId || (existingPhotos.length === 0 ? `room-photo-${room.id}` : `room-photo-${room.id}-${existingPhotos.length + 1}`);
+    const already = existingPhotos.some((entry) => entry.src === src);
+    const photos = already ? existingPhotos : [...existingPhotos, { id: nextId, src, caption: photoCaption }];
+    return { ...room, photo: src, photoCaption, photos, updatedAt: now };
+  });
 }
 
 /** One gallery of every home photo: notes, rooms, and emergency shutoffs. */
@@ -233,14 +264,21 @@ export function collectHomePhotos(state: Pick<State, 'items' | 'rooms' | 'emerge
     }
   }
   for (const room of state.rooms ?? []) {
-    if (!room.photo) continue;
-    take({
-      id: `room-photo-${room.id}`,
-      src: room.photo,
-      caption: room.photoCaption || room.label,
-      source: 'room',
-      ownerId: room.id,
-    });
+    const entries: RoomPhoto[] = room.photos?.length
+      ? room.photos
+      : room.photo
+        ? [{ id: `room-photo-${room.id}`, src: room.photo, caption: room.photoCaption }]
+        : [];
+    for (const entry of entries) {
+      if (!entry.src) continue;
+      take({
+        id: entry.id,
+        src: entry.src,
+        caption: entry.caption || room.label,
+        source: 'room',
+        ownerId: room.id,
+      });
+    }
   }
   for (const row of state.emergency ?? []) {
     if (!row.photo) continue;
@@ -286,12 +324,26 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
   return { items: notes, rooms, emergency };
 }
 
-export function mergeRepoRows<T extends { id: string; updatedAt?: string }>(local: T[], incoming: T[]): T[] {
+export function mergeRepoRows<T extends { id: string; updatedAt?: string }>(
+  local: T[],
+  incoming: T[],
+  deletedIds?: Map<string, number>,
+): T[] {
   const map = new Map(local.map((row) => [row.id, row]));
+  if (deletedIds) {
+    for (const [id, deletedAt] of deletedIds) {
+      const current = map.get(id);
+      if (!current) continue;
+      const localTime = Date.parse(current.updatedAt ?? '') || 0;
+      if (localTime <= deletedAt) map.delete(id);
+    }
+  }
   for (const row of incoming) {
+    const remoteTime = Date.parse(row.updatedAt ?? '') || 0;
+    const deletedAt = deletedIds?.get(row.id);
+    if (deletedAt != null && remoteTime <= deletedAt) continue;
     const current = map.get(row.id);
     const localTime = Date.parse(current?.updatedAt ?? '') || 0;
-    const remoteTime = Date.parse(row.updatedAt ?? '') || 0;
     if (!current || remoteTime >= localTime) map.set(row.id, row);
   }
   return [...map.values()];
@@ -321,7 +373,13 @@ export function ensureHomeRepo(
   return {
     ...state,
     items: split.items,
-    rooms: rooms.map((room) => ({ ...room, photo: localPhotoSrc(room.photo) })),
+    rooms: rooms.map((room) => ({
+      ...room,
+      photo: localPhotoSrc(room.photo),
+      ...(room.photos?.length
+        ? { photos: room.photos.map((entry) => ({ ...entry, src: localPhotoSrc(entry.src) })).filter((entry) => Boolean(entry.src)) }
+        : {}),
+    })),
     emergency,
   };
 }

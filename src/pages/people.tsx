@@ -13,7 +13,7 @@ import { firstContactProfile } from '../lib/inviteProfile';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { googleCalendarUrl } from '../lib/links';
 import { handoffBody, instructionsFor } from '../lib/homeNotes';
-import { messagePath } from '../lib/inbox';
+import { messagePath, threadIdFor } from '../lib/inbox';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
@@ -150,13 +150,9 @@ export function ProviderPage() {
           <Link className="btn btn-small btn-soft" to={`/book/${provider.id}`}>
             Book a visit
           </Link>
-        ) : provider.bookable ? null : (
-          <Link className="btn btn-small btn-soft" to={`/packet/${provider.kind}`}>
-            Open their packet
-          </Link>
-        )}
-        <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>
-          What {provider.name.split(' ')[0]} can see
+        ) : null}
+        <Link className={`btn btn-small ${provider.bookable ? 'btn-ghost' : 'btn-soft'}`} to={`/packet/${provider.kind}`}>
+          {provider.bookable ? `What ${provider.name.split(' ')[0]} can see` : 'Open their packet'}
         </Link>
       </div>
       <section className="card stack">
@@ -171,7 +167,9 @@ export function ProviderPage() {
             </Link>
           ))
         )}
-        <Link className="btn btn-ghost" to="/knowledge/new">Add an instruction</Link>
+        {state.persona === 'customer' ? (
+          <Link className="btn btn-ghost" to="/knowledge/new">Add an instruction</Link>
+        ) : null}
       </section>
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Contact</h2>
@@ -182,7 +180,7 @@ export function ProviderPage() {
         {provider.phone ? null : <p className="muted">No phone yet. Messages stay in Homebook.</p>}
         {provider.phone ? <a className="btn btn-ghost" href={telHref(provider.phone)}>Call</a> : null}
         {provider.email ? <a className="btn btn-ghost" href={mailHref(provider.email)}>Email {provider.email}</a> : null}
-        {provider.email ? (
+        {provider.email && state.persona === 'customer' ? (
           <button
             type="button"
             className="btn btn-ghost"
@@ -208,9 +206,11 @@ export function ProviderPage() {
       <section className="stack">
         <div className="split">
           <h2 style={{ margin: 0 }}>Voice notes</h2>
-          <Link className="btn btn-small" to={`/voice/${provider.id}`}>
-            Leave a voice note
-          </Link>
+          {state.persona === 'customer' ? (
+            <Link className="btn btn-small" to={`/voice/${provider.id}`}>
+              Leave a voice note
+            </Link>
+          ) : null}
         </div>
         <p className="muted">Kept in order. Each one stays.</p>
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.spId === provider.id)} />
@@ -337,19 +337,19 @@ export function BookPage() {
           const [year, month, date] = requestDate.split('-').map(Number);
           const start = withTime(new Date(year, (month || 1) - 1, date || 1), requestTimeValue);
           const end = addMinutes(start, provider.durationMin);
-          const threadId = requestTime({
+          const messageId = requestTime({
             spId: provider.id,
             start: start.toISOString(),
             end: end.toISOString(),
             note: requestNote,
           });
-          if (!threadId) {
+          if (!messageId) {
             toast('Could not send that request.');
             return;
           }
-          const thread = state.threads.find((row) => row.spId === provider.id);
+          const targetThreadId = state.threads.find((row) => row.spId === provider.id)?.id ?? threadIdFor(provider.id);
           toast('Request sent');
-          if (thread) navigate(`/messages/${thread.id}?message=${threadId}`);
+          navigate(`/messages/${targetThreadId}?message=${messageId}`);
         }}
       >
         <h2 style={{ margin: 0 }}>Request a different time</h2>
@@ -460,10 +460,12 @@ function SlotSheet({
                   end,
                   note: `Could we still do ${formatRange(start, end)}? The grid flagged travel time.`,
                 });
-                const thread = state.threads.find((row) => row.spId === providerId);
-                if (messageId && thread) {
+                const targetThreadId = state.threads.find((row) => row.spId === providerId)?.id ?? threadIdFor(providerId);
+                if (messageId) {
                   toast('Request sent');
-                  navigate(`/messages/${thread.id}?message=${messageId}`);
+                  navigate(`/messages/${targetThreadId}?message=${messageId}`);
+                } else {
+                  toast('Could not send that request.');
                 }
               }}
             >

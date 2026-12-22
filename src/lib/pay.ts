@@ -47,9 +47,9 @@ export function payHandoffs(handles: PayHandles, amount: number, memo: string): 
     {
       method: 'apple_cash',
       label: 'Apple Cash',
-      href: cash || handles.appleCash ? appleCashHref() : appleCashHref(),
-      copy: `${cash || handles.appleCash || 'Apple Cash'} · $${amount.toFixed(2)} · ${memo}`,
-      fallback: 'Copy Apple Cash',
+      href: cash ? appleCashHref() : null,
+      copy: cash ? `${cash} · $${amount.toFixed(2)} · ${memo}` : '',
+      fallback: cash ? 'Copy Apple Cash' : 'No Apple Cash handle',
     },
   ];
 }

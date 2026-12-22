@@ -51,6 +51,13 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   }, [state.visits, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
 
   const openNew = (day: Date) => setEditing({ date: dateKey(day) });
+  const canEditEvent = (event: CalendarEvent) => {
+    if (!maintain) return false;
+    const id = event.id.split('::')[0];
+    const visit = state.visits.find((row) => row.id === id);
+    if (!visit) return false;
+    return Boolean(visit.title || visit.kind === 'adhoc' || visit.kind === 'recurring');
+  };
   const openExisting = (event: CalendarEvent) => {
     const id = event.id.split('::')[0];
     const visit = state.visits.find((row) => row.id === id);
@@ -131,7 +138,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 {day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
               </button>
               {eventsOnDay(events, day).map((event) => (
-                <EventRow key={event.id} event={event} providerName={names(event.providerId)} onEdit={() => openExisting(event)} />
+                <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
               ))}
             </section>
           ))}
@@ -146,7 +153,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               <section key={dateKey(day)} className="stack">
                 <h2 style={{ margin: 0, fontSize: 22 }}>{day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
                 {dayEvents.map((event) => (
-                  <EventRow key={event.id} event={event} providerName={names(event.providerId)} onEdit={() => openExisting(event)} />
+                  <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
                 ))}
               </section>
             );
@@ -160,11 +167,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         </div>
         {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
         {eventsOnDay(events, selected).map((event) => (
-          <EventRow key={event.id} event={event} providerName={names(event.providerId)} onEdit={() => openExisting(event)} />
+          <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
         ))}
       </section>
       {editing ? (
         <AppointmentForm
+          key={editing.id ?? editing.date}
           id={editing.id}
           date={editing.date}
           providerId={providerId}
@@ -227,7 +235,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   );
 }
 
-function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; providerName: string; onEdit: () => void }) {
+function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEvent; providerName: string; canEdit: boolean; onEdit: () => void }) {
   const { state } = useStore();
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === event.id.split('::')[0]) : undefined;
   const download = () => {
@@ -253,7 +261,7 @@ function EventRow({ event, providerName, onEdit }: { event: CalendarEvent; provi
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
-        <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button>
+        {canEdit ? <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button> : null}
         <button type="button" className="btn btn-small btn-ghost" onClick={download}>Add to my calendar</button>
       </div>
     </article>

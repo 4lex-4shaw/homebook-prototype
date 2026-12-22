@@ -40,6 +40,7 @@ const ProviderFormPage = lazy(() => import('./pages/providerForm').then((mod) =>
 const SchedulePage = lazy(() => import('./pages/schedule').then((mod) => ({ default: mod.SchedulePage })));
 const VisitPage = lazy(() => import('./pages/visits').then((mod) => ({ default: mod.VisitPage })));
 const SettingsPage = lazy(() => import('./pages/settings').then((mod) => ({ default: mod.SettingsPage })));
+const VoicePage = lazy(() => import('./pages/voice').then((mod) => ({ default: mod.VoicePage })));
 
 const ReviewPage = lazy(() => import('./pages/review').then((mod) => ({ default: mod.ReviewPage })));
 const SpToday = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpToday })));
@@ -243,8 +244,8 @@ function AppRoutes() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/review" element={<ReviewGate />} />
-            <Route path="/voice" element={<Navigate to="/knowledge/new" replace />} />
-            <Route path="/voice/:spId" element={<Navigate to="/knowledge/new" replace />} />
+            <Route path="/voice" element={<VoicePage />} />
+            <Route path="/voice/:spId" element={<VoicePage />} />
             <Route path="/sp" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpToday /></SpGate></Suspense>} />
             <Route path="/sp/schedule" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpSchedule /></SpGate></Suspense>} />
             <Route path="/sp/homes" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpClients /></SpGate></Suspense>} />

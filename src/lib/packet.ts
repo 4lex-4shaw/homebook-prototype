@@ -93,9 +93,16 @@ export function countPhotos(items: KbItem[]): number {
   return items.reduce((sum, item) => sum + item.images.length, 0);
 }
 
-export function countHomePhotos(state: { items: KbItem[]; rooms?: { photo: string }[]; emergency?: { photo?: string }[] }): number {
+export function countHomePhotos(state: { items: KbItem[]; rooms?: { photo: string; photos?: { src: string }[] }[]; emergency?: { photo?: string }[] }): number {
   const notePhotos = countPhotos(state.items);
-  const roomPhotos = (state.rooms ?? []).filter((room) => room.photo).length;
+  const roomPhotos = (state.rooms ?? []).reduce((sum, room) => {
+    const seen = new Set<string>();
+    if (room.photo) seen.add(room.photo);
+    for (const photo of room.photos ?? []) {
+      if (photo.src) seen.add(photo.src);
+    }
+    return sum + seen.size;
+  }, 0);
   const emergencyPhotos = (state.emergency ?? []).filter((row) => row.photo).length;
   return notePhotos + roomPhotos + emergencyPhotos;
 }

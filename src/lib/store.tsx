@@ -111,7 +111,7 @@ export interface StoreApi {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   addVoiceFeedback: (note: VoiceFeedback) => void;
-  suggestKbNote: (input: { title: string; body: string; category: CategoryId; topic: string }) => { ok: true; id: string } | { ok: false; reason: string };
+  suggestKbNote: (input: { title: string; body: string; category: CategoryId; topic: string; clientId?: string }) => { ok: true; id: string } | { ok: false; reason: string };
   reviseKbNote: (id: string, input: { title: string; body: string; category: CategoryId; topic: string }) => { ok: true } | { ok: false; reason: string };
   decideKbNote: (
     id: string,
@@ -183,6 +183,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       rooms: (state.rooms ?? []).map((room) => ({
         ...room,
         photo: persistableSrc(room.photo) || (isDurablePhotoSrc(room.photo) ? room.photo : ''),
+        photos: room.photos?.map((photo) => ({
+          ...photo,
+          src: persistableSrc(photo.src) || (isDurablePhotoSrc(photo.src) ? photo.src : ''),
+        })),
       })),
     };
     if (tryStoreJson(localStorage, key, durable)) {
@@ -214,6 +218,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         rooms: (next.rooms ?? []).map((room) => ({
           ...room,
           photo: persistableSrc(room.photo) || (isDurablePhotoSrc(room.photo) ? room.photo : ''),
+          photos: room.photos?.map((photo) => ({
+            ...photo,
+            src: persistableSrc(photo.src) || (isDurablePhotoSrc(photo.src) ? photo.src : ''),
+          })),
         })),
       };
       if (!tryStoreJson(localStorage, key, durable)) return false;
@@ -839,7 +847,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           id,
           eventId: uid('kbe'),
           spId: ref.current.activeSpId,
-          clientId: ALEX_ID,
+          clientId: input.clientId || clientId(),
           now: new Date(),
         });
         if (!built.ok) return built;

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { providerById } from '../data/load';
+import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { formatDayTime } from '../lib/time';
@@ -15,6 +16,8 @@ export function contributedByLine(item: KbItem): string | null {
 
 export function SuggestKbNote({ clientId }: { clientId: string }) {
   const { state, suggestKbNote, reviseKbNote } = useStore();
+  const { demo, name } = useHousehold();
+  const ownerLabel = demo ? 'Alex' : (name.trim() || 'the homeowner');
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -60,18 +63,18 @@ export function SuggestKbNote({ clientId }: { clientId: string }) {
     <section className="stack">
       <h2 style={{ margin: 0 }}>Suggest a knowledge-base note</h2>
       <p className="muted" style={{ margin: 0 }}>
-        Alex reviews this before it is published. It does not appear in the household file until then.
+        {ownerLabel} reviews this before it is published. It does not appear in the household file until then.
       </p>
       <form
         className="card stack"
         onSubmit={(event) => {
           event.preventDefault();
-          const result = suggestKbNote({ title, body, category, topic });
+          const result = suggestKbNote({ title, body, category, topic, clientId });
           if (!result.ok) {
             toast(result.reason);
             return;
           }
-          toast('Sent to Alex for review');
+          toast(`Sent to ${ownerLabel} for review`);
           setTitle('');
           setBody('');
           setTopic('');
@@ -102,12 +105,12 @@ export function SuggestKbNote({ clientId }: { clientId: string }) {
             {dictating ? 'Listening…' : 'Dictate'}
           </button>
         ) : null}
-        <button className="btn" type="submit">Send to Alex</button>
+        <button className="btn" type="submit">Send to {ownerLabel}</button>
       </form>
       {mine.map((proposal) => (
         <ProposalCard key={proposal.id} proposal={proposal} mode="provider" onRevise={(input) => {
           const result = reviseKbNote(proposal.id, input);
-          toast(result.ok ? 'Update sent to Alex' : result.reason);
+          toast(result.ok ? `Update sent to ${ownerLabel}` : result.reason);
           return result.ok;
         }} />
       ))}

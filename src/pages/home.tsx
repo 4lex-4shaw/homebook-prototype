@@ -323,7 +323,7 @@ function DemoHome() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Try the demo</h2>
         <div className="stack">
-          <Link to="/knowledge/new#voice">Leave Maria a voice note.</Link>
+          <Link to="/voice/sp-maria">Leave Maria a voice note.</Link>
           <Link to="/knowledge/kb-laundry">See why Jordan never gets the laundry note.</Link>
           <Link to="/knowledge/kb-quiet">Quiet hours go to everyone.</Link>
           <Link to="/messages/thread-jordan?message=msg-jordan-4">File the note in Jordan’s thread.</Link>

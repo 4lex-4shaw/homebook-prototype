@@ -230,6 +230,21 @@ export function Onboarding() {
             {step === 'code' && contactKind(contact) === 'email' && !showCode ? null : (
               <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send code')} />
             )}
+            {step === 'code' ? (
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => {
+                  setStep('welcome');
+                  setCode('');
+                  setShowCode(false);
+                  setNotice('');
+                  setError('');
+                }}
+              >
+                Use a different email or phone
+              </button>
+            ) : null}
             <div className="cluster">
               <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void signInWithProvider('apple').catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Apple sign-in did not start.'))}>
                 Apple
@@ -273,7 +288,10 @@ export function Onboarding() {
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
-                  void openAccountHome(home).then(() => navigate(home.role === 'provider' ? '/sp' : '/'));
+                  setError('');
+                  void openAccountHome(home)
+                    .then(() => navigate(home.role === 'provider' ? '/sp' : '/'))
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not open that home.'));
                 }}
               >
                 {home.name}

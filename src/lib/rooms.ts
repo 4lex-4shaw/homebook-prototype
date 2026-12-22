@@ -8,12 +8,19 @@ export interface RoomClip {
   caption: string;
 }
 
+export interface RoomPhoto {
+  id: string;
+  src: string;
+  caption?: string;
+}
+
 export interface RoomGuide {
   id: string;
   label: string;
   category: CategoryId;
   photo: string;
   photoCaption?: string;
+  photos?: RoomPhoto[];
   blurb: string;
   hotspots: PhotoHotspot[];
   clip?: RoomClip;

@@ -6,7 +6,7 @@ import { photoSaveFeedback, publishLocalSrc } from '../lib/photoUpload';
 import { useToast } from './ui';
 import { PhotoImg } from './PhotoImg';
 import { writeMediaFile } from '../lib/native/filesystem';
-import { statusLabel, visibleReimbursements } from '../lib/pay';
+import { reimbursementProblem, statusLabel, visibleReimbursements } from '../lib/pay';
 import { useStore } from '../lib/store';
 import { uid } from '../lib/time';
 import { money } from '../lib/time';
@@ -16,10 +16,11 @@ import { providerById } from '../data/load';
 export function ReimbursePanel() {
   const { state, submitReimbursement, reviewReimbursement } = useStore();
   const toast = useToast();
-  const [amount, setAmount] = useState('12.40');
+  const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const rows = visibleReimbursements(state);
   const helper = state.persona === 'provider';
+  if (!helper && rows.length === 0) return null;
 
   return (
     <section className="card stack" data-testid="reimburse-panel">
@@ -29,13 +30,26 @@ export function ReimbursePanel() {
           className="stack"
           onSubmit={(event) => {
             event.preventDefault();
-            submitReimbursement({ amount: Number(amount), note: note || 'Household receipt' });
+            const parsedAmount = Number(amount);
+            const cleanNote = note.trim();
+            const problem = reimbursementProblem(parsedAmount, cleanNote);
+            if (problem) {
+              toast(problem);
+              return;
+            }
+            const created = submitReimbursement({ amount: parsedAmount, note: cleanNote });
+            if (!created) {
+              toast('Could not submit that receipt.');
+              return;
+            }
+            toast('Receipt sent.');
+            setAmount('');
             setNote('');
           }}
         >
           <label className="field">
             <span className="field-label">Amount</span>
-            <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+            <input inputMode="decimal" value={amount} placeholder="12.40" onChange={(event) => setAmount(event.target.value)} />
           </label>
           <label className="field">
             <span className="field-label">Note</span>
@@ -47,6 +61,13 @@ export function ReimbursePanel() {
               className="btn btn-ghost"
               type="button"
               onClick={() => {
+                const parsedAmount = Number(amount);
+                const cleanNote = note.trim();
+                const problem = reimbursementProblem(parsedAmount, cleanNote);
+                if (problem) {
+                  toast(problem);
+                  return;
+                }
                 void (async () => {
                   const photo = await capturePhoto().catch(() => null);
                   if (!photo) return;
@@ -54,7 +75,8 @@ export function ReimbursePanel() {
                   let jpeg: Blob;
                   try {
                     jpeg = await fileToJpegBlob(photo.blob);
-                  } catch {
+                  } catch (error) {
+                    toast(error instanceof Error ? error.message : 'That photo could not be read.');
                     return;
                   }
                   await writeMediaFile(mediaId, jpeg, jpeg.type || 'image/jpeg');
@@ -66,8 +88,9 @@ export function ReimbursePanel() {
                     toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
                     return;
                   }
-                  submitReimbursement({ amount: Number(amount), note: note || 'Household receipt', receiptSrc, mediaId });
+                  submitReimbursement({ amount: parsedAmount, note: cleanNote, receiptSrc, mediaId });
                   toast(photoSaveFeedback(receiptSrc));
+                  setAmount('');
                   setNote('');
                 })();
               }}
@@ -99,6 +122,8 @@ export function ReimbursePanel() {
                   handles={{ venmo: provider?.venmo ?? '', zelle: provider?.zelle ?? '', appleCash: provider?.appleCash || provider?.phone || '' }}
                   amount={row.amount}
                   memo={`Homebook receipt · ${row.note}`}
+                  spId={row.spId}
+                  reimbursementId={row.id}
                 />
                 <button type="button" className="btn btn-soft" onClick={() => reviewReimbursement(row.id, 'paid')}>Mark paid</button>
               </>

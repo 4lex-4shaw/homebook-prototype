@@ -37,11 +37,25 @@ export interface DeliveryUpdate {
 const EMPTY_GATE: ThreadGate = { code: 'sign_in', email: '', emailError: '', emailSent: false, member: false };
 
 export function mergeRemoteMessages(local: Message[], remote: Message[]): Message[] {
+  const localById = new Map(local.map((message) => [message.id, message]));
   const remoteIds = new Set(remote.map((message) => message.id));
   const unsent = local
     .filter((message) => !remoteIds.has(message.id))
     .map((message) => ({ ...message, pending: true }));
-  const delivered = remote.map((message) => ({ ...message, pending: false, sendError: undefined }));
+  const delivered = remote.map((message) => {
+    const existing = localById.get(message.id);
+    const merged: Message = { ...message, pending: false, sendError: undefined };
+    if (existing) {
+      if (!merged.kind && existing.kind) merged.kind = existing.kind;
+      if (!merged.media && existing.media) merged.media = existing.media;
+      if (!merged.card && existing.card) merged.card = existing.card;
+      if (!merged.reactions?.length && existing.reactions?.length) merged.reactions = existing.reactions;
+      if (!merged.savedAsKbItemId && existing.savedAsKbItemId) merged.savedAsKbItemId = existing.savedAsKbItemId;
+      if (!merged.proposal && existing.proposal) merged.proposal = existing.proposal;
+      if (!merged.seenAt && existing.seenAt) merged.seenAt = existing.seenAt;
+    }
+    return merged;
+  });
   return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
 }
 

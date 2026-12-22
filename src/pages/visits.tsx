@@ -10,6 +10,7 @@ import { ALEX_ID, alex, clientById, providerById } from '../data/load';
 import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
+import { threadIdFor } from '../lib/inbox';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
@@ -184,7 +185,11 @@ export function VisitPage() {
         <div>
           {client.address}, {client.neighborhood}
         </div>
-        {!demo && phone ? <a className="btn btn-ghost" href={telHref(phone)}>Call {phone}</a> : null}
+        {!demo && (state.persona === 'customer' ? provider.phone : phone) ? (
+          <a className="btn btn-ghost" href={telHref(state.persona === 'customer' ? provider.phone! : phone)}>
+            Call {state.persona === 'customer' ? provider.phone : phone}
+          </a>
+        ) : null}
         <div className="cluster">
           <a className={visit.status === 'awaiting' ? 'btn btn-ghost' : 'btn'} href={calendar} target="_blank" rel="noreferrer">
             Add to Google Calendar
@@ -208,7 +213,7 @@ export function VisitPage() {
                 Mark completed
               </button>
             ) : null}
-            {state.persona === 'customer' && (!demo || visit.clientId === ALEX_ID) ? (
+            {visit.status === 'scheduled' && state.persona === 'customer' && (!demo || visit.clientId === ALEX_ID) ? (
               proposalMessage ? (
                 <Link className="btn btn-ghost" to={`/messages/${proposalMessage.threadId}?message=${proposalMessage.id}`}>
                   Reschedule in progress
@@ -278,12 +283,13 @@ export function VisitPage() {
             onSubmit={(event) => {
               event.preventDefault();
               const messageId = requestReschedule(visit.id, note);
-              if (!messageId || !thread) {
+              if (!messageId) {
                 toast('That visit can’t be moved.');
                 return;
               }
+              const targetThreadId = thread?.id ?? threadIdFor(visit.spId);
               toast('Reschedule requested');
-              navigate(`/messages/${thread.id}?message=${messageId}`);
+              navigate(`/messages/${targetThreadId}?message=${messageId}`);
             }}
           >
             <Field label="Note">

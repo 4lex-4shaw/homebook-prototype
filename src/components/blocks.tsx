@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ALEX_ID, clients, providerById } from '../data/load';
+import { ALEX_ID, clientById, clients, providerById } from '../data/load';
+import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
@@ -264,7 +265,7 @@ export function PhotoEditor({
           onChange(images);
         } else {
           const nextItems = store.state.items.map((row) => (
-            row.id === item.id ? { ...row, images } : row
+            row.id === item.id ? { ...row, images, updatedAt: new Date().toISOString() } : row
           ));
           await pushSharedHomeNow({ ...store.state, items: nextItems });
           const added = store.addImage(item.id, image);
@@ -379,9 +380,12 @@ export function PhotoEditor({
 
 export function PaymentBox({ visit }: { visit: Visit }) {
   const { state, requestPayment, setPaymentStatus } = useStore();
+  const { demo, name, address, phone } = useHousehold();
   const toast = useToast();
   const provider = providerById(visit.spId);
-  const client = clients.find((row) => row.id === visit.clientId);
+  const client = clientById(visit.clientId) ?? (!demo && visit.clientId
+    ? householdClient({ id: visit.clientId, name, address, phone })
+    : undefined);
   if (!provider || !client) return null;
   const note = `Homebook · ${provider.service} · ${formatRange(visit.start, visit.end)}`;
   const happened = +new Date(visit.start) <= Date.now();
@@ -605,7 +609,7 @@ export function ProposalCard({ message }: { message: Message }) {
                 start: chosen.start,
                 end: chosen.end,
                 details: 'Booked in Homebook.',
-                location: `${clients[0].address}, ${clients[0].cityLine}`,
+                location: demo ? `${clients[0].address}, ${clients[0].cityLine}` : address,
               })}
               target="_blank"
               rel="noreferrer"
@@ -885,6 +889,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                         handles={{ venmo: provider.venmo, zelle: provider.zelle, appleCash: provider.appleCash || provider.phone }}
                         amount={message.card.amount}
                         memo={message.card.title}
+                        spId={provider.id}
                       />
                     ) : null}
                   </div>
@@ -919,7 +924,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   <Link to={`/knowledge/${saved.id}`} className="chip">
                     House · {saved.title}
                   </Link>
-                ) : (
+                ) : state.persona === 'customer' ? (
                   <button
                     type="button"
                     className="btn btn-small btn-ghost"
@@ -931,7 +936,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   >
                     Save as House Rule
                   </button>
-                )}
+                ) : null}
               </div>
               <ProposalCard message={message} />
               {message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
@@ -1007,7 +1012,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 if (!file) return;
                 void jpegFileFromBlob(file).then((jpeg) => {
                   setMarkupSrc(URL.createObjectURL(jpeg));
-                }).catch(() => undefined);
+                }).catch((error) => {
+                  toast(error instanceof Error ? error.message : 'That photo could not be read.');
+                });
               }}
             />
           </label>

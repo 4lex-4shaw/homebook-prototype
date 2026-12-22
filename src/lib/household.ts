@@ -425,12 +425,20 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
   });
   const mergedItems = mergeKind(local.items, rows, 'note', stitchNote);
   const split = splitHomeRepoItems(mergedItems as Array<KbItem & { recordType?: string }>);
+  const deletedRoomIds = new Map<string, number>();
+  const deletedEmergencyIds = new Map<string, number>();
+  for (const row of rows) {
+    if (row.kind !== 'note' || !row.deleted_at) continue;
+    const at = timeOf(row.deleted_at);
+    if (row.id.startsWith('room-')) deletedRoomIds.set(row.id.slice('room-'.length), at);
+    deletedEmergencyIds.set(row.id, at);
+  }
   return {
     ...local,
     providers: mergeKind(local.providers, rows, 'provider', (_prev, incoming) => incoming),
     items: split.items,
-    rooms: mergeRepoRows(local.rooms ?? [], split.rooms),
-    emergency: mergeRepoRows(local.emergency ?? [], split.emergency),
+    rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
+    emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     visits: mergeKind(local.visits, rows, 'visit', (_prev, incoming) => incoming),
     appointments: mergeKind(local.appointments, rows, 'appointment', (_prev, incoming) => incoming),
   };
