@@ -139,6 +139,7 @@ export function VisitPage() {
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
   const visit = state.visits.find((row) => row.id === id);
+  const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt);
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -184,14 +185,14 @@ export function VisitPage() {
   const map = googleMapsDirUrl([client]);
 
   return (
-    <div className="stack-lg">
+    <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
       <ScreenHeader
-        title={state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? 'Chelsea Apt 4B · Live' : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
-        sub={state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
+        title={liveNow ? 'Chelsea Apt 4B · Live' : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        sub={liveNow ? `${provider.name} · Cleaner` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
-        right={<span className={`hb-pill${visit.checkedInAt && !visit.checkedOutAt ? '' : ' hb-pill-warn'}`} style={visit.checkedInAt && !visit.checkedOutAt ? { background: '#165B33', color: '#fff' } : undefined}>{visit.status === 'awaiting' ? 'Confirm' : visit.checkedInAt && !visit.checkedOutAt ? 'LIVE' : 'LIVE'}</span>}
+        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : 'LIVE'}</span>}
       />
-      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
+      {liveNow ? null : (
       <div className="hb-card-forest person">
         <PhotoAvatar name={provider.name} />
         <div>
@@ -200,7 +201,7 @@ export function VisitPage() {
         </div>
       </div>
       )}
-      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
+      {liveNow ? null : (
       <div className="card stack">
         <div>
           {client.address}, {client.neighborhood}
@@ -256,8 +257,8 @@ export function VisitPage() {
       )}
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
       {visit.status !== 'cancelled' && visit.status !== 'awaiting' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
-      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : <PaymentBox visit={visit} />}
-      {state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? null : (
+      {liveNow ? null : <PaymentBox visit={visit} />}
+      {liveNow ? null : (
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>
         {visit.status === 'cancelled' ? <p className="muted">Cancelled visits don’t take feedback.</p> : <FeedbackEditor visit={visit} />}
@@ -278,7 +279,7 @@ export function VisitPage() {
           )}
         </section>
       ) : null}
-      {state.persona === 'provider' && !(visit.checkedInAt && !visit.checkedOutAt) ? (
+      {state.persona === 'provider' && !liveNow ? (
         <section className="stack">
           <h2 style={{ margin: 0 }}>What to know before you arrive</h2>
           {packet ? (
