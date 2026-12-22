@@ -127,7 +127,7 @@ describe('co-owner and helper permission boundaries', () => {
   it('gives co-owners household control and keeps helpers scoped', () => {
     expect(householdRole({ role: 'co_owner' })).toBe('co_owner');
     expect(canManageHousehold('co_owner')).toBe(true);
-    expect(canTransferOrDelete('co_owner')).toBe(false);
+    expect(canTransferOrDelete('co_owner')).toBe(true);
     expect(canTransferOrDelete('owner')).toBe(true);
     expect(helperScope('helper')).toBe('own-visits');
     expect(coOwnerSeesPrivateNotes('co_owner')).toBe(true);

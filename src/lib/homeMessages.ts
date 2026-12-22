@@ -1,6 +1,7 @@
 import { readMeta, readMode, writeMeta } from './householdCache';
+import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
-import { homeCreate, homePush } from './householdRemote';
+import { homeCreate, homePush, memberPush } from './householdRemote';
 import { supabase } from './supabaseClient';
 import type { Message, Provider } from './types';
 
@@ -297,22 +298,29 @@ async function callInvite(input: { homeId: string; email: string; spId: string; 
 
 export async function ensureProviderOnServer(provider: Provider): Promise<string> {
   const meta = readMeta();
-  if (!meta || meta.role === 'provider' || !meta.key) return 'Only the home owner can send an invite.';
+  if (!meta || !isHomeAdminMeta(meta)) return 'Only the home owner can send an invite.';
   let homeId = meta.homeId;
   try {
-    if (!homeId) {
-      const created = await homeCreate(meta.key, meta.name, meta.address);
-      homeId = created.id;
-      writeMeta({ ...meta, homeId });
-    }
     const now = provider.updatedAt || new Date().toISOString();
-    await homePush(meta.key, [{
-      kind: 'provider',
+    const record = {
+      kind: 'provider' as const,
       id: provider.id,
       payload: { ...provider, id: provider.id, updatedAt: now },
       updated_at: now,
       deleted_at: null,
-    }], null);
+    };
+    if (meta.key) {
+      if (!homeId) {
+        const created = await homeCreate(meta.key, meta.name, meta.address);
+        homeId = created.id;
+        writeMeta({ ...meta, homeId });
+      }
+      await homePush(meta.key, [record], null);
+    } else if (homeId) {
+      await memberPush(homeId, [record], null);
+    } else {
+      return 'The home backup has not finished.';
+    }
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
   }
@@ -434,8 +442,14 @@ export async function deliverUnsent(input: {
 }
 
 export async function revokeProviderAccess(spId: string): Promise<string | null> {
-  const key = readMeta()?.key;
-  if (!key) return null;
-  const { error } = await supabase.rpc('remove_provider', { p_key: key, p_sp_id: spId });
-  return error ? friendlyHomeError(error.message) : null;
+  const meta = readMeta();
+  if (meta?.key) {
+    const { error } = await supabase.rpc('remove_provider', { p_key: meta.key, p_sp_id: spId });
+    return error ? friendlyHomeError(error.message) : null;
+  }
+  if (meta?.homeId && isHomeAdminMeta(meta)) {
+    const { error } = await supabase.rpc('remove_provider_by_home', { p_home_id: meta.homeId, p_sp_id: spId });
+    return error ? friendlyHomeError(error.message) : null;
+  }
+  return null;
 }

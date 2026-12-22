@@ -35,7 +35,13 @@ export function canManageHousehold(role: HouseholdRole): boolean {
 }
 
 export function canTransferOrDelete(role: HouseholdRole): boolean {
-  return role === 'owner';
+  return role === 'owner' || role === 'co_owner';
+}
+
+export function isHomeAdminMeta(meta: { key?: string; homeId?: string | null; role?: string; coOwner?: boolean } | null | undefined): boolean {
+  if (!meta || meta.role === 'provider') return false;
+  if (meta.key) return true;
+  return Boolean(meta.homeId && (meta.role === 'co_owner' || meta.coOwner));
 }
 
 export function helperScope(role: HouseholdRole): 'own-visits' | 'household' {

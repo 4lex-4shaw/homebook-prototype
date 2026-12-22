@@ -5,17 +5,19 @@ import type { State } from './types';
 import {
   clearHomeCache,
   loadHomeState,
+  metaCanOpen,
   readMeta,
   readMode,
   writeMeta,
   writeMode,
   type HouseholdMode,
 } from './householdCache';
+import { isHomeAdminMeta } from './coOwner';
 import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
 import { rememberHomeNotice } from './homeNotice';
-import { homeDelete, homePull, memberPull, providerPull } from './householdRemote';
+import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
@@ -97,7 +99,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     const problem = phoneProblem(phone);
     if (problem) return problem;
     const meta = readMeta();
-    if (!meta?.key) return 'Open the home on this phone first.';
+    if (!meta || !isHomeAdminMeta(meta)) return 'Open the home on this phone first.';
     writeMeta({ ...meta, phone, profileUpdatedAt: new Date().toISOString() });
     setProfileState((current) => ({ ...current, phone }));
     setPhoneKnown(true);
@@ -145,7 +147,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const leaveDemo = useCallback(() => {
     const meta = readMeta();
-    const nextMode = meta?.key ? 'home' : 'choose';
+    const nextMode = meta && metaCanOpen(meta) ? 'home' : 'choose';
     setProfileState({ name: meta?.name ?? '', address: meta?.address ?? '', phone: meta?.phone ?? '' });
     setPhoneKnown(customerPhoneKnownOnLoad({
       phone: meta?.phone ?? '',
@@ -269,6 +271,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
   const deleteHome = useCallback(async () => {
     const meta = readMeta();
     if (meta?.key) await homeDelete(meta.key);
+    else if (meta?.homeId && isHomeAdminMeta(meta)) await homeDeleteById(meta.homeId);
     clearHomeCache();
     setProfileState({ name: '', address: '', phone: '' });
     setPhoneKnown(true);

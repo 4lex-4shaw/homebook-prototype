@@ -16,6 +16,8 @@ export interface MagicInvite {
   createdAt: string;
   expiresAt: string;
   acceptedAt?: string;
+  spId?: string;
+  homeId?: string;
 }
 
 export function randomToken(bytes = 18): string {
@@ -48,6 +50,8 @@ export function makeMagicInvite(input: {
   token?: string;
   createdAt?: string;
   expiresAt?: string;
+  spId?: string;
+  homeId?: string;
 }): MagicInvite {
   const now = input.now ?? Date.now();
   const language = isHelperLanguage(input.language) ? input.language : 'en';
@@ -63,6 +67,8 @@ export function makeMagicInvite(input: {
     contact: input.contact.trim(),
     createdAt,
     expiresAt,
+    ...(input.spId ? { spId: input.spId } : {}),
+    ...(input.homeId ? { homeId: input.homeId } : {}),
   };
 }
 

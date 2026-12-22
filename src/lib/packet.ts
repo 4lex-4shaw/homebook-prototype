@@ -6,6 +6,14 @@ export function itemText(item: KbItem): string {
 }
 
 export function effective(item: KbItem): Classification & { mode: 'auto' | 'override' } {
+  if (item.providerIds && item.providerIds.length === 0) {
+    return {
+      audience: [],
+      why: 'Only you can see this note.',
+      signals: ['Override · only you'],
+      mode: 'override',
+    };
+  }
   const auto = classify(item.category, itemText(item));
   if (item.audienceMode === 'override') {
     const audience: Audience[] = item.audience.includes('all') || item.audience.length === 0 ? ['all'] : item.audience;
@@ -20,6 +28,7 @@ export function effective(item: KbItem): Classification & { mode: 'auto' | 'over
 }
 
 export function isRelevant(item: KbItem, kind: SpKind): boolean {
+  if (item.providerIds && item.providerIds.length === 0) return false;
   const audience = effective(item).audience;
   return audience.includes('all') || audience.includes(kind);
 }

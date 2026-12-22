@@ -88,6 +88,7 @@ export interface ProviderDraft {
   serviceArea: string;
   preferredContact: PreferredContact;
   notes: string;
+  language?: string;
 }
 
 export function isListedProvider(provider: { removedAt?: string }): boolean {
@@ -163,6 +164,7 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       serviceArea: draft.serviceArea.trim(),
       preferredContact: draft.preferredContact,
       notes: draft.notes.trim(),
+      ...(draft.language ? { language: draft.language } : {}),
     }),
   };
 }

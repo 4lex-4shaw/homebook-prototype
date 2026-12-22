@@ -29,8 +29,9 @@ export function JoinRequestsPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [confirmMember, setConfirmMember] = useState('');
-  const homeId = readMeta()?.homeId ?? '';
-  const owner = readMeta()?.role !== 'provider' && readMeta()?.isOwner !== false && Boolean(homeId);
+  const meta = readMeta();
+  const homeId = meta?.homeId ?? '';
+  const owner = meta?.role !== 'provider' && (meta?.isOwner !== false || meta?.role === 'co_owner' || meta?.coOwner === true) && Boolean(homeId);
 
   const load = () => {
     setError('');

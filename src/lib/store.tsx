@@ -261,8 +261,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       saveItem: (item) => {
         return update((current) => {
-          const audience =
-            item.audienceMode === 'auto' ? classify(item.category, itemText(item)).audience : normalizeAudience(item.audience);
+          const isPrivate = Boolean(item.providerIds && item.providerIds.length === 0);
+          const audience = isPrivate
+            ? []
+            : item.audienceMode === 'auto'
+              ? classify(item.category, itemText(item)).audience
+              : normalizeAudience(item.audience);
           const nextItem = noteReadyToSave({ ...item, audience });
           const exists = current.items.some((row) => row.id === item.id);
           return {
@@ -929,6 +933,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               preferredContact: built.provider.preferredContact,
               notes: built.provider.notes,
               bio: built.provider.notes || existing.bio,
+              language: built.provider.language ?? existing.language,
               active: true,
               removedAt: undefined,
             }
