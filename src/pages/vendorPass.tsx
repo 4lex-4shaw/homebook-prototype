@@ -7,12 +7,13 @@ import { PhotoImg } from '../components/PhotoImg';
 import { PageHeader, useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
 import { inviteContactProblem, type InviteChannel } from '../lib/inviteContact';
-import { createLiveVendorPass, openLiveVendorPass, revokeLiveVendorPass } from '../lib/inviteRemote';
+import { createLiveVendorPass, listLiveVendorPasses, openLiveVendorPass, revokeLiveVendorPass } from '../lib/inviteRemote';
 import { randomToken } from '../lib/magicInvite';
 import { useStore } from '../lib/store';
 import {
   findVendorPass,
   makeVendorPass,
+  mergeListedVendorPasses,
   passUrl,
   passWindowProblem,
   publicPassView,
@@ -25,8 +26,8 @@ import {
 export function VendorPassPublicPage() {
   const { token = '' } = useParams();
   const local = findVendorPass(token);
-  const [pass, setPass] = useState<VendorPass | null>(local);
-  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !local);
+  const [pass, setPass] = useState<VendorPass | null>(token.startsWith('demo-') ? local : null);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-'));
 
   useEffect(() => {
     if (!token || token.startsWith('demo-')) {
@@ -38,7 +39,7 @@ export function VendorPassPublicPage() {
     setLoading(!findVendorPass(token));
     void openLiveVendorPass(token)
       .then((remote) => {
-        if (!stop) setPass(remote ?? findVendorPass(token));
+        if (!stop) setPass(remote);
       })
       .catch(() => {
         if (!stop) setPass(findVendorPass(token));
@@ -125,6 +126,19 @@ export function VendorPassManager() {
   const [busy, setBusy] = useState(false);
   const [share, setShare] = useState<{ pass: VendorPass; contact: string } | null>(null);
   const entryNotes = useMemo(() => state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi'), [state.items]);
+
+  useEffect(() => {
+    if (demo) return;
+    let stop = false;
+    void listLiveVendorPasses()
+      .then((listed) => {
+        if (!stop) setPasses(mergeListedVendorPasses(listed));
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [demo]);
 
   return (
     <section className="card stack" data-testid="vendor-pass-manager">
@@ -257,18 +271,30 @@ export function VendorPassManager() {
               <div className="muted">{view.status === 'active' ? 'Open now' : 'Ended'}</div>
             </div>
             <div className="cluster">
-              <Link className="btn btn-small btn-ghost" to={`/pass/${pass.token}`}>Open</Link>
+              {pass.token ? <Link className="btn btn-small btn-ghost" to={`/pass/${pass.token}`}>Open</Link> : null}
               {!pass.revokedAt ? (
                 <button
                   type="button"
                   className="btn btn-small btn-danger"
                   onClick={() => {
-                    revokeVendorPass(pass.token);
-                    if (!demo && pass.id) {
-                      void revokeLiveVendorPass(pass.id).catch(() => undefined);
+                    if (demo) {
+                      revokeVendorPass(pass.token);
+                      setPasses(readVendorPasses());
+                      toast('Pass turned off');
+                      return;
                     }
-                    setPasses(readVendorPasses());
-                    toast('Pass turned off');
+                    void revokeLiveVendorPass({ id: pass.id, token: pass.token })
+                      .then(() => {
+                        if (pass.token) revokeVendorPass(pass.token);
+                        else if (pass.id) {
+                          saveVendorPass({ ...pass, revokedAt: new Date().toISOString() });
+                        }
+                        setPasses(readVendorPasses());
+                        toast('Pass turned off');
+                      })
+                      .catch((caught: unknown) => {
+                        toast(caught instanceof Error ? caught.message : 'The pass could not be turned off.');
+                      });
                   }}
                 >
                   Revoke

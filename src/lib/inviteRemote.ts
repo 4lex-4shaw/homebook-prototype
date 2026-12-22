@@ -3,7 +3,7 @@ import { isHelperLanguage } from './languages';
 import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
 import { readMeta } from './householdCache';
 import { supabase } from './supabaseClient';
-import { makeVendorPass, saveVendorPass, type VendorPass, type VendorPassNote } from './vendorPass';
+import { makeVendorPass, readVendorPasses, saveVendorPass, type VendorPass, type VendorPassNote } from './vendorPass';
 
 export interface LiveInviteResult {
   invite: MagicInvite;
@@ -117,6 +117,7 @@ export async function lookupMagicInvite(token: string): Promise<MagicInvite | nu
     const invite = inviteFromRemote(token, row);
     if (invite) return saveMagicInvite(invite);
     if (text(row.status) === 'expired') return null;
+    return null;
   }
   const peeked = await supabase.rpc('peek_magic_invite', { p_token: token });
   const peek = asRecord(peeked.data);
@@ -170,31 +171,84 @@ export async function openLiveVendorPass(token: string): Promise<VendorPass | nu
   if (!token) return null;
   const opened = await supabase.rpc('open_vendor_pass', { p_token: token });
   const row = asRecord(opened.data);
-  if (opened.error || !row || text(row.status) !== 'active') return null;
+  if (opened.error || !row) return null;
+  if (text(row.status) !== 'active') {
+    const existing = readVendorPasses().find((pass) => pass.token === token);
+    if (existing) {
+      saveVendorPass({ ...existing, revokedAt: existing.revokedAt || new Date().toISOString() });
+    }
+    return null;
+  }
+  const existing = readVendorPasses().find((pass) => pass.token === token);
   const entryNotes = Array.isArray(row.entry_notes) ? row.entry_notes as VendorPassNote[] : [];
   const task = asRecord(row.task_note);
-  return saveVendorPass(makeVendorPass({
-    token,
-    homeName: text(row.home_name, 'Home'),
-    vendorName: text(row.vendor_name, 'Guest'),
-    purpose: text(row.purpose, 'Visit'),
-    startsAt: text(row.starts_at),
-    endsAt: text(row.ends_at),
-    entryNotes,
-    taskNote: task ? {
-      id: text(task.id, 'task'),
-      title: text(task.title),
-      body: text(task.body),
-      photo: text(task.photo) || undefined,
-    } : null,
-  }));
+  return saveVendorPass({
+    ...makeVendorPass({
+      token,
+      id: existing?.id,
+      homeName: text(row.home_name, 'Home'),
+      vendorName: text(row.vendor_name, 'Guest'),
+      purpose: text(row.purpose, 'Visit'),
+      startsAt: text(row.starts_at),
+      endsAt: text(row.ends_at),
+      entryNotes,
+      taskNote: task ? {
+        id: text(task.id, 'task'),
+        title: text(task.title),
+        body: text(task.body),
+        photo: text(task.photo) || undefined,
+      } : null,
+    }),
+    revokedAt: undefined,
+  });
 }
 
-export async function revokeLiveVendorPass(passId: string): Promise<void> {
-  if (!passId) return;
+export async function listLiveVendorPasses(): Promise<VendorPass[]> {
   const homeId = await signedInHomeId();
-  const revoked = await supabase.rpc('revoke_vendor_pass', { p_home_id: homeId, p_pass_id: passId });
-  if (revoked.error) throw new Error(revoked.error.message);
+  const listed = await supabase.rpc('list_vendor_passes', { p_home_id: homeId });
+  if (listed.error) throw new Error(listed.error.message);
+  const rows = Array.isArray(listed.data) ? listed.data : [];
+  return rows.flatMap((value) => {
+    const row = asRecord(value);
+    if (!row) return [];
+    const id = text(row.id);
+    if (!id) return [];
+    const entryNotes = Array.isArray(row.entry_notes) ? row.entry_notes as VendorPassNote[] : [];
+    const task = asRecord(row.task_note);
+    const pass = makeVendorPass({
+      token: '',
+      id,
+      homeName: 'Home',
+      vendorName: text(row.vendor_name, 'Guest'),
+      purpose: text(row.purpose, 'Visit'),
+      startsAt: text(row.starts_at),
+      endsAt: text(row.ends_at),
+      entryNotes,
+      taskNote: task ? {
+        id: text(task.id, 'task'),
+        title: text(task.title),
+        body: text(task.body),
+        photo: text(task.photo) || undefined,
+      } : null,
+    });
+    if (text(row.revoked_at)) pass.revokedAt = text(row.revoked_at);
+    return [pass];
+  });
+}
+
+export async function revokeLiveVendorPass(pass: { id?: string; token?: string }): Promise<void> {
+  const homeId = await signedInHomeId();
+  if (pass.id) {
+    const revoked = await supabase.rpc('revoke_vendor_pass', { p_home_id: homeId, p_pass_id: pass.id });
+    if (revoked.error) throw new Error(revoked.error.message);
+    return;
+  }
+  if (pass.token) {
+    const revoked = await supabase.rpc('revoke_vendor_pass_by_token', { p_home_id: homeId, p_token: pass.token });
+    if (revoked.error) throw new Error(revoked.error.message);
+    return;
+  }
+  throw new Error('The pass could not be turned off.');
 }
 
 export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {

@@ -86,9 +86,36 @@ export function writeVendorPasses(rows: VendorPass[], storage: Pick<Storage, 'se
 }
 
 export function saveVendorPass(pass: VendorPass, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): VendorPass {
-  const rows = readVendorPasses(storage).filter((row) => row.token !== pass.token);
-  writeVendorPasses([pass, ...rows], storage);
-  return pass;
+  const previous = readVendorPasses(storage).find((row) => row.token === pass.token || (pass.id && row.id === pass.id));
+  const merged: VendorPass = {
+    ...previous,
+    ...pass,
+    id: pass.id || previous?.id,
+    token: pass.token || previous?.token || '',
+    revokedAt: Object.prototype.hasOwnProperty.call(pass, 'revokedAt') ? pass.revokedAt : previous?.revokedAt,
+  };
+  const rows = readVendorPasses(storage).filter((row) => row.token !== merged.token && !(merged.id && row.id === merged.id));
+  writeVendorPasses([merged, ...rows], storage);
+  return merged;
+}
+
+export function mergeListedVendorPasses(listed: VendorPass[], storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): VendorPass[] {
+  const local = readVendorPasses(storage);
+  const byId = new Map(local.filter((row) => row.id).map((row) => [row.id as string, row]));
+  const merged = listed.map((row) => {
+    const existing = (row.id && byId.get(row.id)) || local.find((item) => item.token && item.token === row.token);
+    return {
+      ...existing,
+      ...row,
+      token: existing?.token || row.token,
+      id: row.id || existing?.id,
+      revokedAt: row.revokedAt || existing?.revokedAt,
+    };
+  });
+  const leftover = local.filter((row) => !merged.some((item) => (row.id && item.id === row.id) || (row.token && item.token === row.token)));
+  const next = [...merged, ...leftover];
+  writeVendorPasses(next, storage);
+  return next;
 }
 
 export function revokeVendorPass(token: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage, now = Date.now()): VendorPass | null {
