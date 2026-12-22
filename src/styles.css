@@ -1181,14 +1181,14 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .trade-chips .hb-pill { flex: none; white-space: nowrap; font-size: 12px; padding: 4px 8px; }
 .v3-tree-row .hb-pill { white-space: nowrap; }
 .kitchen-hero { position: relative; }
-.kitchen-hero .hotspot-frame img { height: 168px; object-fit: cover; background: #c4b394; }
+.kitchen-hero .hotspot-frame img { height: 148px; object-fit: cover; background: #143020; }
 .kitchen-hero-badges {
-  position: absolute; left: 18px; right: 18px; top: 128px;
+  position: absolute; left: 18px; right: 18px; top: 108px;
   display: flex; justify-content: space-between; gap: 8px; pointer-events: none;
 }
+.kitchen-hero .hotspot-callout { display: none; }
 .upcoming-visit { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .upcoming-visit .hb-pill { flex: none; }
-.kitchen-hero .hotspot-callout { margin-top: 8px; }
 .visibility-grid { gap: 8px; }
 .visibility-row {
   display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 4px; align-items: center; font-size: 13px;

@@ -156,8 +156,8 @@ export function HouseHome() {
                 alt={selected.label}
                 pins={demo && selected.id === 'kitchen'
                   ? [
-                      { id: 'pin-espresso', n: 1, x: 48, y: 42, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
-                      { id: 'pin-wand', n: 2, x: 78, y: 48, label: 'Washer', note: 'Delicate wool cycle. Leave the door ajar after a load.' },
+                      { id: 'pin-espresso', n: 1, x: 28, y: 32, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
+                      { id: 'pin-wand', n: 2, x: 68, y: 52, label: 'Steam wand', note: 'Purge, then wipe dry. Do not soak the cloth.' },
                     ]
                   : selected.hotspots}
               />
