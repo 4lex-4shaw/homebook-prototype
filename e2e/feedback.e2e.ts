@@ -12,103 +12,61 @@ async function saveShot(page: import('@playwright/test').Page, testInfo: import(
   await page.screenshot({ path: `${artifacts}/feedback-${testInfo.project.name}-${name}.png` });
 }
 
-async function feedbackLabelLines(page: import('@playwright/test').Page) {
-  return page.evaluate(() => {
-    const button = document.querySelector<HTMLElement>('[data-testid="app-feedback-button"]');
-    if (!button) return { lines: 0, overflow: true, text: '' };
-    const range = document.createRange();
-    range.selectNodeContents(button);
-    const tops = [...range.getClientRects()]
-      .filter((rect) => rect.width > 0 && rect.height > 0)
-      .map((rect) => rect.top)
-      .sort((a, b) => a - b);
-    let lines = 0;
-    let last = Number.NEGATIVE_INFINITY;
-    for (const top of tops) {
-      if (top - last > 4) {
-        lines += 1;
-        last = top;
-      }
-    }
-    return {
-      lines,
-      overflow: button.scrollWidth > button.clientWidth + 1,
-      text: button.textContent?.trim() ?? '',
-    };
-  });
+async function openPhoneFeedback(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click();
 }
 
 test('feedback button is reachable from welcome, home, and settings', async ({ page }, testInfo) => {
+  const phone = testInfo.project.name.includes('iphone');
   await page.goto('/homebook-prototype/');
-  const welcomeFeedback = page.getByTestId('app-feedback-button');
-  await expect(welcomeFeedback).toBeVisible();
-  await expect(welcomeFeedback).toHaveText('Feedback');
-  if (testInfo.project.name.includes('iphone')) {
-    const welcomeLabel = await feedbackLabelLines(page);
-    expect(welcomeLabel.lines, welcomeLabel.text).toBe(1);
-    expect(welcomeLabel.overflow).toBe(false);
+  if (phone) {
+    await expect(page.getByTestId('app-feedback-button')).toBeHidden();
+  } else {
+    const welcomeFeedback = page.getByTestId('app-feedback-button');
+    await expect(welcomeFeedback).toBeVisible();
+    await expect(welcomeFeedback).toHaveText('Feedback');
+    await welcomeFeedback.click();
+    await expect(page.getByTestId('feedback-page')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send Feedback to Team' })).toBeVisible();
+    await saveShot(page, testInfo, 'welcome-composer');
+    await page.getByRole('link', { name: 'Back' }).click();
+    await expect(page.getByTestId('feedback-page')).toHaveCount(0);
   }
   await saveShot(page, testInfo, 'welcome');
 
-  await welcomeFeedback.click();
-  await expect(page.getByTestId('feedback-page')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send Feedback to Team' })).toBeVisible();
-  await saveShot(page, testInfo, 'welcome-composer');
-  await page.getByRole('link', { name: 'Back' }).click();
-  await expect(page.getByTestId('feedback-page')).toHaveCount(0);
-
   await openDemo(page);
-  const homeFeedback = page.getByTestId('app-feedback-button');
-  await expect(homeFeedback).toBeVisible();
-  await expect(homeFeedback).toHaveText('Feedback');
-
-  if (testInfo.project.name.includes('iphone')) {
-    const homeLabel = await feedbackLabelLines(page);
-    expect(homeLabel.lines, homeLabel.text).toBe(1);
-    expect(homeLabel.overflow).toBe(false);
-    const tab = await homeFeedback.boundingBox();
-    const nav = await page.locator('.bottom-nav').boundingBox();
-    expect(tab).toBeTruthy();
-    expect(nav).toBeTruthy();
-    expect(tab!.y + tab!.height).toBeLessThanOrEqual(nav!.y - 6);
-    expect(tab!.x).toBeGreaterThanOrEqual(0);
-    expect(tab!.x + tab!.width).toBeLessThanOrEqual(390);
+  if (phone) {
+    await expect(page.getByTestId('app-feedback-button')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible();
+    await openPhoneFeedback(page);
   } else {
+    const homeFeedback = page.getByTestId('app-feedback-button');
+    await expect(homeFeedback).toBeVisible();
+    await expect(homeFeedback).toHaveText('Feedback');
     await expect(page.getByRole('button', { name: 'Feedback', exact: true }).first()).toBeVisible();
+    await homeFeedback.click();
   }
   await saveShot(page, testInfo, 'home');
 
-  await homeFeedback.click();
   const composer = page.getByTestId('feedback-page');
   await expect(composer).toBeVisible();
   await expect(composer.getByRole('button', { name: 'Send Feedback to Team' })).toBeVisible();
   await saveShot(page, testInfo, 'home-composer');
   await composer.getByRole('link', { name: 'Back' }).click();
 
-  if (testInfo.project.name.includes('iphone')) await page.goto('/homebook-prototype/#/settings');
+  if (phone) await page.goto('/homebook-prototype/#/settings');
   else await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('settings-page')).toBeVisible();
-  await expect(page.getByTestId('app-feedback-button')).toBeVisible();
+  if (phone) await expect(page.getByTestId('app-feedback-button')).toBeHidden();
+  else await expect(page.getByTestId('app-feedback-button')).toBeVisible();
   const settingsFeedback = page.getByTestId('settings-feedback');
   await expect(settingsFeedback).toBeVisible();
   await settingsFeedback.scrollIntoViewIfNeeded();
-  if (testInfo.project.name.includes('iphone')) {
+  if (phone) {
     const buttonBox = await settingsFeedback.boundingBox();
-    const fabBox = await page.getByTestId('app-feedback-button').boundingBox();
-    const navBox = await page.locator('.bottom-nav').boundingBox();
     expect(buttonBox).toBeTruthy();
-    expect(fabBox).toBeTruthy();
-    expect(navBox).toBeTruthy();
-    expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(navBox!.y - 4);
-    const overlap = !(
-      buttonBox!.x + buttonBox!.width <= fabBox!.x + 1 ||
-      fabBox!.x + fabBox!.width <= buttonBox!.x + 1 ||
-      buttonBox!.y + buttonBox!.height <= fabBox!.y + 1 ||
-      fabBox!.y + fabBox!.height <= buttonBox!.y + 1
-    );
-    expect(overlap).toBe(false);
-  }
-  if (testInfo.project.name.includes('iphone')) {
+    expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(844);
     const settingsLines = await settingsFeedback.getByText('Open').evaluate((button) => {
       const range = document.createRange();
       range.selectNodeContents(button);
@@ -126,7 +84,8 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
 
 test('feedback composer submits through the review queue', async ({ page }, testInfo) => {
   await openDemo(page);
-  await page.getByTestId('app-feedback-button').click();
+  if (testInfo.project.name.includes('iphone')) await openPhoneFeedback(page);
+  else await page.getByTestId('app-feedback-button').click();
   const composer = page.getByTestId('feedback-page');
   await expect(composer).toBeVisible();
   await composer.getByLabel('Feedback').fill('Feedback button restore check from Playwright.');

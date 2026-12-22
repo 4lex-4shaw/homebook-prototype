@@ -56,6 +56,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
   await saveShot(page, testInfo, 'owner-schedule');
 
+  await page.goto('/homebook-prototype/#/');
   await nav.getByRole('link', { name: 'People' }).click();
   await expect(page.getByRole('button', { name: /Providers/ })).toBeVisible();
   await expect(page.getByText('Maria Alvarez')).toBeVisible();
@@ -104,7 +105,9 @@ test('phase 2 invite, vendor pass, and helper today', async ({ page }, testInfo)
 
   await page.evaluate(() => localStorage.clear());
   await openDemo(page);
-  await page.getByRole('button', { name: 'Switch persona' }).click();
+  const switchPersona = page.getByRole('button', { name: 'Switch persona' });
+  if (!(await switchPersona.isVisible())) await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await switchPersona.click();
   await page.getByRole('button', { name: /Jordan Hale/ }).click();
   await expect(page.getByTestId('helper-hero')).toBeVisible();
   await saveShot(page, testInfo, 'helper-today');
@@ -120,10 +123,13 @@ test('keyboard-open note form keeps the field visible', async ({ page }, testInf
   await note.scrollIntoViewIfNeeded();
   await note.focus();
   const field = await note.boundingBox();
-  const nav = await page.locator('.bottom-nav').boundingBox();
+  const navLocator = page.locator('.bottom-nav');
+  const nav = (await navLocator.count()) ? await navLocator.boundingBox() : null;
   expect(field).toBeTruthy();
   if (nav && testInfo.project.name.includes('iphone')) {
     expect(field!.y + field!.height).toBeLessThanOrEqual(nav.y + 8);
+  } else if (testInfo.project.name.includes('iphone')) {
+    expect(field!.y + field!.height).toBeLessThanOrEqual(844);
   }
   await saveShot(page, testInfo, 'keyboard-form');
 });
@@ -134,8 +140,8 @@ test('iPhone button labels stay on one line and inside their buttons', async ({ 
   await expect(page.getByRole('link', { name: 'Message', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Note', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Book a visit', exact: true })).toBeVisible();
-  await expect(page.getByTestId('app-feedback-button')).toBeVisible();
-  await expect(page.getByTestId('app-feedback-button')).toHaveText('Feedback');
+  await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible();
+  await expect(page.getByTestId('app-feedback-button')).toBeHidden();
 
   const problems = await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger, .app-feedback-tab')];

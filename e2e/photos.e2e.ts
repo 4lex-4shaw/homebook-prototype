@@ -45,7 +45,8 @@ test('note photos from a camera-sized JPEG render instead of a blank card', asyn
   await expect(page.locator('.photo-grid figure.photo')).toHaveCount(before);
   if (testInfo.project.name.includes('iphone')) {
     const saveBox = await page.getByTestId('save-photo').boundingBox();
-    const navBox = await page.locator('.bottom-nav').boundingBox();
+    const navLocator = page.locator('.bottom-nav');
+    const navBox = (await navLocator.count()) ? await navLocator.boundingBox() : null;
     expect(saveBox).toBeTruthy();
     expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual((navBox?.y ?? 844) + 1);
     const lines = await page.getByTestId('save-photo').evaluate((button) => {

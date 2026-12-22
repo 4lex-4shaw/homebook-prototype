@@ -199,7 +199,7 @@ function AppRoutes() {
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
-          <AppFeedback dock="page" />
+          <div className="desktop-only"><AppFeedback dock="page" /></div>
           <FeedbackThanks />
         </FlowProvider>
       </ToastProvider>

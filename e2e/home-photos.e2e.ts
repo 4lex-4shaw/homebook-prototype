@@ -209,7 +209,8 @@ test('empty real home saves a My home photo and keeps it after three reloads', a
     if (testInfo.project.name.includes('iphone')) {
       await assertOneLineButtons(page);
       const saveBox = await page.getByTestId('save-photo').boundingBox();
-      const navBox = await page.locator('.bottom-nav').boundingBox();
+      const navLocator = page.locator('.bottom-nav');
+      const navBox = (await navLocator.count()) ? await navLocator.boundingBox() : null;
       expect(saveBox).toBeTruthy();
       expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual((navBox?.y ?? 844) + 1);
     }

@@ -34,7 +34,9 @@ async function assertOneLineButtons(page: import('@playwright/test').Page) {
 }
 
 async function switchHelper(page: import('@playwright/test').Page, name: RegExp) {
-  await page.getByRole('button', { name: 'Switch persona' }).click();
+  const switchPersona = page.getByRole('button', { name: 'Switch persona' });
+  if (!(await switchPersona.isVisible())) await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await switchPersona.click();
   await page.getByRole('button', { name }).click();
 }
 
@@ -79,8 +81,7 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   const restockChoice = page.getByTestId('restock-sheet').getByRole('button', { name: 'Running low' });
   if (await restockChoice.count()) await restockChoice.click();
   await page.getByRole('button', { name: 'Send' }).click();
-  await page.getByRole('button', { name: 'Switch persona' }).click();
-  await page.getByRole('button', { name: /Alex Chen/ }).click();
+  await switchHelper(page, /Alex Chen/);
   await expect(page.getByTestId('restock-queue')).toBeVisible();
   await page.getByTestId('restock-queue').scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);

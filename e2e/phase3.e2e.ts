@@ -34,7 +34,9 @@ async function assertOneLineButtons(page: import('@playwright/test').Page) {
 }
 
 async function switchHelper(page: import('@playwright/test').Page, name: RegExp) {
-  await page.getByRole('button', { name: 'Switch persona' }).click();
+  const switchPersona = page.getByRole('button', { name: 'Switch persona' });
+  if (!(await switchPersona.isVisible())) await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await switchPersona.click();
   await page.getByRole('button', { name }).click();
 }
 

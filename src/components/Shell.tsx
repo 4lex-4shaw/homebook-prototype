@@ -82,6 +82,9 @@ function ShellFrame() {
   const provider = providerById(state.activeSpId);
   const shell = useShellName();
   const nav = primaryNav(state.persona, shell);
+  const phoneTabs = showPhoneTabs(location.pathname, location.search, state.persona);
+  const demoHome = location.pathname === '/' || location.pathname === '/sp';
+  const [demoOpen, setDemoOpen] = useState(false);
   const home = state.persona === 'provider' ? '/sp' : '/';
   const subtitle = !demo
     ? address || name || 'Your home'
@@ -105,7 +108,7 @@ function ShellFrame() {
     <div className={state.persona === 'provider' ? 'app app-provider' : 'app app-customer'}>
       {__PREVIEW_ID__ ? <div className="preview-banner">PREVIEW – ticket {__PREVIEW_ID__}</div> : null}
       {demo ? (
-        <div className="demo-banner">
+        <div className="demo-banner desktop-only">
           Demo · sample apartment.{' '}
           <button
             type="button"
@@ -115,12 +118,6 @@ function ShellFrame() {
             }}
           >
             {name ? 'Back to my home' : 'Leave the demo'}
-          </button>
-          <button type="button" className="phone-only" onClick={() => setPersonaOpen(true)}>
-            Switch persona
-          </button>
-          <button type="button" className="phone-only" onClick={() => setResetOpen(true)}>
-            Reset demo data
           </button>
         </div>
       ) : null}
@@ -258,21 +255,57 @@ function ShellFrame() {
         </main>
         <AppFeedback />
       </div>
-      <nav className="bottom-nav" aria-label="Primary">
-        {nav.map((item) => {
-          const Icon = ICONS[item.icon];
-          const badge = badgeFor(item.to);
-          return (
-            <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
-              <span className="bn-icon">
-                <Icon size={22} strokeWidth={2} aria-hidden />
-                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
-              </span>
-              {item.label}
-            </NavLink>
-          );
-        })}
-      </nav>
+      {demo && demoHome ? (
+        <div className="demo-chip-row phone-only">
+          <button type="button" className="demo-chip" onClick={() => setDemoOpen(true)}>
+            Demo
+          </button>
+        </div>
+      ) : null}
+      {phoneTabs ? (
+        <nav className="bottom-nav" aria-label="Primary">
+          {nav.map((item) => {
+            const Icon = ICONS[item.icon];
+            const badge = badgeFor(item.to);
+            return (
+              <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
+                <span className="bn-icon">
+                  <Icon size={22} strokeWidth={2} aria-hidden />
+                  {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+                </span>
+                {item.label}
+              </NavLink>
+            );
+          })}
+        </nav>
+      ) : null}
+      {demo && demoOpen ? (
+        <Modal title="Demo" onClose={() => setDemoOpen(false)}>
+          <h2>Demo controls</h2>
+          <div className="stack">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setDemoOpen(false);
+                leaveDemo();
+                navigate(name ? MY_HOME_PATH : '/');
+              }}
+            >
+              {name ? 'Back to my home' : 'Leave the demo'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => { setDemoOpen(false); setPersonaOpen(true); }}>
+              Switch persona
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => { setDemoOpen(false); setResetOpen(true); }}>
+              Reset demo data
+            </button>
+            <button type="button" className="btn" onClick={() => { setDemoOpen(false); navigate('/feedback'); }}>
+              Feedback
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       {demo && personaOpen ? (
         <Modal title="Switch persona" onClose={() => setPersonaOpen(false)}>
           <p className="kicker">Switch persona</p>
@@ -331,6 +364,17 @@ function ShellFrame() {
       <FeedbackThanks />
     </div>
   );
+}
+
+function showPhoneTabs(path: string, search: string, persona: Persona) {
+  if (persona === 'provider') {
+    return path === '/sp' || path === '/sp/homes' || path === '/sp/schedule' || path === '/messages' || path === '/sp/payments';
+  }
+  if (path === '/house') {
+    const params = new URLSearchParams(search);
+    return !params.get('room') && params.get('tab') !== 'access';
+  }
+  return path === '/' || path === '/people' || path === '/messages' || path === '/wallet';
 }
 
 function sideClass(isActive: boolean, to: string, path: string, persona: Persona) {

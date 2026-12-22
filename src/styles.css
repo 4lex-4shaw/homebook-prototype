@@ -1013,56 +1013,53 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .onboard .btn { margin-bottom: 8px; }
 .proposal-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 @media (max-width: 959px) {
-  .app:has(.bottom-nav) {
+  .app {
     height: 100dvh;
     max-height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  .app:has(.bottom-nav) .shell-main {
+  .app .shell-main {
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  .app:has(.bottom-nav) .main {
+  .app .main {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     padding-bottom: 16px;
     -webkit-overflow-scrolling: touch;
   }
-  .app:has(.bottom-nav) .app-feedback {
-    position: relative;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    z-index: 31;
-    width: 100%;
-    max-width: none;
-    min-height: 56px;
-    padding: 6px 12px;
-    background: #F7F6F1;
-    align-items: center;
-  }
-  .demo-banner {
+  .app-feedback { display: none; }
+  .demo-banner { display: none; }
+  .demo-chip-row {
+    flex: none;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0 10px;
-    padding: 2px 8px;
+    justify-content: flex-end;
+    padding: 4px 10px 0;
+    background: #F7F6F1;
   }
-  .demo-banner button { min-height: 36px; padding: 0 2px; }
+  .demo-chip {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid #E2DFD6;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #0E3B23;
+    font-size: 12px;
+    font-weight: 700;
+  }
   .hotspot-frame img { height: 132px; }
   .visibility-matrix { gap: 8px; }
   .visibility-matrix .card.stack { gap: 4px; }
   .visibility-matrix .hb-card-sage { padding: 8px 10px; }
   .v3-tree-row { padding-top: 2px; padding-bottom: 2px; }
   .tree-children { gap: 2px; }
-  .app:has(.bottom-nav) .bottom-nav {
+  .app .bottom-nav {
     position: relative;
     left: auto;
     right: auto;
