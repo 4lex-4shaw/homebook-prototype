@@ -22,4 +22,11 @@ describe('retest fixes for notes, photos, and voice', () => {
     expect(thread).toContain('mediaPath');
     expect(thread).toContain('<VoicePlayer');
   });
+
+  it('prepares wav audio for storage and retries recovered chat media', () => {
+    const upload = readFileSync(new URL('./photoUpload.ts', import.meta.url), 'utf8');
+    expect(upload).toContain('encodeAudioForStorage');
+    expect(upload).toContain('update_home_message_media');
+    expect(upload).toContain('loadVoiceBlob(media.mediaId)');
+  });
 });

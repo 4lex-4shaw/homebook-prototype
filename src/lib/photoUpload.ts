@@ -15,7 +15,9 @@ import {
 } from './media';
 import { attachPhotoToRooms, roomsForPhoto } from './myHome';
 import { liveSharedHome, PHOTO_SHARE_SYNC_FAILED, requireCloudPhotoSrc } from './sharedPhoto';
+import { encodeAudioForStorage, normalizeAudioType, normalizeVideoType } from './homeAudio';
 import { loadVoiceBlob } from './voiceMedia';
+import { supabase } from './supabaseClient';
 import type { RoomGuide } from './rooms';
 import type { Message, State } from './types';
 
@@ -92,14 +94,37 @@ async function publishClip(mediaId: string): Promise<string> {
   const cacheId = isMediaSrc(mediaId) ? mediaId.slice('media:'.length) : mediaId;
   const blob = await loadCachedMedia(cacheId);
   if (!blob) return mediaId;
+  const contentType = normalizeVideoType(blob.type);
   const path = await uploadHomeMedia({
     homeId,
     path: `clips/${cacheId}`,
     blob,
-    contentType: blob.type || 'video/mp4',
+    contentType,
   });
-  await cacheMedia(cacheIdForPath(path), blob, blob.type || 'video/mp4');
+  await cacheMedia(cacheIdForPath(path), blob, contentType);
   return storageSrc(path);
+}
+
+async function uploadChatAudio(homeId: string, mediaId: string, blob: Blob, mimeType: string): Promise<string> {
+  const prepared = await encodeAudioForStorage(blob, mimeType || blob.type);
+  const path = await uploadHomeMedia({
+    homeId,
+    path: `messages/${mediaId}`,
+    blob: prepared.blob,
+    contentType: prepared.contentType,
+  });
+  await cacheMedia(cacheIdForPath(path), prepared.blob, prepared.contentType);
+  return path;
+}
+
+async function syncChatMediaPath(message: Message): Promise<void> {
+  const meta = readMeta();
+  if (!meta?.homeId || !message.media?.mediaPath || message.pending) return;
+  await supabase.rpc('update_home_message_media', {
+    p_home_id: meta.homeId,
+    p_message_id: message.id,
+    p_media: message.media,
+  });
 }
 
 async function publishChatMedia(message: Message): Promise<Message> {
@@ -117,20 +142,13 @@ async function publishChatMedia(message: Message): Promise<Message> {
   }
   let mediaPath = media.mediaPath;
   if (message.kind === 'voice' && media.mediaId && !mediaPath) {
-    const blob = await loadCachedMedia(media.mediaId);
+    const blob = await loadCachedMedia(media.mediaId) ?? await loadVoiceBlob(media.mediaId);
     if (blob) {
-      const path = await uploadHomeMedia({
-        homeId,
-        path: `messages/${media.mediaId}`,
-        blob,
-        contentType: media.mimeType || blob.type || 'audio/webm',
-      });
-      mediaPath = path;
-      await cacheMedia(cacheIdForPath(path), blob, media.mimeType || blob.type || 'audio/webm');
+      mediaPath = await uploadChatAudio(homeId, media.mediaId, blob, media.mimeType || blob.type);
     }
   }
   if (photoSrc === media.photoSrc && mediaPath === media.mediaPath) return message;
-  return {
+  const next = {
     ...message,
     media: {
       ...media,
@@ -138,6 +156,8 @@ async function publishChatMedia(message: Message): Promise<Message> {
       mediaPath: mediaPath || (photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : media.mediaPath),
     },
   };
+  await syncChatMediaPath(next).catch(() => undefined);
+  return next;
 }
 
 export async function removeStoredPhoto(src: string): Promise<void> {
@@ -244,7 +264,11 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
   const messages = [];
   for (const message of state.messages) {
     try {
-      messages.push(await publishChatMedia(message));
+      const published = await publishChatMedia(message);
+      if (published.media?.mediaPath && published.media.mediaPath === message.media?.mediaPath) {
+        await syncChatMediaPath(published).catch(() => undefined);
+      }
+      messages.push(published);
     } catch {
       failed = true;
       messages.push(message);
@@ -263,14 +287,15 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
         voiceNotes.push(note);
         continue;
       }
+      const prepared = await encodeAudioForStorage(blob, note.mimeType || blob.type);
       const path = await uploadHomeMedia({
         homeId: homeBackupId()!,
         path: `voice/${note.audioId}`,
-        blob,
-        contentType: note.mimeType || blob.type || 'audio/webm',
+        blob: prepared.blob,
+        contentType: prepared.contentType || normalizeAudioType(note.mimeType),
       });
-      await cacheMedia(cacheIdForPath(path), blob, note.mimeType || blob.type || 'audio/webm');
-      voiceNotes.push({ ...note, audioId: storageSrc(path), updatedAt: now });
+      await cacheMedia(cacheIdForPath(path), prepared.blob, prepared.contentType);
+      voiceNotes.push({ ...note, audioId: storageSrc(path), mimeType: prepared.contentType, updatedAt: now });
     } catch {
       failed = true;
       voiceNotes.push(note);
