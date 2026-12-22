@@ -187,12 +187,24 @@ export function HelperInvitePage() {
   };
 
   const openPacket = () => {
-    saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
-    if (!demo) {
-      void acceptLiveHelperInvite(invite.token).catch(() => undefined);
-    }
-    clearPendingInvite();
-    setOpened(true);
+    void (async () => {
+      if (!demo) {
+        const signedIn = await sessionEmail();
+        if (!signedIn) {
+          setError('Check your email and tap the sign-in link, then open the packet.');
+          return;
+        }
+        try {
+          await acceptLiveHelperInvite(invite.token);
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : 'This invite could not be opened.');
+          return;
+        }
+      }
+      saveMagicInvite({ ...invite, acceptedAt: new Date().toISOString() });
+      clearPendingInvite();
+      setOpened(true);
+    })();
   };
 
   const sendEmailLink = () => {
@@ -211,7 +223,10 @@ export function HelperInvitePage() {
     setBusy(true);
     setError('');
     void requestEmailOtp(action.email, redirectTo)
-      .then(() => setLinkSent(true))
+      .then(() => {
+        setLinkSent(true);
+        setError('');
+      })
       .catch((caught: unknown) => {
         const info = caught && typeof caught === 'object' ? caught as { message?: string; code?: string; status?: number } : {};
         setError(inviteAuthError({ message: info.message, code: info.code, status: info.status }));
@@ -353,6 +368,7 @@ export function HelperInvitePage() {
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
           {phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
+        {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
         <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
           Open the home packet
         </button>

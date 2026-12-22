@@ -123,7 +123,12 @@ export async function completeAuthRedirect(): Promise<void> {
   const code = search.get('code');
   const next = search.get('next');
   const hash = window.location.hash.replace(/^#/, '');
-  const hashParams = new URLSearchParams(hash.includes('access_token=') ? hash.replace(/^\//, '') : '');
+  const tokenSource = hash.includes('#access_token=')
+    ? hash.slice(hash.indexOf('#access_token=') + 1)
+    : hash.includes('access_token=')
+      ? hash.replace(/^\//, '')
+      : '';
+  const hashParams = new URLSearchParams(tokenSource);
   const accessToken = hashParams.get('access_token');
   const refreshToken = hashParams.get('refresh_token');
   if (!code && !(accessToken && refreshToken)) return;

@@ -23,6 +23,17 @@ import { kindLabel } from '../lib/types';
 import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
+import { readMagicInvites } from '../lib/magicInvite';
+
+function pendingInviteFor(provider: { email?: string; phone?: string }): boolean {
+  const email = (provider.email ?? '').trim().toLowerCase();
+  const phone = (provider.phone ?? '').replace(/\D/g, '');
+  return readMagicInvites().some((invite) => {
+    if (invite.acceptedAt || invite.role === 'co_owner') return false;
+    const contact = invite.contact.trim().toLowerCase();
+    return (email && contact === email) || (phone && contact.replace(/\D/g, '') === phone);
+  });
+}
 import { VendorPassManager } from './vendorPass';
 import { ReimbursePanel } from '../components/ReimbursePanel';
 
@@ -78,7 +89,7 @@ export function ProvidersPage() {
                 <div className="muted">
                   {provider.company ? `${provider.company} · ` : ''}
                   {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
-                  {provider.rate ? ` · ${money(provider.rate)}` : ''} · {provider.active ? 'Active' : 'Past provider'}
+                  {provider.rate ? ` · ${money(provider.rate)}` : ''} · {provider.removedAt ? 'Removed' : pendingInviteFor(provider) ? 'Invited' : provider.active ? 'Active' : 'Past provider'}
                 </div>
                 {rating ? (
                   <div className="cluster">
