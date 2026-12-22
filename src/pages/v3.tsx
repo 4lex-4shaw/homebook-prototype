@@ -579,25 +579,42 @@ export function PushInvoicePage() {
 }
 
 export function CancelFeePage() {
+  const fees = [
+    { id: '25', label: '$25', bill: '$25' },
+    { id: '45', label: '$45 (1 hr)', bill: '$45' },
+    { id: 'half', label: '50% ($67.50)', bill: '$67.50' },
+    { id: 'custom', label: 'Custom', bill: '$45' },
+  ] as const;
+  const [feeId, setFeeId] = useState<(typeof fees)[number]['id']>('45');
+  const selected = fees.find((fee) => fee.id === feeId) ?? fees[1];
   return (
-    <div className="stack-lg">
+    <div className="flow08-page">
       <ScreenHeader title="Visit Cancelled by Alex" sub="Chelsea Apt 4B · Thu Dec 24 (9:00 AM)" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
-      <div className="card" style={{ background: '#FEF2F2', borderColor: '#FECACA' }}>
-        <strong style={{ color: '#991B1B' }}>Cancelled with 14h notice</strong>
-        <p style={{ margin: '6px 0 0' }}>Alex’s note: “We caught a cold and want to keep you safe — sorry for the late notice!”</p>
+      <div className="card flow08-cancel-note">
+        <strong>Cancelled with 14h notice</strong>
+        <p>Alex’s note: “We caught a cold and want to keep you safe — sorry for the late notice!”</p>
       </div>
-      <div className="hb-card-sage stack">
-        <strong>Bill a Cancellation Fee?</strong>
-        <p className="muted" style={{ margin: 0 }}>Choose whether to waive the fee or add a cancellation charge to an invoice:</p>
-        <div className="cluster">
-          <span className="hb-pill hb-pill-muted">$25 (50%)</span>
-          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>$45 (1 hr)</span>
-          <span className="hb-pill">Custom</span>
+      <div className="hb-card-sage flow08-sage-strong">
+        <strong className="flow08-forest-title">Bill a Cancellation Fee?</strong>
+        <p className="flow08-copy">Choose whether to waive the fee or add a cancellation charge to an invoice:</p>
+        <div className="flow08-fee-row">
+          {fees.map((fee) => (
+            <button
+              key={fee.id}
+              type="button"
+              className={`hb-pill${fee.id === feeId ? ' flow08-pill-on' : ' hb-pill-muted'}`}
+              onClick={() => setFeeId(fee.id)}
+            >
+              {fee.label}
+            </button>
+          ))}
         </div>
-        <Link className="btn" to="/invoice-push">Bill $45 Cancellation Fee Invoice</Link>
+        <Link className="btn flow08-bill-btn" to="/invoice-push">Bill {selected.bill} Cancellation Fee Invoice →</Link>
       </div>
-      <Link className="btn btn-ghost" to="/sp">Waive Fee (Cancel Free)</Link>
-      <Link className="btn btn-soft" to="/messages/thread-maria">Offer Alex a New Time</Link>
+      <div className="v3-bottom-cta flow08-cta">
+        <Link className="btn btn-ghost flow08-outline-btn" to="/sp">Waive Fee (Cancel Free)</Link>
+        <Link className="btn btn-soft flow08-soft-btn" to="/messages/thread-maria">💬 Offer Alex a New Time</Link>
+      </div>
     </div>
   );
 }
@@ -868,35 +885,49 @@ export function ProposeTimePage() {
   const { threadId = 'thread-lena' } = useParams();
   const { state, acceptSlot, sendMessage } = useStore();
   const [counterDate, setCounterDate] = useState('Sat Dec 26');
-  const [counterTime, setCounterTime] = useState('11:30 AM');
+  const [counterTime, setCounterTime] = useState('11:00 AM');
   const thread = state.threads.find((row) => row.id === threadId);
   const provider = state.providers.find((row) => row.id === thread?.spId) ?? state.providers.find((row) => row.id === 'sp-lena');
   const proposal = [...state.messages].reverse().find((message) => message.threadId === threadId && message.proposal);
   const slots = proposal?.proposal?.slots ?? [];
+  const demoLena = threadId === 'thread-lena' || provider?.id === 'sp-lena';
+  const slotLabels = demoLena
+    ? ['Thu Dec 24 · 5:00 – 6:00 PM', 'Fri Dec 25 · 10:00 – 11:00 AM']
+    : (slots.length ? slots : [{ start: '', end: '' }, { start: '', end: '' }]).map((_slot, index) => (
+      index === 0 ? 'Thu Dec 24 · 5:00 – 6:00 PM' : 'Fri Dec 25 · 10:00 – 11:00 AM'
+    ));
   return (
-    <div className="stack">
+    <div className="flow08-page">
       <ScreenHeader title="Propose a Time" sub="Works from Owner OR Provider side" backTo="/messages" right={<span className="hb-pill">Two-Way</span>} />
-      <div className="hb-card-sage stack" style={{ border: '1.5px solid #165B33' }}>
+      <div className="hb-card-sage flow08-sage-strong">
         <div className="split">
-          <strong>{provider?.name ?? 'Provider'} proposed {slots.length || 2} times</strong>
-          <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>{provider ? kindLabel(provider.kind) : 'Tutor'}</span>
+          <strong className="flow08-forest-title">{provider?.name ?? 'Lena Petrov'} proposed {slotLabels.length} times</strong>
+          <span className="hb-pill flow08-pill-on">{demoLena ? 'Piano Tutor' : provider ? kindLabel(provider.kind) : 'Tutor'}</span>
         </div>
-        <p style={{ margin: 0 }}>{proposal?.body || 'Can we shift the Thursday lesson slightly this week?'}</p>
-        {(slots.length ? slots : [{ start: '', end: '' }, { start: '', end: '' }]).map((_slot, index) => (
-          <div key={index} className="card stack">
-            <div className="split">
-              <strong style={{ whiteSpace: 'nowrap', fontSize: 14 }}>{index === 0 ? 'Thu Dec 24 · 5:00 – 6:00 PM' : 'Fri Dec 25 · 10:00 – 11:00 AM'}</strong>
-              <button type="button" className="btn btn-small" onClick={() => proposal && acceptSlot(proposal.id, index)}>Accept</button>
+        <p className="flow08-copy">{demoLena ? '“Can we shift Leo’s Thursday lesson slightly this week?”' : (proposal?.body || 'Can we shift the Thursday lesson slightly this week?')}</p>
+        <div className="flow08-slot-list">
+          {slotLabels.map((label, index) => (
+            <div key={label} className={`card flow08-slot${index === 0 ? ' is-open' : ''}`}>
+              <div>
+                <strong>{label}</strong>
+                {index === 0 ? <div className="flow08-ok">No conflicts</div> : null}
+              </div>
+              <button
+                type="button"
+                className={`hb-pill${index === 0 ? ' flow08-pill-on' : ' hb-pill-muted'}`}
+                onClick={() => proposal && acceptSlot(proposal.id, index)}
+              >
+                Accept
+              </button>
             </div>
-            {index === 0 ? <div style={{ color: '#165B33', fontSize: 12 }}>No conflicts</div> : null}
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-      <div className="card stack">
+      <div className="card flow08-counter">
         <strong>Or Propose a New Time Back</strong>
-        <div className="cluster" style={{ flexWrap: 'nowrap' }}>
+        <div className="flow08-counter-fields">
           <input className="inline-input" value={counterDate} onChange={(event) => setCounterDate(event.target.value)} aria-label="Counter date" />
-          <input className="inline-input" value={counterTime} onChange={(event) => setCounterTime(event.target.value)} aria-label="Counter time" />
+          <input className="inline-input hb-mono" value={counterTime} onChange={(event) => setCounterTime(event.target.value)} aria-label="Counter time" />
         </div>
         <button
           className="btn btn-soft"

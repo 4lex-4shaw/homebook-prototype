@@ -130,49 +130,69 @@ export function ConfirmAppointmentPage() {
   const provider = state.providers.find((row) => row.id === visit?.spId) ?? state.providers.find((row) => row.id === 'sp-maria');
   const [note, setNote] = useState('');
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Confirm Appointment" sub="Thu, Dec 24 · 9:00 AM – 12:00 PM" backTo="/schedule" right={<span className="hb-pill hb-pill-warn">Confirm</span>} />
-      <div className="card person">
+    <div className="flow08-page">
+      <ScreenHeader title="Confirm Appointment" sub="Thu Dec 24 · 9:00 AM – 12:00 PM" backTo="/schedule" right={<span className="hb-pill hb-pill-warn">Confirm</span>} />
+      <div className="hb-card-forest flow08-person">
+        <span className="flow08-avatar" aria-hidden>👩🏽</span>
         <div>
-          <strong>{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
-          <div className="muted">Chelsea Apt 4B · Est. 3 hrs ($135)</div>
+          <strong className="flow08-person-name">{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
+          <div className="flow08-person-sub">Chelsea Apt 4B · Est. 3 hrs ($135)</div>
         </div>
       </div>
-      <div className="card stack">
-        <strong>Appointment notes (either persona)</strong>
-        <p style={{ margin: 0 }}>Sarah (Co-owner): “Guest bedroom sheets are already stripped — fresh set is on the chair!”</p>
-        <p style={{ margin: 0 }}>Maria (Provider): “Got it! Bringing the steam mop for the kitchen tile.”</p>
+      <div className="card flow08-notes">
+        <div className="flow08-kicker">APPOINTMENT NOTES (EITHER PERSONA)</div>
+        <div className="flow08-note flow08-note-plain">
+          <strong>Sarah (Co-owner):</strong> “Guest bedroom sheets are already stripped — fresh set is on the chair!”
+        </div>
+        <div className="flow08-note flow08-note-sage">
+          <strong>Maria (Provider):</strong> “Got it! Bringing the steam mop for the kitchen tile.”
+        </div>
+        <label className="flow08-note-input">
+          <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a confirmation note…" aria-label="Add a confirmation note" />
+          <span aria-hidden>🎙</span>
+        </label>
       </div>
-      <label className="field">
-        <span className="field-label">Add a confirmation note...</span>
-        <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a confirmation note..." />
-      </label>
-      <button type="button" className="btn" onClick={() => navigate('/schedule')}>Confirm Appointment</button>
-      <div className="cluster">
-        <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
-        <Link className="btn btn-danger" to="/cancel-visit">Cancel</Link>
+      <div className="v3-bottom-cta flow08-cta">
+        <button type="button" className="btn" onClick={() => navigate('/schedule')}>✓ Confirm Appointment</button>
+        <div className="flow08-split-actions">
+          <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
+          <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
+        </div>
       </div>
     </div>
   );
 }
 
 export function RequestReschedulePage() {
+  const [slot, setSlot] = useState<'fri' | 'mon'>('fri');
   return (
-    <div className="stack-lg">
+    <div className="flow08-page">
       <ScreenHeader title="Request Reschedule" sub="Smart mode based on provider setup" backTo="/schedule" />
-      <div className="hb-card-forest stack">
-        <div className="split"><strong>Live Calendar Available</strong><span className="hb-pill">Synced</span></div>
-        <p style={{ margin: 0 }}>Maria keeps her Homebook calendar updated — pick an open slot directly:</p>
-        <div className="cluster">
-          <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>Fri Dec 25 · 9:00 AM–12:00</span>
-          <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>Mon Dec 28 · 1:00 PM–4:00</span>
+      <div className="hb-card-sage flow08-sage-strong">
+        <div className="split">
+          <strong className="flow08-forest-title">📅 Live Calendar Available</strong>
+          <span className="hb-pill flow08-pill-on">Maria · Synced</span>
         </div>
-        <button type="button" className="btn">Request Fri 9:00 AM Slot</button>
+        <p className="flow08-copy">Maria keeps her Homebook calendar updated — pick an open slot directly:</p>
+        <div className="flow08-slot-grid">
+          <button type="button" className={`card flow08-pick${slot === 'fri' ? ' is-open' : ''}`} onClick={() => setSlot('fri')}>
+            <strong>Fri Dec 25</strong>
+            <div className="flow08-ok">9:00 AM–12:00</div>
+          </button>
+          <button type="button" className={`card flow08-pick${slot === 'mon' ? ' is-open' : ''}`} onClick={() => setSlot('mon')}>
+            <strong>Mon Dec 28</strong>
+            <div className="flow08-muted">1:00 PM–4:00</div>
+          </button>
+        </div>
+        <button type="button" className="btn">{slot === 'fri' ? 'Request Fri 9:00 AM Slot' : 'Request Mon 1:00 PM Slot'}</button>
       </div>
-      <div className="card stack">
-        <div className="split"><strong>Reschedule via Chat</strong><span className="hb-pill">Alt</span></div>
-        <p className="muted" style={{ margin: 0 }}>For providers who don’t use the calendar (e.g. Jordan), reschedule goes directly to your shared chat thread.</p>
-        <Link className="btn btn-ghost" to="/messages/thread-maria">Message Provider to Reschedule</Link>
+      <div className="card flow08-chat-card">
+        <div className="split">
+          <strong>💬 Reschedule via Chat</strong>
+          <span className="hb-pill hb-pill-muted">All Providers</span>
+        </div>
+        <p className="flow08-muted">For providers who don’t use the calendar (e.g. Jordan), reschedule goes directly to your shared chat thread.</p>
+        <Link className="btn btn-ghost" to="/messages/thread-maria">Message Provider to Reschedule →</Link>
       </div>
     </div>
   );
@@ -184,22 +204,26 @@ export function CancelAppointmentPage() {
   const visit = state.visits.find((row) => row.id === 'visit-maria-alex-next') ?? state.visits.find((row) => row.status === 'scheduled');
   const [reason, setReason] = useState('We caught a cold and want to keep you safe — sorry for the late notice!');
   return (
-    <div className="stack-lg">
-      <ScreenHeader title="Cancel Appointment?" sub="Thu, Dec 24 · 9:00 AM · Maria Alvarez" backTo="/schedule" />
-      <div className="card" style={{ background: '#FEF2F2', borderColor: '#FECACA' }}>
-        <strong style={{ color: '#991B1B' }}>Late Cancellation (&lt; 24 hours notice)</strong>
-        <p style={{ margin: '6px 0 0' }}>Because this visit starts in 14 hours, Maria may choose to send a cancellation fee invoice per her policy.</p>
+    <div className="flow08-page">
+      <ScreenHeader title="Cancel Appointment?" sub="Thu Dec 24 · 9:00 AM · Maria Alvarez" backTo="/schedule" />
+      <div className="card flow08-late">
+        <strong>⚠ Late Cancellation (&lt; 24 hours notice)</strong>
+        <p>Because this visit starts in 14 hours, Maria may choose to send a cancellation fee invoice per her policy.</p>
       </div>
       <label className="field">
         <span className="field-label">Reason / Note to Maria (Optional)</span>
-        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} style={{ minHeight: 64 }} />
+        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
       </label>
-      <p className="muted">Note: Service Providers can also cancel an appointment from their end (e.g. illness/emergency) with 1-tap reschedule proposal.</p>
-      <button type="button" className="btn btn-danger" onClick={() => {
-        if (visit) cancelVisit(visit.id);
-        navigate('/schedule');
-      }}>Confirm Cancellation</button>
-      <Link className="btn btn-ghost" to="/schedule">Keep Appointment</Link>
+      <div className="card flow08-help">
+        <strong>Note:</strong> Service Providers can also cancel an appointment from their end (e.g. illness/emergency) with 1-tap reschedule prompt.
+      </div>
+      <div className="v3-bottom-cta flow08-cta">
+        <button type="button" className="btn btn-danger" onClick={() => {
+          if (visit) cancelVisit(visit.id);
+          navigate(state.persona === 'provider' ? '/cancel-fee' : '/schedule');
+        }}>Confirm Cancellation</button>
+        <Link className="btn btn-ghost" to="/schedule">Keep Appointment</Link>
+      </div>
     </div>
   );
 }
