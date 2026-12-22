@@ -226,23 +226,23 @@ export function Onboarding() {
   const showProviderSetup = !signedIn && !splash && pickedRole && accountReady && role === 'sp' && !providerReady;
 
   return (
-    <div className="onboard onboard-flow">
+    <div className={`onboard onboard-flow${!signedIn && splash ? ' splash-screen' : ''}`}>
       <div className="onboard-card v3-flow-page" data-testid="welcome-onboarding">
         {!signedIn && splash ? (
-          <div className="v3-flow-page">
+          <div className="v3-flow-page splash-layout">
             <div className="splash-hero">
               <div className="splash-mark">H</div>
               <div className="splash-title">Homebook</div>
               <div className="splash-copy">One living manual for your home, your co-owners, and every trusted person who comes inside.</div>
             </div>
-            <div className="card stack splash-points">
-              <div className="splash-point"><span className="hb-pill">✓</span><span><strong>Portable notes</strong> gated by provider trade</span></div>
-              <div className="splash-point"><span className="hb-pill">✓</span><span><strong>Clock-in invoicing</strong> & Venmo/Zelle pay</span></div>
-              <div className="splash-point"><span className="hb-pill">✓</span><span><strong>Smart access</strong> unlocked only during visits</span></div>
+            <div className="splash-points">
+              <div className="splash-point"><span className="splash-icon" aria-hidden>▣</span><span>Portable notes gated by provider trade</span></div>
+              <div className="splash-point"><span className="splash-icon" aria-hidden>◷</span><span>Clock-in invoicing & Venmo/Zelle pay</span></div>
+              <div className="splash-point"><span className="splash-icon" aria-hidden>⌂</span><span>Smart access unlocked only during visits</span></div>
             </div>
             <div className="v3-bottom-cta">
-              <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
-              <Link className="btn btn-soft btn-block" to="/scan">⊞ Have an invite QR code? Scan it</Link>
+              <button className="btn btn-block splash-create" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
+              <Link className="btn btn-block splash-scan" to="/scan">Have an invite QR code? Scan it</Link>
               <p className="splash-signin">
                 Already have an account?{' '}
                 <button className="demo-link" type="button" onClick={() => { setSplash(false); setPickedRole(true); setSignInMode(true); setAccountReady(false); }}>Sign in</button>
@@ -274,11 +274,17 @@ export function Onboarding() {
               </div>
             </header>
             <button type="button" className={`card stack role-card${role === 'owner' ? ' is-selected' : ''}`} onClick={() => setRole('owner')}>
-              <div className="split"><strong>🏠 Homeowner / Head of House</strong>{role === 'owner' ? <span className="hb-pill hb-pill-on">Selected</span> : null}</div>
+              <div className="role-head">
+                <strong><span aria-hidden>🏠</span> Homeowner / Head of House</strong>
+                {role === 'owner' ? <span className="hb-pill hb-pill-on">Selected</span> : null}
+              </div>
               <div className="role-copy">Build your Homebook, add family & pets, invite co-owners/SPs, schedule visits, and pay via Venmo or Zelle.</div>
             </button>
             <button type="button" className={`card stack role-card${role === 'sp' ? ' is-selected' : ''}`} onClick={() => setRole('sp')}>
-              <div className="split"><strong>🧰 Service Provider</strong><span className="hb-pill hb-pill-muted">Cleaner · Walker · Tutor</span></div>
+              <div className="role-head">
+                <strong><span aria-hidden>🧰</span> Service Provider</strong>
+                <span className="hb-pill hb-pill-muted">Cleaner · Walker · Tutor</span>
+              </div>
               <div className="muted">View client Homebooks, clock in/out, build multi-session invoices with receipts, and get paid via Venmo/Zelle.</div>
             </button>
             <div className="card role-invite">
@@ -442,7 +448,7 @@ export function Onboarding() {
                   inputMode="email"
                   placeholder="(917) 555-0148"
                 />
-                <span className="hb-pill">SMS ✓</span>
+                <span className="hb-pill sms-pill">SMS ✓</span>
               </span>
             </label>
             <p className="field-label">6-Digit Code</p>

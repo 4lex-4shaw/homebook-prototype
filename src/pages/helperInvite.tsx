@@ -384,13 +384,13 @@ export function HelperInvitePage() {
           <div className="invite-home-name">{demo ? 'Chelsea Apt 4B' : invite.homeName}</div>
           <div className="invite-home-sub">{demo ? '412 W 22nd St' : invite.address || 'Address shared after you join'} · Invited by {demo ? 'Alex Chen' : 'the homeowner'}</div>
         </div>
-        <div className="card stack">
-          <div className="split"><span className="muted">Your Role</span><strong>{invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
+        <div className="card stack invite-facts">
+          <div className="split"><span className="muted">Your Role</span><strong>{demo ? 'Cleaner (Provider)' : invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
           <div className="split"><span className="muted">Account</span><strong>{invite.contact}</strong></div>
-          <div className="split"><span className="muted">Homebook Packet</span><strong style={{ color: '#165B33' }}>{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
+          <div className="split"><span className="muted">Homebook Packet</span><strong className="packet-count">{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
           <div className="split"><span className="muted">Billing Rate</span><strong className="hb-mono">{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
         </div>
-        <p className="hb-card-sage" style={{ margin: 0 }}>✓ Added alongside your 3 other active client homes.</p>
+        <p className="hb-card-sage invite-homes-note">✓ Added alongside your 3 other active client homes.</p>
         <h1 className="page-title" hidden>{invite.helperName}</h1>
         {demo ? null : (
         <p className="lede" hidden data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>

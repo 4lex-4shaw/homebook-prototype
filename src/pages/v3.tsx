@@ -164,7 +164,7 @@ export function ProfilePage() {
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
-        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
+        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
           <strong className="profile-name">{profile?.name || 'Homeowner'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
@@ -176,7 +176,7 @@ export function ProfilePage() {
           <span className="home-thumb" aria-hidden>🏠</span>
           <div>
             <strong>{profile?.nickname || name || 'Home'}</strong>
-            <div className="muted">{demo ? '412 W 22nd St · Home photo set ✓' : profile?.homePhoto ? 'Home photo set ✓' : 'Add a home photo'}</div>
+            <div className="muted home-meta">{demo ? '412 W 22nd St · Home photo set ✓' : profile?.homePhoto ? 'Home photo set ✓' : 'Add a home photo'}</div>
           </div>
         </div>
         <span className="row-action">Edit ›</span>
@@ -184,7 +184,7 @@ export function ProfilePage() {
       <Link to="/household" className="hb-card-sage card-link split profile-row household-row">
         <div>
           <strong>👨‍👩‍👧‍👦 Household Members ({demo ? members.length + 1 : members.length})</strong>
-          <div>{demo ? 'Sarah (Co-owner) · Leo (7) · Maya (4) · Miso 🐕' : [ ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
+          <div className="member-summary">{demo ? 'Sarah (Co-owner) · Leo (7) · Maya (4) · Miso 🐕' : [ ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
         </div>
         <span className="row-action strong">Open ›</span>
       </Link>
@@ -221,7 +221,7 @@ export function HouseholdPage() {
         {kids.map((row, index) => (
           <div key={row.id} className={`split member-line${index ? ' lined' : ''}`}>
             <div className="person">
-              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={row.photo} emoji={kidEmoji(row)} />
+              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={row.photo || (row.name.startsWith('Maya') ? `${import.meta.env.BASE_URL}avatars/maya.svg` : row.name.startsWith('Leo') ? `${import.meta.env.BASE_URL}avatars/leo.svg` : undefined)} emoji={kidEmoji(row)} size={40} />
               <div>
                 <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
                 <div className="muted">{row.detail}</div>
@@ -235,13 +235,13 @@ export function HouseholdPage() {
       {pets.map((row) => (
         <div key={row.id} className="hb-card-sage split member-line">
           <div className="person">
-            <PhotoAvatar name={row.name} tone="plain" src={row.photo} emoji="🐕" />
+            <PhotoAvatar name={row.name} tone="plain" src={row.photo || `${import.meta.env.BASE_URL}avatars/miso.svg`} emoji="🐕" size={40} />
             <div>
               <strong>{row.name} · Shiba Inu (3 yrs)</strong>
               <div>Green harness · Evening allergy pill</div>
             </div>
           </div>
-          <Link className="hb-pill hb-pill-on" to="/house?room=pets">4 Notes ›</Link>
+          <Link className="pet-notes" to="/house?room=pets"><span>4</span><span>Notes</span></Link>
         </div>
       ))}
       {adding ? (

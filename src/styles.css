@@ -757,7 +757,7 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .wifi-qr img { border-radius: 12px; background: #fff; }
 .wifi-qr.is-compact { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .wifi-qr.is-compact img { width: 54px; height: 54px; }
-.v3-photo-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; }
+.v3-photo-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; display: block; }
 .hb-toggle { width: 42px; height: 24px; border-radius: 999px; border: 0; background: #165B33; position: relative; padding: 0; }
 .hb-toggle::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 999px; background: #fff; }
 .hb-toggle.off { background: #E2DFD6; }
@@ -1137,9 +1137,40 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .splash-point { display: flex; align-items: center; gap: 8px; }
 .splash-signin { text-align: center; margin: 0; color: #444A46; font-size: 13px; }
 .splash-signin .demo-link { min-height: 0; padding: 0; }
+.onboard.splash-screen {
+  background: linear-gradient(180deg, #165B33 0%, #0E3B23 100%);
+  min-height: 100dvh;
+  padding: 28px 20px 120px;
+}
+.splash-screen .splash-hero {
+  background: transparent;
+  padding: 8px 8px 4px;
+}
+.splash-screen .splash-points {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #F7F6F1;
+  padding: 8px 4px;
+}
+.splash-screen .splash-point { color: #F7F6F1; font-size: 15px; }
+.splash-icon {
+  width: 22px; height: 22px; border-radius: 999px;
+  background: rgba(247, 246, 241, 0.16); color: #F7F6F1;
+  display: grid; place-items: center; font-size: 12px; flex: none;
+}
+.splash-screen .splash-create { background: #FFFFFF; color: #0E3B23; }
+.splash-screen .splash-scan {
+  background: transparent; color: #FFFFFF; border: 1.5px solid rgba(255,255,255,0.78);
+}
+.splash-screen .splash-signin { color: #D6ECDF; }
+.splash-screen .splash-signin .demo-link { color: #FFFFFF; }
 .role-card { text-align: left; }
-.role-card.is-selected { background: #E6F3EC; border: 2px solid #165B33; }
+.role-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.role-head strong { font-size: 15px; line-height: 1.25; color: #0E3B23; }
+.role-card.is-selected { background: #E6F3EC; border: 2px solid #165B33; box-shadow: none; }
 .role-card.is-selected .role-copy { color: #1D4730; }
+.sms-pill { flex: none; }
 .role-invite { background: #F7F6F1; border-style: dashed; }
 .hb-pill-on { background: #165B33; color: #fff; }
 .sso-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1199,13 +1230,30 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .scan-frame { position: relative; }
 .scan-line { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #22C55E; box-shadow: 0 0 12px #22C55E; }
 .scan-bottom { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.invite-accept-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; }
-.invite-home-mark {
-  width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,0.18);
-  display: grid; place-items: center; font-size: 20px;
+.invite-accept-hero {
+  text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 18px 14px; color: #F7F6F1;
 }
-.invite-home-name { font-size: 20px; font-weight: 800; }
-.invite-home-sub { font-size: 12px; color: #D6ECDF; }
+.invite-home-mark {
+  width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,0.18);
+  display: grid; place-items: center; font-size: 24px;
+}
+.invite-home-name { font-size: 22px; font-weight: 800; color: #F7F6F1; }
+.invite-home-sub { font-size: 13px; color: #D6ECDF; }
+.invite-facts .split { align-items: center; }
+.packet-count { color: #165B33; }
+.invite-homes-note { margin: 0; }
+.pet-notes {
+  width: 52px; height: 52px; border-radius: 999px; background: #165B33; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; line-height: 1.05; text-decoration: none; flex: none;
+}
+.home-meta { white-space: nowrap; }
+.member-summary { line-height: 1.35; }
+.household-row { align-items: center; }
+.household-row > div { min-width: 0; }
+.profile-row { align-items: center; }
+.otp-grid input { border-radius: 12px; min-height: 48px; font-size: 18px; }
 .v3-avatar-wrap { position: relative; display: inline-flex; }
 .v3-avatar-cam {
   position: absolute; right: -2px; bottom: -2px; width: 18px; height: 18px; border-radius: 99px;
