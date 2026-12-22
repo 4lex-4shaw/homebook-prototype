@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { authReturnUrl } from './honest';
+import { inviteTokenFromHash, readPendingInvite } from './pendingInvite';
 import { settlePkceCode } from './pkceExchange';
 
 function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
@@ -81,6 +82,14 @@ export function urlAfterAuthCode(input: { pathname: string; search: string; hash
     params.delete('code');
     const query = params.toString();
     return `${input.pathname}${query ? `?${query}` : ''}${hash}`;
+  }
+  const pending = inviteTokenFromHash(input.hash) || readPendingInvite();
+  if (pending && input.next !== 'reset') {
+    const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
+    params.delete('code');
+    params.delete('next');
+    const query = params.toString();
+    return `${input.pathname}${query ? `?${query}` : ''}#/invite/${pending}`;
   }
   return authReturnUrl({ pathname: input.pathname, search: input.search, next: input.next });
 }

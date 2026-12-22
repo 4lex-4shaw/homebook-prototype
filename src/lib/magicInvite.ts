@@ -120,6 +120,19 @@ export function demoInvite(token: string): MagicInvite | null {
       expiresAt: '2027-12-21T00:00:00.000Z',
     };
   }
+  if (token === 'demo-co-owner') {
+    return {
+      token,
+      homeName: 'Chelsea apartment',
+      address: '412 West 22nd Street, Apt 4B',
+      helperName: 'Jamie Chen',
+      role: 'co_owner',
+      language: 'en',
+      contact: 'jamie@example.com',
+      createdAt: '2026-12-21T00:00:00.000Z',
+      expiresAt: '2027-12-21T00:00:00.000Z',
+    };
+  }
   if (token === 'demo-helper-expired') {
     return {
       token,

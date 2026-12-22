@@ -11,6 +11,7 @@ import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { loadHomeState, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
+import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
@@ -51,6 +52,17 @@ const SpGate = lazy(() => import('./pages/work').then((mod) => ({ default: mod.S
 function NoteRedirect() {
   const { id = '' } = useParams();
   return <Navigate to={id ? `/knowledge/${id}` : '/house'} replace />;
+}
+
+function ShortInviteRedirect() {
+  const { token = '' } = useParams();
+  return <Navigate to={token ? `/invite/${token}` : '/invite'} replace />;
+}
+
+function PendingInviteRedirect() {
+  const pending = readPendingInvite();
+  if (pending) return <Navigate to={pendingInvitePath(pending)} replace />;
+  return <HelperInvitePage />;
 }
 
 function ReviewGate() {
@@ -94,12 +106,19 @@ function InviteArrival() {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
-    if (!wantsInvite()) return;
+    const pending = readPendingInvite();
+    if (!wantsInvite() && !pending) return;
     let cancel = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
+        if (pending) {
+          if (wantsInvite()) clearInviteFlag();
+          navigate(pendingInvitePath(pending), { replace: true });
+          return;
+        }
+        if (!wantsInvite()) return;
         const accepted = await acceptInvites();
         if (cancel) return;
         const homes = await listAccountHomes();
@@ -138,7 +157,8 @@ function AppRoutes() {
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="/pass/:token" element={<VendorPassPublicPage />} />
             <Route path="/invite/:token" element={<HelperInvitePage />} />
-            <Route path="/invite" element={<HelperInvitePage />} />
+            <Route path="/i/:token" element={<ShortInviteRedirect />} />
+            <Route path="/invite" element={<PendingInviteRedirect />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
@@ -180,7 +200,8 @@ function AppRoutes() {
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route path="/pass/:token" element={<VendorPassPublicPage />} />
           <Route path="/invite/:token" element={<HelperInvitePage />} />
-          <Route path="/invite" element={<HelperInvitePage />} />
+          <Route path="/i/:token" element={<ShortInviteRedirect />} />
+          <Route path="/invite" element={<PendingInviteRedirect />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />

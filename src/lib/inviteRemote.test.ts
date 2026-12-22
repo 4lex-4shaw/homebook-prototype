@@ -16,7 +16,7 @@ vi.mock('./householdCache', () => ({
   readMeta: () => ({ homeId: 'home-1', key: 'k', name: 'Chelsea apartment', address: '412 West 22nd Street', phone: '', profileUpdatedAt: '', tombstones: [] }),
 }));
 
-import { createLiveMagicInvite, inviteLiveCoOwner, listLiveCoOwnerInvites, lookupMagicInvite, revokeLiveCoOwnerInvite } from './inviteRemote';
+import { acceptLiveCoOwner, createLiveMagicInvite, inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, lookupMagicInvite, revokeLiveCoOwnerInvite } from './inviteRemote';
 import { CO_OWNER_KEY, writeCoOwners, readCoOwners } from './coOwner';
 import { findMagicInvite } from './magicInvite';
 
@@ -210,5 +210,22 @@ describe('live magic invites', () => {
     rpc.mockResolvedValue({ data: { ok: true }, error: null });
     await revokeLiveCoOwnerInvite('live-2');
     expect(rpc).toHaveBeenCalledWith('revoke_co_owner_invite', { p_invite_id: 'live-2' });
+  });
+
+  it('refuses to accept a co-owner invite before sign-in', async () => {
+    getSession.mockResolvedValue({ data: { session: null } });
+    await expect(acceptLiveCoOwner('co-token')).rejects.toThrow('Sign in first');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('lists accepted co-owners from list_co_owners', async () => {
+    rpc.mockResolvedValue({
+      data: [{ user_id: 'user-ana', name: 'Ana Forshaw', email: 'anapforshaw@gmail.com', contact: '5083082958', joined_at: '2026-12-22T01:00:00.000Z', role: 'co_owner' }],
+      error: null,
+    });
+    const rows = await listLiveCoOwners();
+    expect(rpc).toHaveBeenCalledWith('list_co_owners', { p_home_id: 'home-1' });
+    expect(rows[0]?.name).toBe('Ana Forshaw');
+    expect(rows[0]?.status).toBe('active');
   });
 });

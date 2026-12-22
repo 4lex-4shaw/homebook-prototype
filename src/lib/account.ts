@@ -154,10 +154,10 @@ export async function signInAccount(email: string, password: string): Promise<vo
   if (error) throw authFailure(error);
 }
 
-export async function requestEmailOtp(email: string): Promise<void> {
+export async function requestEmailOtp(email: string, redirectTo = AUTH_REDIRECT): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: AUTH_REDIRECT, shouldCreateUser: true },
+    options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
   });
   if (error) throw authFailure(error);
 }
@@ -180,10 +180,10 @@ export async function verifyPhoneOtp(phone: string, token: string): Promise<void
   if (error) throw authFailure(error);
 }
 
-export async function signInWithProvider(provider: 'apple' | 'google'): Promise<void> {
+export async function signInWithProvider(provider: 'apple' | 'google', redirectTo = AUTH_REDIRECT): Promise<void> {
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
-    options: { redirectTo: AUTH_REDIRECT },
+    options: { redirectTo },
   });
   if (error) throw authFailure(error);
 }

@@ -22,6 +22,7 @@ import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } fr
 import { kindLabel } from '../lib/types';
 import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
+import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
 import { VendorPassManager } from './vendorPass';
 import { ReimbursePanel } from '../components/ReimbursePanel';
 
@@ -30,6 +31,7 @@ export function ProvidersPage() {
   const { demo, name, address } = useHousehold();
   const [params, setParams] = useSearchParams();
   const inviteOpen = params.get('invite') === '1';
+  const [helperInviteTick, setHelperInviteTick] = useState(0);
   return (
     <div className="stack-lg">
       <PageHeader kicker="People" title={demo ? 'Who comes here' : 'People'} lede={demo ? 'The people already here, plus anyone you add.' : state.providers.filter(isListedProvider).length ? `${state.providers.filter(isListedProvider).length} ${state.providers.filter(isListedProvider).length === 1 ? 'person' : 'people'} in this home.` : 'No one here yet. Add who works here.'}>
@@ -38,6 +40,7 @@ export function ProvidersPage() {
         ) : null}
       </PageHeader>
       {state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
+      {state.persona === 'customer' ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
       {state.persona === 'customer' ? <ReimbursePanel /> : null}
       {state.persona === 'customer' ? <VendorPassManager /> : null}
       {inviteOpen && state.persona === 'customer' ? (
@@ -45,7 +48,7 @@ export function ProvidersPage() {
           homeName={name || (demo ? 'Chelsea apartment' : 'Home')}
           address={address}
           onClose={() => setParams({})}
-          onSent={() => undefined}
+          onSent={() => setHelperInviteTick((value) => value + 1)}
         />
       ) : null}
       {!demo ? (

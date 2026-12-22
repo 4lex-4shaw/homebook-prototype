@@ -10,6 +10,17 @@ export interface CoOwnerInvite {
   contact: string;
   status: 'pending' | 'active';
   createdAt: string;
+  email?: string;
+  joinedAt?: string;
+  userId?: string;
+}
+
+export interface HelperInviteRow {
+  id: string;
+  name: string;
+  contact: string;
+  role: string;
+  createdAt: string;
 }
 
 export function householdRole(input: { role?: string | null; isOwner?: boolean; coOwner?: boolean }): HouseholdRole {
@@ -108,6 +119,61 @@ export function pendingCoOwnersFromRemote(data: unknown): CoOwnerInvite[] {
     const invite = coOwnerInviteFromRemote(row);
     return invite ? [invite] : [];
   });
+}
+
+export function coOwnerFromRemote(row: unknown): CoOwnerInvite | null {
+  if (!row || typeof row !== 'object') return null;
+  const record = row as Record<string, unknown>;
+  const userId = remoteText(record.user_id) || remoteText(record.id);
+  if (!userId) return null;
+  const email = remoteText(record.email);
+  const contact = remoteText(record.contact) || email;
+  return {
+    id: userId,
+    userId,
+    name: remoteText(record.name) || email || 'Co-owner',
+    contact,
+    email: email || undefined,
+    status: 'active',
+    createdAt: remoteText(record.joined_at) || remoteText(record.created_at) || new Date().toISOString(),
+    joinedAt: remoteText(record.joined_at) || remoteText(record.created_at) || undefined,
+  };
+}
+
+export function coOwnersFromRemote(data: unknown): CoOwnerInvite[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((row) => {
+    const owner = coOwnerFromRemote(row);
+    return owner ? [owner] : [];
+  });
+}
+
+export function helperInviteFromRemote(row: unknown): HelperInviteRow | null {
+  if (!row || typeof row !== 'object') return null;
+  const record = row as Record<string, unknown>;
+  const id = remoteText(record.id);
+  if (!id) return null;
+  return {
+    id,
+    name: remoteText(record.name) || 'Helper',
+    contact: remoteText(record.contact),
+    role: remoteText(record.role_label) || 'Helper',
+    createdAt: remoteText(record.created_at) || new Date().toISOString(),
+  };
+}
+
+export function helperInvitesFromRemote(data: unknown): HelperInviteRow[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((row) => {
+    const invite = helperInviteFromRemote(row);
+    return invite ? [invite] : [];
+  });
+}
+
+export function formatJoinedDate(value: string): string {
+  const stamp = Date.parse(value);
+  if (!Number.isFinite(stamp)) return '';
+  return new Date(stamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function demoCoOwners(): CoOwnerInvite[] {

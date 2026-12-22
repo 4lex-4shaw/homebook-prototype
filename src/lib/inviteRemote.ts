@@ -1,4 +1,4 @@
-import { clearCoOwners, pendingCoOwnersFromRemote, type CoOwnerInvite } from './coOwner';
+import { clearCoOwners, coOwnersFromRemote, helperInvitesFromRemote, pendingCoOwnersFromRemote, type CoOwnerInvite, type HelperInviteRow } from './coOwner';
 import { isHelperLanguage } from './languages';
 import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
 import { readMeta } from './householdCache';
@@ -29,9 +29,10 @@ function text(value: unknown, fallback = ''): string {
 }
 
 export function inviteFromRemote(token: string, row: Record<string, unknown>): MagicInvite | null {
-  if (text(row.status) !== 'open') return null;
+  const status = text(row.status);
+  if (status !== 'open' && status !== 'accepted') return null;
   const language = text(row.language, 'en');
-  return makeMagicInvite({
+  const invite = makeMagicInvite({
     token,
     homeName: text(row.home_name, 'Home'),
     address: text(row.address),
@@ -42,6 +43,10 @@ export function inviteFromRemote(token: string, row: Record<string, unknown>): M
     expiresAt: text(row.expires_at),
     createdAt: text(row.created_at),
   });
+  if (status === 'accepted') {
+    invite.acceptedAt = text(row.accepted_at) || new Date().toISOString();
+  }
+  return invite;
 }
 
 export async function signedInHomeId(): Promise<string> {
@@ -112,6 +117,7 @@ export async function lookupMagicInvite(token: string): Promise<MagicInvite | nu
   if (!peeked.error && peek) {
     const invite = inviteFromRemote(token, { ...peek, contact: text(peek.contact) });
     if (invite) return saveMagicInvite(invite);
+    if (text(peek.status) === 'expired') return null;
   }
   return null;
 }
@@ -218,8 +224,18 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
   };
 }
 
-export async function acceptLiveCoOwner(token: string): Promise<void> {
+export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string }> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) throw new Error('Sign in first, then accept this co-owner invite.');
   const accepted = await supabase.rpc('accept_co_owner', { p_token: token });
+  if (accepted.error) throw new Error(accepted.error.message);
+  const row = asRecord(accepted.data);
+  return { homeId: text(row?.home_id) };
+}
+
+export async function acceptLiveHelperInvite(token: string): Promise<void> {
+  if (!token || token.startsWith('demo-')) return;
+  const accepted = await supabase.rpc('accept_magic_invite', { p_token: token });
   if (accepted.error) throw new Error(accepted.error.message);
 }
 
@@ -236,4 +252,25 @@ export async function revokeLiveCoOwnerInvite(inviteId: string): Promise<void> {
   if (!inviteId) return;
   const revoked = await supabase.rpc('revoke_co_owner_invite', { p_invite_id: inviteId });
   if (revoked.error) throw new Error(revoked.error.message);
+}
+
+export async function listLiveCoOwners(): Promise<CoOwnerInvite[]> {
+  const homeId = await signedInHomeId();
+  const listed = await supabase.rpc('list_co_owners', { p_home_id: homeId });
+  if (listed.error) throw new Error(listed.error.message);
+  return coOwnersFromRemote(listed.data);
+}
+
+export async function removeLiveCoOwner(userId: string): Promise<void> {
+  if (!userId) return;
+  const homeId = await signedInHomeId();
+  const removed = await supabase.rpc('remove_co_owner', { p_home_id: homeId, p_user_id: userId });
+  if (removed.error) throw new Error(removed.error.message);
+}
+
+export async function listLiveHelperInvites(): Promise<HelperInviteRow[]> {
+  const homeId = await signedInHomeId();
+  const listed = await supabase.rpc('list_helper_invites', { p_home_id: homeId });
+  if (listed.error) throw new Error(listed.error.message);
+  return helperInvitesFromRemote(listed.data);
 }
