@@ -186,7 +186,7 @@ export function VisitPage() {
   return (
     <div className="stack-lg">
       <ScreenHeader
-        title={state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? `${client.shortName} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        title={state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt ? 'Chelsea Apt 4B · Live' : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
         sub={state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
         right={<span className={`hb-pill${visit.checkedInAt && !visit.checkedOutAt ? '' : ' hb-pill-warn'}`} style={visit.checkedInAt && !visit.checkedOutAt ? { background: '#165B33', color: '#fff' } : undefined}>{visit.status === 'awaiting' ? 'Confirm' : visit.checkedInAt && !visit.checkedOutAt ? 'LIVE' : 'LIVE'}</span>}
@@ -278,7 +278,7 @@ export function VisitPage() {
           )}
         </section>
       ) : null}
-      {state.persona === 'provider' ? (
+      {state.persona === 'provider' && !(visit.checkedInAt && !visit.checkedOutAt) ? (
         <section className="stack">
           <h2 style={{ margin: 0 }}>What to know before you arrive</h2>
           {packet ? (

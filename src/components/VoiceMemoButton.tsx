@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { demoVoiceCapture, recordVoiceMemo, voiceMemoReady, type VoiceCapture } from '../lib/voiceMemo';
 import { Waveform } from './Waveform';
 
-export function VoiceMemoButton({ onReady }: { onReady: (clip: VoiceCapture) => void }) {
+export function VoiceMemoButton({ onReady, hint = true }: { onReady: (clip: VoiceCapture) => void; hint?: boolean }) {
   const [live, setLive] = useState(false);
   const [bars, setBars] = useState<number[]>([]);
   const [transcript, setTranscript] = useState('');
@@ -45,7 +45,7 @@ export function VoiceMemoButton({ onReady }: { onReady: (clip: VoiceCapture) => 
       </button>
       {live || bars.length ? <Waveform bars={bars} live={live} /> : null}
       {transcript ? <p className="muted" data-testid="live-transcript">{transcript}</p> : null}
-      <p className="faint" style={{ margin: 0 }}>Hold to record. Tap if you cannot hold.</p>
+      {hint ? <p className="faint" style={{ margin: 0 }}>Hold to record. Tap if you cannot hold.</p> : null}
     </div>
   );
 }

@@ -51,11 +51,11 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
   await saveShot(page, testInfo, 'welcome');
 
   await welcomeFeedback.click();
-  await expect(page.getByRole('dialog', { name: 'Feedback for the app' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send feedback' })).toBeVisible();
+  await expect(page.getByTestId('feedback-page')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send Feedback to Team' })).toBeVisible();
   await saveShot(page, testInfo, 'welcome-composer');
-  await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('dialog', { name: 'Feedback for the app' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page.getByTestId('feedback-page')).toHaveCount(0);
 
   await openDemo(page);
   const homeFeedback = page.getByTestId('app-feedback-button');
@@ -79,11 +79,11 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
   await saveShot(page, testInfo, 'home');
 
   await homeFeedback.click();
-  const composer = page.getByRole('dialog', { name: 'Feedback for the app' });
+  const composer = page.getByTestId('feedback-page');
   await expect(composer).toBeVisible();
-  await expect(composer.getByRole('button', { name: 'Send feedback' })).toBeVisible();
+  await expect(composer.getByRole('button', { name: 'Send Feedback to Team' })).toBeVisible();
   await saveShot(page, testInfo, 'home-composer');
-  await composer.getByRole('button', { name: 'Close' }).click();
+  await composer.getByRole('link', { name: 'Back' }).click();
 
   if (testInfo.project.name.includes('iphone')) await page.goto('/homebook-prototype/#/settings');
   else await page.locator('.topbar').getByRole('link', { name: 'Settings' }).click();
@@ -120,18 +120,17 @@ test('feedback button is reachable from welcome, home, and settings', async ({ p
     expect(settingsLines).toBe(1);
   }
   await settingsFeedback.click();
-  await expect(page.getByRole('dialog', { name: 'Feedback for the app' })).toBeVisible();
+  await expect(page.getByTestId('feedback-page')).toBeVisible();
   await saveShot(page, testInfo, 'settings-composer');
 });
 
 test('feedback composer submits through the review queue', async ({ page }, testInfo) => {
   await openDemo(page);
   await page.getByTestId('app-feedback-button').click();
-  const composer = page.getByRole('dialog', { name: 'Feedback for the app' });
+  const composer = page.getByTestId('feedback-page');
   await expect(composer).toBeVisible();
-  await composer.getByPlaceholder('Remembered on this device').fill('Restore check');
-  await composer.getByPlaceholder('A bug, a rough step, an idea…').fill('Feedback button restore check from Playwright.');
-  await composer.getByRole('button', { name: 'Send feedback' }).click();
+  await composer.getByLabel('Feedback').fill('Feedback button restore check from Playwright.');
+  await composer.getByRole('button', { name: 'Send Feedback to Team' }).click();
   await expect(composer.getByRole('status')).toContainText(/Sent to the review queue|Queued, will send/);
   await saveShot(page, testInfo, 'submitted');
 });

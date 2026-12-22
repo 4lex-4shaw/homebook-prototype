@@ -118,6 +118,31 @@ export function NotificationsPage() {
   const { state, markNotificationRead, markAllNotificationsRead } = useStore();
   const { demo } = useHousehold();
   const notes = notificationsFor(state);
+  if (demo) {
+    return (
+      <div className="stack-lg lock-alerts" style={{ background: '#111312', color: '#fff', margin: '-12px -16px', padding: '28px 16px', minHeight: '78vh' }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 56, fontWeight: 300, letterSpacing: '-0.04em' }}>18:00</div>
+          <div style={{ color: '#C6E2D1' }}>Tuesday, December 22</div>
+        </div>
+        <div className="card stack" style={{ color: '#111312' }}>
+          <div className="split"><strong>HOMEBOOK · INVOICE</strong><span className="faint">now</span></div>
+          <strong>Pay Maria Alvarez — $387.01 ready</strong>
+          <p className="muted" style={{ margin: 0 }}>3 visits + $15.76 Trader Joe’s receipt. Tap to pay via Venmo/Zelle.</p>
+        </div>
+        <div className="card stack" style={{ color: '#111312' }}>
+          <div className="split"><strong>DAILY SUMMARY · 6:00 PM</strong><span className="faint">6:00p</span></div>
+          <strong>Chelsea Apt 4B Daily Recap (3 updates)</strong>
+          <p className="muted" style={{ margin: 0 }}>• Jordan walked Miso (12:04–12:48)<br />• 1-time wine note marked read<br />• Sarah added wool rule to Book</p>
+        </div>
+        <div className="card stack" style={{ color: '#111312' }}>
+          <div className="split"><strong>PROVIDER · IMMEDIATE</strong><span className="faint">6:00p</span></div>
+          <strong>Entry code unlocked · Chelsea Apt 4B</strong>
+          <p className="muted" style={{ margin: 0 }}>Maria used front door code at 8:59 AM. New 1-time wine note.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="stack-lg">
       <ScreenHeader title="Alerts" sub={demo ? 'Immediate and daily summary previews' : 'Updates for this home'} backTo="/" right={<Link to="/notify-settings" className="hb-pill">Settings</Link>} />

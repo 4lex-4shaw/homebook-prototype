@@ -26,6 +26,8 @@ import {
   ClockOutInvoicePage,
   DraftInvoicePage,
   InvoicePage,
+  PaidInvoicePage,
+  PayInvoicePage,
   PayoutGatePage,
   PushInvoicePage,
   ReceiptScanPage,
@@ -40,6 +42,7 @@ import {
   WalletPage,
   ProposeTimePage,
 } from './pages/v3';
+import { AnnotatePhotoPage, CancelAppointmentPage, ConfirmAppointmentPage, FeedbackPage, RequestReschedulePage, VideoWalkthroughPage, VoiceMessagePage } from './pages/day1';
 import { HelperInvitePage } from './pages/helperInvite';
 import { VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
@@ -192,6 +195,7 @@ function AppRoutes() {
             <Route path="/invite" element={<PendingInviteRedirect />} />
             <Route path="/scan" element={<ScanInvitePage />} />
             <Route path="/add-home" element={<AddHomePage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
@@ -236,6 +240,8 @@ function AppRoutes() {
           <Route path="/invite/:token" element={<HelperInvitePage />} />
           <Route path="/i/:token" element={<ShortInviteRedirect />} />
           <Route path="/invite" element={<PendingInviteRedirect />} />
+          <Route path="/scan" element={<ScanInvitePage />} />
+          <Route path="/receipt-scan" element={<ReceiptScanPage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<Navigate to="/settings" replace />} />
@@ -246,13 +252,20 @@ function AppRoutes() {
             <Route path="/photo" element={<PhotoPickerPage />} />
             <Route path="/invite-hub" element={<InviteHubPage />} />
             <Route path="/invite-qr" element={<InviteQrPage />} />
-            <Route path="/scan" element={<ScanInvitePage />} />
             <Route path="/visibility" element={<VisibilityPage />} />
             <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/invoice/:id/pay" element={<PayInvoicePage />} />
+            <Route path="/invoice/:id/paid" element={<PaidInvoicePage />} />
             <Route path="/invoice/:id" element={<InvoicePage />} />
             <Route path="/clock-out" element={<ClockOutInvoicePage />} />
             <Route path="/invoice-draft" element={<DraftInvoicePage />} />
-            <Route path="/receipt-scan" element={<ReceiptScanPage />} />
+            <Route path="/annotate" element={<AnnotatePhotoPage />} />
+            <Route path="/walkthrough" element={<VideoWalkthroughPage />} />
+            <Route path="/voice-message" element={<VoiceMessagePage />} />
+            <Route path="/confirm-visit" element={<ConfirmAppointmentPage />} />
+            <Route path="/reschedule" element={<RequestReschedulePage />} />
+            <Route path="/cancel-visit" element={<CancelAppointmentPage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="/payout-gate" element={<PayoutGatePage />} />
             <Route path="/invoice-push" element={<PushInvoicePage />} />
             <Route path="/cancel-fee" element={<CancelFeePage />} />

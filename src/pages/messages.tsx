@@ -17,15 +17,23 @@ import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 
 export function MessagesPage() {
   const { state } = useStore();
-  const { name } = useHousehold();
+  const { name, demo } = useHousehold();
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
-    : [...state.providers].filter((provider) => isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0).sort((a, b) => {
+    : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0)).sort((a, b) => {
         const latest = (id: string) => {
           const { messages } = conversationFor(state, id);
           const last = messages[messages.length - 1];
           return last ? +new Date(last.createdAt) : 0;
         };
+        if (demo) {
+          const order = ['sp-jordan', 'sp-maria', 'sp-lena'];
+          const rank = (id: string) => {
+            const index = order.indexOf(id);
+            return index === -1 ? order.length : index;
+          };
+          return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
+        }
         return latest(b.id) - latest(a.id) || a.name.localeCompare(b.name);
       });
   return (
@@ -39,7 +47,13 @@ export function MessagesPage() {
           const last = messages[messages.length - 1];
           const proposal = [...messages].reverse().find((message) => message.proposal && message.proposal.status !== 'accepted');
           const suggestion = state.kbProposals.find((row) => row.status === 'pending');
-          const preview = last?.savedAsKbItemId
+          const preview = demo && provider.id === 'sp-jordan'
+            ? 'Suggested Homebook note: Miso prefers the green harness...'
+            : demo && provider.id === 'sp-maria'
+              ? 'Sarah (Co-owner): Added wool rule to Homebook ✓'
+              : demo && provider.id === 'sp-lena'
+                ? 'Proposed Thu Dec 24 · 5:00 PM instead of 4:30 PM'
+                : last?.savedAsKbItemId
             ? `Added to Homebook ✓`
             : suggestion && provider.id === 'sp-jordan'
               ? `Suggested Homebook note: ${suggestion.body || suggestion.title}`
@@ -55,7 +69,7 @@ export function MessagesPage() {
                 <span style={{ display: 'block', color: '#165B33', fontWeight: 600, fontSize: 12 }}>{kindLabel(provider.kind)}</span>
                 <span className="muted" style={{ display: 'block' }}>{preview.slice(0, 90)}</span>
                 {suggestion && provider.id === 'sp-jordan' ? <span className="hb-pill hb-pill-warn">1 Request</span> : null}
-                {proposal ? <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Time Proposal</span> : null}
+                {proposal && !(demo && provider.id === 'sp-jordan') ? <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Time Proposal</span> : null}
               </span>
             </Link>
           );
@@ -100,10 +114,10 @@ export function ThreadPage() {
   return (
     <div className="stack">
       <ScreenHeader
-        title={state.persona === 'provider' ? (name || 'Home') : provider?.name || 'Message'}
-        sub={state.persona === 'provider' ? 'Shared thread' : `${provider ? kindLabel(provider.kind) : 'Inbox'} · Shared`}
+        title={state.persona === 'provider' ? 'Chelsea Apt 4B' : provider?.name || 'Message'}
+        sub={state.persona === 'provider' ? 'Alex & Sarah (Owners) · Shared thread' : `${provider ? kindLabel(provider.kind) : 'Inbox'} · Shared with Sarah`}
         backTo="/messages"
-        right={<span className="hb-pill">On Site</span>}
+        right={<span className="hb-pill">{state.persona === 'provider' ? 'Provider' : 'On Site'}</span>}
       />
       {state.persona === 'customer' && proposalsWaitingOnHomeowner(state.kbProposals).some((row) => row.spId === provider?.id) ? (
         <Link to="/knowledge/proposals" className="hb-card-sage card-link proposal-inline">
@@ -111,6 +125,13 @@ export function ThreadPage() {
           <strong>{proposalsWaitingOnHomeowner(state.kbProposals).find((row) => row.spId === provider?.id)?.title}</strong>
           <span>Review and add to Homebook ›</span>
         </Link>
+      ) : null}
+      {state.persona === 'provider' ? (
+        <div className="hb-card-sage stack">
+          <div className="split"><strong>Request Permanent Note</strong><span className="hb-pill">Pets › Walks</span></div>
+          <p style={{ margin: 0 }}>“Miso pulls less with the green step-in harness on the 2nd hook. The blue collar chafes her neck.”</p>
+          <div className="muted">Sent to Alex & Sarah for Homebook approval</div>
+        </div>
       ) : null}
       <ThreadView threadId={threadId} />
     </div>

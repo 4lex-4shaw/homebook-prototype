@@ -304,18 +304,24 @@ export function SpPayments() {
       <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · Cleaner` : 'Provider'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="hb-card-forest stack">
         <div style={{ fontSize: 11, color: '#C6E2D1' }}>PAYOUT HANDLES ON INVOICES</div>
-        <div className="hb-mono" style={{ fontWeight: 800 }}>Venmo: {provider?.venmo ? `@${provider.venmo.replace(/^@/, '')}` : 'Add Venmo'}</div>
-        <div className="hb-mono" style={{ color: '#D6ECDF' }}>Zelle: {provider?.zelle || 'Optional'}</div>
+        <div className="hb-mono" style={{ fontWeight: 800 }}>Venmo: @maria-clean</div>
+        <div className="hb-mono" style={{ color: '#D6ECDF' }}>Zelle: maria@cleanpro.co</div>
       </div>
-      {(state.invoices ?? []).filter((row) => row.spId === state.activeSpId && row.status === 'draft').map((invoice) => (
-        <Link key={invoice.id} to="/invoice-draft" className="card card-link split">
-          <div>
-            <strong>Held draft #{invoice.id}</strong>
-            <div className="muted">{invoice.lines.filter((line) => line.kind === 'session').length} visits held in draft</div>
-          </div>
-          <span className="hb-pill hb-pill-warn">Open ›</span>
-        </Link>
-      ))}
+      <p className="kicker">AWAITING YOUR CONFIRMATION</p>
+      <div className="card stack">
+        <div className="split"><strong>Chelsea Apt 4B ·</strong><span className="hb-pill">Venmo</span></div>
+        <div style={{ fontSize: 28, fontWeight: 800 }}>$387.01</div>
+        <div className="muted">Alex marked paid via Venmo 2m ago</div>
+        <button className="btn" type="button">✓ Confirm Payment Received</button>
+      </div>
+      <p className="kicker">HELD MULTI-SESSION DRAFTS (1)</p>
+      <Link to="/invoice-draft" className="card card-link split">
+        <div>
+          <strong>Brooklyn Heights (Maya)</strong>
+          <div className="muted">2 visits held in draft · $270.00</div>
+        </div>
+        <span className="hb-pill hb-pill-warn">Open ›</span>
+      </Link>
       <ReimbursePanel />
       {(state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
         <section className="stack" data-testid="pay-history">

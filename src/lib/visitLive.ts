@@ -1,6 +1,6 @@
 import type { Visit, VisitProof, VisitTask } from './types';
 
-export const DEFAULT_TASKS = ['Kitchen', 'Bathrooms', 'Floors', 'Plants', 'Trash'];
+export const DEFAULT_TASKS = ['Kitchen & espresso wand wipe', 'Wool laundry cold cycle', 'Double-lock deadbolt'];
 export const LEAVE_TASKS = ['Lock the door', 'Set the alarm', 'Lights and appliances off'];
 
 export function defaultChecklist(visitId: string): VisitTask[] {

@@ -392,14 +392,17 @@ export function HelperInvitePage() {
         </div>
         <p className="hb-card-sage" style={{ margin: 0 }}>Added alongside your 3 other active client homes.</p>
         <h1 className="page-title" hidden>{invite.helperName}</h1>
+        {demo ? null : (
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
           {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
         </p>
+        )}
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
         <button type="button" className="btn" data-testid="invite-open-packet" onClick={openPacket}>
           Accept & Open Homebook
         </button>
         <Link className="btn btn-ghost" to="/">Decline Invite</Link>
+        {demo ? null : (
         <form
           className="stack"
           onKeyDown={onFormKeyDown}
@@ -440,6 +443,7 @@ export function HelperInvitePage() {
             disabled={busy}
           />
         </form>
+        )}
       </div>
     </div>
   );

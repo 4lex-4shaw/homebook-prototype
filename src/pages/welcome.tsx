@@ -70,7 +70,7 @@ export function AddHomePage() {
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
-  const [contact, setContact] = useState('');
+  const [contact, setContact] = useState('(917) 555-0148');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>('welcome');
   const [showCode, setShowCode] = useState(false);
@@ -90,6 +90,14 @@ export function Onboarding() {
   const [splash, setSplash] = useState(true);
   const [role, setRole] = useState<'owner' | 'sp'>('owner');
   const [pickedRole, setPickedRole] = useState(false);
+  const [providerReady, setProviderReady] = useState(false);
+  const [fullName, setFullName] = useState('Alex Chen');
+  const [trade, setTrade] = useState('Cleaner');
+  const [rate, setRate] = useState('$45 /hr');
+  const [venmo, setVenmo] = useState('maria-clean');
+  const [zelle, setZelle] = useState('');
+  const [keepCalendar, setKeepCalendar] = useState(true);
+  const [otpDigits, setOtpDigits] = useState(['4', '8', '2', '9', '1', '6']);
 
   useEffect(() => {
     let stop = false;
@@ -246,14 +254,55 @@ export function Onboarding() {
           </div>
         ) : null}
 
-        {signedIn || (!splash && pickedRole) ? (
+        {!signedIn && !splash && pickedRole && role === 'sp' && !providerReady ? (
+          <div className="stack-lg" data-testid="provider-profile-setup">
+            <header className="stack">
+              <p className="kicker">← Back</p>
+              <h1 className="page-title">Your Provider Profile</h1>
+              <p className="lede">Step 3 of 3 · Shared with client homes</p>
+            </header>
+            <div className="cluster">
+              <label className="field" style={{ flex: 1 }}>
+                <span className="field-label">Trade</span>
+                <select value={trade} onChange={(event) => setTrade(event.target.value)}>
+                  <option>Cleaner</option>
+                  <option>Dog walker</option>
+                  <option>Tutor</option>
+                </select>
+              </label>
+              <label className="field" style={{ flex: 1 }}>
+                <span className="field-label">Default Rate</span>
+                <input value={rate} onChange={(event) => setRate(event.target.value)} aria-label="Default Rate" />
+              </label>
+            </div>
+            <p className="field-label">Get Paid (Venmo / Zelle)</p>
+            <label className="field">
+              <span className="field-label">Venmo</span>
+              <input value={venmo} onChange={(event) => setVenmo(event.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">Zelle</span>
+              <input value={zelle} onChange={(event) => setZelle(event.target.value)} placeholder="Optional · Add now" />
+            </label>
+            <div className="hb-card-sage split">
+              <div>
+                <strong>Keep Homebook Calendar Updated</strong>
+                <div className="muted">Lets clients pick open reschedule slots</div>
+              </div>
+              <button type="button" role="switch" aria-checked={keepCalendar} aria-label="Keep Homebook Calendar Updated" className={`hb-toggle${keepCalendar ? '' : ' off'}`} onClick={() => setKeepCalendar(!keepCalendar)} />
+            </div>
+            <button className="btn" type="button" onClick={() => setProviderReady(true)}>Finish & Open Today</button>
+          </div>
+        ) : null}
+
+        {signedIn || (!splash && pickedRole && (role !== 'sp' || providerReady)) ? (
         <header className="stack">
-          <p className="kicker">Homebook</p>
+          <p className="kicker">{signedIn ? 'Homebook' : '← Back'}</p>
           <h1 className="page-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Create your account'}</h1>
           <p className="lede">
             {signedIn
               ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
-              : 'Step 2 of 3 · Email code, synced across devices. Phone codes stay available when the project supports them.'}
+              : 'Step 2 of 3 · Phone or email across devices'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -273,9 +322,9 @@ export function Onboarding() {
         </header>
         ) : null}
 
-        {!signedIn && !passwordMode && !splash && pickedRole ? (
+        {!signedIn && !passwordMode && !splash && pickedRole && (role !== 'sp' || providerReady) ? (
           <form
-            className="card stack"
+            className="stack"
             onKeyDown={onFormKeyDown}
             onSubmit={(event) => {
               event.preventDefault();
@@ -316,15 +365,44 @@ export function Onboarding() {
                 .finally(() => setBusy(false));
             }}
           >
+            <div className="cluster">
+              <button type="button" className="btn btn-ghost" style={{ flex: 1 }}>Apple</button>
+              <button type="button" className="btn btn-ghost" style={{ flex: 1 }}>Google</button>
+            </div>
+            <p className="faint" style={{ textAlign: 'center', margin: 0 }}>OR PHONE / EMAIL</p>
             <label className="field">
-              <span className="field-label">Email</span>
+              <span className="field-label">Full Name</span>
+              <input value={fullName} onChange={(event) => setFullName(event.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">Mobile Phone or Email</span>
               <input
                 value={contact}
                 onChange={(event) => setContact(event.target.value)}
                 autoComplete="username"
                 inputMode="email"
+                placeholder="(917) 555-0148"
               />
             </label>
+            <p className="field-label">6-Digit Code</p>
+            <div className="cluster" style={{ justifyContent: 'space-between' }}>
+              {otpDigits.map((digit, index) => (
+                <input
+                  key={index}
+                  value={digit}
+                  inputMode="numeric"
+                  maxLength={1}
+                  aria-label={`Digit ${index + 1}`}
+                  style={{ width: 44, textAlign: 'center' }}
+                  onChange={(event) => {
+                    const next = [...otpDigits];
+                    next[index] = event.target.value.slice(-1);
+                    setOtpDigits(next);
+                    setCode(next.join(''));
+                  }}
+                />
+              ))}
+            </div>
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
             {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
               <label className="field">
@@ -339,7 +417,7 @@ export function Onboarding() {
             ) : null}
             {error ? <p className="notice">{error}</p> : null}
             {step === 'code' && contactKind(contact) === 'email' && !showCode ? null : (
-              <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send link')} />
+              <FormActions label={step === 'code' || otpDigits.join('').length === 6 ? (busy ? 'Checking…' : 'Verify & Continue') : (busy ? 'Sending…' : 'Send link')} />
             )}
             {step === 'code' ? (
               <button
@@ -477,7 +555,7 @@ export function Onboarding() {
           </section>
         ) : null}
 
-        {signedIn || (!splash && pickedRole) ? (
+        {signedIn || (!splash && pickedRole && (role !== 'sp' || providerReady)) ? (
         <p className="muted" style={{ margin: 0 }}>
           <button
             className="demo-link"

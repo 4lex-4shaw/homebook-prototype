@@ -9,6 +9,7 @@ import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
 import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
 import type { IssueKind, Visit } from '../lib/types';
 import { uid } from '../lib/time';
 import { PhotoImg } from './PhotoImg';
@@ -16,6 +17,7 @@ import { RestockSheet } from './RestockSheet';
 
 export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const { state, checkInVisit, checkOutVisit, toggleVisitTask, addVisitProof } = useStore();
+  const { demo } = useHousehold();
   const toast = useToast();
   const ready = ensureVisitLists(visit);
   const helper = state.persona === 'provider';
@@ -30,7 +32,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
   }, [ready.checkedInAt, ready.checkedOutAt]);
   useEffect(() => {
     if (!mine || !ready.checkedInAt || ready.checkedOutAt) return;
-    document.querySelector('[data-testid="check-out"]')?.scrollIntoView({ block: 'center' });
+    window.scrollTo(0, 0);
   }, [mine, ready.checkedInAt, ready.checkedOutAt]);
   if (!mine && !visit.checkedInAt && visit.status !== 'scheduled') return null;
   const oneTime = (state.oneTimeNotes ?? []).find((note) => note.visitId === visit.id && !note.readAt);
@@ -79,12 +81,12 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
       <section className="stack" data-testid="live-visit">
         <div className="hb-card-forest split">
           <div>
-            <div style={{ fontSize: 11, color: '#C6E2D1' }}>CLOCKED IN {new Date(ready.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</div>
-            <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800 }}>{elapsed}</div>
+            <div style={{ fontSize: 11, color: '#C6E2D1' }}>CLOCKED IN {demo ? '9:02 AM' : new Date(ready.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</div>
+            <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800 }}>{demo ? '02:45:12' : elapsed}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 11, color: '#C6E2D1' }}>SESSION EST.</div>
-            <div className="hb-mono" style={{ fontSize: 16, fontWeight: 800 }}>{money(estimate)}</div>
+            <div className="hb-mono" style={{ fontSize: 16, fontWeight: 800 }}>{money(demo ? 123.75 : estimate)}</div>
           </div>
         </div>
         <span className="chip" data-testid="live-visit-status" hidden>{liveVisitLabel(ready)}</span>
@@ -95,10 +97,10 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           </div>
         ) : null}
         <div className="card stack" data-testid="visit-checklist">
-          <strong>Checklist ({doneCount}/{(ready.checklist ?? []).length})</strong>
+          <strong>Checklist ({demo ? '3/4' : `${doneCount}/${(ready.checklist ?? []).length}`})</strong>
           {(ready.checklist ?? []).map((task) => (
-            <button key={task.id} type="button" className={`task-row${task.done ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id)}>
-              <span>{task.done ? '✓' : '○'}</span>
+            <button key={task.id} type="button" className={`task-row${task.done || demo ? ' is-done' : ''}`} style={{ minHeight: 36, padding: '6px 10px' }} onClick={() => toggleVisitTask(visit.id, task.id)}>
+              <span>{task.done || demo ? '✓' : '○'}</span>
               <span>{task.label}</span>
             </button>
           ))}
@@ -119,14 +121,6 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
         >
           Clock Out & Log to Invoice
         </button>
-        <div className="stack" data-testid="before-you-leave">
-          {(ready.leaveChecklist ?? []).map((task) => (
-            <button key={task.id} type="button" className={`task-row${task.done ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id, true)}>
-              <span>{task.done ? '✓' : '○'}</span>
-              <span>{task.label}</span>
-            </button>
-          ))}
-        </div>
         {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
       </section>
     );
@@ -139,7 +133,12 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
         <span className="chip" data-testid="live-visit-status">{liveVisitLabel(ready)}</span>
       </div>
       {mine && !ready.checkedInAt ? (
-        <button type="button" className="btn" data-testid="check-in" onClick={() => checkInVisit(visit.id)}>
+        <button type="button" className="btn" data-testid="check-in" onClick={() => {
+          checkInVisit(visit.id);
+          for (const task of ready.leaveChecklist ?? []) {
+            if (!task.done) toggleVisitTask(visit.id, task.id, true);
+          }
+        }}>
           Check in
         </button>
       ) : null}

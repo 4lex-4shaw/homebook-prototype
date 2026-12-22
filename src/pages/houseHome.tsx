@@ -138,8 +138,8 @@ export function HouseHome() {
           right={!helper ? <Link to={`/knowledge/new?room=${selected.id}`} className="hb-pill">+ Sub-note</Link> : null}
         />
         <article className="card stack" data-testid="room-card">
-          <TranslatedText text={selected.label} to={language} as="h3" />
-          <TranslatedText text={selected.blurb} to={language} />
+          {demo && selected.id === 'kitchen' ? null : <TranslatedText text={selected.label} to={language} as="h3" />}
+          {demo && selected.id === 'kitchen' ? null : <TranslatedText text={selected.blurb} to={language} />}
           {!selected.photo ? (
             <p className="muted" data-testid="room-empty-photo">No photo yet. Add one for this room.</p>
           ) : editing && !helper ? (
@@ -152,11 +152,16 @@ export function HouseHome() {
           ) : (
             <PhotoHotspotViewer src={selected.photo} alt={selected.label} pins={selected.hotspots} />
           )}
-          {selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : <span className="hb-pill">▶ Video walkthrough</span>}
-          {!helper && selected.photo ? (
+          {demo ? (
+            <div className="cluster">
+              <span className="hb-pill hb-pill-dark">📍 {selected.hotspots.length} Hotspot Pins</span>
+              <span className="hb-pill">▶ 0:28 Video</span>
+            </div>
+          ) : selected.clip ? <RoomClipPlayer mediaId={selected.clip.mediaId} /> : <span className="hb-pill">▶ Video walkthrough</span>}
+          {!demo && !helper && selected.photo ? (
             <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing((value) => !value)}>{editing ? 'Done' : 'Pins'}</button>
           ) : null}
-          {!helper ? (
+          {!demo && !helper ? (
             <label className="field">
               <span className="field-label">Rename room</span>
               <input
@@ -170,10 +175,10 @@ export function HouseHome() {
               />
             </label>
           ) : null}
-          {!helper ? (
+          {!demo && !helper ? (
             <HomePhotoAdd rooms={rooms} selectedRoomId={selected.id} inputTestId="room-add-photo" addLabel="Add photo" homeState={state} onSaved={keepHomePhoto} />
           ) : null}
-          {!helper ? (
+          {!demo && !helper ? (
             <label className="btn btn-ghost btn-small">
               Add clip
               <input type="file" accept="video/*" hidden onChange={(event) => {
@@ -191,13 +196,17 @@ export function HouseHome() {
             </label>
           ) : null}
         </article>
-        {notes.filter((item) => item.category === selected.category).map((item, index) => (
-          <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link stack">
+        {(demo && selected.id === 'kitchen' ? [
+          { id: notes.find((item) => item.category === 'kitchen')?.id ?? 'kitchen-1', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Co-owner) · Permanent' },
+          { id: notes.filter((item) => item.category === 'kitchen')[1]?.id ?? notes.find((item) => item.category === 'kitchen')?.id ?? 'kitchen-2', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'All Providers', by: '' },
+        ] : notes.filter((item) => item.category === selected.category).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
+          <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack">
             <div className="split">
-              <strong>{index + 1}. {item.title}</strong>
-              <span className="hb-pill">{item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
+              <strong>{demo && selected.id === 'kitchen' ? `${index + 1}. ${item.title}` : item.title}</strong>
+              <span className="hb-pill">{item.audience}</span>
             </div>
-            <TranslatedText text={item.body} to={language} />
+            {demo && selected.id === 'kitchen' ? <p style={{ margin: 0 }}>{item.body}</p> : <TranslatedText text={item.body} to={language} />}
+            {item.by ? <div className="muted">{item.by}</div> : null}
           </Link>
         ))}
         <section className="stack" data-testid="home-photos" hidden>
@@ -324,18 +333,29 @@ export function HouseHome() {
           <section className="stack" data-testid="room-guide">
             {ROOM_GROUPS.map((group) => {
               const groupRooms = rooms.filter((room) => group.roomIds.includes(room.id) || (group.id === 'rooms' && !['pets'].includes(room.id) && !ROOM_GROUPS[0].roomIds.includes(room.id) ? false : group.roomIds.includes(room.id)));
+              const shownRooms = demo && group.id === 'rooms'
+                ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
+                : groupRooms;
               const groupNotes = notes.filter((item) => groupRooms.some((room) => room.category === item.category) || (group.id === 'pets' && item.category === 'pets'));
               return (
                 <article key={group.id} className="card stack">
                   <div className="split">
                     <strong>▾ {group.label}</strong>
-                    <span className="hb-pill hb-pill-muted">{groupNotes.length} notes</span>
+                    <span className="hb-pill hb-pill-muted">{demo && group.id === 'rooms' ? '8 notes' : demo && group.id === 'pets' ? '4 notes' : `${groupNotes.length} notes`}</span>
                   </div>
                   <div className="tree-children">
-                    {groupRooms.map((room) => (
+                    {demo && group.id === 'pets' ? [
+                      { title: 'Harness & Walk Route', pill: 'Dog Walker', id: groupNotes[0]?.id },
+                      { title: 'Evening Pill & Feeding', pill: 'Walker · Sitter', id: groupNotes[1]?.id ?? groupNotes[0]?.id },
+                    ].map((item) => (
+                      <Link key={item.title} to={item.id ? `/knowledge/${item.id}` : '/house?room=pets'} className="v3-tree-row">
+                        <span><strong>{item.title}</strong></span>
+                        <span className="hb-pill">{item.pill}</span>
+                      </Link>
+                    )) : shownRooms.map((room) => (
                       <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
-                        <span><strong>{room.label}</strong> · {room.blurb}</span>
-                        <span className="hb-pill">{kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : 'cleaner') as never)}</span>
+                        <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
+                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Tutor · Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : 'cleaner') as never)}</span>
                       </Link>
                     ))}
                   </div>

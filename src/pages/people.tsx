@@ -40,7 +40,11 @@ export function ProvidersPage() {
   const inviteOpen = params.get('invite') === '1';
   const [helperInviteTick, setHelperInviteTick] = useState(0);
   const tab = params.get('tab') === 'coowners' ? 'coowners' : 'providers';
-  const listed = state.providers.filter(isListedProvider);
+  const listed = state.providers.filter(isListedProvider).sort((a, b) => {
+    if (!demo) return 0;
+    const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
+    return order.indexOf(a.id) - order.indexOf(b.id);
+  });
   return (
     <div className="stack-lg">
       <HomeTopBar />
@@ -80,18 +84,17 @@ export function ProvidersPage() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="split">
                 <strong>{provider.name}</strong>
-                <span className={`hb-pill${live ? '' : provider.removedAt || !provider.active ? ' hb-pill-muted' : ''}`}>
-                  {live ? 'On Site' : provider.removedAt || !provider.active ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
+                <span className={`hb-pill${live || (demo && provider.id === 'sp-jordan') ? '' : provider.removedAt || !provider.active ? ' hb-pill-muted' : ''}`}>
+                  {live || (demo && provider.id === 'sp-jordan') ? 'On Site' : provider.removedAt || !provider.active ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
                 </span>
               </div>
               <div style={{ color: '#165B33', fontWeight: 700, fontSize: 13 }}>
                 {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))}
-                {provider.rate ? ` · ${money(provider.rate)}` : ''}
-                {provider.bookable ? ' · Cal On' : ' · Chat'}
+                {provider.rate || demo ? ` · ${money(demo && provider.id === 'sp-maria' ? 45 : demo && provider.id === 'sp-jordan' ? 30 : demo && provider.id === 'sp-lena' ? 80 : demo && provider.id === 'sp-sam' ? 25 : provider.rate)}` : ''}
+                {demo && provider.id === 'sp-jordan' ? ' · Chat' : demo && provider.id === 'sp-sam' ? '' : provider.bookable ? ' · Cal On' : ' · Chat'}
               </div>
               <div className="muted">
-                {provider.venmo ? `Venmo @${provider.venmo.replace(/^@/, '')}` : provider.zelle ? 'Zelle linked' : 'No payout handle yet'}
-                {next ? ` · Next ${formatRange(next.start, next.end)}` : ''}
+                {demo && provider.id === 'sp-maria' ? 'Venmo @maria-clean · Next Thu 9am' : demo && provider.id === 'sp-jordan' ? 'Clocked in 12:04 PM · With Miso' : demo && provider.id === 'sp-lena' ? 'Zelle linked · Next Thu 4:30pm' : demo && provider.id === 'sp-sam' ? 'Removed Oct 12 · History kept' : `${provider.venmo ? `Venmo @${provider.venmo.replace(/^@/, '')}` : provider.zelle ? 'Zelle linked' : 'No payout handle yet'}${next ? ` · Next ${formatRange(next.start, next.end)}` : ''}`}
               </div>
             </div>
           </Link>
@@ -125,8 +128,8 @@ export function ProviderPage() {
         <div className="person">
           <PhotoAvatar name={provider.name} src={provider.photo} />
           <div>
-            <div className="hb-mono" style={{ fontSize: 18, fontWeight: 800 }}>{money(provider.rate)} / hr</div>
-            <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>
+            <div className="hb-mono" style={{ fontSize: 18, fontWeight: 800 }}>{money(demo && provider.id === 'sp-maria' ? 45 : provider.rate)} / hr</div>
+            <div style={{ fontSize: 12, color: '#D6ECDF' }}>Venmo {demo && provider.id === 'sp-maria' ? '@maria-clean' : provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>
           </div>
         </div>
         {rating ? <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>★ {rating.toFixed(1)}</span> : null}
@@ -138,16 +141,17 @@ export function ProviderPage() {
       </div>
       <Link to={`/packet/${provider.kind}`} className="card card-link stack">
         <div className="split">
-          <strong>Homebook Access ({packet.length} notes)</strong>
+          <strong>Homebook Access ({demo && provider.id === 'sp-maria' ? 9 : packet.length} notes)</strong>
           <span style={{ color: '#165B33', fontWeight: 700 }}>Preview ›</span>
         </div>
-        <div className="muted">Sees: {packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.</div>
+        <div className="muted">{demo && provider.id === 'sp-maria' ? 'Sees: Entry (visit window), Wi-Fi, Laundry, Kitchen, Supplies, House Rules.' : `Sees: ${packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.`}</div>
+        {demo && provider.id === 'sp-maria' ? <div className="muted">Hidden: Pets (Miso), Kids/Piano</div> : null}
       </Link>
       {next ? (
-        <Link to={`/visits/${next.id}`} className="card card-link split">
+        <Link to={demo && provider.id === 'sp-maria' ? '/confirm-visit' : `/visits/${next.id}`} className="card card-link split">
           <div>
             <strong>Upcoming Visit</strong>
-            <div className="muted">{formatRange(next.start, next.end)}</div>
+            <div className="muted">{demo && provider.id === 'sp-maria' ? 'Thu Dec 24 · 9:00 AM – 12:00 PM' : formatRange(next.start, next.end)}</div>
           </div>
           <span className="hb-pill">Confirm ›</span>
         </Link>

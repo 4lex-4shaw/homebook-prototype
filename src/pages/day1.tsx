@@ -1,0 +1,261 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ScreenHeader } from '../components/V3Header';
+import { useStore } from '../lib/store';
+import { buildTicketInsert } from '../lib/feedbackSync';
+import { rememberFeedback } from '../lib/feedbackThanks';
+import { submitToSupabase } from '../lib/feedbackRemote';
+import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
+import type { FeedbackType } from '../lib/tickets';
+
+export function AnnotatePhotoPage() {
+  const { state } = useStore();
+  const room = (state.rooms ?? []).find((row) => row.id === 'kitchen') ?? state.rooms?.[0];
+  const pins = [
+    { id: 'pin-1', n: 1, x: 42, y: 48, label: 'Turn dial', note: 'Turn dial to Delicates / Cold' },
+    { id: 'pin-2', n: 2, x: 68, y: 62, label: 'Detergent', note: 'Use 1 cap unscented detergent only' },
+  ];
+  void room;
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Annotate Photo" sub="Tap image to drop a numbered pin" backTo="/house?room=kitchen" right={<span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Attach</span>} />
+      <div className="hotspot-frame">
+        <img src={room?.photo || 'images/espresso.svg'} alt="Washer control dial" />
+        {pins.map((pin) => (
+          <span key={pin.id} className="hotspot-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>
+        ))}
+        <span className="hb-pill" style={{ position: 'absolute', left: 8, top: 8 }}>Washer Control Dial</span>
+        <span className="hb-pill" style={{ position: 'absolute', right: 8, top: 8 }}>{pins.length} Pins</span>
+      </div>
+      <p className="muted">Tap anywhere on the photo to add a pin.</p>
+      {pins.map((pin) => (
+        <div key={pin.id} className="card">
+          <strong>{pin.n} {pin.note || pin.label}</strong>
+        </div>
+      ))}
+      <Link className="btn" to="/house?room=kitchen">+ Add Another Photo</Link>
+    </div>
+  );
+}
+
+export function VideoWalkthroughPage() {
+  const [captions, setCaptions] = useState(true);
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Add Video Walkthrough" sub="Up to 2 mins · Auto-translate for SPs" backTo="/house?room=laundry" />
+      <div className="hb-card-forest" style={{ minHeight: 220, position: 'relative' }}>
+        <span className="hb-pill" style={{ background: '#7f1d1d', color: '#fff' }}>● 0:24 / 2:00</span>
+        <span className="hb-pill" style={{ float: 'right' }}>HD · Audio On</span>
+        <div style={{ textAlign: 'center', fontSize: 42, marginTop: 48 }}>▶</div>
+        <p style={{ margin: '16px 0 0' }}>“Press and hold the silver lever for 3 seconds until the green light stops blinking.”</p>
+      </div>
+      <div className="card split">
+        <div>
+          <strong>Auto-translate captions</strong>
+          <div className="muted">Translates to Maria’s Spanish automatically</div>
+        </div>
+        <button type="button" role="switch" aria-checked={captions} aria-label="Auto-translate captions" className={`hb-toggle${captions ? '' : ' off'}`} onClick={() => setCaptions(!captions)} />
+      </div>
+      <div className="cluster">
+        <button type="button" className="btn btn-ghost">Upload File</button>
+        <button type="button" className="btn">Attach Video ✓</button>
+      </div>
+    </div>
+  );
+}
+
+export function VoiceMessagePage() {
+  const { state, sendMessage } = useStore();
+  const navigate = useNavigate();
+  const [transcript, setTranscript] = useState('Hi Maria, we’re running low on unscented dishwasher pods — feel free to grab a pack at Trader Joe’s and add the receipt to your draft invoice!');
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Voice Message · Maria" sub="Auto-transcribing & translating to ES" backTo="/messages/thread-maria" right={<span className="hb-pill hb-pill-warn">● 0:09</span>} />
+      <label className="field">
+        <span className="field-label">Live transcript (editable)</span>
+        <textarea value={transcript} onChange={(event) => setTranscript(event.target.value)} />
+      </label>
+      <div className="hb-card-sage">
+        <span className="hb-pill">ES</span>
+        <p style={{ margin: '8px 0 0' }}>Spanish preview sent: “Hola Maria, nos quedan pocos platillos...”</p>
+      </div>
+      <div className="hb-card-forest split">
+        <div className="dictate-wave" aria-hidden>
+          {[12, 22, 16, 28, 18, 24, 14].map((height) => <span key={height} style={{ height }} />)}
+        </div>
+        <strong>0:09</strong>
+      </div>
+      <div className="cluster">
+        <button type="button" className="btn btn-ghost" onClick={() => navigate('/messages/thread-maria')}>Cancel</button>
+        <button type="button" className="btn" onClick={() => {
+          sendMessage('thread-maria', transcript);
+          navigate('/messages/thread-maria');
+        }}>Send Transcript + Audio</button>
+      </div>
+      <span hidden>{state.persona}</span>
+    </div>
+  );
+}
+
+export function ConfirmAppointmentPage() {
+  const { id = 'visit-maria-alex-confirm' } = useParams();
+  const { state } = useStore();
+  const navigate = useNavigate();
+  const visit = state.visits.find((row) => row.id === id) ?? state.visits.find((row) => row.status === 'awaiting');
+  const provider = state.providers.find((row) => row.id === visit?.spId) ?? state.providers.find((row) => row.id === 'sp-maria');
+  const [note, setNote] = useState('');
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Confirm Appointment" sub="Thu, Dec 24 · 9:00 AM – 12:00 PM" backTo="/schedule" right={<span className="hb-pill hb-pill-warn">Confirm</span>} />
+      <div className="card person">
+        <div>
+          <strong>{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
+          <div className="muted">Chelsea Apt 4B · Est. 3 hrs ($135)</div>
+        </div>
+      </div>
+      <div className="card stack">
+        <strong>Appointment notes (either persona)</strong>
+        <p style={{ margin: 0 }}>Sarah (Co-owner): “Guest bedroom sheets are already stripped — fresh set is on the chair!”</p>
+        <p style={{ margin: 0 }}>Maria (Provider): “Got it! Bringing the steam mop for the kitchen tile.”</p>
+      </div>
+      <label className="field">
+        <span className="field-label">Add a confirmation note...</span>
+        <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a confirmation note..." />
+      </label>
+      <button type="button" className="btn" onClick={() => navigate('/schedule')}>Confirm Appointment</button>
+      <div className="cluster">
+        <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
+        <Link className="btn btn-danger" to="/cancel-visit">Cancel</Link>
+      </div>
+    </div>
+  );
+}
+
+export function RequestReschedulePage() {
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Request Reschedule" sub="Smart mode based on provider setup" backTo="/schedule" />
+      <div className="hb-card-forest stack">
+        <div className="split"><strong>Live Calendar Available</strong><span className="hb-pill">Synced</span></div>
+        <p style={{ margin: 0 }}>Maria keeps her Homebook calendar updated — pick an open slot directly:</p>
+        <div className="cluster">
+          <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>Fri Dec 25 · 9:00 AM–12:00</span>
+          <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>Mon Dec 28 · 1:00 PM–4:00</span>
+        </div>
+        <button type="button" className="btn">Request Fri 9:00 AM Slot</button>
+      </div>
+      <div className="card stack">
+        <div className="split"><strong>Reschedule via Chat</strong><span className="hb-pill">Alt</span></div>
+        <p className="muted" style={{ margin: 0 }}>For providers who don’t use the calendar (e.g. Jordan), reschedule goes directly to your shared chat thread.</p>
+        <Link className="btn btn-ghost" to="/messages/thread-maria">Message Provider to Reschedule</Link>
+      </div>
+    </div>
+  );
+}
+
+export function CancelAppointmentPage() {
+  const { state, cancelVisit } = useStore();
+  const navigate = useNavigate();
+  const visit = state.visits.find((row) => row.id === 'visit-maria-alex-next') ?? state.visits.find((row) => row.status === 'scheduled');
+  const [reason, setReason] = useState('We caught a cold and want to keep you safe — sorry for the late notice!');
+  return (
+    <div className="stack-lg">
+      <ScreenHeader title="Cancel Appointment?" sub="Thu, Dec 24 · 9:00 AM · Maria Alvarez" backTo="/schedule" />
+      <div className="card" style={{ background: '#FEF2F2', borderColor: '#FECACA' }}>
+        <strong style={{ color: '#991B1B' }}>Late Cancellation (&lt; 24 hours notice)</strong>
+        <p style={{ margin: '6px 0 0' }}>Because this visit starts in 14 hours, Maria may choose to send a cancellation fee invoice per her policy.</p>
+      </div>
+      <label className="field">
+        <span className="field-label">Reason / Note to Maria (Optional)</span>
+        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} style={{ minHeight: 64 }} />
+      </label>
+      <p className="muted">Note: Service Providers can also cancel an appointment from their end (e.g. illness/emergency) with 1-tap reschedule proposal.</p>
+      <button type="button" className="btn btn-danger" onClick={() => {
+        if (visit) cancelVisit(visit.id);
+        navigate('/schedule');
+      }}>Confirm Cancellation</button>
+      <Link className="btn btn-ghost" to="/schedule">Keep Appointment</Link>
+    </div>
+  );
+}
+
+export function FeedbackPage() {
+  const [type, setType] = useState<FeedbackType>('idea');
+  const [text, setText] = useState('Multi-session draft invoices are a lifesaver! Would love a 1-tap button to add a returning Venmo reminder on Day 2.');
+  const [attach, setAttach] = useState(true);
+  const [notice, setNotice] = useState('');
+  const [dictating, setDictating] = useState(false);
+  const chips: Array<[FeedbackType, string]> = [['idea', 'Idea'], ['bug', 'Bug'], ['confusing', 'Confusing'], ['other', 'Praise']];
+  const dictate = () => {
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) {
+      setNotice('Speech recognition is not available in this browser.');
+      return;
+    }
+    const recognition = new Ctor();
+    recognition.lang = 'en-US';
+    recognition.onresult = (event) => {
+      const spoken = event.results[0]?.[0]?.transcript?.trim();
+      if (spoken) setText((current) => `${current} ${spoken}`.trim());
+    };
+    recognition.onend = () => setDictating(false);
+    setDictating(true);
+    recognition.start();
+  };
+  const submit = async () => {
+    const built = buildTicketInsert({
+      text,
+      type,
+      testerName: '',
+      context: {
+        route: attach ? '/invoice-draft' : location.hash,
+        flow: 'feedback',
+        step: 'compose',
+        screen: 'FeedbackPage',
+        routeFlow: 'feedback',
+        routeStep: 'compose',
+        routeScreen: 'FeedbackPage',
+        overlay: '',
+        role: 'customer',
+        activeSpId: '',
+        entityIds: {},
+        viewport: `${window.innerWidth}×${window.innerHeight}`,
+        device: navigator.userAgent,
+        appVersion: __APP_VERSION__,
+        commit: __APP_COMMIT__,
+      },
+    });
+    if (!built.ok) {
+      setNotice(built.reason);
+      return;
+    }
+    const result = await submitToSupabase(built.row);
+    rememberFeedback(built.row.id);
+    setNotice(result.status === 'sent' ? 'Sent to the review queue.' : 'Queued, will send');
+  };
+  return (
+    <div className="stack-lg" data-testid="feedback-page">
+      <ScreenHeader title="Feedback to Homebook" sub="Help us improve the app" backTo="/settings" />
+      <div className="cluster">
+        {chips.map(([id, label]) => (
+          <button key={id} type="button" className={`hb-pill${type === id ? ' hb-pill-dark' : ''}`} onClick={() => setType(id)}>{label}</button>
+        ))}
+      </div>
+      <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" />
+      <div className="split">
+        <button type="button" className="btn btn-ghost" onClick={dictate}>{dictating ? 'Listening…' : 'Dictate Feedback'}</button>
+        <span className="faint">{text.length} chars</span>
+      </div>
+      {!liveCaptionsAvailable() ? <p className="muted">Dictation needs a browser that can listen. You can still type.</p> : null}
+      <div className="card split">
+        <div>
+          <strong>Attach current screen context</strong>
+          <div className="muted">Screen: Invoicing · Draft #HB-2048</div>
+        </div>
+        <button type="button" role="switch" aria-checked={attach} aria-label="Attach current screen context" className={`hb-toggle${attach ? '' : ' off'}`} onClick={() => setAttach(!attach)} />
+      </div>
+      {notice ? <p className="notice" role="status">{notice}</p> : null}
+      <button type="button" className="btn" onClick={() => void submit()}>Send Feedback to Team</button>
+    </div>
+  );
+}

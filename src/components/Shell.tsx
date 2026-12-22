@@ -67,6 +67,7 @@ function ShellFrame() {
   const location = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    document.querySelector('.main')?.scrollTo(0, 0);
   }, [location.pathname]);
   const [personaOpen, setPersonaOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);

@@ -51,7 +51,8 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
   await saveShot(page, testInfo, 'inbox-rich');
 
-  await page.getByRole('switch', { name: /Also add to Homebook/ }).click();
+  const homebookSwitch = page.getByRole('switch', { name: /Also add to Homebook/ });
+  if ((await homebookSwitch.getAttribute('aria-checked')) !== 'true') await homebookSwitch.click();
   await page.getByLabel('Message Maria').fill('Please wipe the espresso wand.');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Also saved to Homebook').first()).toBeVisible();

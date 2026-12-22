@@ -246,10 +246,9 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         aria-label={pending > 0 ? `Feedback, ${pending} pending` : 'Feedback'}
         aria-expanded={open}
         aria-controls={open ? titleId : undefined}
-        onClick={() => setOpen((value) => {
-          if (value) setNotice('');
-          return !value;
-        })}
+        onClick={() => {
+          window.location.hash = '#/feedback';
+        }}
       >
         Feedback
         {pending > 0 ? <span className="app-feedback-count" aria-hidden>{pending}</span> : null}

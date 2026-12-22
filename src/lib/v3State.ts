@@ -134,7 +134,19 @@ export function ensureV3State(state: State, demo: boolean): State {
   const members = Array.isArray(state.householdMembers) && state.householdMembers.length
     ? state.householdMembers.map((row) => row.photo ? row : { ...row, photo: seededMembers.find((seed) => seed.id === row.id)?.photo })
     : seededMembers;
-  const upcoming = (state.visits ?? []).find((visit) => visit.id === 'visit-maria-alex-today')
+  const visits = demo && !(state.visits ?? []).some((visit) => visit.id === 'visit-maria-alex-confirm')
+    ? [...(state.visits ?? []), {
+        id: 'visit-maria-alex-confirm',
+        spId: 'sp-maria',
+        clientId: 'client-alex',
+        start: new Date(Date.now() + 36 * 60 * 60_000).toISOString(),
+        end: new Date(Date.now() + 39 * 60 * 60_000).toISOString(),
+        status: 'awaiting' as const,
+        paymentStatus: 'unpaid' as const,
+        amount: 135,
+      }]
+    : state.visits;
+  const upcoming = (visits ?? []).find((visit) => visit.id === 'visit-maria-alex-today')
     ?? (state.visits ?? []).find((visit) => visit.status === 'scheduled');
   const oneTimeNotes = Array.isArray(state.oneTimeNotes) && state.oneTimeNotes.length
     ? state.oneTimeNotes
@@ -183,7 +195,7 @@ export function ensureV3State(state: State, demo: boolean): State {
     code: demo ? 'ALEX-HOME25' : 'HOMEBOOK',
     joined: demo ? [{ name: 'Maya Lin (Homeowner)', status: 'joined' as const }, { name: 'Carlos D. (Cleaner)', status: 'pending' as const }] : [],
   };
-  return { ...state, householdMembers: members, oneTimeNotes, invoices, notifyPrefs, ownerProfile, referrals, kbProposals, providers };
+  return { ...state, visits, householdMembers: members, oneTimeNotes, invoices, notifyPrefs, ownerProfile, referrals, kbProposals, providers };
 }
 
 export function isV3Record(payload: { recordType?: unknown }): boolean {

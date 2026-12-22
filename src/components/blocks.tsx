@@ -880,7 +880,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const { demo, name } = useHousehold();
   const toast = useToast();
   const [text, setText] = useState('');
-  const [alsoBook, setAlsoBook] = useState(false);
+  const [alsoBook, setAlsoBook] = useState(demo);
   const [markupSrc, setMarkupSrc] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
@@ -917,7 +917,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
     <div className="stack-lg" data-testid="rich-thread">
       <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
-      <div className="stack">
+      <div className="stack thread-scroll">
         {messages.map((message) => {
           const mine = message.authorUserId && viewerUserId
             ? message.authorUserId === viewerUserId
@@ -1066,13 +1066,17 @@ export function ThreadView({ threadId }: { threadId: string }) {
           setText('');
         }}
       >
+        <div className="hb-card-sage split">
+          <span>{state.persona === 'provider' ? 'Request to add to Homebook' : `Also add to Homebook (${kindLabel(provider.kind)})`}</span>
+          <button type="button" role="switch" aria-checked={alsoBook} aria-label={`Also add to Homebook (${kindLabel(provider.kind)})`} className={`hb-toggle${alsoBook ? '' : ' off'}`} onClick={() => setAlsoBook(!alsoBook)} />
+        </div>
         <label className="field">
           <span className="field-label" hidden>{replyFieldLabel({ persona: state.persona, demo, homeName: name, providerFirst: provider.name.split(' ')[0] })}</span>
           <textarea
             value={text}
             maxLength={MESSAGE_MAX}
             onChange={(event) => setText(event.target.value)}
-            placeholder={`Message ${provider.name.split(' ')[0]}…`}
+            placeholder={state.persona === 'provider' ? 'Type or dictate…' : `Message ${provider.name.split(' ')[0]}…`}
             aria-label={`Message ${provider.name.split(' ')[0]}`}
           />
         </label>
@@ -1080,10 +1084,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
-        <div className="hb-card-sage split">
-          <span>Also add to Homebook ({kindLabel(provider.kind)})</span>
-          <button type="button" role="switch" aria-checked={alsoBook} aria-label={`Also add to Homebook (${kindLabel(provider.kind)})`} className={`hb-toggle${alsoBook ? '' : ' off'}`} onClick={() => setAlsoBook(!alsoBook)} />
-        </div>
         <div className="cluster composer-tools">
           <label className="btn btn-ghost">
             Photo
@@ -1108,6 +1108,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           </button>
         </div>
         <VoiceMemoButton
+          hint={false}
           onReady={(clip) => {
             void (async () => {
               const id = uid('voice');
