@@ -102,7 +102,7 @@ describe('password visibility', () => {
     expect(welcome.split("passwordEntry('sign-in')").length - 1).toBe(1);
     expect(onboarding.split("passwordEntry('setup')").length - 1).toBe(2);
     expect(welcome).toContain('Use a password');
-    expect(welcome).toContain('Send code');
+    expect(welcome).toContain('Send link');
     expect(thread).toContain('passwordEntry');
     expect(review).toContain("passwordEntry('sign-in')");
     expect(providerForm).not.toContain('PasswordField');

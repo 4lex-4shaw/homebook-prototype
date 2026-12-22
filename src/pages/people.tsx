@@ -276,7 +276,7 @@ export function BookPage() {
         title={`Book ${provider.name}`}
         lede={demo
           ? `${provider.service} · ${money(provider.rate)} · ${provider.durationMin} minutes at ${alex.address}. Open slots book immediately. A tight slot can be requested in the thread instead.`
-          : `${provider.service} at ${address || 'your home'}. Pick an open time, or log the visit from the visits page.`}
+          : `${provider.service} at ${address || 'your home'}. Pick an open time.`}
         back={{ to: `/providers/${provider.id}`, label: provider.name }}
       />
       {demo && provider.kind === 'piano_teacher' ? <p className="notice">Lena’s hours in this demo are Thursdays.</p> : null}

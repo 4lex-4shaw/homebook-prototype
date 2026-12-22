@@ -287,8 +287,9 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
+  const { confirmProfile: _confirmProfile, ...rest } = visit;
   return {
-    ...visit,
+    ...rest,
     proof: visit.proof?.map((row) => ({ ...row, photoSrc: persistableImageSrc(row.photoSrc ?? '') })),
     checklist: visit.checklist?.map((task) => ({ ...task, photoSrc: task.photoSrc ? persistableImageSrc(task.photoSrc) : task.photoSrc })),
   };
@@ -325,7 +326,10 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     });
   }
   for (const visit of state.visits) push('visit', visit, visitPayload(visit));
-  for (const appointment of state.appointments) push('appointment', appointment, { ...appointment });
+  for (const appointment of state.appointments) {
+    const { confirmProfile: _confirmProfile, ...rest } = appointment;
+    push('appointment', appointment, { ...rest });
+  }
   for (const tomb of tombstones) {
     records.push({
       kind: tomb.kind,
@@ -451,8 +455,14 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? []),
-    visits: mergeKind(local.visits, rows, 'visit', (_prev, incoming) => incoming),
-    appointments: mergeKind(local.appointments, rows, 'appointment', (_prev, incoming) => incoming),
+    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => ({
+      ...incoming,
+      confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
+    })),
+    appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => ({
+      ...incoming,
+      confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
+    })),
   };
 }
 

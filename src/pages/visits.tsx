@@ -144,7 +144,8 @@ export function VisitPage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
-  const provider = providerById(visit.spId) ?? {
+  const listedProvider = state.providers.find((row) => row.id === visit.spId);
+  const provider = listedProvider ?? providerById(visit.spId) ?? {
     id: visit.spId || 'none',
     name: visit.title || 'Home visit',
     kind: 'other' as const,
@@ -261,7 +262,11 @@ export function VisitPage() {
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Themes across {provider.name.split(' ')[0]}’s visits</h2>
           <ThemeList spId={provider.id} />
-          <Link to={`/providers/${provider.id}`}>Open the full timeline</Link>
+          {listedProvider ? (
+            <Link to={`/providers/${listedProvider.id}`}>Open the full timeline</Link>
+          ) : (
+            <p className="muted">This visit is not tied to a provider in this home.</p>
+          )}
         </section>
       ) : null}
       {state.persona === 'provider' ? (

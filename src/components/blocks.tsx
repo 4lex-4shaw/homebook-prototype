@@ -26,6 +26,8 @@ import { formatMessageTime, formatRange, money, uid, upcomingDays } from '../lib
 import { askForYes } from '../lib/confirmVisit';
 import { conversationFor } from '../lib/inbox';
 import { deliverUnsent, deliveryWord } from '../lib/homeMessages';
+import { messageAuthorLabel } from '../lib/messageAuthor';
+import { sessionUserId } from '../lib/inviteRemote';
 import { firstContactProfile } from '../lib/inviteProfile';
 import {
   CATEGORIES,
@@ -838,6 +840,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [text, setText] = useState('');
   const [markupSrc, setMarkupSrc] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
+  const [viewerUserId, setViewerUserId] = useState('');
+  useEffect(() => {
+    void sessionUserId().then(setViewerUserId).catch(() => setViewerUserId(''));
+  }, []);
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
   const provider = spId ? providerById(spId) : undefined;
@@ -877,7 +883,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
       <div className="stack">
         {messages.map((message) => {
-          const mine = message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
+          const mine = message.authorUserId && viewerUserId
+            ? message.authorUserId === viewerUserId
+            : message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
           const status = deliveryWord(message, !demo, state.persona);
           return (
@@ -921,7 +929,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 <span className="meta">
                   <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
                   {' · '}
-                  {mine ? 'You' : message.from === 'customer' ? (demo ? 'Alex' : 'Home') : provider.name.split(' ')[0]}
+                  {messageAuthorLabel({
+                    message,
+                    viewerUserId,
+                    persona: state.persona === 'provider' ? 'provider' : 'customer',
+                    demo,
+                    providerFirst: provider.name.split(' ')[0] || 'Provider',
+                  })}
                   {status ? ` · ${status}` : ''}
                 </span>
               </div>

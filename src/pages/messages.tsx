@@ -1,5 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
+import { mergePhase4, pullPhase4 } from '../lib/providerRemote';
 import { ThreadView } from '../components/blocks';
 import { Avatar, PageHeader, usePageTitle } from '../components/ui';
 import { providerById } from '../data/load';
@@ -64,7 +65,7 @@ export function MessagesPage() {
 export function ThreadPage() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
-  const { state, markThreadSeen } = useStore();
+  const { state, markThreadSeen, replaceState } = useStore();
   const { name } = useHousehold();
   const thread = state.threads.find((row) => row.id === threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
@@ -76,6 +77,18 @@ export function ThreadPage() {
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });
   }, [params, threadId, state.messages, markThreadSeen]);
+  useEffect(() => {
+    let stop = false;
+    void pullPhase4().then((remote) => {
+      if (stop || !remote) return;
+      replaceState(mergePhase4(state, remote));
+    }).catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+    // Pull reactions as soon as the thread opens, including after a fresh sign-in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId]);
   return (
     <div className="stack">
       <Link to="/messages" className="kicker">

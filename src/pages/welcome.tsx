@@ -240,7 +240,7 @@ export function Onboarding() {
             ) : null}
             {error ? <p className="notice">{error}</p> : null}
             {step === 'code' && contactKind(contact) === 'email' && !showCode ? null : (
-              <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send code')} />
+              <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send link')} />
             )}
             {step === 'code' ? (
               <button
