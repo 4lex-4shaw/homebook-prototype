@@ -1161,8 +1161,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   font-size: 11px; color: #DCFCE7; font-weight: 700;
 }
 .v3-request-note { display: flex; flex-direction: column; gap: 6px; border: 1.5px solid #165B33; }
+.v3-request-note .split { align-items: flex-start; }
+.v3-request-pill { white-space: normal; max-width: 168px; line-height: 1.2; justify-content: center; text-align: center; }
 .v3-request-note p { margin: 0; font-size: 13px; color: #111312; }
-.v3-request-topic { font-size: 11px; font-weight: 700; color: #111312; }
+.v3-request-topic { font-size: 11px; font-weight: 700; color: #111312; padding-top: 4px; }
 .v3-request-sent { font-size: 12px; color: #1D4730; }
 .v3-composer { margin-top: auto; gap: 8px; }
 .v3-homebook-toggle {

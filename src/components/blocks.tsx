@@ -5,10 +5,8 @@ import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
-import { homeBackupId, PHOTO_SAVED_COPY, photoSaveFeedback, publishLocalSrc, removeStoredPhoto, storeAndUploadPhoto, jpegFileFromBlob } from '../lib/photoUpload';
+import { PHOTO_SAVED_COPY, removeStoredPhoto, storeAndUploadPhoto } from '../lib/photoUpload';
 import { VoicePlayer } from './VoiceNotes';
-import { cacheIdForPath, uploadHomeMedia } from '../lib/media';
-import { PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, sharedPhotoError } from '../lib/sharedPhoto';
 import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
 import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -50,10 +48,6 @@ import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { cardLabel } from '../lib/inboxRich';
-import { cacheMedia, mediaSrc } from '../lib/media';
-import { writeMediaFile } from '../lib/native/filesystem';
-import { PhotoMarkup } from './PhotoMarkup';
-import { VoiceMemoButton } from './VoiceMemoButton';
 import { Waveform } from './Waveform';
 import { PayHandoff } from './PayHandoff';
 
@@ -928,7 +922,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [alsoBook, setAlsoBook] = useState(demo);
-  const [markupSrc, setMarkupSrc] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
   useEffect(() => {
@@ -940,9 +933,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const liveMessages = spId ? conversationFor(state, spId).messages : [];
   const demoJordan = demo && spId === 'sp-jordan';
   const extras = liveMessages.filter((message) => !message.id.startsWith('msg-jordan'));
-  const messages = demoJordan
-    ? [...(state.persona === 'provider' ? demoJordanProviderMessages() : demoJordanOwnerMessages()), ...extras]
-    : liveMessages;
+  const designReady = liveMessages.some((message) => message.id === 'msg-jordan-v3-in' || message.id === 'msg-jordan-v3-sarah');
+  const designMessages = designReady
+    ? liveMessages.filter((message) => state.persona === 'provider'
+      ? message.id === 'msg-jordan-v3-sarah' || !message.id.startsWith('msg-jordan')
+      : message.id !== 'msg-jordan-v3-sarah' && (message.id.startsWith('msg-jordan-v3') || !message.id.startsWith('msg-jordan')))
+    : [...(state.persona === 'provider' ? demoJordanProviderMessages() : demoJordanOwnerMessages()), ...extras];
+  const messages = demoJordan ? designMessages : liveMessages;
   if (!provider) return <p>{REMOVED_THREAD_COPY}</p>;
   if (state.persona === 'provider' && spId !== state.activeSpId) {
     return (
@@ -1090,7 +1087,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {demoJordan && state.persona === 'provider' ? (
           <div className="hb-card-sage v3-request-note">
             <div className="split">
-              <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>📌 Request Permanent Note</span>
+              <span className="hb-pill v3-request-pill" style={{ background: '#165B33', color: '#fff' }}>📌 Request Permanent Note</span>
               <span className="v3-request-topic">Pets › Miso</span>
             </div>
             <p>“Miso pulls less with the green step-in harness on the 2nd hook. The blue collar chafes her neck.”</p>
@@ -1099,33 +1096,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
         ) : null}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
-      {markupSrc ? (
-        <PhotoMarkup
-          src={markupSrc}
-          onCancel={() => setMarkupSrc('')}
-          onSave={(blob) => {
-            void (async () => {
-              const id = uid('mark');
-              await writeMediaFile(id, blob, 'image/jpeg');
-              await cacheMedia(id, blob, 'image/jpeg');
-              let photoSrc = mediaSrc(id);
-              try {
-                photoSrc = await publishLocalSrc(photoSrc, 'messages');
-              } catch (error) {
-                toast(error instanceof Error ? error.message : PHOTO_UPLOAD_FAILED);
-                return;
-              }
-              sendRich(text.trim() || 'Marked-up photo', {
-                kind: 'photo',
-                media: { mediaId: id, mimeType: 'image/jpeg', photoSrc, markup: true },
-              });
-              toast(photoSaveFeedback(photoSrc));
-              setMarkupSrc('');
-              setText('');
-            })();
-          }}
-        />
-      ) : null}
       {provider.removedAt ? null : (
       <form
         className="composer v3-composer"
@@ -1166,62 +1136,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
         {hint.match ? (
           <p className="hint">This sounds like an instruction because {hint.reasons.join(' and ')}. You can file it in the house notes after you send.</p>
         ) : null}
-        <label className="v3-photo-hidden">
-          Photo
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (!file) return;
-              void jpegFileFromBlob(file).then((jpeg) => {
-                setMarkupSrc(URL.createObjectURL(jpeg));
-              }).catch((error) => {
-                toast(error instanceof Error ? error.message : 'That photo could not be read.');
-              });
-            }}
-          />
-        </label>
-        <span hidden>
-          <VoiceMemoButton
-            hint={false}
-            onReady={(clip) => {
-              void (async () => {
-                const id = uid('voice');
-                await writeMediaFile(id, clip.blob, clip.mimeType);
-                await cacheMedia(id, clip.blob, clip.mimeType);
-                let mediaPath: string | undefined;
-                const homeId = homeBackupId();
-                if (homeId) {
-                  try {
-                    mediaPath = await uploadHomeMedia({
-                      homeId,
-                      path: `messages/${id}`,
-                      blob: clip.blob,
-                      contentType: clip.mimeType || clip.blob.type || 'audio/webm',
-                    });
-                    await cacheMedia(cacheIdForPath(mediaPath), clip.blob, clip.mimeType);
-                  } catch {
-                    mediaPath = undefined;
-                  }
-                }
-                sendRich(clip.transcript || 'Voice memo', {
-                  kind: 'voice',
-                  media: {
-                    mediaId: id,
-                    mediaPath,
-                    mimeType: clip.mimeType,
-                    durationSec: clip.durationSec,
-                    waveform: clip.waveform,
-                    transcript: clip.transcript,
-                  },
-                });
-              })();
-            }}
-          />
-        </span>
       </form>
       )}
     </div>
