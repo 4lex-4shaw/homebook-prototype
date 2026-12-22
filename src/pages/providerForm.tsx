@@ -91,7 +91,7 @@ export function ProviderFormPage() {
           const emailChanged = (result.provider.email ?? '') !== previousEmail;
           const finish = (sentence: string) => {
             toast(sentence);
-            navigate(isNew ? '/invite-qr' : `/providers/${result.id}`);
+            navigate(isNew ? `/invite-qr?sp=${encodeURIComponent(result.id)}` : `/providers/${result.id}`);
           };
           if (!demo && result.provider.email && (isNew || emailChanged)) {
             void inviteProviderNow(result.provider, false).then(finish);

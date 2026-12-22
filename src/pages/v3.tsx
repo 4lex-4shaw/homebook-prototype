@@ -137,20 +137,25 @@ export function InviteHubPage() {
 
 export function InviteQrPage() {
   const { demo, name } = useHousehold();
+  const { state } = useStore();
+  const [params] = useSearchParams();
   const [qr, setQr] = useState('');
+  const invited = state.providers.find((provider) => provider.id === params.get('sp'));
+  const inviteName = invited?.name || (demo ? 'Maria Alvarez' : '');
+  const inviteTrade = invited ? tradeLabel(invited.trade ?? tradeFromKind(invited.kind)) : 'Cleaner';
   const code = demo ? 'HB-4B92-MA' : 'HB-HOME';
   useEffect(() => {
     void import('qrcode').then((QRCode) => QRCode.toDataURL(`${window.location.origin}${window.location.pathname}#/invite`, { width: 180, margin: 1 })).then(setQr).catch(() => undefined);
   }, []);
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Scan to Join Homebook" sub={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · Expires in 15:00`} backTo="/invite-hub" right={<span className="hb-pill">Cleaner</span>} />
+      <ScreenHeader title="Scan to Join Homebook" sub={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · Expires in 15:00`} backTo="/invite-hub" right={<span className="hb-pill">{inviteTrade}</span>} />
       <div className="card stack qr-card">
         <div className="qr-wrap">
           {qr ? <img src={qr} alt="Invite QR" width={168} height={168} /> : <div className="skeleton" style={{ width: 168, height: 168 }} />}
           <span className="qr-mark" aria-hidden>H</span>
         </div>
-        <strong>{demo ? 'Invite for Maria Alvarez' : 'Invite for this home'}</strong>
+        <strong>{inviteName ? `Invite for ${inviteName}` : 'Invite for this home'}</strong>
         <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
         <span className="hb-pill hb-mono">CODE: {code}</span>
       </div>
