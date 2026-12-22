@@ -33,11 +33,29 @@ test('note photos from a camera-sized JPEG render instead of a blank card', asyn
 
   const jpeg = await cameraJpeg(page, 1600, 1200);
   const before = await page.locator('.photo-grid figure.photo').count();
-  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+  await page.getByTestId('note-add-photo').setInputFiles({
     name: 'IMG_4088.jpg',
     mimeType: 'image/jpeg',
     buffer: jpeg,
   });
+
+  await expect(page.getByTestId('photo-confirm')).toBeVisible();
+  await expect(page.getByTestId('save-photo')).toBeVisible();
+  await expect(page.getByTestId('save-photo')).toHaveText('Save photo');
+  await expect(page.locator('.photo-grid figure.photo')).toHaveCount(before);
+  if (testInfo.project.name.includes('iphone')) {
+    const saveBox = await page.getByTestId('save-photo').boundingBox();
+    const navBox = await page.locator('.bottom-nav').boundingBox();
+    expect(saveBox).toBeTruthy();
+    expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual((navBox?.y ?? 844) + 1);
+    const lines = await page.getByTestId('save-photo').evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return new Set([...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines).toBe(1);
+  }
+  await page.getByTestId('save-photo').click();
 
   await expect(page.locator('.photo-grid figure.photo')).toHaveCount(before + 1);
   const photo = page.locator('.photo-grid figure.photo').last().locator('img');

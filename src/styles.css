@@ -319,6 +319,48 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
   background: var(--card);
 }
 .add-room-row .btn { flex: 0 0 auto; }
+.photo-confirm {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.photo-confirm-preview {
+  width: 100%;
+  max-height: 220px;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #e7dcc8;
+  display: block;
+}
+.photo-confirm,
+.photo-confirm-save {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 92px;
+}
+@media (max-width: 500px) {
+  .photo-confirm-preview { max-height: 132px; }
+  .photo-confirm-actions { flex-direction: column; }
+  .photo-confirm-actions .btn,
+  .photo-confirm-actions .btn-ghost { width: 100%; flex: none; }
+}
+.photo-confirm-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  align-items: center;
+}
+.photo-confirm-actions .btn,
+.photo-confirm-actions .btn-ghost {
+  flex: 1 1 0;
+  white-space: nowrap;
+  min-width: 0;
+  padding: 0 12px;
+}
+.photo-confirm-save {
+  background: #0f3d4c;
+  color: #f6f3ec;
+  border-color: #0f3d4c;
+}
 .photo-grid { display: grid; gap: 12px; }
 @media (min-width: 700px) { .photo-grid { grid-template-columns: 1fr 1fr; } }
 .photo img, .photo .photo-fallback { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; background: #e7dcc8; display: block; }

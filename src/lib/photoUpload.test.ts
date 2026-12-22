@@ -11,6 +11,7 @@ const cache = new Map<string, Blob>();
 
 vi.mock('./householdCache', () => ({
   readMeta: () => readMeta(),
+  readMode: () => 'demo',
 }));
 
 vi.mock('./supabaseClient', () => ({
@@ -135,6 +136,28 @@ describe('home photo upload and sync', () => {
     expect(roomRecord?.payload.photo).toBe(saved.src);
     expect(roomRecord?.payload.images).toEqual([
       { id: 'room-photo-my-home', src: saved.src, caption: 'My home' },
+    ]);
+  });
+
+  it('does not write a household photo until saveHomePhoto is called', async () => {
+    const { saveHomePhoto } = await import('./photoUpload');
+    const local = emptyHomeState();
+    expect(local.rooms).toEqual([]);
+    expect(upload).not.toHaveBeenCalled();
+    const saved = await saveHomePhoto({
+      rooms: local.rooms ?? [],
+      file: new File(['jpeg-bytes'], 'IMG_1001.jpg', { type: 'image/jpeg' }),
+      caption: 'Hall closet',
+      now: '2026-04-02T00:00:00.000Z',
+    });
+    expect(upload).toHaveBeenCalled();
+    expect(saved.rooms[0]?.photoCaption).toBe('Hall closet');
+    local.rooms = saved.rooms;
+    const packed = recordsFromState(local, [], '2026-04-02T00:00:00.000Z');
+    const roomRecord = packed.records.find((row) => row.payload.recordType === 'room');
+    expect(roomRecord?.payload.photo).toBe(saved.src);
+    expect(roomRecord?.payload.images).toEqual([
+      { id: 'room-photo-my-home', src: saved.src, caption: 'Hall closet' },
     ]);
   });
 

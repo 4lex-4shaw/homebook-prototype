@@ -14,6 +14,7 @@ import {
   uploadHomeMedia,
 } from './media';
 import { attachPhotoToRooms, roomsForPhoto } from './myHome';
+import { liveSharedHome, PHOTO_SHARE_SYNC_FAILED, requireCloudPhotoSrc } from './sharedPhoto';
 import type { RoomGuide } from './rooms';
 import type { State } from './types';
 
@@ -29,8 +30,9 @@ export function homeBackupId(): string | null {
 /** Cache a camera/library file, then upload the JPEG when this home has a backup id. */
 export async function storeAndUploadPhoto(file: File, imageId: string, folder = 'notes'): Promise<string> {
   const media = await fileToStoredImage(file, imageId);
+  if (liveSharedHome() && !homeBackupId()) throw new Error(PHOTO_SHARE_SYNC_FAILED);
   const uploaded = await uploadCachedPhoto(imageId, folder);
-  return uploaded ?? media;
+  return requireCloudPhotoSrc(uploaded ?? media);
 }
 
 /** Save a My home photo even when the home has no rooms yet. Never drops the file. */
@@ -38,21 +40,15 @@ export async function saveHomePhoto(input: {
   rooms: RoomGuide[];
   selectedRoomId?: string;
   file: File;
+  caption?: string;
   now?: string;
 }): Promise<{ rooms: RoomGuide[]; src: string; roomId: string }> {
   const now = input.now ?? new Date().toISOString();
   const prepared = roomsForPhoto(input.rooms, input.selectedRoomId, now);
   const imageId = `room-${prepared.room.id}-${Date.now()}`;
-  let src: string;
-  try {
-    src = await storeAndUploadPhoto(input.file, imageId, 'rooms');
-  } catch (error) {
-    const cached = await loadCachedMedia(imageId);
-    if (!cached) throw error;
-    src = mediaSrc(imageId);
-  }
+  const src = await storeAndUploadPhoto(input.file, imageId, 'rooms');
   return {
-    rooms: attachPhotoToRooms(prepared.rooms, prepared.room.id, src, now),
+    rooms: attachPhotoToRooms(prepared.rooms, prepared.room.id, src, now, input.caption),
     src,
     roomId: prepared.room.id,
   };
