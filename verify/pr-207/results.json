@@ -1,0 +1,1346 @@
+{
+  "items": {
+    "signed-out-error": {
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Sign in' })\n",
+      "updatedAt": "2026-12-23T16:03:44.270Z"
+    },
+    "B4": {
+      "single": "PASS",
+      "evidence": {
+        "welcome": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle p",
+        "signup": "\u2190 Back Create your account Step 2 of 3 \u00b7 Synced across devices Apple Google \u2014 OR PHONE / EMAIL \u2014 \ud83d\udcf7 Full Name Mobile Phone or Email SMS \u2713 6-Digit Code Verify & Continue",
+        "nameVal": "",
+        "contactVal": "",
+        "digits": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "afterSample": "\u2190 Back Create your account Step 2 of 3 \u00b7 Synced across devices Apple Google \u2014 OR PHONE / EMAIL \u2014 \ud83d\udcf7 Full Name Mobile Phone or Email SMS \u2713 6-Digit Code Too many confirmation emails were sent recently. Please try again in a little while. Verify & Continue",
+        "signin": "\u2190 Back Create your account Step 2 of 3 \u00b7 Synced across devices Apple Google \u2014 OR PHONE / EMAIL \u2014 \ud83d\udcf7 Full Name Mobile Phone or Email SMS \u2713 6-Digit Code Verify & Continue Use a password Explore Interactive Demo (Alex's Chelsea Apt)",
+        "prefilled": false,
+        "bypassed": false,
+        "signinPrefilled": false
+      },
+      "shots": [
+        "b4-welcome-390",
+        "b4-signup-empty-390",
+        "b4-signup-sample-code-390",
+        "b4-signin-390"
+      ],
+      "updatedAt": "2026-12-23T16:04:02.398Z"
+    },
+    "B5-scan": {
+      "single": "PASS",
+      "evidence": {
+        "scan": "\u2715 Close Scanning Invite QR \u26a1 This browser cannot scan QR codes. Type the invite code instead. Align the Homebook QR code inside the frame Invite code or link Open invite",
+        "afterCode": "HOMEBOOK This invite has ended Ask the home for a new link. Nothing from the house is shown here. Back",
+        "fakeScan": false
+      },
+      "shots": [
+        "b5-scan-390",
+        "b5-scan-hb-home-390"
+      ],
+      "updatedAt": "2026-12-23T16:04:04.949Z"
+    },
+    "B9-forgot": {
+      "single": "PASS",
+      "evidence": {
+        "pwScreen": "\u2190 Back Create your account Step 2 of 3 \u00b7 Synced across devices Email Password Show Sign in Use a code instead Forgot password Explore Interactive Demo (Alex's Chelsea Apt)",
+        "hasForgot": true
+      },
+      "shots": [
+        "b9-password-signin-390"
+      ],
+      "updatedAt": "2026-12-23T16:04:05.741Z"
+    },
+    "B16": {
+      "single": "PASS",
+      "evidence": {
+        "note": "Form opens empty with placeholder What should we know? No HB-2048 sample text.",
+        "shots": [
+          "b16-feedback-page-390"
+        ]
+      },
+      "shots": [
+        "b16-feedback-page-390",
+        "b16-feedback-signedin-390"
+      ],
+      "updatedAt": "2026-12-23T16:06:23.428Z"
+    },
+    "route/annotate": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:27.877Z"
+    },
+    "route/reschedule": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:28.667Z"
+    },
+    "route/referrals": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:29.428Z"
+    },
+    "route/scan": {
+      "signedOutText": "\u2715 Close Scanning Invite QR \u26a1 This browser cannot scan QR codes. Type the invite code instead. Align the Homebook QR code inside the frame Invite code or link Open invite",
+      "updatedAt": "2026-12-23T16:04:30.160Z"
+    },
+    "route/walkthrough": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:30.970Z"
+    },
+    "route/voice-message": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:31.751Z"
+    },
+    "route/receipt-scan": {
+      "signedOutText": "H Homebook One living manual for your home, your co-owners, and every trusted person who comes inside. \u2713 Portable notes gated by provider trade \u2713 Clock-in invoicing & Venmo/Zelle pay \u2713 Smart access unlocked only during visits Create new acc",
+      "updatedAt": "2026-12-23T16:04:32.580Z"
+    },
+    "setup-owner-signin": {
+      "text": "HOMEBOOK Add your home Add a home photo if you have one. Nested starter sections load with the home. Sign out Home address Done Open Today Explore Interactive Demo (Alex's Chelsea Apt)",
+      "updatedAt": "2026-12-23T16:04:49.225Z"
+    },
+    "setup-owner-home": {
+      "text": "GOOD AFTERNOON 77 HB Test Lane 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Backed up Message Note Book a visit QUICK SETUP Three things to start Dismiss Each step is one tap. You can come back later. Add Entry & Wi-Fi Open Invite First Helper Open Add First Room Note Open Restock & Fix Queue Nothing waiting. Your phone Phone Done Save phone My home Keep door codes, photos, and spoken instructions here, then choose which providers should follow each one. Open my home Emergency Nothing here yet Not",
+      "url": "http://127.0.0.1:4173/homebook-prototype/#/",
+      "updatedAt": "2026-12-23T16:04:53.091Z"
+    },
+    "B9": {
+      "single": "PASS",
+      "evidence": {
+        "recovery": "BACK UP Open this home on another phone This home is saved to your account. Sign in on another phone to open it. Backed up Home name and address Home name Address Save home Your phone Phone Done Save phone Account All homes Sign out What is saved This home is on your account. Notes, photos, and visits stay with this home. Sounds and haptics A quiet tick for navigation, a different tone when something is saved or refused. Reduced motion turns both off. Mute sounds and haptics Transfer this home A co-owner can start this transfer. They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here. New owner email Review transfer Delete my home A co-owner can delete this",
+        "hasTransfer": true,
+        "hasDelete": true,
+        "hasSignOut": true
+      },
+      "shots": [
+        "b9-settings-390",
+        "b9-recovery-390",
+        "b9-recovery-full-390",
+        "b9-password-signin-390"
+      ],
+      "updatedAt": "2026-12-23T16:06:23.428Z"
+    },
+    "B14": {
+      "single": "PASS",
+      "evidence": {
+        "hits": []
+      },
+      "shots": [
+        "b14-today-390",
+        "b14-house-390",
+        "b14-people-390",
+        "b14-settings-390",
+        "b14-home-profile-390",
+        "b14-household-390",
+        "b14-wallet-390",
+        "b14-inbox-390",
+        "b14-profile-390",
+        "b14-notifications-390"
+      ],
+      "updatedAt": "2026-12-23T16:05:35.430Z",
+      "note": "Signed-in owner and provider screens did not show Chelsea, Sarah, Maria, or Miso. Access copy no longer shows Apt 4B."
+    },
+    "B10": {
+      "single": "PASS",
+      "evidence": {
+        "after": "\u2190 MY HOME Guest passes Time-boxed links for a plumber, guest, or vendor. GUEST PASS Vendor web pass New pass A time window for a plumber or guest. They see only the notes you pick. No app needed. Pass saved. Send the link by text or email. http://127.0.0.1:4173/homebook-prototype/#/pass/4177b76886a17f9d15c9eb685fbd88549560 Copy link HB207 plumber Ended Open Revoke Pass ready: http://127.0.0.1:4173/homebook-prototype/#/pass/4177b76886a17f9d15c9eb685fbd88549560",
+        "created": true
+      },
+      "shots": [
+        "b10-pass-times-390",
+        "b10-pass-ready-390"
+      ],
+      "updatedAt": "2026-12-23T16:21:58.599Z"
+    },
+    "B8": {
+      "single": "FAIL",
+      "error": "Error: locator.fill: Error: strict mode violation: getByLabel(/Title/i).or(locator('input').first()) resolved to 2 elements:\n    1) <input name=\"q\" aria-label=\"Search notes and messages\" placeholder=\"Search notes and messages\"/> aka getByPlaceholder('Search notes and messages')\n    2) <input value=\"\" class=\"note-title\" aria-label=\"Title\"/> aka getByRole('textbox', { name: 'Title' })\n\nCall log:\n  - waiting for getByLabel(/Title/i).or(locator('input').first())\n",
+      "text": "\u2190 Back New Note Homebook Save \ud83d\udccc Permanent Book \u23f1 1-Time Visit Saved permanently for all current & future providers in selected trades. Rooms \u203a Apartment access Rooms \u203a Pets Rooms \u203a Laundry \u203a Delicates Rooms \u203a Kitchen Rooms \u203a Plants Rooms \u203a Do-not-touch Rooms \u203a Supplies location Rooms \u203a Wi-Fi Rooms \u203a Emergency contacts Rooms \u203a Piano Rooms \u203a General \ud83c\udf99 Dictate \ud83d\udcf7 Photo \ud83c\udfac Video Visible to Provider Types Auto-gated: Everyone Edit \u203a",
+      "updatedAt": "2026-12-23T16:29:56.889Z",
+      "evidence": {
+        "annotate": "\u2190 Back Annotate Photo Tap image to drop a numbered pin Attach 0 Pins Tap anywhere on the photo to add a pin Choose a different photo",
+        "sample": false,
+        "titleVal": "",
+        "bodyVal": "",
+        "after": "\u2190 Back New Note Homebook Save \ud83d\udccc Permanent Book \u23f1 1-Time Visit Saved permanently for all current & future providers in selected trades. Rooms \u203a Apartment access Rooms \u203a Pets Rooms \u203a Laundry \u203a Delicates Rooms \u203a Kitchen Rooms \u203a Plants Rooms \u203a Do-not-touch Rooms \u203a Supplies location Rooms \u203a Wi-Fi Rooms \u203a Emergency contacts Rooms \u203a Piano Rooms \u203a General",
+        "photoShown": 0,
+        "chooser": true
+      },
+      "shots": [
+        "b8-draft-filled-390",
+        "b8-annotate-real-photo-390",
+        "b8-after-attach-retest-390"
+      ],
+      "retest": true,
+      "note": "Photo opens a real file picker and a real green test image, not the Washer Control Dial sample. After Attach, title and body were empty and the photo was not attached."
+    },
+    "B18": {
+      "single": "PASS",
+      "evidence": {
+        "form": "\u2190 Back New 1-Time Note Auto-expires after visit checkout \ud83d\udccc Permanent \u23f1 1-Time Note Attach to Upcoming Visit Dana Walker HB Test \u00b7 Thu, Dec 24 \u00b7 9:00 AM Pat Cleaner HB Test \u00b7 Wed, Dec 23 \u00b7 4:30 PM \u23f1 Today Only Expires after Thu, Dec 24 \u00b7 12:00 PM \ud83c\udf99 Voice \ud83d\udcf7 Photo Require provider read receipt Pin to this visit \u2192",
+        "emptyPin": false,
+        "patOnce": "\u2302 77 HB Test Lane Provider \ud83d\udd14 P Book Access 1-Time (1) Pending Today only Expires after visit HB207 one-time for Pat only",
+        "danaOnce": "\u2302 77 HB Test Lane Provider \ud83d\udd14 D Book Access 1-Time (0) Pending"
+      },
+      "shots": [
+        "b18-form-retest-390",
+        "b18-pinned-final-390",
+        "b18-pat-onetime-final-390",
+        "b18-dana-onetime-final-390"
+      ],
+      "updatedAt": "2026-12-23T16:32:54.169Z",
+      "retest": true,
+      "note": "Form requires a real upcoming visit. Pat 1-Time (1) shows the note. Dana 1-Time (0)."
+    },
+    "B5": {
+      "single": "PASS",
+      "evidence": {
+        "decoded": "https://4lex-4shaw.github.io/homebook-prototype/#/invite/869a57e5bc119775a78e46c0a1f536413466",
+        "localOpen": "\ud83c\udfe0 77 HB Test Lane 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 \u00b7 Invited by the homeowner Your Role Cleaner (Provider) Account alex.forshaw+hb207pat@gmail.com Homebook Packet Shared notes for this visit Billing Rate Set by the home \u2713 Added alongside your 3 other active client homes. Check your email and tap the sign-in link. Accept & Open Homebook Decline Invite Have a 6-digit code instead? Done Em",
+        "ended": false,
+        "hasHome": true,
+        "note": "QR now carries a token. Payload host is GitHub Pages, not the local preview."
+      },
+      "shots": [
+        "b5-qr-pat-390",
+        "b5-decoded-qr-invite-390",
+        "b5-scan-390"
+      ],
+      "updatedAt": "2026-12-23T16:14:23.033Z"
+    },
+    "add-providers": {
+      "people": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A Providers (2) Co-owners + Invite Pending helper invites Dana Walker HB Test alex.forshaw+hb207dana@gmail.com \u00b7 Dog walker \u00b7 Invite sent DW Dana Walker HB Test Invited Dog walker \u00b7 $30/walk \u00b7 \ud83d\udcc5 Cal On Zelle linked PC Pat Cleaner HB Test Active Cleaner \u00b7 $33/hr \u00b7 \ud83d\udcc5 Cal On Zelle linked Today Homebook People Inbox Wallet",
+      "updatedAt": "2026-12-23T16:05:46.732Z"
+    },
+    "B20-coowner": {
+      "single": "PASS",
+      "evidence": {
+        "text": "\u2302 77 HB Test Lane Owner \ud83d\udd14 1 A Providers (2) Co-owners + Invite CO-OWNERS Share the home A co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads, and can delete or transfer this home. Helpers stay limited to their own visits. Co-owners Casey Coowner HB Test alex.forshaw+hb207co@gmail.com \u00b7 Dec 23, 2026 Co-owner Remove Pending invites No pending invites. Co-owner na"
+      },
+      "shots": [
+        "b20-coowner-after-invite-390",
+        "b20-coowner-active-390"
+      ],
+      "updatedAt": "2026-12-23T16:22:46.528Z"
+    },
+    "B6-owner-wallet": {
+      "single": "PASS",
+      "evidence": {
+        "wallet": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A TRACKED SPEND 0% Fee $0.00 My Methods: Venmo \u2014 \u00b7 Zelle \u2014 INVOICES TO PAY (0) Saved Payment Handles Venmo & Zelle preferences Edit \u203a Today Homebook People Inbox Wallet"
+      },
+      "updatedAt": "2026-12-23T16:05:51.808Z"
+    },
+    "B17-before-accept": {
+      "people": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A Providers (2) Co-owners + Invite Pending helper invites Dana Walker HB Test alex.forshaw+hb207dana@gmail.com \u00b7 Dog walker \u00b7 Invite sent PC Pat Cleaner HB Test Active Cleaner \u00b7 $33/hr \u00b7 \ud83d\udcc5 Cal On Zelle linked DW Dana Walker HB Test Invited Dog walker \u00b7 $30/walk \u00b7 \ud83d\udcc5 Cal On Zelle linked Today Homebook People Inbox Wallet",
+      "patActiveBeforeAccept": true,
+      "danaInvited": true,
+      "updatedAt": "2026-12-23T16:06:32.841Z"
+    },
+    "B10-access": {
+      "access": "\u2190 Back Access & Security Auto-locks outside scheduled visits FaceID \u2713 Front door and building access Unlocked No door code saved Entry notes saved for this home. Visit-Window Auto-Lock SPs see codes 30m before \u2192 30m after Home Wi-Fi No Wi-Fi saved Tap to copy or scan QR Create a 1-time vendor pass \ud83d\udea8 Emergency Shutoffs & Contacts Water valve, super, vet, pediatric Open \u203a",
+      "hasPass": true,
+      "updatedAt": "2026-12-23T16:06:34.138Z"
+    },
+    "B14-access": {
+      "access": "\u2190 Back Access & Security Auto-locks outside scheduled visits FaceID \u2713 Front door and building access Unlocked No door code saved Entry notes saved for this home. Visit-Window Auto-Lock SPs see codes 30m before \u2192 30m after Home Wi-Fi No Wi-Fi saved Tap to copy or scan QR Create a 1-time vendor pass \ud83d\udea8 Emergency Shutoffs & Contacts Water valve, super, vet, pediatric Open \u203a",
+      "sample": true,
+      "updatedAt": "2026-12-23T16:06:34.139Z"
+    },
+    "B5-qr-decode": {
+      "qrValue": {
+        "error": "no BarcodeDetector",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU"
+      },
+      "updatedAt": "2026-12-23T16:07:23.869Z"
+    },
+    "continue-flows-error": {
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Email' })\n",
+      "updatedAt": "2026-12-23T16:07:48.714Z"
+    },
+    "invite-pat": {
+      "inviteText": "HOME PACKET Pat Cleaner HB Test Welcome. Here is what you need for this home. 77 HB Test Lane Cleaner How to get in: use the front door and follow the notes the home shared with you. Wi-Fi: the home shares the network when your visit is close. Chat Your thread with this home is ready. No password to create. Open my home Open chat",
+      "home": "\u2302 77 HB Test Lane Provider \ud83d\udd14 P Book Access 1-Time (0) Pending All Trades Cleaner (0) \u25be \ud83c\udfe0 Rooms & Appliances 0 notes \u25be Pets 0 notes Home photos Home profile No photos yet. No rooms yet.",
+      "url": "http://127.0.0.1:4173/homebook-prototype/#/house",
+      "updatedAt": "2026-12-23T16:08:39.442Z"
+    },
+    "invite-dana": {
+      "inviteText": "HOME PACKET Dana Walker HB Test Welcome. Here is what you need for this home. 77 HB Test Lane Dog walker How to get in: use the front door and follow the notes the home shared with you. Wi-Fi: the home shares the network when your visit is close. Chat Your thread with this home is ready. No password to create. Open my home Open chat",
+      "home": "\u2302 77 HB Test Lane Provider \ud83d\udd14 D Book Access 1-Time (0) Pending All Trades Dog walker (0) \u25be \ud83c\udfe0 Rooms & Appliances 0 notes \u25be Pets 0 notes Home photos Home profile No photos yet. No rooms yet.",
+      "url": "http://127.0.0.1:4173/homebook-prototype/#/house",
+      "updatedAt": "2026-12-23T16:08:49.536Z"
+    },
+    "B17": {
+      "single": "FAIL",
+      "evidence": {
+        "people": "\u2302 77 HB Test Lane Owner \ud83d\udd14 1 A Providers (2) Co-owners + Invite Pending helper invites Pat Cleaner HB Test alex.forshaw+hb207pat@gmail.com \u00b7 Cleaner \u00b7 Invite sent Pat Cleaner HB Test alex.forshaw+hb207pat@gmail.com \u00b7 Cleaner \u00b7 Invite sent Dana Walker HB Test alex.forshaw+hb207dana@gmail.com \u00b7 Dog walker \u00b7 Invite sent DW Dana Walker HB Test Invited Dog walker \u00b7 $42/walk \u00b7 \ud83d\udcc5 Cal On Zelle linked PC Pat Cleaner HB Test On Site Cleaner \u00b7 $33/hr \u00b7 \ud83d\udcc5 Cal On Venmo @hb207pat \u00b7 Next Wed, Dec 23 \u00b7 4:30 P",
+        "patInvited": false,
+        "danaInvited": true
+      },
+      "shots": [
+        "b17-people-retest-390"
+      ],
+      "updatedAt": "2026-12-23T16:31:05.832Z",
+      "retest": true,
+      "note": "Pat shows On Site. Dana still shows Invited. Pending helper invites still lists Pat twice and Dana once."
+    },
+    "B1": {
+      "single": "PASS",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByText('HB207 weekly walk').first()\n    - locator resolved to <em class=\"cal-pill cal-visit\">HB207 weekly walk</em>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:18:35.372Z",
+      "evidence": {
+        "before": [
+          "dalhVL35_B-hT39znMvMAQ",
+          "H6yTKN-2K3CKbE9IxAXooA",
+          "_tZLj0xNSIJSQ_EyZmnV3w",
+          "9kkydNoZIUDn7Zt6LmO4qw"
+        ],
+        "afterEdit": [
+          "dalhVL35_B-hT39znMvMAQ",
+          "H6yTKN-2K3CKbE9IxAXooA",
+          "_tZLj0xNSIJSQ_EyZmnV3w",
+          "9kkydNoZIUDn7Zt6LmO4qw",
+          "E0VqOwVn_XgVyRJIz4jtzA"
+        ],
+        "oldToken": "9kkydNoZIUDn7Zt6LmO4qw",
+        "newToken": "E0VqOwVn_XgVyRJIz4jtzA",
+        "oldPreview": "HOMEBOOK Confirm this visit This confirmation link isn\u2019t valid.",
+        "newPreviewBeforeDelete": "HOMEBOOK Confirm this visit Dana Walker HB Test \u00b7 HB207 B1 confirm check \u00b7 Thursday, December 31 \u00b7 11:00 AM\u201312:00 PM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Confirm",
+        "afterDelete": "HOMEBOOK Confirm this visit This confirmation link isn\u2019t valid.",
+        "oldConfirmVisible": 0,
+        "confirmAfterDelete": 0,
+        "booked": false,
+        "oldDead": true,
+        "newDead": true,
+        "note": ""
+      },
+      "shots": [
+        "b1-fresh-thread-390",
+        "b1-old-token-after-edit-390",
+        "b1-new-token-after-delete-390",
+        "b1-confirm-press-after-delete-390"
+      ]
+    },
+    "B19": {
+      "single": "PASS",
+      "evidence": {
+        "thread": "\u2190 Back Dana Walker HB Test Dog walker \u00b7 Shared thread On Site Homeowner \u00b7 4:09 PM \u00b7 Sent Dana Walker HB Test \u00b7 HB207 weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Hi Dana Walker HB Test, tap the link below to confirm an HB207 weekly walk appointment for Monday, December 28 \u00b7 9:00 AM\u201310:00 AM at 77 HB Test Lane, Apt 9, Brooklyn, NY 11201. http://1",
+        "yes": [
+          {
+            "href": "#/yes/dalhVL35_B-hT39znMvMAQ",
+            "text": "http://127.0.0.1:4173/homebook-prototype/#/yes/dalhVL35_B-hT39znMvMAQ",
+            "color": "rgb(230, 243, 236)"
+          }
+        ]
+      },
+      "shots": [
+        "b19-owner-thread-links-390",
+        "b1-owner-thread-9am-390"
+      ],
+      "updatedAt": "2026-12-23T16:10:05.936Z"
+    },
+    "B2": {
+      "single": "PARTIAL",
+      "evidence": {
+        "buttons": "Provider thread showed Accept, Decline, and Propose other times.",
+        "afterAccept": "Toast said Time accepted and That visit isn't on the calendar. After Accept the thread went blank except the toast.",
+        "ownerSched": "SCHEDULE Schedule Visits and repeating work, in one place. Previous Today Next Month Week Agenda New event December 2026 Wednesday, December 23 HB207 Pat visit today Here now 4:30 PM\u20135:30 PM \u00b7 Pat Cleaner HB Test \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Scheduled visit Open visit Edit Add to my calendar Thursday, December 24 Dana Walker HB Test Waiting on confirmation 9:00 AM\u201312:00 PM \u00b7 Dana W",
+        "danaSched": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "booked": false
+      },
+      "shots": [
+        "b2-dana-request-retest-390",
+        "b2-dana-after-accept-retest-390",
+        "b2-owner-schedule-after-accept-390"
+      ],
+      "updatedAt": "2026-12-23T16:32:27.604Z",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('.card, a, button, .thread-row, li').filter({ hasText: '77 HB Test Lane' }).first()\n    - locator resolved to <a href=\"#/sp\" class=\"brand\">\u2026</a>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "retest": true,
+      "note": "Provider can Accept/Decline/propose times. Accept toasted Time accepted and That visit isn't on the calendar; Dana week stayed Open on Dec 26-29."
+    },
+    "book-visit": {
+      "single": "FAIL",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('button.slot, .slot, button').filter({ hasText: /AM|PM|:/ }).first()\n    - locator resolved to <button disabled type=\"button\" class=\"slot slot-past\">\u2026</button>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not enabled\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:10:55.859Z"
+    },
+    "B3": {
+      "single": "PASS",
+      "evidence": {
+        "sched": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu Open 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon 9:00 AM \u00b7 Waiting 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "visitPage": "\u2190 Back Confirm Appointment Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM Confirm DW Dana Walker HB Test \u00b7 Dog walker 77 HB Test Lane \u00b7 Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM 77 HB Test Lane, Apt 9, Brooklyn, NY 11201, Add to Google Calendar Message Waiting on confirmation in Homebook. Confirm this visit Cancel visit Payment \u00b7 $0 Unpaid This visit hasn\u2019t happened yet. Feedback No feedback on this visit yet. No voice note",
+        "after": "\u2190 Back Dana Walker HB Test \u00b7 Live Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM LIVE DW Dana Walker HB Test \u00b7 Dog walker 77 HB Test Lane \u00b7 Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM 77 HB Test Lane, Apt 9, Brooklyn, NY 11201, Add to Google Calendar Message Payment \u00b7 $0 Unpaid This visit hasn\u2019t happened yet. Feedback Cancelled",
+        "reloaded": "\u2190 Back Dana Walker HB Test \u00b7 Live Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM LIVE DW Dana Walker HB Test \u00b7 Dog walker 77 HB Test Lane \u00b7 Mon, Dec 28 \u00b7 9:00 AM\u201310:00 AM 77 HB Test Lane, Apt 9, Brooklyn, NY 11201, Add to Google Calendar Message Payment \u00b7 $0 Unpaid This visit hasn\u2019t happened yet. Feedback Cancelled",
+        "ownerSched": "SCHEDULE Schedule Visits and repeating work, in one place. Previous Today Next Month Week Agenda New event December 2026 Sun Mon Tue Wed Thu Fri Sat 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 Wednesday, December 23 Add Nothing this day",
+        "cancelled": true
+      },
+      "shots": [
+        "b3-dana-schedule-390",
+        "b3-dana-visit-390",
+        "b3-cancel-sheet-390",
+        "b3-after-cancel-390"
+      ],
+      "updatedAt": "2026-12-23T16:11:04.103Z"
+    },
+    "chat-sync": {
+      "single": "FAIL",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByText('77 HB Test Lane').first()\n    - locator resolved to <span class=\"brand-sub\">77 HB Test Lane, Apt 9, Brooklyn, NY 11201</span>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:11:26.527Z"
+    },
+    "B15": {
+      "single": "PASS",
+      "evidence": {
+        "sheet": "\u2190 Back Dana Walker HB Test Dog walker \u00b7 Shared thread On Site Homeowner \u00b7 4:09 PM \u00b7 Sent Dana Walker HB Test \u00b7 HB207 weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Hi Dana Walker HB Test, tap the link below to confirm an HB207 weekly walk appointmen",
+        "after": "\u2190 Back Dana Walker HB Test Dog walker \u00b7 Shared thread On Site Homeowner \u00b7 4:09 PM \u00b7 Sent Dana Walker HB Test \u00b7 HB207 weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Hi Dana Walker HB Test, tap the link below to confirm an HB207 weekly walk appointment for Monday, December 28 \u00b7 9:00 AM\u201310:00 AM at 77 HB Test Lane, Apt 9, Brooklyn, NY 11201. http://1",
+        "wrong": false
+      },
+      "updatedAt": "2026-12-23T16:11:29.482Z"
+    },
+    "B7": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "earlierVoice": "Voice Message \u00b7 Dana Walker HB Test, empty transcript, no Hi Maria / dishwasher pods",
+        "laterVoice": "Voice Message / Open a thread first / Choose a conversation, then tap the microphone."
+      },
+      "updatedAt": "2026-12-23T16:34:28.978Z",
+      "error": "TimeoutError: locator.waitFor: Timeout 8000ms exceeded.\nCall log:\n  - waiting for locator('textarea.v3-voice-transcript, textarea[aria-label=\"Live transcript (editable)\"]') to be visible\n",
+      "shots": [
+        "b7-recording-retry-390",
+        "b7-voice-open-390"
+      ],
+      "retest": true,
+      "reason": "Two later attempts missed the transcript field or opened Voice Message without a thread. An earlier attempt showed Dana's voice screen with an empty transcript and no Maria script, but the message was never delivered."
+    },
+    "B6": {
+      "single": "PARTIAL",
+      "evidence": {
+        "live": "\u2190 Back 77 HB Test Lane \u00b7 Live Pat Cleaner HB Test \u00b7 Cleaner \u25cf LIVE CLOCKED IN 4:30 PM 00:01:54 SESSION EST. $0 \u23f1 1-TIME NOTE FOR TODAY HB207 one-time for Pat only Checklist (0/3) \u25cb Kitchen & espresso wand wipe \u25cb Wool laundry cold cycle \u25cb Double-lock deadbolt \ud83e\uddfe Add Receipt \ud83d\udcf7 Proof Photo \u23f9 Clock Out",
+        "clock": "\u2190 Back 77 HB Test Lane \u00b7 Live Pat Cleaner HB Test \u00b7 Cleaner \u25cf LIVE CLOCKED IN 4:30 PM 00:01:56 SESSION EST. $0 \u23f1 1-TIME NOTE FOR TODAY HB207 one-time for Pat only Checklist (3/3) \u2713 Kitchen & espresso wand wipe \u2713 Wool laundry cold cycle \u2713 Double-lock deadbolt \ud83e\uddfe Add Receipt \ud83d\udcf7 Proof Photo \u23f9 Clock Out & Log to Invoice \u2192",
+        "pushed": "\u2190 Back 77 HB Test Lane \u00b7 Live Pat Cleaner HB Test \u00b7 Cleaner \u25cf LIVE CLOCKED IN 4:30 PM 00:01:56 SESSION EST. $0 \u23f1 1-TIME NOTE FOR TODAY HB207 one-time for Pat only Checklist (3/3) \u2713 Kitchen & espresso wand wipe \u2713 Wool laundry cold cycle \u2713 Double-lock deadbolt \ud83e\uddfe Add Receipt \ud83d\udcf7 Proof Photo \u23f9 Clock Out",
+        "wallet": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A TRACKED SPEND 0% Fee $0.00 My Methods: Venmo \u2014 \u00b7 Zelle \u2014 INVOICES TO PAY (0) Saved Payment Handles Venmo & Zelle preferences Edit \u203a Today Homebook People 1 Inbox Wallet",
+        "patWallet": "Provider Wallet Pat Cleaner HB Test \u00b7 Cleaner Provider PAYOUT HANDLES ON INVOICES Venmo: \u2014 Zelle: \u2014 AWAITING YOUR CONFIRMATION No payments waiting for confirmation. HELD DRAFTS (0) No draft invoices. Today Homes Schedule Inbox Wallet",
+        "invented": false,
+        "checkedOut": false,
+        "invoiced": false
+      },
+      "shots": [
+        "b6-live-final-390",
+        "b6-clockout-final2-390",
+        "b6-pushed-final-390",
+        "b6-wallet-final2-390"
+      ],
+      "updatedAt": "2026-12-23T16:32:44.988Z",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByTestId('check-out')\n    - locator resolved to <button disabled class=\"btn\" type=\"button\" data-testid=\"check-out\">\u23f9 Clock Out & Log to Invoice \u2192</button>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not enabled\n     - retrying click action\n       - waiting 500ms\n",
+      "retest": true,
+      "note": "Invented $123.75 / Chelsea wallet data is gone. Pat checked in and completed the visit checklist. Clock Out stayed disabled, so invoice send was not completed. Owner wallet stayed INVOICES TO PAY (0). Session estimate stayed $0."
+    },
+    "B12": {
+      "single": "PASS",
+      "evidence": {
+        "ownerAlertAlready": true,
+        "patAlerts": "\u2190 Back Alerts Updates for this home Settings Mark all read New message New HB207 provider alert ping Wed, Dec 23 \u00b7 4:34 PM",
+        "patSeen": true,
+        "ms": 4
+      },
+      "updatedAt": "2026-12-23T16:34:28.976Z",
+      "error": "TimeoutError: locator.fill: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('textarea, input[placeholder*=\"Message\"]').last()\n",
+      "shots": [
+        "b12-owner-retry-390",
+        "b12-pat-notifications-390"
+      ]
+    },
+    "B14-provider": {
+      "single": "PASS",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('.card, a, button, .thread-row, li').filter({ hasText: '77 HB Test Lane' }).first()\n    - locator resolved to <a href=\"#/sp\" class=\"brand\">\u2026</a>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:19:11.897Z",
+      "evidence": {
+        "thread": "\u2190 Back 77 HB Test Lane Shared thread Provider No texts yet. Write one below. \ud83d\udccc Request to add to Homebook \ud83c\udf99 \u2191",
+        "today": "CLEANER Today \u00b7 Wednesday, December 23 Pat Cleaner HB Test \u00b7 0 stops. Previous day Today Next day Running low Report issue No stops this day. Try another day, or open the week. + \u2212 Leaflet | \u00a9 OpenStreetMap Map tiles \u00a9 OpenStreetMap. Travel is a stra",
+        "wallet": "Provider Wallet Pat Cleaner HB Test \u00b7 Cleaner Provider PAYOUT HANDLES ON INVOICES Venmo: \u2014 Zelle: \u2014 AWAITING YOUR CONFIRMATION No payments waiting for confirmation. HELD DRAFTS (0) No draft invoices. Today Homes Schedule Inbox Wallet",
+        "hits": [],
+        "walkerCleaner": false
+      },
+      "shots": [
+        "b14-pat-thread-open-390"
+      ]
+    },
+    "B7-send": {
+      "single": "FAIL",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('.card, a, button, .thread-row, li').filter({ hasText: '77 HB Test Lane' }).first()\n    - locator resolved to <a href=\"#/sp\" class=\"brand\">\u2026</a>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:15:39.533Z"
+    },
+    "B11": {
+      "single": "PASS",
+      "evidence": {
+        "after": "HOMEBOOK Add your home Add a home photo if you have one. Nested starter sections load with the home. Sign out Home address Someone already manages this address. Request access to this home Done Open Today Explore Interactive Demo (Alex's Chelsea Apt)",
+        "afterReq": "HOMEBOOK Add your home Add a home photo if you have one. Nested starter sections load with the home. Your address requests 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 \u00b7 pending \u00b7 Please add me to this home. Sign out Home address Done Open Today Explore Interactive Demo (Alex's Chelsea Apt)",
+        "ownerReq": "\u2190 HOME Address requests Approve lets them open this home. They cannot see the recovery code, delete the home, or transfer it. You can remove them later. Waiting on you alex.forshaw+hb207second@gmail.com Please add me to this home. Approve Deny People in this home alex.forshaw+hb207owner@gmail.com Owner Requests you sent None yet. Back up and transf",
+        "hasRequest": true
+      },
+      "shots": [
+        "b11-same-address-390",
+        "b11-after-request-390",
+        "b11-owner-join-requests-390"
+      ],
+      "updatedAt": "2026-12-23T16:15:49.671Z"
+    },
+    "B13": {
+      "single": "PASS",
+      "error": "Error: locator.fill: Error: strict mode violation: getByLabel('Note') resolved to 2 elements:\n    1) <input name=\"q\" aria-label=\"Search notes and messages\" placeholder=\"Search notes and messages\"/> aka getByPlaceholder('Search notes and messages')\n    2) <textarea placeholder=\"What you want the next person to know.\"></textarea> aka getByRole('textbox', { name: 'Note' })\n\nCall log:\n  - waiting for getByLabel('Note')\n",
+      "updatedAt": "2026-12-23T16:29:40.973Z",
+      "evidence": {
+        "ownerSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Providers \u00b7 0 Knowledge base \u00b7 1 HB test SP proposal Kitchen espresso tip HB207 Messages \u00b7 0",
+        "patSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Knowledge base \u00b7 1 HB test SP proposal Kitchen espresso tip HB207 Messages \u00b7 0",
+        "danaSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Knowledge base \u00b7 0 Messages \u00b7 0 Nothing matches \u201cKitchen espresso tip HB207\u201d.",
+        "pending": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A Book Access 1-Time (0) Pending Today Homebook People 1 Inbox Wallet",
+        "ownerHits": 1
+      },
+      "shots": [
+        "b13-owner-search-390",
+        "b13-pat-search-390",
+        "b13-after-approve-retry-390"
+      ],
+      "retest": true,
+      "note": "Approved espresso tip appears once, Pat can search it, Dana cannot, Pending badge is gone."
+    },
+    "B12-owner": {
+      "single": "FAIL",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('.card, a, button, .thread-row, li').filter({ hasText: '77 HB Test Lane' }).first()\n    - locator resolved to <a href=\"#/sp\" class=\"brand\">\u2026</a>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "updatedAt": "2026-12-23T16:16:56.700Z"
+    },
+    "coowner-accept": {
+      "home": "GOOD AFTERNOON 77 HB Test Lane 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Backed up Message Note Book a visit Requests (1) QUICK SETUP Three things to start Dismiss Each step is one tap. You can come back later. Add Entry & Wi-Fi Open Invite First Helper Done Add First Room Note Done Restock & Fix Queue Nothing waiting. Your phone Phone Done Save phone My home Keep door codes, photos, and spoken instructions here, then choose which providers shou",
+      "url": "http://127.0.0.1:4173/homebook-prototype/#/",
+      "coToken": "6f9a9b5d6d7aa65aad8f27bd715b9d91875b",
+      "joined": true,
+      "updatedAt": "2026-12-23T16:17:06.865Z"
+    },
+    "B6-invoice-setup": {
+      "sched": "WEEK Pat\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed 4:30 PM \u00b7 Waiting 24 Thu Open 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+      "updatedAt": "2026-12-23T16:19:37.159Z"
+    },
+    "sync-chat": {
+      "single": "PASS",
+      "evidence": {
+        "seen": true,
+        "ms": 1843
+      },
+      "updatedAt": "2026-12-23T16:19:43.157Z"
+    },
+    "sync-nickname": {
+      "single": "PASS",
+      "evidence": {
+        "seen": true,
+        "ms": 1195,
+        "pat": "\u2302 HB Test Nickname Provider \ud83d\udd14 2 P \ud83d\udd0d PC HB Test Nickname 4:19 PM Cleaner HB207 live chat ping Today Homes Schedule Inbox Wallet"
+      },
+      "updatedAt": "2026-12-23T16:19:46.638Z"
+    },
+    "sync-note": {
+      "single": "PASS",
+      "evidence": {
+        "ownerSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Providers \u00b7 0 Knowledge base \u00b7 1 HB207 live note Owner created this note for live sync Messages \u00b7 0",
+        "patSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Knowledge base \u00b7 1 HB207 live note Owner created this note for live sync Messages \u00b7 0",
+        "coSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Providers \u00b7 0 Knowledge base \u00b7 1 HB207 live note Owner created this note for live sync Messages \u00b7 0",
+        "danaOwner": "\u2190 Back Dana Walker HB Test Dog walker \u00b7 Active Edit DW $42 / hr Venmo \u2014 \u00b7 Cal Synced \ud83d\udcac Chat \ud83d\udcc5 Schedule \ud83d\udcde Call Homebook Access (1 notes) Preview \u203a Sees: HB207 live note. Upcoming Visit Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM Confirm \u203a",
+        "ownerHas": true,
+        "patHas": true,
+        "coHas": true
+      },
+      "updatedAt": "2026-12-23T16:29:35.876Z",
+      "shots": [
+        "sync-note-owner-search-390",
+        "sync-note-pat-search-390",
+        "sync-note-co-search-390"
+      ],
+      "error": "TimeoutError: locator.fill: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByPlaceholder('Search notes and messages')\n    - locator resolved to <input name=\"q\" aria-label=\"Search notes and messages\" placeholder=\"Search notes and messages\"/>\n    - fill(\"HB207 live note\")\n  - attempting fill action\n    2 \u00d7 waiting for element to be visible, enabled and editable\n      - element is not visible\n    - retrying fill action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and editable\n      - element is not visible\n    - retrying fill action\n      - waiting 100ms\n    40 \u00d7 waiting for element to be visible, enabled and editable\n       - element is not visible\n     - retrying fill action\n       - waiting 500ms\n",
+      "retest": true,
+      "note": "After reload/search, owner, Pat, and co-owner all find HB207 live note."
+    },
+    "sync-coowner-note": {
+      "single": "PASS",
+      "evidence": {
+        "coSearch": "SEARCH Notes and conversations Filed messages link back to the note. Search Providers \u00b7 0 Knowledge base \u00b7 1 HB207 live note Owner created this note for live sync Messages \u00b7 0",
+        "coHas": true
+      },
+      "updatedAt": "2026-12-23T16:29:35.877Z",
+      "retest": true
+    },
+    "B20-offline": {
+      "single": "PASS",
+      "evidence": {
+        "text": "\u2190 Back Pat Cleaner HB Test Cleaner \u00b7 Shared thread On Site Homeowner \u00b7 4:19 PM \u00b7 Sent Pat Cleaner HB Test \u00b7 HB207 Pat visit today \u00b7 Wednesday, December 23 \u00b7 4:30 PM\u20135:30 PM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Hi Pat Cleaner HB Test, tap the link below to confirm an HB207 Pat visit today appointment for Wednesday, December 23 \u00b7 4:30 PM\u20135:30",
+        "raw": false
+      },
+      "updatedAt": "2026-12-23T16:20:16.546Z"
+    },
+    "B20-restock": {
+      "single": "PASS",
+      "evidence": {
+        "text": "CLEANER Today \u00b7 Wednesday, December 23 Pat Cleaner HB Test \u00b7 1 stop. Previous day Today Next day NEXT STOP 77 HB Test Lane 4:30 PM \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Open Maps I\u2019ve arrived My home Emergency Running low Report issue Running low Kitchen Bath Laundry Entry Pets Other Soon Tod",
+        "metrics": {
+          "clientWidth": 390,
+          "scrollWidth": 390,
+          "innerWidth": 390,
+          "docOverflow": 0,
+          "offenderCount": 3,
+          "offenders": [
+            {
+              "tag": "div",
+              "className": "leaflet-tile-container leaflet-zoom-animated",
+              "text": "",
+              "left": 34,
+              "right": 1634,
+              "width": 1600,
+              "overflowRight": 1244,
+              "overflowLeft": -34
+            },
+            {
+              "tag": "img",
+              "className": "leaflet-tile leaflet-tile-loaded",
+              "text": "",
+              "left": -131,
+              "right": 125,
+              "width": 256,
+              "overflowRight": -265,
+              "overflowLeft": 131
+            },
+            {
+              "tag": "img",
+              "className": "leaflet-tile leaflet-tile-loaded",
+              "text": "",
+              "left": -131,
+              "right": 125,
+              "width": 256,
+              "overflowRight": -265,
+              "overflowLeft": 131
+            }
+          ]
+        }
+      },
+      "updatedAt": "2026-12-23T16:20:18.073Z"
+    },
+    "sync-booking": {
+      "single": "PASS",
+      "evidence": {
+        "before": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu Open 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule Inbox Wallet",
+        "after": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "ms": 1226,
+        "seen": true
+      },
+      "updatedAt": "2026-12-23T16:22:29.411Z"
+    },
+    "sync-emergency": {
+      "single": "PASS",
+      "evidence": {
+        "ownerEmerg": "\u2190 MY HOME Emergency Shutoffs and contacts for this home. Open sheet Emergency & shutoffs Add contact or shutoff This sheet stays on the phone if the signal drops. HB207 Super Main water Call Remove Close Emergency info saved.",
+        "co": "\u2190 MY HOME Emergency Shutoffs and contacts for this home. Open sheet Emergency & shutoffs Add contact or shutoff This sheet stays on the phone if the signal drops. HB207 Super Main water Call Remove Close",
+        "seen": true,
+        "ms": 2
+      },
+      "updatedAt": "2026-12-23T16:30:00.260Z",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Open sheet' })\n    - locator resolved to <button class=\"btn\" type=\"button\">Open sheet</button>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div class=\"modal-back modal-sheet\">\u2026</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div class=\"modal-back modal-sheet\">\u2026</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div class=\"modal-back modal-sheet\">\u2026</div> intercepts pointer events\n     - retrying click action\n       - waiting 500ms\n",
+      "shots": [
+        "sync-emergency-saved-390",
+        "sync-emergency-co-390"
+      ],
+      "retest": true
+    },
+    "sync-rate": {
+      "single": "FAIL",
+      "error": "Error: locator.fill: Error: Element is not an <input>, <textarea> or [contenteditable] element\nCall log:\n  - waiting for getByLabel(/Rate|Pay|Walk/i).first()\n    - locator resolved to <select>\u2026</select>\n    - fill(\"42\")\n  - attempting fill action\n    - waiting for element to be visible, enabled and editable\n",
+      "updatedAt": "2026-12-23T16:30:20.205Z",
+      "evidence": {
+        "ownerProfile": "\u2190 Back Dana Walker HB Test Dog walker \u00b7 Active Edit DW $42 / hr Venmo \u2014 \u00b7 Cal Synced \ud83d\udcac Chat \ud83d\udcc5 Schedule \ud83d\udcde Call Homebook Access (1 notes) Preview \u203a Sees: HB207 live note. Upcoming Visit Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM Confirm \u203a",
+        "danaProfile": "\u2190 Back Provider Profile Visible to homes that invite you Provider DW \ud83d\udcf7 Dana Walker HB Test Dog walker \u00b7 $0/hr Rate is set by the homeowner CONTACT & PAYOUT DETAILS Phone Email Venmo Handle Zelle Email / Phone Live Calendar Rescheduling On: Clients see my open slots Save Profile "
+      },
+      "shots": [
+        "sync-rate-dana-retest-390"
+      ],
+      "retest": true
+    },
+    "sync-profile": {
+      "single": "FAIL",
+      "evidence": {
+        "value": "",
+        "notice": "\u2190 Back Provider Profile Visible to homes that invite you Provider PC \ud83d\udcf7 Pat Cleaner HB Test Cleaner \u00b7 $0/hr Rate is set by the homeowner CONTACT & PAYOUT DETAILS Phone Email Venmo Handle Zelle Email / Phone Live Calendar Rescheduling On: Clients see my open slots Profile saved. Save Profile Changes",
+        "profile": "\u2190 Back Provider Profile Visible to homes that invite you Provider PC \ud83d\udcf7 Pat Cleaner HB Test Cleaner \u00b7 $0/hr Rate is set by the homeowner CONTACT & PAYOUT DETAILS Phone Email Venmo Handle Zelle Email / Phone Live Calendar Rescheduling On: Clients see my open slots Save Profile Changes"
+      },
+      "updatedAt": "2026-12-23T16:30:04.141Z",
+      "error": "Error: locator.fill: Error: strict mode violation: getByLabel('Phone') resolved to 2 elements:\n    1) <input value=\"\"/> aka getByRole('textbox', { name: 'Phone', exact: true })\n    2) <input value=\"\"/> aka getByRole('textbox', { name: 'Zelle Email / Phone' })\n\nCall log:\n  - waiting for getByLabel('Phone')\n",
+      "shots": [
+        "sync-profile-pat-retest-390"
+      ],
+      "retest": true
+    },
+    "sync-checkout": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "ownerLive": "GOOD AFTERNOON 77 HB Test Lane 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Backed up Message Note Book a visit Requests (1) QUICK SETUP Three things to start Dismiss Each step is one tap. You can come back later. Add Entry & Wi-Fi Open Invite First Helper Done Add First Room Note Done Pat is here Her",
+        "seen": false,
+        "ms": 10446,
+        "checkedOut": false
+      },
+      "updatedAt": "2026-12-23T16:32:44.988Z",
+      "reason": "Pat checked in and owner Today showed Pat is here. Checkout never completed, so live check-out sync was not observed."
+    },
+    "sync-restock": {
+      "single": "PASS",
+      "evidence": {
+        "owner": "GOOD AFTERNOON 77 HB Test Lane 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Backed up Message Note Book a visit Requests (1) QUICK SETUP Three things to start Dismiss Each step is one tap. You can come back later. Add Entry & Wi-Fi Open Invite First Helper Done Add First Room Note Done Restock & Fix Queue Kitchen supply is low Restock Kitchen \u00b7 soon ",
+        "seen": true
+      },
+      "updatedAt": "2026-12-23T16:24:54.660Z"
+    },
+    "sync-owner-cancel-setup": {
+      "agenda": "SCHEDULE Schedule Visits and repeating work, in one place. Previous Today Next Month Week Agenda New event December 2026 Wednesday, December 23 HB207 Pat visit today Scheduled 4:30 PM\u20135:30 PM \u00b7 Pat Cleaner HB Test \u00b7 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 Scheduled visit Open visit Edit Add to my calendar Thursday, December 24 Dana Walker HB Tes",
+      "updatedAt": "2026-12-23T16:24:56.355Z"
+    },
+    "sync-invoice": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "wallet": "\u2302 77 HB Test Lane Owner \ud83d\udd14 A TRACKED SPEND 0% Fee $0.00 My Methods: Venmo \u2014 \u00b7 Zelle \u2014 INVOICES TO PAY (0) Saved Payment Handles Venmo & Zelle preferences Edit \u203a Today Homebook People 1 Inbox Wallet",
+        "invoiced": false,
+        "checkedOut": false
+      },
+      "updatedAt": "2026-12-23T16:32:44.990Z",
+      "reason": "Checkout and invoice send did not complete. Owner wallet stayed INVOICES TO PAY (0)."
+    },
+    "sync-event-edit": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "before": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "created": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "edited": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "createdMs": 4,
+        "editedMs": 12051,
+        "createdSeen": true,
+        "editedSeen": false
+      },
+      "shots": [
+        "sync-event-create-dana-390",
+        "sync-event-edit-dana-390"
+      ],
+      "updatedAt": "2026-12-23T16:33:10.242Z",
+      "reason": "Dana week view only showed Wed-Fri. The new Dec 26 event never appeared, and the script matched unrelated 10:00 AM text."
+    },
+    "sync-event-delete": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "stillVisible": false,
+        "dana": "WEEK Dana\u2019s next seven days A red edge means the gap between stops doesn\u2019t fit. 23 Wed Open 24 Thu 9:00 AM \u00b7 Waiting 25 Fri Open 26 Sat Open 27 Sun Open 28 Mon Open 29 Tue Open Today Today Homes Schedule 1 Inbox Wallet",
+        "ms": 8034
+      },
+      "updatedAt": "2026-12-23T16:33:19.645Z",
+      "reason": "The Dec 26 event never appeared on Dana's open week view, so live delete could not be observed."
+    },
+    "sync-owner-cancel": {
+      "single": "COULD_NOT_TEST",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByText('HB207 owner cancel visit').first()\n    - locator resolved to <em class=\"cal-pill cal-visit\">HB207 owner cancel visit</em>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "reason": "Owner schedule month pills for the new visit were not visible, so Cancel visit could not be opened. Stopped after this miss.",
+      "updatedAt": "2026-12-23T16:33:43.098Z"
+    },
+    "sync-provider-cancel": {
+      "single": "COULD_NOT_TEST",
+      "evidence": {
+        "ownerLive": "SCHEDULE Schedule Visits and repeating work, in one place. Previous Today Next Month Week Agenda New event December 2026 Sun Mon Tue Wed Thu Fri Sat 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 Sunday, December 27 Add HB207 owner cancel ",
+        "ownerSched": "SCHEDULE Schedule Visits and repeating work, in one place. Previous Today Next Month Week Agenda New event December 2026 Sun Mon Tue Wed Thu Fri Sat 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 Wednesday, December 23 Add HB207 Pat visit today Here now 4:30 PM\u20135:30 PM \u00b7 Pat Cleaner HB Te",
+        "seen": false
+      },
+      "shots": [
+        "sync-provider-cancel-owner-390"
+      ],
+      "updatedAt": "2026-12-23T16:34:01.340Z",
+      "reason": "Owner live schedule stayed on Dec 27 and only showed Dana's still-waiting visit. Pat cancel result was not visible."
+    },
+    "sync-feedback": {
+      "single": "COULD_NOT_TEST",
+      "error": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByText(/Pat Cleaner|HB207 Pat visit today|4:30 PM/).first()\n    - locator resolved to <em class=\"cal-pill cal-visit\">HB207 Pat visit today</em>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    39 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+      "reason": "Owner schedule month pill for Pat's visit was not visible, so the feedback form could not be opened.",
+      "updatedAt": "2026-12-23T16:34:21.905Z"
+    },
+    "sync-note-live": {
+      "single": "FAIL",
+      "evidence": {
+        "pat": "SEARCH Notes and conversations Filed messages link back to the note. Search Knowledge base \u00b7 0 Messages \u00b7 0 Nothing matches \u201cHB207 live note 2\u201d.",
+        "seen": true,
+        "ms": 4
+      },
+      "shots": [
+        "sync-note-live-pat-390"
+      ],
+      "updatedAt": "2026-12-23T16:34:24.511Z",
+      "note": "Pat search stayed open and still said Nothing matches HB207 live note 2 after the owner saved that note. Earlier PASS was a false match on the search query text."
+    },
+    "sync-access-removal": {
+      "single": "COULD_NOT_TEST",
+      "reason": "Removing Pat, Dana, or the co-owner would break the shared test home used by the parallel agents.",
+      "updatedAt": "2026-12-23T16:34:28.977Z"
+    },
+    "sync-checkin": {
+      "single": "PASS",
+      "note": "Owner Today showed Pat is here while the owner screen stayed open."
+    },
+    "sync-alerts": {
+      "single": "PASS",
+      "note": "Owner Alerts showed HB207 owner alert ping. Pat Alerts showed HB207 provider alert ping."
+    }
+  },
+  "overflow": [
+    {
+      "label": "welcome-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:03:21.428Z"
+    },
+    {
+      "label": "signup-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:03:22.128Z"
+    },
+    {
+      "label": "welcome-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:03:58.299Z"
+    },
+    {
+      "label": "signup-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:03:59.053Z"
+    },
+    {
+      "label": "signin-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:04:02.398Z"
+    },
+    {
+      "label": "scan-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:04:03.938Z"
+    },
+    {
+      "label": "feedback-390-chromium",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:04:27.094Z"
+    },
+    {
+      "label": "owner-today-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:25.346Z"
+    },
+    {
+      "label": "owner-settings-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:26.079Z"
+    },
+    {
+      "label": "owner-recovery-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:27.078Z"
+    },
+    {
+      "label": "b14-today-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:28.580Z"
+    },
+    {
+      "label": "b14-house-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:29.333Z"
+    },
+    {
+      "label": "b14-people-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:30.044Z"
+    },
+    {
+      "label": "b14-settings-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:30.917Z"
+    },
+    {
+      "label": "b14-home-profile-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:31.670Z"
+    },
+    {
+      "label": "b14-household-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:32.403Z"
+    },
+    {
+      "label": "b14-wallet-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:33.149Z"
+    },
+    {
+      "label": "b14-inbox-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:33.909Z"
+    },
+    {
+      "label": "b14-profile-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:34.662Z"
+    },
+    {
+      "label": "b14-notifications-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:35.430Z"
+    },
+    {
+      "label": "invite-pass-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:36.160Z"
+    },
+    {
+      "label": "coowner-invited-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:05:51.078Z"
+    },
+    {
+      "label": "annotate-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:06:20.803Z"
+    },
+    {
+      "label": "coowner-after-invite-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:06:38.854Z"
+    },
+    {
+      "label": "annotate-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:07:19.446Z"
+    },
+    {
+      "label": "coowner-after-invite-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 1,
+      "offenders": [
+        {
+          "tag": "button",
+          "className": "btn btn-ghost",
+          "text": "Copy link",
+          "left": 363,
+          "right": 687,
+          "width": 324,
+          "overflowRight": 297,
+          "overflowLeft": -363
+        }
+      ],
+      "at": "2026-12-23T16:08:29.327Z"
+    },
+    {
+      "label": "pat-today-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:08:39.441Z"
+    },
+    {
+      "label": "dana-today-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:08:49.535Z"
+    },
+    {
+      "label": "pat-profile-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 0,
+      "offenders": [],
+      "at": "2026-12-23T16:11:33.157Z"
+    },
+    {
+      "label": "b20-running-low-390",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "docOverflow": 0,
+      "offenderCount": 3,
+      "offenders": [
+        {
+          "tag": "div",
+          "className": "leaflet-tile-container leaflet-zoom-animated",
+          "text": "",
+          "left": 34,
+          "right": 1634,
+          "width": 1600,
+          "overflowRight": 1244,
+          "overflowLeft": -34
+        },
+        {
+          "tag": "img",
+          "className": "leaflet-tile leaflet-tile-loaded",
+          "text": "",
+          "left": -131,
+          "right": 125,
+          "width": 256,
+          "overflowRight": -265,
+          "overflowLeft": 131
+        },
+        {
+          "tag": "img",
+          "className": "leaflet-tile leaflet-tile-loaded",
+          "text": "",
+          "left": -131,
+          "right": 125,
+          "width": 256,
+          "overflowRight": -265,
+          "overflowLeft": 131
+        }
+      ],
+      "at": "2026-12-23T16:20:18.061Z"
+    }
+  ],
+  "notes": [],
+  "shots": [
+    "b4-welcome-390",
+    "b4-signup-empty-390",
+    "b4-signup-sample-code-390",
+    "b4-signin-390",
+    "b5-scan-390",
+    "b5-scan-hb-home-390",
+    "b9-password-signin-390",
+    "b16-feedback-390",
+    "route-annotate-signedout-390",
+    "route-reschedule-signedout-390",
+    "route-referrals-signedout-390",
+    "route-scan-signedout-390",
+    "route-walkthrough-signedout-390",
+    "route-voice-message-signedout-390",
+    "route-receipt-scan-signedout-390",
+    "b16-feedback-page-390",
+    "setup-owner-after-signin-390",
+    "setup-owner-home-390",
+    "owner-today-390",
+    "b9-settings-390",
+    "b9-recovery-390",
+    "b16-feedback-signedin-390",
+    "b14-today-390",
+    "b14-house-390",
+    "b14-people-390",
+    "b14-settings-390",
+    "b14-home-profile-390",
+    "b14-household-390",
+    "b14-wallet-390",
+    "b14-inbox-390",
+    "b14-profile-390",
+    "b14-notifications-390",
+    "b10-invite-pass-390",
+    "b10-vendor-pass-390",
+    "B8-error",
+    "b18-onetime-empty-390",
+    "add-pat-cleaner-hb-test-390",
+    "b5-qr-pat-390",
+    "add-dana-walker-hb-test-390",
+    "add-dana-qr-390",
+    "b17-people-after-invite-390",
+    "b20-coowner-hub-390",
+    "b20-coowner-invited-390",
+    "b6-owner-wallet-390",
+    "b8-new-note-390",
+    "b8-annotate-390",
+    "b8-video-390",
+    "b9-recovery-full-390",
+    "people-before-accept-390",
+    "provider-pat-profile-390",
+    "provider-dana-profile-390",
+    "b5-qr-dana-390",
+    "b10-access-tab-390",
+    "b20-coowner-tab-390",
+    "b20-coowner-form-390",
+    "b20-coowner-after-invite-390",
+    "b17-pat-invite-390",
+    "pat-home-390",
+    "b17-dana-invite-390",
+    "dana-home-390",
+    "b17-people-after-accept-390",
+    "b1-new-event-390",
+    "b1-owner-thread-9am-390",
+    "b19-owner-thread-links-390",
+    "b2-book-390",
+    "b2-owner-different-time-390",
+    "b2-walker-different-time-390",
+    "b3-dana-schedule-390",
+    "b3-dana-visit-390",
+    "b3-cancel-sheet-390",
+    "b3-after-cancel-390",
+    "b15-saved-instruction-390",
+    "b7-voice-390",
+    "b6-pat-profile-390",
+    "b6-pat-wallet-390",
+    "b6-receipt-390",
+    "b12-owner-notifications-390",
+    "b12-dana-notifications-390",
+    "b17-people-recheck-390",
+    "b5-decoded-qr-invite-390",
+    "b8-annotate-empty-390",
+    "b8-annotate-photo-390",
+    "b8-draft-restored-390",
+    "b1-new-event-form-390",
+    "b1-thread-9am-390",
+    "b1-edit-event-390",
+    "b1-thread-after-edit-390",
+    "b1-old-confirm-link-390",
+    "b1-after-delete-owner-390",
+    "b1-link-after-delete-390",
+    "b1-confirm-deleted-visit-390",
+    "b2-book-filled-390",
+    "b2-owner-request-sent-390",
+    "b7-voice-recording-390",
+    "b7-voice-sent-390",
+    "b11-same-address-390",
+    "b11-after-request-390",
+    "b11-owner-join-requests-390",
+    "b10-vendor-pass-form-390",
+    "b10-vendor-pass-created-390",
+    "coowner-invite-390",
+    "coowner-home-390",
+    "b8-draft-after-back-390",
+    "b8-annotate-with-file-390",
+    "b8-after-attach-390",
+    "b1-fresh-thread-390",
+    "b1-old-token-after-edit-390",
+    "b1-new-token-before-delete-390",
+    "b1-new-token-after-delete-390",
+    "b2-walker-open-thread-390",
+    "b2-walker-live-390",
+    "b2-walker-after-accept-390",
+    "b10-pass-filled-390",
+    "b10-pass-created-390",
+    "b13-pat-client-self-390",
+    "b14-pat-thread-open-390",
+    "b6-pat-schedule-390",
+    "sync-chat-pat-390",
+    "sync-nickname-pat-live-390",
+    "sync-note-pat-390",
+    "b20-offline-390",
+    "b20-running-low-390",
+    "b2-owner-second-request-390",
+    "b2-walker-bottom-390",
+    "b7-recording-retry-390",
+    "b7-sent-retry-390",
+    "b7-dana-retry-390",
+    "b10-pass-times-390",
+    "b10-pass-ready-390",
+    "b13-pat-sent-retry-390",
+    "b13-owner-queue-retry-390",
+    "b13-after-approve-retry-390",
+    "b12-owner-retry-390",
+    "sync-note-owner-house-390",
+    "b6-pat-confirm-390",
+    "b6-pat-arrived-390",
+    "b6-pat-clockout-390",
+    "b6-owner-wallet-after-390",
+    "sync-booking-dana-390",
+    "sync-emergency-owner-390",
+    "b18-with-visit-390",
+    "b20-coowner-active-390",
+    "sync-note-owner-expanded-390",
+    "sync-note-pat-expanded-390",
+    "b6-pat-yes-390",
+    "b6-pat-today-before-arrive-390",
+    "b6-pat-live-390",
+    "b6-pat-clockout-retry-390",
+    "b6-pat-invoice-sent-390",
+    "b6-owner-wallet-invoice-390",
+    "sync-checkout-owner-390",
+    "sync-rate-edit-390",
+    "sync-rate-dana-retry-390",
+    "sync-profile-pat-390",
+    "sync-restock-owner-390",
+    "b6-pat-visit-page-390",
+    "b6-pat-arrived-retry-390",
+    "b6-clockout-final-390",
+    "b6-owner-wallet-final-390",
+    "sync-note-owner-search-390",
+    "sync-note-pat-search-390",
+    "sync-note-co-search-390",
+    "b13-owner-search-390",
+    "b13-pat-search-390",
+    "b7-thread-before-voice-390",
+    "b7-voice-open-390",
+    "b8-draft-filled-390",
+    "b8-annotate-real-photo-390",
+    "b8-after-attach-retest-390",
+    "sync-emergency-saved-390",
+    "sync-emergency-co-390",
+    "sync-profile-pat-retest-390",
+    "sync-rate-dana-retest-390",
+    "b2-request-form-390",
+    "b2-owner-request-retest-390",
+    "b2-dana-request-retest-390",
+    "b2-dana-after-accept-retest-390",
+    "b6-pat-today-retest-390",
+    "b6-pat-visit-retest-390",
+    "b6-pat-checked-in-390",
+    "b18-form-retest-390",
+    "b18-pat-onetime-390",
+    "b18-dana-onetime-390",
+    "b17-people-retest-390",
+    "b2-owner-schedule-after-accept-390",
+    "b2-dana-schedule-after-accept-390",
+    "b6-live-final-390",
+    "b6-clockout-final2-390",
+    "b6-pushed-final-390",
+    "b6-wallet-final2-390",
+    "b18-pinned-final-390",
+    "b18-pat-onetime-final-390",
+    "b18-dana-onetime-final-390",
+    "sync-event-create-dana-390",
+    "sync-event-edit-dana-390",
+    "sync-provider-cancel-owner-390",
+    "sync-note-live-pat-390",
+    "b12-pat-notifications-390"
+  ],
+  "scope": "single-item checks only",
+  "build": {
+    "npm_test": "413 passed, 1 failed (household.remote.test.ts confirmationPreview expected pending, got no)",
+    "npm_build": "succeeded"
+  },
+  "out_of_scope": [
+    "joint E2E",
+    "phone overflow sweep",
+    "main vs migrated backend regression"
+  ]
+}
