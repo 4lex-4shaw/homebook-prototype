@@ -1,0 +1,25 @@
+{
+  "stamp": "1798052460",
+  "accounts": {
+    "owner": {
+      "email": "alex.forshaw+hbr1j-owner-1798052460@gmail.com",
+      "name": "HB R1 Joint Owner",
+      "role": "owner"
+    },
+    "cleaner": {
+      "email": "alex.forshaw+hbr1j-cleaner-1798052460@gmail.com",
+      "name": "HB R1 Joint Cleaner",
+      "role": "sp"
+    },
+    "walker": {
+      "email": "alex.forshaw+hbr1j-walker-1798052460@gmail.com",
+      "name": "HB R1 Joint Walker",
+      "role": "sp"
+    },
+    "coowner": {
+      "email": "alex.forshaw+hbr1j-coowner-1798052460@gmail.com",
+      "name": "HB R1 Joint Coowner",
+      "role": "owner"
+    }
+  }
+}
