@@ -29,6 +29,13 @@ export function liveVisitLabel(visit: Visit): string {
   return visit.status;
 }
 
+/** Section heading on the visit page. Matches the visit chip once work has started or finished. */
+export function visitSectionLabel(visit: Visit): string {
+  if (visit.checkedOutAt || visit.status === 'completed') return 'Checked out';
+  if (visit.checkedInAt) return 'Live visit';
+  return liveVisitLabel(visit);
+}
+
 export function checkInVisit(visit: Visit, at = new Date().toISOString()): Visit {
   if (visit.status === 'cancelled' || visit.status === 'completed') return visit;
   const ready = ensureVisitLists(visit);

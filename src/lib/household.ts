@@ -608,9 +608,10 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
   return false;
 }
 
-export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments' | 'rooms' | 'emergency'>): string {
+export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments' | 'rooms' | 'emergency' | 'invoices'>): string {
   const ids = (rows: Stampable[]) => rows.map((row) => `${row.id}:${row.updatedAt ?? ''}`).sort().join('|');
-  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments), ids(state.rooms ?? []), ids(state.emergency ?? [])].join('~');
+  const invoices = (state.invoices ?? []).map((row) => `${row.id}:${row.updatedAt ?? ''}:${row.status}`).sort().join('|');
+  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments), ids(state.rooms ?? []), ids(state.emergency ?? []), invoices].join('~');
 }
 
 export type SyncedRow = Provider | KbItem | Visit | Appointment;

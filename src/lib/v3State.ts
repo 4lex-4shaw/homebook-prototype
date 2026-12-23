@@ -262,6 +262,29 @@ export function v3RecordPayloads(state: State): Array<{ id: string; updatedAt?: 
   return rows;
 }
 
+const INVOICE_STATUS_RANK: Record<string, number> = {
+  draft: 0,
+  sent: 1,
+  paid: 2,
+  confirmed: 3,
+};
+
+export function invoiceStatusRank(status: string | undefined): number {
+  return INVOICE_STATUS_RANK[status ?? ''] ?? 0;
+}
+
+/** Keep a later invoice status when a stale draft arrives after send, pay, or confirm. */
+export function preferInvoice(current: HomeInvoice | undefined, incoming: HomeInvoice): HomeInvoice {
+  if (!current) return incoming;
+  const currentRank = invoiceStatusRank(current.status);
+  const incomingRank = invoiceStatusRank(incoming.status);
+  if (incomingRank < currentRank) return current;
+  if (incomingRank > currentRank) return incoming;
+  const currentAt = Date.parse(current.updatedAt || current.createdAt || '') || 0;
+  const incomingAt = Date.parse(incoming.updatedAt || incoming.createdAt || '') || 0;
+  return incomingAt >= currentAt ? incoming : current;
+}
+
 export function absorbV3Record(state: State, payload: Record<string, unknown>): State {
   const type = payload.recordType;
   if (type === 'household_member') {
@@ -292,7 +315,9 @@ export function absorbV3Record(state: State, payload: Record<string, unknown>): 
     return { ...state, oneTimeNotes: [...rest, row] };
   }
   if (type === 'invoice') {
-    const row = payload as unknown as HomeInvoice;
+    const incoming = payload as unknown as HomeInvoice;
+    const current = (state.invoices ?? []).find((item) => item.id === incoming.id);
+    const row = preferInvoice(current, incoming);
     const rest = (state.invoices ?? []).filter((item) => item.id !== row.id);
     return { ...state, invoices: [...rest, row] };
   }

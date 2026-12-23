@@ -627,7 +627,12 @@ function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId
   const provider = state.providers.find((row) => row.id === state.activeSpId);
   const visit = (visitId ? state.visits.find((row) => row.id === visitId) : undefined)
     ?? [...state.visits].reverse().find((row) => row.spId === state.activeSpId && row.checkedOutAt);
-  const existing = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft');
+  const invoices = state.invoices ?? [];
+  const locked = visit
+    ? invoices.find((row) => row.spId === state.activeSpId && row.status !== 'draft' && row.lines.some((line) => line.visitId === visit.id))
+    : undefined;
+  if (locked) return { invoice: locked, visit: visit ?? null, provider: provider ?? null };
+  const existing = invoices.find((row) => row.spId === state.activeSpId && row.status === 'draft');
   if (!provider || !visit) return { invoice: existing ?? null, visit: visit ?? null, provider: provider ?? null };
   const hours = visitHours(visit);
   const amount = Math.round((providerHourlyRate(provider, state.visits) || visit.amount || 0) * hours * 100) / 100;
@@ -677,6 +682,8 @@ export function ClockOutInvoicePage() {
   const amount = invoice?.lines.find((line) => line.visitId === visit?.id)?.amount ?? 0;
   useEffect(() => {
     if (!invoice) return;
+    if (invoice.status !== 'draft') return;
+    if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.status !== 'draft')) return;
     if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.lines.length === invoice.lines.length && invoiceTotal(row) === invoiceTotal(invoice))) return;
     const next = { ...state, invoices: [...(state.invoices ?? []).filter((row) => row.id !== invoice.id), invoice] };
     replaceState(next);
@@ -711,15 +718,22 @@ export function ClockOutInvoicePage() {
         <Link className="btn btn-block" to="/invoice-draft">Add to draft invoice →</Link>
       </div>
       <div className="v3-flow-cta">
-        <Link className="btn btn-ghost btn-block" to={`/invoice/${invoice.id}`}>Send this invoice ({cash(invoiceTotal(invoice))})</Link>
+        <Link className="btn btn-ghost btn-block" to="/invoice-push">Send this invoice ({cash(invoiceTotal(invoice))})</Link>
       </div>
     </div>
   );
 }
 
+function openInvoice(state: ReturnType<typeof useStore>['state']) {
+  const invoices = state.invoices ?? [];
+  return invoices.find((row) => row.status === 'draft' && (!state.activeSpId || row.spId === state.activeSpId))
+    ?? invoices.find((row) => row.status === 'draft')
+    ?? invoices[0];
+}
+
 export function DraftInvoicePage() {
   const { state } = useStore();
-  const invoice = (state.invoices ?? [])[0];
+  const invoice = openInvoice(state);
   if (!invoice) return <PageHeader title="No draft invoice" />;
   const sessions = invoice.lines.filter((line) => line.kind === 'session');
   const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
@@ -878,7 +892,7 @@ export function PayoutGatePage() {
 export function PushInvoicePage() {
   const { state, replaceState } = useStore();
   const navigate = useNavigate();
-  const invoice = (state.invoices ?? [])[0];
+  const invoice = openInvoice(state);
   if (!invoice) return <PageHeader title="No invoice" />;
   const total = invoiceTotal(invoice);
   return (
