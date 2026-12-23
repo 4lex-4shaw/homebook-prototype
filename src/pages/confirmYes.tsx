@@ -29,7 +29,10 @@ export function ConfirmYesPage() {
       .then((row) => {
         if (stop) return;
         if (row && row.status !== 'no') setPreview(row);
-        else setMissing(true);
+        else {
+          setPreview(row);
+          setMissing(true);
+        }
       })
       .catch(() => {
         if (!stop) setMissing(true);
@@ -55,7 +58,7 @@ export function ConfirmYesPage() {
       }
       if (row?.status === 'no') {
         setMissing(true);
-        setPreview(null);
+        setPreview(row);
         setError('This confirmation link is no longer valid.');
         return;
       }
@@ -67,9 +70,11 @@ export function ConfirmYesPage() {
     }
   };
 
-  const summary = preview?.summary || localSummary;
+  const dead = missing || preview?.status === 'no';
+  const summary = preview?.summary || (dead ? '' : localSummary);
   const confirmed = preview?.status === 'yes';
   const profile = draft ?? (confirmed ? preview?.profile ?? null : null);
+  const canConfirm = preview?.status === 'pending' && !dead;
 
   const saveProfile = () => {
     if (!profile) return;
@@ -120,7 +125,7 @@ export function ConfirmYesPage() {
             <Link className="btn" to="/">Sign in</Link>
           </div>
         ) : null}
-        {!confirmed && summary ? (
+        {canConfirm ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
             {busy ? 'Saving…' : 'Confirm'}
           </button>

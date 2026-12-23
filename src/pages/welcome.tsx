@@ -395,11 +395,15 @@ export function Onboarding() {
         {showAccount ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : 'Create your account'}</h1>
+          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
-              : 'Step 2 of 3 · Synced across devices'}
+              : passwordMode
+                ? 'Use the email and password for this account.'
+                : signInMode
+                  ? 'Open the sign-in link, or use a password.'
+                  : 'Step 2 of 3 · Synced across devices'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
