@@ -82,7 +82,6 @@ function ShellFrame() {
   const provider = providerById(state.activeSpId);
   const shell = useShellName();
   const nav = primaryNav(state.persona, shell);
-  const phoneTabs = showPhoneTabs(location.pathname, location.search, state.persona);
   const demoHome = location.pathname === '/' || location.pathname === '/sp';
   const [demoOpen, setDemoOpen] = useState(false);
   const home = state.persona === 'provider' ? '/sp' : '/';
@@ -262,23 +261,21 @@ function ShellFrame() {
           </button>
         </div>
       ) : null}
-      {phoneTabs ? (
-        <nav className="bottom-nav" aria-label="Primary">
-          {nav.map((item) => {
-            const Icon = ICONS[item.icon];
-            const badge = badgeFor(item.to);
-            return (
-              <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
-                <span className="bn-icon">
-                  <Icon size={22} strokeWidth={2} aria-hidden />
-                  {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
-                </span>
-                {item.label}
-              </NavLink>
-            );
-          })}
-        </nav>
-      ) : null}
+      <nav className="bottom-nav" aria-label="Primary">
+        {nav.map((item) => {
+          const Icon = ICONS[item.icon];
+          const badge = badgeFor(item.to);
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
+              <span className="bn-icon">
+                <Icon size={22} strokeWidth={2} aria-hidden />
+                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+              </span>
+              {item.label}
+            </NavLink>
+          );
+        })}
+      </nav>
       {demo && demoOpen ? (
         <Modal title="Demo" onClose={() => setDemoOpen(false)}>
           <h2>Demo controls</h2>
@@ -364,17 +361,6 @@ function ShellFrame() {
       <FeedbackThanks />
     </div>
   );
-}
-
-function showPhoneTabs(path: string, search: string, persona: Persona) {
-  if (persona === 'provider') {
-    return path === '/sp' || path === '/sp/homes' || path === '/sp/schedule' || path === '/messages' || path === '/sp/payments';
-  }
-  if (path === '/house') {
-    const params = new URLSearchParams(search);
-    return !params.get('room') && params.get('tab') !== 'access';
-  }
-  return path === '/' || path === '/people' || path === '/messages' || path === '/wallet';
 }
 
 function sideClass(isActive: boolean, to: string, path: string, persona: Persona) {

@@ -1,4 +1,5 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, highlight } from '../components/ui';
 import { ScreenHeader } from '../components/V3Header';
 import { currentVisitLock } from '../components/VaultPanel';
@@ -114,13 +115,52 @@ export function SearchPage() {
   );
 }
 
+function alertsHome(persona: string) {
+  return persona === 'provider' ? '/sp' : '/';
+}
+
+function useSwipeRightToClose(onClose: () => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onStart = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      start.current = { x: touch.clientX, y: touch.clientY };
+    };
+    const onEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      const origin = start.current;
+      start.current = null;
+      if (!touch || !origin) return;
+      const dx = touch.clientX - origin.x;
+      const dy = touch.clientY - origin.y;
+      if (dx > 70 && Math.abs(dy) < 60) onClose();
+    };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+    };
+  }, [onClose]);
+}
+
 export function NotificationsPage() {
   const { state, markNotificationRead, markAllNotificationsRead } = useStore();
   const { demo } = useHousehold();
+  const navigate = useNavigate();
   const notes = notificationsFor(state);
+  const home = alertsHome(state.persona);
+  const closeAlerts = useCallback(() => navigate(home), [home, navigate]);
+  useSwipeRightToClose(closeAlerts);
   if (demo) {
     return (
       <div className="lock-alerts">
+        <div className="lock-alerts-bar">
+          <Link to={home} className="lock-alerts-close" aria-label="Close alerts">
+            ← Close alerts
+          </Link>
+        </div>
         <div className="lock-clock">
           <div className="lock-time hb-mono">18:00</div>
           <div className="lock-date">Tuesday, December 22</div>
@@ -145,7 +185,17 @@ export function NotificationsPage() {
   }
   return (
     <div className="stack-lg">
-      <ScreenHeader title="Alerts" sub={demo ? 'Immediate and daily summary previews' : 'Updates for this home'} backTo="/" right={<Link to="/notify-settings" className="hb-pill">Settings</Link>} />
+      <ScreenHeader
+        title="Alerts"
+        sub={demo ? 'Immediate and daily summary previews' : 'Updates for this home'}
+        backTo={home}
+        right={
+          <div className="alerts-head-actions">
+            <Link to={home} className="alerts-close" aria-label="Close alerts">Close</Link>
+            <Link to="/notify-settings" className="hb-pill">Settings</Link>
+          </div>
+        }
+      />
       <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>Mark all read</button>
       <div className="stack">
         {notes.map((note) => (

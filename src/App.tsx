@@ -231,18 +231,18 @@ function AppRoutes() {
         <InviteArrival />
         {home ? <HomeSync /> : null}
         <Routes>
-          <Route path="/yes/:token" element={<ConfirmYesPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/set-password" element={<SetPasswordPage />} />
-          <Route path="/recover/:code" element={<RecoverPage />} />
-          <Route path="/pass/:token" element={<VendorPassPublicPage />} />
-          <Route path="/add-home" element={<AddHomePage />} />
-          <Route path="/invite/:token" element={<HelperInvitePage />} />
-          <Route path="/i/:token" element={<ShortInviteRedirect />} />
-          <Route path="/invite" element={<PendingInviteRedirect />} />
-          <Route path="/scan" element={<ScanInvitePage />} />
-          <Route path="/receipt-scan" element={<ReceiptScanPage />} />
           <Route element={<Shell />}>
+            <Route path="/yes/:token" element={<ConfirmYesPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/set-password" element={<SetPasswordPage />} />
+            <Route path="/recover/:code" element={<RecoverPage />} />
+            <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+            <Route path="/add-home" element={<AddHomePage />} />
+            <Route path="/invite/:token" element={<HelperInvitePage />} />
+            <Route path="/i/:token" element={<ShortInviteRedirect />} />
+            <Route path="/invite" element={<PendingInviteRedirect />} />
+            <Route path="/scan" element={<ScanInvitePage />} />
+            <Route path="/receipt-scan" element={<ReceiptScanPage />} />
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />
             <Route path="/settings" element={<SettingsPage />} />

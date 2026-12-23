@@ -4,6 +4,7 @@ import { useHousehold } from '../lib/householdContext';
 import { useOptionalStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { feedbackSheetFrame } from '../lib/feedbackSheet';
+import { visibleNavInset } from '../lib/modalFrame';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
 import { countPendingTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
@@ -118,6 +119,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         width: window.innerWidth,
         visualHeight: vv?.height ?? window.innerHeight,
         visualOffsetTop: vv?.offsetTop ?? 0,
+        navInset: visibleNavInset(),
       });
       const useSheet = open && frame.mode === 'sheet';
       setSheet(useSheet);
