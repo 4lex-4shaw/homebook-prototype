@@ -510,7 +510,7 @@ export function providerVisibleToMember(provider: Provider, viewerId?: string): 
     ...provider,
     notes: undefined,
     bio: '',
-    rate: own ? provider.rate : 0,
+    rate: own ? Number(provider.rate) || 0 : 0,
     venmo: own ? provider.venmo : '',
     zelle: own ? provider.zelle : '',
     appleCash: own ? provider.appleCash : '',
@@ -547,7 +547,12 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
     : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
-    providers: merged.providers.map((provider) => providerVisibleToMember(provider, viewer?.id ?? local.activeSpId)),
+    providers: merged.providers.map((provider) => {
+      const visibleProvider = providerVisibleToMember(provider, viewer?.id ?? local.activeSpId);
+      if (visibleProvider.rate) return visibleProvider;
+      const rated = merged.visits.find((visit) => visit.spId === visibleProvider.id && Number(visit.amount) > 0);
+      return rated ? { ...visibleProvider, rate: Number(rated.amount) } : visibleProvider;
+    }),
     items: redactLockedAccessNotes(visible, canSeeCodes),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),

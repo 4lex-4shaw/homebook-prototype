@@ -1290,7 +1290,7 @@ export function ProviderHubActions({ spId }: { spId: string }) {
     <div className="stack">
       <div className="hb-card-forest split">
         <div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{money(provider.rate)} / hr</div>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>{money(providerHourlyRate(provider, state.visits))} / hr</div>
           <div className="muted">Venmo {provider.venmo || '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>
         </div>
       </div>

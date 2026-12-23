@@ -18,7 +18,7 @@ function visitFromAccept(state: State, message: Message, slot: { start: string; 
     end: slot.end,
     status: 'scheduled',
     paymentStatus: 'unpaid',
-    amount: provider?.rate ?? 0,
+    amount: Number(provider?.rate) || state.visits.find((visit) => visit.spId === spId && visit.amount)?.amount || 0,
   };
 }
 
@@ -64,7 +64,7 @@ export function keepUnsyncedProviderVisits(local: Visit[], remote: Visit[], acti
 }
 
 export function providerHourlyRate(provider: Provider | undefined, visits: Visit[]): number {
-  if (provider?.rate) return provider.rate;
-  const rated = [...visits].reverse().find((visit) => visit.spId === provider?.id && visit.amount > 0);
-  return rated?.amount ?? 0;
+  if (Number(provider?.rate) > 0) return Number(provider?.rate);
+  const rated = [...visits].reverse().find((visit) => visit.spId === provider?.id && Number(visit.amount) > 0);
+  return Number(rated?.amount) || 0;
 }

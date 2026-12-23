@@ -637,7 +637,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 : visit,
             );
           } else {
-            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
+            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, Number(provider.rate) || current.visits.find((visit) => visit.spId === thread.spId && visit.amount)?.amount || 0, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
           }
           const actor = current.persona === 'customer' ? residentLabelNow() : provider.name.split(' ')[0];
           const note =
