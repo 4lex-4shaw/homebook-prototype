@@ -15,9 +15,12 @@ import {
   verifyEmailOtp,
   verifyPhoneOtp,
   requestPasswordReset,
+  EMAIL_CONFIRMED_COPY,
+  RESET_EMAIL_COPY,
+  SIGN_IN_EMAIL_COPY,
   type AccountHome,
 } from '../lib/account';
-import { supabase } from '../lib/supabaseClient';
+import { supabase, takeAuthNotice, takeEmailConfirmedNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
 import { formatPostalAddress, type PostalAddress } from '../lib/address';
@@ -128,9 +131,10 @@ export function Onboarding() {
   const [offers, setOffers] = useState<TransferOffer[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
-  const [splash, setSplash] = useState(true);
+  const [authNotice] = useState(() => takeAuthNotice() || (takeEmailConfirmedNotice() ? EMAIL_CONFIRMED_COPY : ''));
+  const [splash, setSplash] = useState(() => !authNotice);
   const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
-  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()));
+  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice));
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [trade, setTrade] = useState('Cleaner');
@@ -142,7 +146,7 @@ export function Onboarding() {
   const [joinBusy, setJoinBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [accountReady, setAccountReady] = useState(false);
-  const [signInMode, setSignInMode] = useState(false);
+  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice));
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -405,6 +409,7 @@ export function Onboarding() {
                   ? 'Open the sign-in link, or use a password.'
                   : 'Step 2 of 3 · Synced across devices'}
           </p>
+          {authNotice ? <p className="notice" data-testid="auth-landing-notice">{authNotice}</p> : null}
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
               {homeNotice}{' '}
@@ -455,11 +460,11 @@ export function Onboarding() {
                 return;
               }
               if (!kind) {
-                setError('Use an email address.');
+                setError(SIGN_IN_EMAIL_COPY);
                 return;
               }
               if (kind === 'phone') {
-                setError('Text codes are turned off. Use an email address.');
+                setError(SIGN_IN_EMAIL_COPY);
                 return;
               }
               setBusy(true);
@@ -478,7 +483,7 @@ export function Onboarding() {
               <button type="button" className="btn btn-ghost">Apple</button>
               <button type="button" className="btn btn-ghost">Google</button>
             </div>
-            <p className="otp-or">— OR PHONE / EMAIL —</p>
+            <p className="otp-or">— OR EMAIL —</p>
             <div className="name-photo-row">
               <span className="signup-photo" aria-hidden>📷</span>
               <label className="field" style={{ flex: 1 }}>
@@ -487,7 +492,7 @@ export function Onboarding() {
               </label>
             </div>
             <label className="field">
-              <span className="field-label">Mobile Phone or Email</span>
+              <span className="field-label">Email</span>
               <span className="hb-input-row">
                 <input
                   value={contact}
@@ -496,10 +501,9 @@ export function Onboarding() {
                   inputMode="email"
                   placeholder="you@email.com"
                 />
-                <span className="hb-pill sms-pill">SMS ✓</span>
               </span>
             </label>
-            {waitingForLink ? null : (
+            {showCode ? (
               <>
                 <p className="field-label">6-Digit Code</p>
                 <div className="otp-grid">
@@ -520,7 +524,7 @@ export function Onboarding() {
                   ))}
                 </div>
               </>
-            )}
+            ) : null}
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
             {waitingForLink ? (
               <p className="notice" data-testid="open-email-link">Open the sign-in link in that email. It does not include a 6-digit code unless you request one.</p>
@@ -543,7 +547,31 @@ export function Onboarding() {
               </button>
               <span hidden>{step === 'code' || otpDigits.join('').length === 6 ? 'Verify & Continue' : 'Send link'}</span>
               {signInMode ? (
-                <button className="btn btn-ghost btn-block" type="button" onClick={() => setPasswordMode(true)}>Use a password</button>
+                <>
+                  <button className="btn btn-ghost btn-block" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(true); }}>Use a password</button>
+                  <button
+                    className="btn btn-ghost btn-block"
+                    type="button"
+                    onClick={() => {
+                      if (!contact.includes('@')) {
+                        setError('Enter the account email first.');
+                        return;
+                      }
+                      setBusy(true);
+                      setError('');
+                      void requestPasswordReset(contact)
+                        .then(() => {
+                          setResetSent(true);
+                          setNotice(RESET_EMAIL_COPY);
+                        })
+                        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    Forgot password
+                  </button>
+                  {resetSent ? <p className="notice">{RESET_EMAIL_COPY}</p> : null}
+                </>
               ) : (
                 <span hidden>Use a password</span>
               )}
@@ -570,7 +598,7 @@ export function Onboarding() {
             <PasswordField label="Password" value={password} onChange={setPassword} required {...passwordEntry('sign-in')} />
             {error ? <p className="notice">{error}</p> : null}
             <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-            <button className="btn btn-ghost" type="button" onClick={() => setPasswordMode(false)}>Use a code instead</button>
+            <button className="btn btn-ghost" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(false); }}>Use a code instead</button>
             <button
               className="btn btn-ghost"
               type="button"
@@ -583,7 +611,7 @@ export function Onboarding() {
                 void requestPasswordReset(contact)
                   .then(() => {
                     setResetSent(true);
-                    setNotice('Check your email for a password reset link.');
+                    setNotice(RESET_EMAIL_COPY);
                   })
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
                   .finally(() => setBusy(false));
@@ -591,7 +619,7 @@ export function Onboarding() {
             >
               Forgot password
             </button>
-            {resetSent ? <p className="notice">Check your email for a password reset link.</p> : null}
+            {resetSent ? <p className="notice">{RESET_EMAIL_COPY}</p> : null}
           </form>
         ) : null}
 

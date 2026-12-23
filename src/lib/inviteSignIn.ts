@@ -2,7 +2,7 @@ import { friendlyAuthError, PHONE_CODES_OFF_COPY, type AuthErrorInfo } from './a
 import { contactKind, otpProblem } from './onboarding';
 
 export { PHONE_CODES_OFF_COPY };
-export const MAGIC_LINK_COPY = 'Check your email and tap the sign-in link.';
+export const MAGIC_LINK_COPY = 'Check your email and tap the sign-in link. If it is not in your inbox, check Spam or Junk.';
 export const OTP_ALTERNATE_LABEL = 'Have a 6-digit code instead?';
 export const SMS_INVITE_LEDE = 'This link already arrived by text. Open the home packet, or add your email for a one-tap sign-in link. No text code is required.';
 

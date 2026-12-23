@@ -14,7 +14,7 @@ import {
   signInAccount,
   signUpAccount,
 } from './account';
-import { AUTH_REDIRECT, emailConfirmedAfterExchange, supabase } from './supabaseClient';
+import { authRedirectBase, emailConfirmedAfterExchange, supabase } from './supabaseClient';
 
 const password = 'correct-horse';
 
@@ -148,7 +148,7 @@ describe('auth error mapping', () => {
     expect(resend).toHaveBeenCalledWith({
       type: 'signup',
       email: 'ada@example.com',
-      options: { emailRedirectTo: AUTH_REDIRECT },
+      options: { emailRedirectTo: authRedirectBase() },
     });
 
     resend.mockResolvedValue({
