@@ -14,7 +14,8 @@ import { readMeta, writeMeta } from '../lib/householdCache';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
-import { createLiveMagicInvite } from '../lib/inviteRemote';
+import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
+import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStatus';
 import { inviteUrl } from '../lib/magicInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
@@ -159,7 +160,7 @@ export function InviteHubPage() {
             {provider ? <Link className="hb-pill" to={`/providers/${provider.id}/edit`}>Edit</Link> : null}
           </div>
           <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to="/invite-qr">⊞ Show QR Code (In-Person)</Link>
+            <Link className="btn btn-block" to={provider ? `/invite-qr?sp=${encodeURIComponent(provider.id)}` : '/invite-qr'}>⊞ Show QR Code (In-Person)</Link>
             <Link className="btn btn-ghost btn-block" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
           </div>
         </>
@@ -194,9 +195,15 @@ export function InviteQrPage() {
   const [qr, setQr] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const invited = state.providers.find((provider) => provider.id === params.get('sp')) ?? state.providers.find((provider) => !provider.removedAt);
+  const invitedId = params.get('sp') || '';
+  const invited = state.providers.find((provider) => provider.id === invitedId)
+    ?? state.providers.find((provider) => !provider.removedAt);
   const inviteName = invited?.name || '';
   const inviteTrade = invited ? tradeLabel(invited.trade ?? tradeFromKind(invited.kind)) : 'Provider';
+  const inviteContact = invited?.email || invited?.phone || '';
+  const inviteLanguage = invited?.language || 'en';
+  const inviteSpId = invited?.id || '';
+  const [joined, setJoined] = useState(false);
   useEffect(() => {
     let stop = false;
     void (async () => {
@@ -205,20 +212,49 @@ export function InviteQrPage() {
           setError('Open a real home to create an invite QR.');
           return;
         }
-        if (!invited?.email && !invited?.phone) {
+        if (!inviteSpId || !inviteContact) {
           setError('Add an email or phone for this provider, then show the QR.');
+          return;
+        }
+        const provider = { id: inviteSpId, email: invited?.email, phone: invited?.phone };
+        if (await helperAlreadyJoined(provider)) {
+          if (!stop) {
+            setJoined(true);
+            setError('');
+            setCode('');
+            setQr('');
+          }
+          return;
+        }
+        const existing = reusableOpenInvite(provider);
+        if (existing) {
+          const remote = await lookupMagicInvite(existing.token).catch(() => existing);
+          if (remote?.acceptedAt) {
+            if (!stop) {
+              setJoined(true);
+              setError('');
+            }
+            return;
+          }
+          if (stop) return;
+          setJoined(false);
+          setCode(existing.token);
+          const QRCode = await import('qrcode');
+          const image = await QRCode.toDataURL(inviteUrl(existing.token), { width: 180, margin: 1 });
+          if (!stop) setQr(image);
           return;
         }
         const created = await createLiveMagicInvite({
           homeName: name || 'Home',
           address: address || '',
-          helperName: invited.name,
+          helperName: inviteName,
           role: inviteTrade,
-          language: invited.language || 'en',
-          contact: invited.email || invited.phone,
-          spId: invited.id,
+          language: inviteLanguage,
+          contact: inviteContact,
+          spId: inviteSpId,
         });
         if (stop) return;
+        setJoined(false);
         setCode(created.invite.token);
         const QRCode = await import('qrcode');
         const image = await QRCode.toDataURL(created.url || inviteUrl(created.invite.token), { width: 180, margin: 1 });
@@ -230,7 +266,7 @@ export function InviteQrPage() {
     return () => {
       stop = true;
     };
-  }, [address, demo, inviteTrade, invited, name]);
+  }, [address, demo, inviteContact, inviteLanguage, inviteName, inviteSpId, inviteTrade, invited?.email, invited?.phone, name]);
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Scan to Join Homebook" sub={`${name || 'Home'} · Invite link`} backTo="/invite-hub" right={<span className="hb-pill">{inviteTrade}</span>} />
@@ -240,9 +276,13 @@ export function InviteQrPage() {
           <span className="qr-mark" aria-hidden>H</span>
         </div>
         <strong>{inviteName ? `Invite for ${inviteName}` : 'Invite for this home'}</strong>
-        <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
+        {joined ? (
+          <p className="notice" data-testid="invite-already-joined">{inviteName || 'This helper'} already joined this home.</p>
+        ) : (
+          <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
+        )}
         {error ? <p className="notice">{error}</p> : null}
-        {code ? <span className="hb-pill hb-mono">CODE: {code}</span> : null}
+        {code && !joined ? <span className="hb-pill hb-mono">CODE: {code}</span> : null}
       </div>
       <div className="qr-actions">
         <Link className="btn btn-ghost" to="/people?invite=1">💬 SMS</Link>
@@ -309,6 +349,7 @@ export function HouseholdPage() {
   const { state, replaceState } = useStore();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
+  const [detail, setDetail] = useState('');
   const [kind, setKind] = useState<HouseholdMember['kind']>('child');
   const members = state.householdMembers ?? [];
   const kids = members.filter((row) => row.kind !== 'pet');
@@ -338,22 +379,24 @@ export function HouseholdPage() {
           <div className="person">
             <PhotoAvatar name={row.name} tone="plain" src={row.photo || `${import.meta.env.BASE_URL}avatars/miso.svg`} emoji="🐕" size={40} />
             <div>
-              <strong>{row.name} · Shiba Inu (3 yrs)</strong>
-              <div>Green harness · Evening allergy pill</div>
+              <strong>{row.name}</strong>
+              <div>{row.detail || 'Pet'}</div>
             </div>
           </div>
-          <Link className="pet-notes" to="/house?room=pets"><span>4</span><span>Notes</span></Link>
+          <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
         </div>
       ))}
       {adding ? (
         <form className="card stack" onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
-          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: '', updatedAt: new Date().toISOString() }] });
+          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: detail.trim(), updatedAt: new Date().toISOString() }] });
           setName('');
+          setDetail('');
           setAdding(false);
         }}>
           <label className="field"><span className="field-label">Name</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label className="field"><span className="field-label">Details</span><input value={detail} onChange={(event) => setDetail(event.target.value)} placeholder={kind === 'pet' ? 'Breed, age, care notes' : 'Age or care notes'} /></label>
           <label className="field"><span className="field-label">Type</span>
             <select value={kind} onChange={(event) => setKind(event.target.value as HouseholdMember['kind'])}>
               <option value="child">Child</option>

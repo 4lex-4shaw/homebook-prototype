@@ -27,6 +27,21 @@ export function handoffBody(item: KbItem): string {
   return item.body;
 }
 
+export function uniqueNotes(items: KbItem[], collapseSameText = false): KbItem[] {
+  const seenIds = new Set<string>();
+  const seenText = new Set<string>();
+  const next: KbItem[] = [];
+  for (const item of items) {
+    if (seenIds.has(item.id)) continue;
+    const textKey = `${item.title.trim().toLowerCase()}\n${item.body.trim().toLowerCase()}`;
+    if (collapseSameText && item.title.trim() && seenText.has(textKey)) continue;
+    seenIds.add(item.id);
+    if (item.title.trim()) seenText.add(textKey);
+    next.push(item);
+  }
+  return next;
+}
+
 export function instructionsFor(items: KbItem[], provider: Provider): KbItem[] {
-  return items.filter((item) => noteAppliesTo(item, provider));
+  return uniqueNotes(items.filter((item) => noteAppliesTo(item, provider)));
 }

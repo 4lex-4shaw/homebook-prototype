@@ -98,7 +98,7 @@ describe('co-owner accept migration', () => {
     expect(panel).toContain('co-owner-pending-list');
     expect(panel).toContain('Pending invites');
     expect(panel).toContain('Remove');
-    expect(helpers).toContain('listLiveHelperInvites');
+    expect(helpers).toContain('listOpenHelperInvites');
     expect(helpers).toContain('visibilitychange');
   });
 });

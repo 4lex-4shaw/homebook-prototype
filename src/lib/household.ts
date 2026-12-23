@@ -9,6 +9,7 @@ import {
   splitHomeRepoItems,
 } from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
+import { uniqueNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
@@ -523,6 +524,10 @@ export function redactLockedAccessNotes(items: KbItem[], canSeeCodes: boolean): 
   ));
 }
 
+function uniqueVisibleNotes(items: KbItem[]): KbItem[] {
+  return uniqueNotes(items, true);
+}
+
 /** A provider view replaces the household lists with the rows the server allows. */
 export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider, canSeeCodes = false): State {
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
@@ -539,7 +544,7 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
   return {
     ...merged,
     providers: merged.providers.map(providerVisibleToMember),
-    items: redactLockedAccessNotes(visible, canSeeCodes),
+    items: redactLockedAccessNotes(uniqueVisibleNotes(visible), canSeeCodes),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),
   };

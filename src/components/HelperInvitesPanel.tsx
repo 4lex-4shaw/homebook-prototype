@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type HelperInviteRow } from '../lib/coOwner';
-import { listLiveHelperInvites } from '../lib/inviteRemote';
+import { listOpenHelperInvites } from '../lib/helperInviteStatus';
 import { inviteIsOpen, readMagicInvites } from '../lib/magicInvite';
 
 function pendingDemoHelpers(): HelperInviteRow[] {
@@ -25,7 +25,7 @@ export function HelperInvitesPanel({ demo, refreshKey = 0 }: { demo: boolean; re
     }
     let cancelled = false;
     const refresh = () => {
-      void listLiveHelperInvites()
+      void listOpenHelperInvites()
         .then((live) => {
           if (!cancelled) setRows(live);
         })
