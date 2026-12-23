@@ -126,7 +126,7 @@ img, video, canvas, svg { max-width: 100%; }
 .shell-main { min-width: 0; }
 .main { width: min(1120px, 100%); margin: 0 auto; padding: 18px 16px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px) + 120px); }
 .bottom-nav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1400;
+  position: fixed; left: 0; right: 0; bottom: var(--nav-bottom-offset, 0px); z-index: 1400;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   background: #FFFFFF;
   backdrop-filter: blur(16px);
@@ -1045,7 +1045,21 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .onboard .btn { margin-bottom: 8px; }
 .proposal-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 @media (max-width: 959px) {
+  html, body, #root {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    overflow-y: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+  }
+  html { padding: 0; }
   .app {
+    min-height: 0;
     height: 100dvh;
     max-height: 100dvh;
     width: 100%;
@@ -1053,7 +1067,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: var(--bottom-nav-space, calc(81px + env(safe-area-inset-bottom, 0px)));
+    padding-left: env(safe-area-inset-left, 0px);
   }
   .app .shell-main {
     flex: 1 1 auto;
@@ -1095,14 +1112,15 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   .v3-tree-row { padding-top: 2px; padding-bottom: 2px; }
   .tree-children { gap: 2px; }
   .app .bottom-nav {
-    position: relative;
-    left: auto;
-    right: auto;
-    bottom: auto;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--nav-bottom-offset, 0px);
     flex: none;
     z-index: 1400;
   }
   .signed-out-app {
+    min-height: 0;
     height: 100dvh;
     max-height: 100dvh;
     width: 100%;
@@ -1110,7 +1128,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: var(--bottom-nav-space, calc(81px + env(safe-area-inset-bottom, 0px)));
+    padding-left: env(safe-area-inset-left, 0px);
   }
   .signed-out-main {
     flex: 1 1 auto;

@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { syncBottomNavPin } from '../lib/pinBottomNav';
 import {
   Building2,
   CalendarDays,
@@ -46,6 +48,9 @@ export function BottomNav({
   const location = useLocation();
   const navigate = useNavigate();
   const nav = primaryNav(persona, 'phone');
+  useLayoutEffect(() => {
+    syncBottomNavPin();
+  }, [persona, signedOut, location.pathname]);
 
   return (
     <nav className="bottom-nav" aria-label="Primary">
