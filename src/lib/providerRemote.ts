@@ -48,7 +48,7 @@ export async function saveProviderInvoice(invoice: Record<string, unknown>): Pro
 }
 
 export async function saveProviderProfile(profile: { phone?: string; venmo?: string; zelle?: string; email?: string }): Promise<void> {
-  if (!liveHome()) return;
+  if (!liveHome()) throw new Error('Open the client home, then save the profile.');
   const { error } = await supabase.rpc('provider_profile_save', { p_home_id: homeId(), p_profile: profile });
   if (error) throw new Error(error.message);
 }

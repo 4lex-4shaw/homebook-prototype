@@ -19,6 +19,7 @@ import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStat
 import { inviteUrl } from '../lib/magicInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
 import { providerHourlyRate } from '../lib/acceptedVisits';
+import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
@@ -1165,6 +1166,14 @@ export function ProviderProfileSelfPage() {
   const [zelle, setZelle] = useState(provider?.zelle ?? '');
   const [email, setEmail] = useState(provider?.email ?? '');
   const [notice, setNotice] = useState('');
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!provider || dirty) return;
+    setPhone(provider.phone ?? '');
+    setVenmo(provider.venmo ?? '');
+    setZelle(provider.zelle ?? '');
+    setEmail(provider.email ?? '');
+  }, [provider, dirty]);
   if (!provider) return <PageHeader title="Provider Profile" />;
   return (
     <div className="stack-lg v3-flow-page">
@@ -1179,10 +1188,10 @@ export function ProviderProfileSelfPage() {
       </div>
       <div className="card stack">
         <p className="section-kicker">CONTACT & PAYOUT DETAILS</p>
-        <label className="pay-row"><span>Phone</span><input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-        <label className="pay-row"><span>Email</span><input value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <label className="pay-row"><span>Venmo Handle</span><input value={venmo} onChange={(event) => setVenmo(event.target.value)} /></label>
-        <label className="pay-row"><span>Zelle Email / Phone</span><input value={zelle} onChange={(event) => setZelle(event.target.value)} /></label>
+        <label className="pay-row"><span>Phone</span><input value={phone} onChange={(event) => { setDirty(true); setPhone(event.target.value); }} /></label>
+        <label className="pay-row"><span>Email</span><input value={email} onChange={(event) => { setDirty(true); setEmail(event.target.value); }} /></label>
+        <label className="pay-row"><span>Venmo Handle</span><input value={venmo} onChange={(event) => { setDirty(true); setVenmo(event.target.value); }} /></label>
+        <label className="pay-row"><span>Zelle Email / Phone</span><input value={zelle} onChange={(event) => { setDirty(true); setZelle(event.target.value); }} /></label>
       </div>
       <div className="hb-card-sage split">
         <div>
@@ -1198,7 +1207,12 @@ export function ProviderProfileSelfPage() {
             ...state,
             providers: state.providers.map((row) => row.id === provider.id ? { ...row, phone, venmo, zelle, email, updatedAt: new Date().toISOString() } : row),
           });
-          void saveProviderProfile({ phone, venmo, zelle, email }).then(() => setNotice('Profile saved.')).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
+          const meta = readMeta();
+          rememberOwnPayout(meta?.homeId ?? '', provider.id, { venmo, zelle });
+          void saveProviderProfile({ phone, venmo, zelle, email }).then(() => {
+            setDirty(false);
+            setNotice('Profile saved.');
+          }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
         }}>Save Profile Changes</button>
       </div>
     </div>

@@ -17,6 +17,7 @@ import { helperSeesVault } from './permissions';
 import { currentVisitLock } from '../components/VaultPanel';
 import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
 import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
+import { withOwnPayout } from './ownPayout';
 import type { AppNotification, State, Visit } from './types';
 import { uid } from './time';
 
@@ -234,7 +235,11 @@ export function HomeSync() {
             visits: pulled.records.filter((row) => row.kind === 'visit').map((row) => row.payload as unknown as Visit),
             visitWindowLock: currentVisitLock(),
           });
-          let next = applyProviderView(stateRef.current, pulled.records, helper, canSeeCodes);
+          const local = {
+            ...stateRef.current,
+            providers: withOwnPayout(stateRef.current.providers, meta.homeId, stateRef.current.activeSpId),
+          };
+          let next = applyProviderView(local, pulled.records, helper, canSeeCodes);
           const remoteVisits = pulled.records.filter((row) => row.kind === 'visit' && !row.deleted_at);
           for (const row of remoteVisits) seenRemoteVisitIds.current.add(row.id);
           next = {
