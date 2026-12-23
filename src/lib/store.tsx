@@ -921,11 +921,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const now = new Date();
         const eventId = uid('kbe');
         if (action === 'approved') {
+          if (current.publishedItemId && ref.current.items.some((item) => item.id === current.publishedItemId)) {
+            return { ok: true, itemId: current.publishedItemId };
+          }
           const built = approveKbProposal(current, edit, now, { eventId, itemId: uid('kb') });
           if (!built.ok) return built;
           update((state) => ({
             ...state,
-            items: [built.item, ...state.items],
+            items: state.items.some((item) => item.id === built.item.id || (item.title === built.item.title && item.body === built.item.body))
+              ? state.items
+              : [built.item, ...state.items],
             kbProposals: state.kbProposals.map((proposal) => (proposal.id === id ? built.proposal : proposal)),
             notifications: pushNote(state, {
               persona: 'provider',

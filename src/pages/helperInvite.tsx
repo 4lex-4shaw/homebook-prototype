@@ -42,6 +42,7 @@ export function HelperInvitePage() {
   const [acceptError, setAcceptError] = useState('');
   const [busy, setBusy] = useState(false);
   const [usedInvite, setUsedInvite] = useState(false);
+  const [otherHomes, setOtherHomes] = useState<number | null>(null);
   const autoAcceptStarted = useRef('');
 
   useEffect(() => {
@@ -124,7 +125,14 @@ export function HelperInvitePage() {
     void sessionEmail().then((email) => {
       if (stop) return;
       setSignedIn(Boolean(email));
-      if (email) openPacket();
+      if (email) {
+        void listAccountHomes().then((homes) => {
+          if (!stop) setOtherHomes(homes.filter((home) => home.id !== invite.homeId).length);
+        }).catch(() => {
+          if (!stop) setOtherHomes(null);
+        });
+        openPacket();
+      }
     });
     return () => {
       stop = true;
@@ -390,7 +398,17 @@ export function HelperInvitePage() {
           <div className="split"><span className="muted">Homebook Packet</span><strong className="packet-count">{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
           <div className="split"><span className="muted">Billing Rate</span><strong className="hb-mono">{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
         </div>
-        <p className="hb-card-sage invite-homes-note">✓ Added alongside your 3 other active client homes.</p>
+        {demo ? (
+          <p className="hb-card-sage invite-homes-note">✓ This demo invite stays on this phone.</p>
+        ) : otherHomes === null ? null : (
+          <p className="hb-card-sage invite-homes-note" data-testid="invite-homes-note">
+            {otherHomes === 0
+              ? '✓ This home will be added to your Homebook account.'
+              : otherHomes === 1
+                ? '✓ Added alongside your 1 other active client home.'
+                : `✓ Added alongside your ${otherHomes} other active client homes.`}
+          </p>
+        )}
         <h1 className="page-title" hidden>{invite.helperName}</h1>
         {demo ? null : (
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>

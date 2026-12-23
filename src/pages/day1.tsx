@@ -9,6 +9,8 @@ import { speechRecognitionCtor } from '../lib/speech';
 import type { FeedbackType } from '../lib/tickets';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
+import { cacheMedia, mediaSrc } from '../lib/media';
+import { PhotoImg } from '../components/PhotoImg';
 import { formatRange } from '../lib/time';
 
 const NOTE_DRAFT_KEY = 'homebook.noteDraft';
@@ -18,14 +20,33 @@ export function rememberNoteDraft(draft: { title: string; body: string }) {
   sessionStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
 }
 
-export function takeNoteMedia(): { photoSrc?: string; videoName?: string } | null {
+export function peekNoteDraft(): { title?: string; body?: string } | null {
+  try {
+    const raw = sessionStorage.getItem(NOTE_DRAFT_KEY);
+    return raw ? JSON.parse(raw) as { title?: string; body?: string } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function peekNoteMedia(): { photoSrc?: string; videoName?: string } | null {
   try {
     const raw = sessionStorage.getItem(NOTE_MEDIA_KEY);
-    sessionStorage.removeItem(NOTE_MEDIA_KEY);
     return raw ? JSON.parse(raw) as { photoSrc?: string; videoName?: string } : null;
   } catch {
     return null;
   }
+}
+
+export function clearNoteDraft() {
+  sessionStorage.removeItem(NOTE_DRAFT_KEY);
+  sessionStorage.removeItem(NOTE_MEDIA_KEY);
+}
+
+export function takeNoteMedia(): { photoSrc?: string; videoName?: string } | null {
+  const media = peekNoteMedia();
+  sessionStorage.removeItem(NOTE_MEDIA_KEY);
+  return media;
 }
 
 export function AnnotatePhotoPage() {
@@ -37,7 +58,9 @@ export function AnnotatePhotoPage() {
     void capturePhoto().then(async (captured) => {
       if (!captured) return;
       const jpeg = await fileToJpegBlob(captured.blob);
-      setPhoto(URL.createObjectURL(jpeg));
+      const imageId = `img-${Date.now()}`;
+      await cacheMedia(imageId, jpeg, jpeg.type || 'image/jpeg');
+      setPhoto(mediaSrc(imageId));
     }).catch(() => setError('Could not read that photo.'));
   };
   useEffect(() => {
@@ -73,7 +96,7 @@ export function AnnotatePhotoPage() {
             setPins((current) => [...current, { id: `pin-${current.length + 1}`, n: current.length + 1, x, y, note: `Pin ${current.length + 1}` }]);
           }}
         >
-          <img src={photo} alt="Note attachment" />
+          <PhotoImg src={photo} alt="Note attachment" />
           <span className="annotate-chip annotate-chip-right">{pins.length} Pins</span>
           {pins.map((pin) => (
             <span key={pin.id} className="annotate-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>

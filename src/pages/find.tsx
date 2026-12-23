@@ -16,7 +16,7 @@ export function SearchPage() {
   const q = params.get('q') ?? '';
   const needle = q.trim().toLowerCase();
   const helper = state.persona === 'provider';
-  const activeProvider = helper ? providerById(state.activeSpId) : undefined;
+  const activeProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const windowOpen = !helper || helperSeesVault({
     helperId: state.activeSpId,
     visits: state.visits,

@@ -20,7 +20,7 @@ import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
 import { readMagicInvites } from '../lib/magicInvite';
-import { listLiveHelperInvites } from '../lib/inviteRemote';
+import { inviteContactKey, listOpenHelperInvites, providerHasAcceptedInvite, acceptedHelperKeys } from '../lib/helperInviteStatus';
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -52,10 +52,12 @@ export function ProvidersPage() {
   const inviteOpen = params.get('invite') === '1';
   const [helperInviteTick, setHelperInviteTick] = useState(0);
   const [pendingContacts, setPendingContacts] = useState<Set<string> | null>(null);
+  const [acceptedHelpers, setAcceptedHelpers] = useState<{ contacts: Set<string>; spIds: Set<string> }>({ contacts: new Set(), spIds: new Set() });
   useEffect(() => {
     if (demo) return;
-    void listLiveHelperInvites().then((rows) => {
-      setPendingContacts(new Set(rows.map((row) => row.contact.trim().toLowerCase())));
+    void Promise.all([listOpenHelperInvites(), acceptedHelperKeys()]).then(([rows, accepted]) => {
+      setPendingContacts(new Set(rows.map((row) => inviteContactKey(row.contact))));
+      setAcceptedHelpers(accepted);
     }).catch(() => setPendingContacts(null));
   }, [demo, helperInviteTick]);
   const tab = params.get('tab') === 'coowners' ? 'coowners' : 'providers';
@@ -118,7 +120,7 @@ export function ProvidersPage() {
                 <span
                   className={`hb-pill${onSite ? ' hb-pill-onsite' : past ? ' hb-pill-muted' : ''}`}
                 >
-                  {onSite ? 'On Site' : past ? 'Past' : (pendingContacts ? pendingContacts.has((provider.email ?? '').trim().toLowerCase()) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active'}
+                  {onSite ? 'On Site' : past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active'}
                 </span>
               </div>
               <div className="people-role">

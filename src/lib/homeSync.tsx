@@ -236,7 +236,7 @@ export function HomeSync() {
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.notifications !== stateRef.current.notifications) {
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);

@@ -27,7 +27,7 @@ import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
 import { ScreenHeader } from '../components/V3Header';
-import { rememberNoteDraft, takeNoteMedia } from './day1';
+import { clearNoteDraft, peekNoteDraft, peekNoteMedia, rememberNoteDraft } from './day1';
 
 export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
@@ -198,17 +198,18 @@ export function KnowledgeItem() {
   const navigate = useNavigate();
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
+  const restoredNewDraft = useRef(false);
   const [draft, setDraft] = useState<KbItem>(() => {
     if (existing) return existing;
-    const savedDraft = sessionStorage.getItem('homebook.noteDraft');
-    const media = takeNoteMedia();
+    const savedDraft = peekNoteDraft();
+    const media = peekNoteMedia();
     if (savedDraft || media) {
-      sessionStorage.removeItem('homebook.noteDraft');
       try {
-        const parsed = savedDraft ? JSON.parse(savedDraft) as { title?: string; body?: string } : { title: '', body: '' };
+        const parsed = savedDraft ?? { title: '', body: '' };
         const next = { ...blank(), title: parsed.title ?? '', body: parsed.body ?? '' };
-        if (media?.photoSrc) next.images = [{ id: `img-${Date.now()}`, src: media.photoSrc, caption: parsed.title || 'Photo' }];
+        if (media?.photoSrc) next.images = [{ id: media.photoSrc.startsWith('media:') ? media.photoSrc.slice('media:'.length) : `img-${Date.now()}`, src: media.photoSrc, caption: parsed.title || 'Photo' }];
         if (media?.videoName) next.body = `${next.body}\n\nVideo: ${media.videoName}`.trim();
+        restoredNewDraft.current = true;
         return next;
       } catch {
         /* Fall through to a blank draft. */
@@ -293,6 +294,25 @@ export function KnowledgeItem() {
   const loadedUpdatedAt = useRef(noteStamp(existing));
   useEffect(() => {
     if (isNew) {
+      const savedDraft = peekNoteDraft();
+      const media = peekNoteMedia();
+      if (savedDraft || media || restoredNewDraft.current) {
+        const parsed = savedDraft ?? { title: draft.title, body: draft.body };
+        const next = {
+          ...blank(),
+          id: draft.id,
+          title: parsed.title ?? draft.title,
+          body: media?.videoName ? `${parsed.body ?? draft.body}\n\nVideo: ${media.videoName}`.trim() : (parsed.body ?? draft.body),
+          images: media?.photoSrc
+            ? [{ id: media.photoSrc.startsWith('media:') ? media.photoSrc.slice('media:'.length) : (draft.images[0]?.id ?? `img-${Date.now()}`), src: media.photoSrc, caption: parsed.title || 'Photo' }]
+            : draft.images,
+        };
+        restoredNewDraft.current = true;
+        setDraft(next);
+        baselineRef.current = next;
+        setConflictNotice('');
+        return;
+      }
       const next = blank();
       if (demo && once) {
         next.title = 'Today Only';
@@ -333,7 +353,11 @@ export function KnowledgeItem() {
 
   const info = effective(draft);
 
+  const savingNote = useRef(false);
   const persistNote = async (images?: KbItem['images']) => {
+    if (savingNote.current) return false;
+    savingNote.current = true;
+    try {
     let liveImages = images ?? (isNew ? draft.images : (existing?.images ?? draft.images));
     if (!images && photoEditorRef.current?.hasPending()) {
       const committed = await photoEditorRef.current.commitPending();
@@ -419,14 +443,22 @@ export function KnowledgeItem() {
       return false;
     }
     if (liveImages.length === 0) {
-      void pushSharedHomeNow({ ...state, items: nextItems }).catch(() => undefined);
+      try {
+        await pushSharedHomeNow({ ...state, items: nextItems });
+      } catch {
+        /* HomeSync retries the household push. */
+      }
     }
+    clearNoteDraft();
     loadedUpdatedAt.current = now;
     baselineRef.current = item;
     setConflictNotice('');
     toast('Note saved');
     navigate(`/knowledge/${item.id}`);
     return true;
+    } finally {
+      savingNote.current = false;
+    }
   };
 
   const locationLabel = (category: CategoryId) => {
@@ -614,7 +646,7 @@ export function KnowledgeItem() {
           </button>
         </form>
       )}
-      <section className="stack" hidden={isNew}>
+      <section className="stack" hidden={isNew && draft.images.length === 0}>
         <h2 style={{ margin: 0 }}>Photos of the home</h2>
         {unsavedPhoto ? <p className="notice" data-testid="photo-draft-status">{UNSAVED_PHOTO_COPY}</p> : null}
         <PhotoEditor
