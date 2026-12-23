@@ -262,7 +262,12 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
   }
 
   const messages = [];
+  const myRole = state.persona === 'provider' ? 'provider' : 'customer';
   for (const message of state.messages) {
+    if (message.from !== myRole) {
+      messages.push(message);
+      continue;
+    }
     try {
       const published = await publishChatMedia(message);
       if (published.media?.mediaPath && published.media.mediaPath === message.media?.mediaPath) {

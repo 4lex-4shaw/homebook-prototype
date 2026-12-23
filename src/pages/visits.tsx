@@ -139,7 +139,7 @@ export function VisitPage() {
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
   const visit = state.visits.find((row) => row.id === id);
-  const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt);
+  const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt && visit.status !== 'cancelled' && visit.status !== 'completed');
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -187,10 +187,10 @@ export function VisitPage() {
   return (
     <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
       <ScreenHeader
-        title={liveNow ? `${name || 'Home'} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        title={liveNow ? `${name || 'Home'} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : visit.status === 'cancelled' ? `${provider.name} · Cancelled` : visit.checkedOutAt || visit.status === 'completed' ? `${provider.name} · Checked out` : `${provider.name} · Visit`}
         sub={liveNow ? `${provider.name} · ${provider.service || kindLabel(provider.kind)}` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
-        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : 'LIVE'}</span>}
+        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : visit.status === 'cancelled' ? 'Cancelled' : visit.checkedOutAt || visit.status === 'completed' ? 'Checked out' : visit.checkedInAt ? 'Here now' : 'Scheduled'}</span>}
       />
       {liveNow ? null : (
       <div className="hb-card-forest person">

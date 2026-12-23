@@ -11,7 +11,9 @@ import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
 import { cacheMedia, mediaSrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
-import { formatRange } from '../lib/time';
+import { formatRange, uid } from '../lib/time';
+import { saveClip } from '../lib/audioStore';
+import { rememberVoiceBlob } from '../lib/voiceMedia';
 
 const NOTE_DRAFT_KEY = 'homebook.noteDraft';
 const NOTE_MEDIA_KEY = 'homebook.noteMedia';
@@ -163,11 +165,14 @@ export function VoiceMessagePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const threadId = params.get('thread') || '';
-  const thread = state.threads.find((row) => row.id === threadId);
+  const thread = state.threads.find((row) => row.id === threadId)
+    ?? (threadId.startsWith('thread-') ? { id: threadId, spId: threadId.slice('thread-'.length), clientId: 'self' } : undefined);
   const provider = state.providers.find((row) => row.id === thread?.spId);
   const [transcript, setTranscript] = useState('');
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
+  const [clip, setClip] = useState<{ blob: Blob; mimeType: string } | null>(null);
+  const attached = useRef(false);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const start = async () => {
@@ -178,6 +183,11 @@ export function VoiceMessagePage() {
       chunks.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunks.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const mimeType = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(chunks.current, { type: mimeType });
+        if (blob.size && !attached.current) setClip({ blob, mimeType });
       };
       recorder.start();
       mediaRef.current = recorder;
@@ -195,12 +205,13 @@ export function VoiceMessagePage() {
         recognition.start();
       }
     } catch {
-      setError('Microphone access was blocked. Type the message instead.');
+      setError('Microphone access was blocked. Attach an audio file instead.');
     }
   };
   const stop = () => {
-    mediaRef.current?.stop();
-    mediaRef.current?.stream.getTracks().forEach((track) => track.stop());
+    const recorder = mediaRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    recorder?.stream.getTracks().forEach((track) => track.stop());
     setRecording(false);
   };
   useEffect(() => {
@@ -219,28 +230,62 @@ export function VoiceMessagePage() {
   }
   return (
     <div className="v3-voice-page">
-      <ScreenHeader title={`Voice Message · ${provider?.name ?? 'Thread'}`} sub={recording ? 'Recording' : 'Review the transcript'} backTo={`/messages/${threadId}`} />
+      <ScreenHeader title={`Voice Message · ${provider?.name ?? 'Thread'}`} sub={recording ? 'Recording' : 'Review the recording'} backTo={`/messages/${threadId}`} />
       <div className="card v3-voice-card">
-        <div className="v3-voice-kicker">TRANSCRIPT (EDITABLE)</div>
+        <div className="v3-voice-kicker">TRANSCRIPT (OPTIONAL)</div>
         <textarea
           className="v3-voice-transcript"
           value={transcript}
           onChange={(event) => setTranscript(event.target.value)}
           aria-label="Live transcript (editable)"
         />
+        <label className="btn btn-ghost">
+          Attach audio
+          <input
+            type="file"
+            accept="audio/*"
+            hidden
+            data-testid="voice-attach"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              attached.current = true;
+              stop();
+              setClip({ blob: file, mimeType: file.type || 'audio/webm' });
+            }}
+          />
+        </label>
+        {clip ? <p className="muted">Audio ready ({Math.max(1, Math.round(clip.blob.size / 1024))} KB).</p> : <p className="muted">Stop recording or attach a clip before sending.</p>}
       </div>
       {error ? <p className="notice">{error}</p> : null}
       <div className="v3-voice-actions">
         <button type="button" className="btn btn-ghost" onClick={() => { stop(); navigate(`/messages/${threadId}`); }}>Cancel</button>
         <button type="button" className="btn" onClick={() => {
-          stop();
-          const body = transcript.trim();
-          if (!body) {
-            setError('Add a transcript before sending.');
-            return;
-          }
-          sendMessage(threadId, body, { kind: 'voice', media: { mediaId: `voice-${Date.now()}`, mimeType: 'audio/webm', transcript: body } });
-          navigate(`/messages/${threadId}`);
+          void (async () => {
+            stop();
+            await new Promise((resolve) => window.setTimeout(resolve, 80));
+            const recorded = clip ?? (chunks.current.length ? { blob: new Blob(chunks.current, { type: mediaRef.current?.mimeType || 'audio/webm' }), mimeType: mediaRef.current?.mimeType || 'audio/webm' } : null);
+            if (!recorded?.blob.size) {
+              setError('Record or attach audio before sending.');
+              return;
+            }
+            const mediaId = uid('voice');
+            try {
+              await saveClip(mediaId, recorded.blob, recorded.mimeType);
+              await cacheMedia(mediaId, recorded.blob, recorded.mimeType);
+              await rememberVoiceBlob(mediaId, recorded.blob, recorded.mimeType);
+            } catch (caught) {
+              setError(caught instanceof Error ? caught.message : 'Could not save that recording.');
+              return;
+            }
+            const body = transcript.trim() || 'Voice memo';
+            const sent = sendMessage(threadId, body, { kind: 'voice', media: { mediaId, mimeType: recorded.mimeType, transcript: transcript.trim() || undefined } });
+            if (!sent) {
+              setError('That voice message could not be saved. Try again.');
+              return;
+            }
+            navigate(`/messages/${threadId}`);
+          })();
         }}>Send voice message</button>
       </div>
     </div>

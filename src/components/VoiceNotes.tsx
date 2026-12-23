@@ -12,22 +12,36 @@ export function VoicePlayer({ audioId, mediaPath }: { audioId: string; mediaPath
   useEffect(() => {
     let objectUrl = '';
     let cancelled = false;
+    setMissing(false);
+    setUrl(null);
     const source = mediaPath
       ? (mediaPath.startsWith('storage:') ? mediaPath : `storage:${mediaPath}`)
       : audioId;
-    loadVoiceBlob(source)
-      .then((blob) => {
-        if (cancelled) return;
-        if (!blob) {
+    const load = (attempt: number) => {
+      loadVoiceBlob(source)
+        .then((blob) => {
+          if (cancelled) return;
+          if (!blob) {
+            if (attempt < 4) {
+              window.setTimeout(() => load(attempt + 1), 800);
+              return;
+            }
+            setMissing(true);
+            return;
+          }
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (attempt < 4) {
+            window.setTimeout(() => load(attempt + 1), 800);
+            return;
+          }
           setMissing(true);
-          return;
-        }
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      })
-      .catch(() => {
-        if (!cancelled) setMissing(true);
-      });
+        });
+    };
+    load(0);
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);

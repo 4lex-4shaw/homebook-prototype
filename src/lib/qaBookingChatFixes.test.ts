@@ -75,8 +75,8 @@ describe('retest fixes for booking, chat, and leftover observations', () => {
     expect(welcome).not.toContain('Send code');
     expect(visits).toContain('listedProvider');
     expect(invite).toContain('You are signed in. Open the home packet.');
-    expect(sync).toContain('next = await absorbMessages(next);\n          next = mergePhase4(next, await pullPhase4()');
-    expect(sync).toContain('next = await absorbMessages(stateRef.current);\n        next = mergePhase4(next, await pullPhase4()');
+    expect(sync).toContain('next = await absorbMessages(next);\n          next = materializeAcceptedVisits(next);\n          next = mergePhase4(next, await pullPhase4()');
+    expect(sync).toContain('next = await absorbMessages(stateRef.current);\n        next = materializeAcceptedVisits(next);\n        next = mergePhase4(next, await pullPhase4()');
     expect(sql).toContain("'authorUserId'");
     expect(sql).toContain("payload - 'confirmProfile'");
     expect(sql).toContain('Apply after 20261222195000_message_reactions.sql');

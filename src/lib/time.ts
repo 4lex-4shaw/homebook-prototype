@@ -95,7 +95,9 @@ export function greeting(now = new Date()): string {
 }
 
 export function money(amount: number): string {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return '$0';
+  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`;
 }
 
 export function toGoogleStamp(iso: string): string {

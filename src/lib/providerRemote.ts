@@ -64,6 +64,41 @@ function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+function tasks(value: unknown): Visit['checklist'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      label: text(item.label, 'Task'),
+      done: Boolean(item.done),
+      photoSrc: text(item.photoSrc) || undefined,
+      mediaId: text(item.mediaId) || undefined,
+    }];
+  });
+}
+
+function proofs(value: unknown): Visit['proof'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      taskId: text(item.taskId) || undefined,
+      mediaId: text(item.mediaId) || id,
+      photoSrc: text(item.photoSrc) || undefined,
+      caption: text(item.caption),
+      createdAt: text(item.createdAt, new Date().toISOString()),
+    }];
+  });
+}
+
 function mergeRemoteReactions(messages: State['messages'], remote: unknown): State['messages'] {
   if (!Array.isArray(remote) || remote.length === 0) return messages;
   return messages.map((message) => {
@@ -152,6 +187,14 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     }];
   });
   const nextProposals = proposals.filter((row): row is KbProposal => Boolean(row && typeof row === 'object' && typeof (row as KbProposal).id === 'string'));
+  const remoteMedia = Array.isArray(remote.media) ? remote.media : [];
+  const mediaByMessage = new Map(remoteMedia.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.message_id);
+    const path = text(item.media_path);
+    return id && path ? [[id, item] as const] : [];
+  }));
   const visitPatch = new Map(visitsLive.flatMap((row) => {
     if (!row || typeof row !== 'object') return [];
     const item = row as Record<string, unknown>;
@@ -160,11 +203,30 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
   }));
   return {
     ...state,
-    issues: nextIssues.length ? nextIssues : state.issues,
+    issues: Array.isArray(remote.issues)
+      ? [
+          ...nextIssues,
+          ...(state.issues ?? []).filter((issue) => !nextIssues.some((row) => row.id === issue.id)),
+        ]
+      : state.issues,
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
     kbProposals: mergeKbProposals(state.kbProposals, nextProposals),
-    messages: mergeRemoteReactions(state.messages, remote.reactions),
+    messages: mergeRemoteReactions(state.messages, remote.reactions).map((message) => {
+      const media = mediaByMessage.get(message.id);
+      if (!media) return message;
+      return {
+        ...message,
+        kind: message.kind ?? (text(media.kind) === 'voice' ? 'voice' : message.kind),
+        media: {
+          mediaId: message.media?.mediaId || message.id,
+          mimeType: text(media.mime_type, message.media?.mimeType || 'audio/webm'),
+          ...message.media,
+          mediaPath: message.media?.mediaPath || text(media.media_path),
+          transcript: message.media?.transcript || text(media.transcript) || undefined,
+        },
+      };
+    }),
     visits: state.visits.map((visit) => {
       const live = visitPatch.get(visit.id);
       if (!live) return visit;
@@ -172,6 +234,9 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
         ...visit,
         checkedInAt: text(live.checked_in_at) || visit.checkedInAt,
         checkedOutAt: text(live.checked_out_at) || visit.checkedOutAt,
+        checklist: tasks(live.checklist) ?? visit.checklist,
+        leaveChecklist: tasks(live.leave_checklist) ?? visit.leaveChecklist,
+        proof: proofs(live.proof) ?? visit.proof,
       };
     }),
   };
