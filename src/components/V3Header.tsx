@@ -51,7 +51,7 @@ export function ScreenHeader({
 }) {
   return (
     <header className="v3-screenhead">
-      {backTo ? <Link to={backTo} className="v3-back">← Back</Link> : null}
+      {backTo ? <Link to={backTo} className="v3-back" aria-label="Back">← Back</Link> : null}
       <div className="v3-screenhead-row">
         <div>
           <h1 className="v3-title">{title}</h1>

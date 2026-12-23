@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Link } from 'react-router-dom';
 import { useHousehold } from '../lib/householdContext';
 import { missingPageCopy } from '../lib/honest';
-import { modalFrame } from '../lib/modalFrame';
+import { modalFrame, visibleNavInset } from '../lib/modalFrame';
 
 interface ToastItem {
   id: string;
@@ -162,6 +162,7 @@ function currentModalFrame() {
     width: window.innerWidth,
     visualHeight: viewport?.height ?? window.innerHeight,
     visualOffsetTop: viewport?.offsetTop ?? 0,
+    navInset: visibleNavInset(),
   });
 }
 
