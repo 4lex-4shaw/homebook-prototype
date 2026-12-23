@@ -15,7 +15,7 @@ describe('UX and consistency fixes', () => {
     const home = readFileSync(new URL('../pages/home.tsx', import.meta.url), 'utf8');
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
     const blocks = readFileSync(new URL('../components/blocks.tsx', import.meta.url), 'utf8');
-    expect(people).toContain('Book a visit');
+    expect(people).toContain('Schedule');
     expect(people).not.toContain('Log a visit');
     expect(home).toContain('Edit phone');
     expect(home).toContain('to="/people"');

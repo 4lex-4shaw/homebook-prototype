@@ -959,6 +959,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               notes: built.provider.notes,
               bio: existing.bio,
               language: built.provider.language ?? existing.language,
+              rate: built.provider.rate || existing.rate,
+              photo: built.provider.photo ?? existing.photo,
               active: true,
               removedAt: undefined,
             }

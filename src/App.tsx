@@ -15,7 +15,34 @@ import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
-import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { AddHomePage } from './pages/welcome';
+import {
+  HomeProfilePage,
+  HouseholdPage,
+  InviteHubPage,
+  InviteQrPage,
+  CancelFeePage,
+  ClockOutInvoicePage,
+  DraftInvoicePage,
+  InvoicePage,
+  PaidInvoicePage,
+  PayInvoicePage,
+  PayoutGatePage,
+  PushInvoicePage,
+  ReceiptScanPage,
+  NotifySettingsPage,
+  PhotoPickerPage,
+  ProfilePage,
+  ProviderProfileSelfPage,
+  ReferralsPage,
+  RemoveProviderPage,
+  ScanInvitePage,
+  VisibilityPage,
+  WalletPage,
+  ProposeTimePage,
+} from './pages/v3';
+import { AnnotatePhotoPage, CancelAppointmentPage, ConfirmAppointmentPage, FeedbackPage, RequestReschedulePage, VideoWalkthroughPage, VoiceMessagePage } from './pages/day1';
 import { HelperInvitePage } from './pages/helperInvite';
 import { VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
@@ -29,6 +56,7 @@ const HouseHome = lazy(() => import('./pages/houseHome').then((mod) => ({ defaul
 const HousePrintPage = lazy(() => import('./pages/housePrint').then((mod) => ({ default: mod.HousePrintPage })));
 const EmergencyPage = lazy(() => import('./pages/emergency').then((mod) => ({ default: mod.EmergencyPage })));
 const KnowledgeItem = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeItem })));
+const DictateNotePage = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.DictateNotePage })));
 const KnowledgeProposals = lazy(() => import('./pages/knowledge').then((mod) => ({ default: mod.KnowledgeProposals })));
 const MessagesPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.MessagesPage })));
 const ThreadPage = lazy(() => import('./pages/messages').then((mod) => ({ default: mod.ThreadPage })));
@@ -40,7 +68,6 @@ const ProviderFormPage = lazy(() => import('./pages/providerForm').then((mod) =>
 const SchedulePage = lazy(() => import('./pages/schedule').then((mod) => ({ default: mod.SchedulePage })));
 const VisitPage = lazy(() => import('./pages/visits').then((mod) => ({ default: mod.VisitPage })));
 const SettingsPage = lazy(() => import('./pages/settings').then((mod) => ({ default: mod.SettingsPage })));
-const VoicePage = lazy(() => import('./pages/voice').then((mod) => ({ default: mod.VoicePage })));
 
 const ReviewPage = lazy(() => import('./pages/review').then((mod) => ({ default: mod.ReviewPage })));
 const SpToday = lazy(() => import('./pages/work').then((mod) => ({ default: mod.SpToday })));
@@ -166,10 +193,13 @@ function AppRoutes() {
             <Route path="/invite/:token" element={<HelperInvitePage />} />
             <Route path="/i/:token" element={<ShortInviteRedirect />} />
             <Route path="/invite" element={<PendingInviteRedirect />} />
+            <Route path="/scan" element={<ScanInvitePage />} />
+            <Route path="/add-home" element={<AddHomePage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </main>
-          <AppFeedback dock="page" />
+          <div className="desktop-only"><AppFeedback dock="page" /></div>
           <FeedbackThanks />
         </FlowProvider>
       </ToastProvider>
@@ -206,13 +236,43 @@ function AppRoutes() {
           <Route path="/set-password" element={<SetPasswordPage />} />
           <Route path="/recover/:code" element={<RecoverPage />} />
           <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+          <Route path="/add-home" element={<AddHomePage />} />
           <Route path="/invite/:token" element={<HelperInvitePage />} />
           <Route path="/i/:token" element={<ShortInviteRedirect />} />
           <Route path="/invite" element={<PendingInviteRedirect />} />
+          <Route path="/scan" element={<ScanInvitePage />} />
+          <Route path="/receipt-scan" element={<ReceiptScanPage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
-            <Route path="/backup" element={<BackupPage />} />
+            <Route path="/backup" element={<Navigate to="/settings" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/household" element={<HouseholdPage />} />
+            <Route path="/home-profile" element={<HomeProfilePage />} />
+            <Route path="/photo" element={<PhotoPickerPage />} />
+            <Route path="/invite-hub" element={<InviteHubPage />} />
+            <Route path="/invite-qr" element={<InviteQrPage />} />
+            <Route path="/visibility" element={<VisibilityPage />} />
+            <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/invoice/:id/pay" element={<PayInvoicePage />} />
+            <Route path="/invoice/:id/paid" element={<PaidInvoicePage />} />
+            <Route path="/invoice/:id" element={<InvoicePage />} />
+            <Route path="/clock-out" element={<ClockOutInvoicePage />} />
+            <Route path="/invoice-draft" element={<DraftInvoicePage />} />
+            <Route path="/annotate" element={<AnnotatePhotoPage />} />
+            <Route path="/walkthrough" element={<VideoWalkthroughPage />} />
+            <Route path="/voice-message" element={<VoiceMessagePage />} />
+            <Route path="/confirm-visit" element={<ConfirmAppointmentPage />} />
+            <Route path="/reschedule" element={<RequestReschedulePage />} />
+            <Route path="/cancel-visit" element={<CancelAppointmentPage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
+            <Route path="/payout-gate" element={<PayoutGatePage />} />
+            <Route path="/invoice-push" element={<PushInvoicePage />} />
+            <Route path="/cancel-fee" element={<CancelFeePage />} />
+            <Route path="/notify-settings" element={<NotifySettingsPage />} />
+            <Route path="/referrals" element={<ReferralsPage />} />
+            <Route path="/sp/profile" element={<ProviderProfileSelfPage />} />
+            <Route path="/providers/:spId/remove" element={<RemoveProviderPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
             <Route path="/house" element={<HouseHome />} />
             <Route path="/home" element={<MyHomeRedirect />} />
@@ -223,6 +283,7 @@ function AppRoutes() {
             <Route path="/knowledge" element={<MyHomeRedirect />} />
             <Route path="/packet" element={<MyHomeRedirect />} />
             <Route path="/knowledge/new" element={<KnowledgeItem />} />
+            <Route path="/knowledge/dictate" element={<DictateNotePage />} />
             <Route path="/knowledge/proposals" element={<KnowledgeProposals />} />
             <Route path="/knowledge/:id" element={<KnowledgeItem />} />
             <Route path="/note/:id" element={<NoteRedirect />} />
@@ -235,6 +296,7 @@ function AppRoutes() {
             <Route path="/schedule" element={<SchedulePage />} />
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/messages/:threadId" element={<ThreadPage />} />
+            <Route path="/propose/:threadId" element={<ProposeTimePage />} />
             <Route path="/book/:spId" element={<BookPage />} />
             <Route path="/people" element={<ProvidersPage />} />
             <Route path="/providers" element={<Navigate to="/people" replace />} />
@@ -244,8 +306,8 @@ function AppRoutes() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/review" element={<ReviewGate />} />
-            <Route path="/voice" element={<VoicePage />} />
-            <Route path="/voice/:spId" element={<VoicePage />} />
+            <Route path="/voice" element={<Navigate to="/knowledge/new" replace />} />
+            <Route path="/voice/:spId" element={<Navigate to="/knowledge/new" replace />} />
             <Route path="/sp" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpToday /></SpGate></Suspense>} />
             <Route path="/sp/schedule" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpSchedule /></SpGate></Suspense>} />
             <Route path="/sp/homes" element={<Suspense fallback={<div className="skeleton" aria-busy="true" />}><SpGate><SpClients /></SpGate></Suspense>} />

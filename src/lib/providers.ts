@@ -2,7 +2,7 @@ import { TRADES, type PreferredContact, type Provider, type SpKind, type TradeId
 
 export { TRADES };
 
-const COLORS = ['#1f4d3c', '#1c3d66', '#b85a2a', '#6b3f69', '#3d5a4c', '#8a5a12'];
+const COLORS = ['#1f4d3c', '#0E3B23', '#b85a2a', '#6b3f69', '#3d5a4c', '#8a5a12'];
 
 export function tradeFromKind(kind: SpKind): TradeId {
   return TRADES.some((trade) => trade.id === kind) ? (kind as TradeId) : 'other';
@@ -89,6 +89,8 @@ export interface ProviderDraft {
   preferredContact: PreferredContact;
   notes: string;
   language?: string;
+  rate?: number;
+  photo?: string;
 }
 
 export function isListedProvider(provider: { removedAt?: string }): boolean {
@@ -148,7 +150,7 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       kind: kindForTrade(trade),
       service: tradeLabel(trade),
       bio: draft.notes.trim() || `${tradeLabel(trade)} for the apartment.`,
-      rate: 0,
+      rate: Number.isFinite(draft.rate) ? Number(draft.rate) : 0,
       durationMin: 60,
       venmo: '',
       zelle: draft.email.trim(),
@@ -165,6 +167,7 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       preferredContact: draft.preferredContact,
       notes: draft.notes.trim(),
       ...(draft.language ? { language: draft.language } : {}),
+      ...(draft.photo ? { photo: draft.photo } : {}),
     }),
   };
 }

@@ -16,14 +16,14 @@ import { splitPacket } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
-import { formatRange, money } from '../lib/time';
+import { formatRange } from '../lib/time';
 import { kindLabel } from '../lib/types';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
-import { liveVisitLabel } from '../lib/visitLive';
+import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 
 export function VisitsPage() {
   const { state, saveVisit, markInvited, logSentText } = useStore();
@@ -139,6 +139,7 @@ export function VisitPage() {
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
   const visit = state.visits.find((row) => row.id === id);
+  const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt);
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -184,17 +185,23 @@ export function VisitPage() {
   const map = googleMapsDirUrl([client]);
 
   return (
-    <div className="stack-lg">
-      <PageHeader
-        kicker={provider.service}
-        title={`${provider.name} · ${formatRange(visit.start, visit.end)}`}
-        lede={
-          visit.status === 'awaiting'
-            ? 'Waiting on confirmation.'
-            : `${client.shortName} · ${kindLabel(provider.kind)} · ${money(visit.amount)} · ${liveVisitLabel(visit)}`
-        }
-        back={{ to: state.persona === 'provider' ? '/sp' : '/schedule', label: state.persona === 'provider' ? 'Today' : 'Schedule' }}
+    <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
+      <ScreenHeader
+        title={liveNow ? 'Chelsea Apt 4B · Live' : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        sub={liveNow ? `${provider.name} · Cleaner` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
+        backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
+        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : 'LIVE'}</span>}
       />
+      {liveNow ? null : (
+      <div className="hb-card-forest person">
+        <PhotoAvatar name={provider.name} />
+        <div>
+          <strong>{provider.name} · {provider.service}</strong>
+          <div style={{ color: '#D6ECDF', fontSize: 12 }}>{client.shortName} · {formatRange(visit.start, visit.end)}</div>
+        </div>
+      </div>
+      )}
+      {liveNow ? null : (
       <div className="card stack">
         <div>
           {client.address}, {client.neighborhood}
@@ -247,14 +254,17 @@ export function VisitPage() {
           </div>
         ) : null}
       </div>
+      )}
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
       {visit.status !== 'cancelled' && visit.status !== 'awaiting' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
-      <PaymentBox visit={visit} />
+      {liveNow ? null : <PaymentBox visit={visit} />}
+      {liveNow ? null : (
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>
         {visit.status === 'cancelled' ? <p className="muted">Cancelled visits don’t take feedback.</p> : <FeedbackEditor visit={visit} />}
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.visitId === visit.id)} />
       </section>
+      )}
       {state.persona === 'customer' && visit.status !== 'cancelled' ? (
         <VoiceFeedbackForm spId={visit.spId} visitId={visit.id} heading="Voice feedback for this visit" />
       ) : null}
@@ -269,7 +279,7 @@ export function VisitPage() {
           )}
         </section>
       ) : null}
-      {state.persona === 'provider' ? (
+      {state.persona === 'provider' && !liveNow ? (
         <section className="stack">
           <h2 style={{ margin: 0 }}>What to know before you arrive</h2>
           {packet ? (

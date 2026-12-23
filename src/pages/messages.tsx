@@ -1,58 +1,128 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { mergePhase4, pullPhase4 } from '../lib/providerRemote';
 import { ThreadView } from '../components/blocks';
-import { Avatar, PageHeader, usePageTitle } from '../components/ui';
+import { usePageTitle } from '../components/ui';
+import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
 import { richPreview } from '../lib/inboxRich';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { deliveryWord, markMessagesSeen, messageIsUnread } from '../lib/homeMessages';
+import { markMessagesSeen } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
 
+const DEMO_INBOX: Record<string, { emoji: string; bg: string; tag: string; preview: string; time: string; badge?: string; badgeTone?: 'warn' | 'forest' }> = {
+  'sp-jordan': {
+    emoji: '🧑🏾',
+    bg: '#FEF3C7',
+    tag: 'Dog Walker',
+    preview: '📝 Suggested Homebook note: Miso prefers the green harness…',
+    time: '2m',
+    badge: '1 Request',
+    badgeTone: 'warn',
+  },
+  'sp-maria': {
+    emoji: '👩🏽',
+    bg: '#E6F3EC',
+    tag: 'Cleaner',
+    preview: 'Sarah (Co-owner): Added wool rule to Homebook ✓',
+    time: '1h',
+  },
+  'sp-lena': {
+    emoji: '👩🏼',
+    bg: '#E0E7FF',
+    tag: 'Piano Tutor',
+    preview: 'Proposed Thu Dec 24 · 5:00 PM instead of 4:30 PM',
+    time: '3h',
+    badge: 'Time Proposal',
+    badgeTone: 'forest',
+  },
+};
+
+function tradeLabel(kind: string, demo: boolean): string {
+  if (demo && kind === 'dog_walker') return 'Dog Walker';
+  if (demo && kind === 'piano_teacher') return 'Piano Tutor';
+  if (demo && kind === 'cleaner') return 'Cleaner';
+  return kindLabel(kind as Parameters<typeof kindLabel>[0]);
+}
+
 export function MessagesPage() {
   const { state } = useStore();
-  const { demo, name } = useHousehold();
+  const { name, demo } = useHousehold();
+  const [query, setQuery] = useState('');
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
-    : [...state.providers].filter((provider) => isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0).sort((a, b) => {
+    : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0)).sort((a, b) => {
         const latest = (id: string) => {
           const { messages } = conversationFor(state, id);
           const last = messages[messages.length - 1];
           return last ? +new Date(last.createdAt) : 0;
         };
+        if (demo) {
+          const order = ['sp-jordan', 'sp-maria', 'sp-lena'];
+          const rank = (id: string) => {
+            const index = order.indexOf(id);
+            return index === -1 ? order.length : index;
+          };
+          return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
+        }
         return latest(b.id) - latest(a.id) || a.name.localeCompare(b.name);
       });
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return people;
+    return people.filter((provider) => {
+      const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
+      const hay = `${provider.name} ${demoRow?.preview ?? ''} ${demoRow?.tag ?? ''}`.toLowerCase();
+      return hay.includes(needle);
+    });
+  }, [demo, people, query]);
   return (
-    <div className="stack-lg">
-      <PageHeader
-        kicker="Inbox"
-        title={state.persona === 'customer' ? 'Messages' : 'Messages'}
-        lede="Texts you send from Homebook stay here, with each person."
-      />
+    <div className="stack-lg v3-inbox">
+      <HomeTopBar role={state.persona === 'customer' ? (demo ? 'Owner + Sarah (Co-owner)' : 'Owner + co-owner') : 'Provider'} />
+      <label className="v3-inbox-search">
+        <span aria-hidden>🔍</span>
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search messages & voice transcripts…"
+          aria-label="Search messages and voice transcripts"
+        />
+      </label>
       <div className="stack">
-        {people.map((provider) => {
+        {visible.map((provider) => {
           const { threadId, messages } = conversationFor(state, provider.id);
           const last = messages[messages.length - 1];
+          const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
+          const preview = demoRow?.preview
+            ?? (last?.savedAsKbItemId ? 'Added to Homebook ✓' : last ? richPreview(last) : 'No texts yet.');
           return (
-            <Link key={provider.id} to={`/messages/${threadId}`} className="card card-link person">
-              <Avatar name={provider.name} color={provider.color} />
-              <span>
-                <strong>
-                  {state.persona === 'provider' ? (name || 'Home') : provider.name} · {kindLabel(provider.kind)}{provider.removedAt ? ' · Removed' : ''}
-                </strong>
-                <span className="muted" style={{ display: 'block' }}>
-                  {last ? `${richPreview(last).slice(0, 90)}${richPreview(last).length > 90 ? '…' : ''}` : 'No texts yet. Write one.'}
+            <Link key={provider.id} to={`/messages/${threadId}`} className="card card-link v3-inbox-row">
+              {demoRow ? (
+                <span className="v3-photo-avatar" style={{ background: demoRow.bg }} aria-hidden>{demoRow.emoji}</span>
+              ) : (
+                <PhotoAvatar name={provider.name} tone={provider.id === 'sp-jordan' ? 'warn' : 'sage'} src={provider.photo} />
+              )}
+              <span className="v3-inbox-copy">
+                <span className="split">
+                  <strong>{state.persona === 'provider' ? (name || 'Home') : provider.name}</strong>
+                  <span className="v3-inbox-time">{demoRow?.time ?? (last ? formatMessageTime(last.createdAt) : '')}</span>
                 </span>
-                {last ? <span className={messageIsUnread(last, state.persona) ? '' : 'faint'}>{formatMessageTime(last.createdAt)} · {messages.length} {messages.length === 1 ? 'text' : 'texts'}{messageIsUnread(last, state.persona) ? ' · Unread' : deliveryWord(last, !demo, state.persona) ? ` · ${deliveryWord(last, !demo, state.persona)}` : ''}</span> : null}
+                <span className="v3-inbox-tag">{demoRow?.tag ?? tradeLabel(provider.kind, demo)}</span>
+                <span className="v3-inbox-preview">{preview}</span>
+                {demoRow?.badge ? (
+                  <span className={`hb-pill${demoRow.badgeTone === 'warn' ? ' hb-pill-warn' : ''}`} style={demoRow.badgeTone === 'forest' ? { background: '#165B33', color: '#fff' } : undefined}>
+                    {demoRow.badge}
+                  </span>
+                ) : null}
               </span>
             </Link>
           );
         })}
-        {people.length === 0 ? (
+        {visible.length === 0 ? (
           <p className="empty">
             Add a provider, then the texts you send them show up here. <Link to="/providers/new">Add a provider</Link>
           </p>
@@ -66,7 +136,7 @@ export function ThreadPage() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
   const { state, markThreadSeen, replaceState } = useStore();
-  const { name } = useHousehold();
+  const { name, demo } = useHousehold();
   const thread = state.threads.find((row) => row.id === threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
   usePageTitle(state.persona === 'provider' ? (name || 'Home') : provider ? provider.name : 'Message');
@@ -89,11 +159,15 @@ export function ThreadPage() {
     // Pull reactions as soon as the thread opens, including after a fresh sign-in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId]);
+  const trade = provider ? tradeLabel(provider.kind, demo) : 'Inbox';
   return (
-    <div className="stack">
-      <Link to="/messages" className="kicker">
-        ← Inbox
-      </Link>
+    <div className="v3-thread-page">
+      <ScreenHeader
+        title={state.persona === 'provider' ? 'Chelsea Apt 4B' : provider?.name || 'Message'}
+        sub={state.persona === 'provider' ? 'Alex & Sarah (Owners) · Shared thread' : `${trade} · Shared with Sarah`}
+        backTo="/messages"
+        right={<span className={`hb-pill${state.persona === 'provider' ? ' hb-pill-dark' : ''}`}>{state.persona === 'provider' ? 'Provider' : 'On Site'}</span>}
+      />
       <ThreadView threadId={threadId} />
     </div>
   );

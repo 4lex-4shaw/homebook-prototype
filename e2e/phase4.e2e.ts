@@ -34,7 +34,9 @@ async function assertOneLineButtons(page: import('@playwright/test').Page) {
 }
 
 async function switchHelper(page: import('@playwright/test').Page, name: RegExp) {
-  await page.getByRole('button', { name: 'Switch persona' }).click();
+  const switchPersona = page.getByRole('button', { name: 'Switch persona' });
+  if (!(await switchPersona.isVisible())) await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await switchPersona.click();
   await page.getByRole('button', { name }).click();
 }
 
@@ -44,15 +46,18 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   await expect(page.getByTestId('rich-thread')).toBeVisible();
   await expect(page.getByTestId('voice-waveform').first()).toBeVisible();
   await expect(page.getByTestId('markup-photo')).toBeVisible();
-  await expect(page.getByTestId('reaction-row').first()).toBeVisible();
-  await expect(page.getByTestId('save-house-rule').first()).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Also add to Homebook/ })).toBeVisible();
+  await expect(page.getByTestId('save-house-rule').first()).toBeHidden();
   await expect(page.getByText('Seen').first()).toBeVisible();
   await page.getByTestId('markup-photo').scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
   await saveShot(page, testInfo, 'inbox-rich');
 
-  await page.getByTestId('save-house-rule').last().click();
-  await expect(page.getByText('Saved as a house rule.')).toBeVisible();
+  const homebookSwitch = page.getByRole('switch', { name: /Also add to Homebook/ });
+  if ((await homebookSwitch.getAttribute('aria-checked')) !== 'true') await homebookSwitch.click();
+  await page.getByLabel('Message Maria').fill('Please wipe the espresso wand.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Also saved to Homebook').first()).toBeVisible();
 
   await page.evaluate(() => localStorage.clear());
   await openDemo(page);
@@ -73,10 +78,10 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
   await expect(page.getByTestId('helper-flags')).toBeVisible();
   await page.getByRole('button', { name: 'Running low' }).click();
   await expect(page.getByTestId('restock-sheet')).toBeVisible();
-  await page.getByRole('button', { name: 'Running low' }).last().click();
+  const restockChoice = page.getByTestId('restock-sheet').getByRole('button', { name: 'Running low' });
+  if (await restockChoice.count()) await restockChoice.click();
   await page.getByRole('button', { name: 'Send' }).click();
-  await page.getByRole('button', { name: 'Switch persona' }).click();
-  await page.getByRole('button', { name: /Alex Chen/ }).click();
+  await switchHelper(page, /Alex Chen/);
   await expect(page.getByTestId('restock-queue')).toBeVisible();
   await page.getByTestId('restock-queue').scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);

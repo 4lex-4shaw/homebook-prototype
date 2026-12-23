@@ -6,6 +6,7 @@ import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
 import { countHomePhotos, splitPacket, themesFor } from '../lib/packet';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
+import { HomeTopBar } from '../components/V3Header';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
@@ -136,7 +137,7 @@ function OwnHome() {
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
+          <Link to="/messages" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
           <Link to="/people" className="btn btn-ghost">Book a visit</Link>
         </div>
@@ -233,6 +234,7 @@ function DemoHome() {
   const themes = themesFor(state.visits, 'sp-maria');
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <section className="card hero">
         <p className="kicker" style={{ color: '#d7ecdf' }}>
           {greeting()}
@@ -242,7 +244,7 @@ function DemoHome() {
           {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
         </p>
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#f6f3ec', color: '#0f3d4c' }}>Message</Link>
+          <Link to="/messages" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }}>Message</Link>
           <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
           <Link to="/people" className="btn btn-ghost">Book a visit</Link>
         </div>

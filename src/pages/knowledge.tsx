@@ -2,21 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, itemBody, type PhotoEditorHandle } from '../components/blocks';
 import { VisibleToSelector } from '../components/VisibleToSelector';
-import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { ProposalCard, contributedByLine } from '../components/KbSuggestions';
+import { onFormKeyDown } from '../components/FormActions';
+import { contributedByLine } from '../components/KbSuggestions';
 import { useOverlayStep } from '../lib/useFlowStep';
-import { Field, Modal, PageHeader, useToast } from '../components/ui';
+import { Modal, PageHeader, useToast } from '../components/ui';
 import { providerById } from '../data/load';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
-import { liveCaptionsAvailable, speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
+import { speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
 import { useStore } from '../lib/store';
 import { markSubmit } from '../lib/tap';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
-import { CATEGORIES, SP_KINDS, categoryMeta, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type CategoryId, type KbItem } from '../lib/types';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -26,6 +26,7 @@ import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow } from '../lib/sharedPhoto';
 import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
+import { ScreenHeader } from '../components/V3Header';
 
 export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
@@ -188,36 +189,52 @@ const blank = (): KbItem => ({
 
 export function KnowledgeItem() {
   const { id } = useParams();
+  const [noteParams] = useSearchParams();
+  const once = noteParams.get('once') === '1';
   const isNew = !id || id === 'new';
-  const { state, saveItem, deleteItem } = useStore();
+  const { state, saveItem, deleteItem, replaceState } = useStore();
   const { demo } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
-  const [draft, setDraft] = useState<KbItem>(() => existing ?? blank());
+  const [draft, setDraft] = useState<KbItem>(() => {
+    if (existing) return existing;
+    const saved = sessionStorage.getItem('homebook.dictate');
+    if (!saved) {
+      const next = blank();
+      if (demo && once) {
+        return {
+          ...next,
+          title: 'Today Only',
+          body: 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!',
+        };
+      }
+      if (!once && demo) {
+        return {
+          ...next,
+          category: 'laundry',
+          title: 'Wash cashmere & wool cold only',
+          body: 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.',
+        };
+      }
+      return next;
+    }
+    sessionStorage.removeItem('homebook.dictate');
+    try {
+      const parsed = JSON.parse(saved) as { title?: string; body?: string };
+      return { ...blank(), title: parsed.title ?? '', body: parsed.body ?? '' };
+    } catch {
+      return blank();
+    }
+  });
   const [pendingPhoto, setPendingPhoto] = useState(false);
   const [conflictNotice, setConflictNotice] = useState('');
   const photoEditorRef = useRef<PhotoEditorHandle>(null);
   const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [dictating, setDictating] = useState(false);
-  const dictationRef = useRef<BrowserSpeechRecognition | null>(null);
+  const [requireReceipt, setRequireReceipt] = useState(true);
+  const [visitId, setVisitId] = useState(() => state.visits.find((visit) => visit.status === 'scheduled' && visit.spId === 'sp-maria')?.id ?? state.visits.find((visit) => visit.status === 'scheduled')?.id ?? '');
   useOverlayStep(confirmDelete ? 'delete-note' : null);
-  const stopDictation = () => {
-    const recognition = dictationRef.current;
-    dictationRef.current = null;
-    try {
-      recognition?.abort();
-    } catch {
-      try {
-        recognition?.stop();
-      } catch {
-        /* iOS throws if recognition already ended. */
-      }
-    }
-    setDictating(false);
-  };
-  useEffect(() => stopDictation, []);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
     helperId: state.activeSpId,
@@ -261,6 +278,14 @@ export function KnowledgeItem() {
   useEffect(() => {
     if (isNew) {
       const next = blank();
+      if (demo && once) {
+        next.title = 'Today Only';
+        next.body = 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!';
+      } else if (!once && demo) {
+        next.category = 'laundry';
+        next.title = 'Wash cashmere & wool cold only';
+        next.body = 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.';
+      }
       setDraft(next);
       baselineRef.current = next;
       setConflictNotice('');
@@ -270,7 +295,7 @@ export function KnowledgeItem() {
       loadedUpdatedAt.current = noteStamp(existing);
       setConflictNotice('');
     }
-  }, [isNew, existing?.id]);
+  }, [isNew, existing?.id, demo, once]);
 
   useEffect(() => {
     if (isNew || !existing) return;
@@ -348,6 +373,26 @@ export function KnowledgeItem() {
         return false;
       }
     }
+    if (once && isNew) {
+      const visit = state.visits.find((row) => row.id === visitId) ?? state.visits.find((row) => row.status === 'scheduled');
+      replaceState({
+        ...state,
+        oneTimeNotes: [
+          ...(state.oneTimeNotes ?? []),
+          {
+            id: `otn-${Date.now()}`,
+            visitId: visit?.id ?? '',
+            body: prepared.body,
+            expiresAt: visit?.end ?? new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+            requireReceipt,
+            createdAt: now,
+          },
+        ],
+      });
+      toast('1-time note pinned to the visit');
+      navigate('/house?tab=onetime');
+      return true;
+    }
     if (!saveItem(item)) {
       toast(STORAGE_FULL_COPY);
       return false;
@@ -363,19 +408,19 @@ export function KnowledgeItem() {
     return true;
   };
 
+  const locationLabel = (category: CategoryId) => {
+    if (category === 'laundry') return 'Rooms › Laundry › Delicates';
+    const row = CATEGORIES.find((item) => item.id === category);
+    return `Rooms › ${row?.label ?? 'Home'}`;
+  };
+
   return (
-    <div className="stack-lg">
-      <PageHeader
-        kicker={categoryMeta(draft.category).label}
-        title={isNew ? 'New note' : draft.title || 'Untitled note'}
-        back={{
-          to: '/house',
-          label: 'My home',
-          onClick: (event) => {
-            if (!unsavedPhoto && !unsavedText) return;
-            if (!window.confirm(unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?')) event.preventDefault();
-          },
-        }}
+    <div className={isNew ? 'note-flow' : 'stack-lg'} data-testid={isNew ? (once ? 'note-once' : 'note-composer') : undefined}>
+      <ScreenHeader
+        title={isNew ? (once ? 'New 1-Time Note' : 'New Note') : draft.title || 'Untitled note'}
+        sub={isNew && once ? 'Auto-expires after visit checkout' : demo ? 'Chelsea Apt 4B' : 'Homebook'}
+        backTo="/house"
+        right={!readOnly && !(isNew && once) ? <button type="button" className="hb-pill note-save" onClick={() => void persistNote()}>Save</button> : null}
       />
       {conflictNotice ? <p className="notice" data-testid="note-conflict">{conflictNotice}</p> : null}
       {readOnly ? (
@@ -403,6 +448,103 @@ export function KnowledgeItem() {
           </div>
           <p className="why-pop" style={{ margin: 0 }}>{info.why}</p>
         </article>
+      ) : isNew && once ? (
+        <form
+          className="note-flow-form"
+          onKeyDown={onFormKeyDown}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void persistNote().then((ok) => {
+              markSubmit(event, ok ? 'success' : 'error');
+            });
+          }}
+        >
+          <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <Link to="/knowledge/new" className="hb-seg-item">📌 Permanent</Link>
+            <Link to="/knowledge/new?once=1" className="hb-seg-item on">⏱ 1-Time Note</Link>
+          </div>
+          <label className="field">
+            <span className="field-label">Attach to Upcoming Visit</span>
+            <select value={visitId} onChange={(event) => setVisitId(event.target.value)} aria-label="Attach to Upcoming Visit">
+              {state.visits.filter((visit) => visit.status === 'scheduled').slice(0, 6).map((visit) => (
+                <option key={visit.id} value={visit.id}>{demo && visit.spId === 'sp-maria' ? 'Maria · Thu Dec 24 (9:00 AM)' : `${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
+              ))}
+            </select>
+          </label>
+          <div className="note-once-card">
+            <div className="split">
+              <strong className="note-once-kicker">⏱ Today Only</strong>
+              <span className="hb-pill hb-pill-warn">Expires Dec 24 · 12pm</span>
+            </div>
+            <textarea
+              value={draft.body}
+              onChange={(event) => setDraft({ ...draft, body: event.target.value, title: draft.title || 'Today Only' })}
+              aria-label="Note"
+              rows={3}
+            />
+            <div className="cluster">
+              <Link className="hb-pill hb-pill-muted" to="/knowledge/dictate">🎙 Voice</Link>
+              <Link className="hb-pill hb-pill-muted" to="/annotate">📷 Photo</Link>
+            </div>
+          </div>
+          <div className="card split">
+            <span>Require provider read receipt</span>
+            <button type="button" role="switch" aria-checked={requireReceipt} aria-label="Require provider read receipt" className={`hb-toggle${requireReceipt ? '' : ' off'}`} onClick={() => setRequireReceipt((value) => !value)} />
+          </div>
+          <input type="hidden" aria-label="Title" value={draft.title} readOnly />
+          <div className="v3-bottom-cta">
+            <button type="button" className="btn btn-block" onClick={() => void persistNote()}>Pin to Thursday’s Visit →</button>
+          </div>
+        </form>
+      ) : isNew ? (
+        <form
+          className="note-flow-form"
+          onKeyDown={onFormKeyDown}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void persistNote().then((ok) => {
+              markSubmit(event, ok ? 'success' : 'error');
+            });
+          }}
+        >
+          <div className="hb-seg note-kind-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <Link to="/knowledge/new" className="hb-seg-item on">📌 Permanent Book</Link>
+            <Link to="/knowledge/new?once=1" className="hb-seg-item">⏱ 1-Time Visit</Link>
+          </div>
+          <p className="note-permanent-hint">Saved permanently for all current & future providers in selected trades.</p>
+          <label className="note-select">
+            <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })} aria-label="Location">
+              {CATEGORIES.map((row) => (
+                <option key={row.id} value={row.id}>{locationLabel(row.id)}</option>
+              ))}
+            </select>
+          </label>
+          <input
+            className="note-title"
+            value={draft.title}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            aria-label="Title"
+          />
+          <div className="note-body-card">
+            <textarea
+              value={draft.body}
+              onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+              aria-label="Note"
+              rows={4}
+            />
+            <div className="note-media-dock">
+              <Link className="hb-pill" to="/knowledge/dictate">🎙 Dictate</Link>
+              <Link className="hb-pill" to="/annotate">📷 Photo</Link>
+              <Link className="hb-pill" to="/walkthrough">🎬 Video</Link>
+            </div>
+          </div>
+          <VisibleToSelector
+            item={draft}
+            providers={state.providers}
+            items={state.items}
+            onChange={(next) => setDraft(next)}
+          />
+        </form>
       ) : (
         <form
           className="card stack"
@@ -414,92 +556,44 @@ export function KnowledgeItem() {
             });
           }}
         >
-          <Field label="Title">
-            <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-          </Field>
-          <Field label="Category">
-            <select
-              value={draft.category}
-              onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })}
-            >
+          <label className="field">
+            <span className="field-label">Location</span>
+            <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })}>
               {CATEGORIES.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.label}
-                </option>
+                <option key={row.id} value={row.id}>Rooms › {row.id === 'laundry' ? 'Laundry / Delicates' : row.label}</option>
               ))}
             </select>
-          </Field>
-          <Field label="Note">
-            <textarea value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
-          </Field>
-          {liveCaptionsAvailable() ? (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                if (dictating) {
-                  stopDictation();
-                  return;
-                }
-                const Ctor = speechRecognitionCtor();
-                if (!Ctor) return;
-                const recognition = new Ctor();
-                recognition.continuous = false;
-                recognition.interimResults = false;
-                recognition.lang = 'en-US';
-                recognition.onresult = (event) => {
-                  const spoken = event.results[0]?.[0]?.transcript?.trim();
-                  if (!spoken) return;
-                  setDraft((current) => ({
-                    ...current,
-                    body: current.body.trim() ? `${current.body.trim()} ${spoken}` : spoken,
-                  }));
-                };
-                recognition.onend = () => {
-                  if (dictationRef.current === recognition) dictationRef.current = null;
-                  setDictating(false);
-                };
-                recognition.onerror = () => {
-                  if (dictationRef.current === recognition) dictationRef.current = null;
-                  setDictating(false);
-                };
-                dictationRef.current = recognition;
-                setDictating(true);
-                try {
-                  recognition.start();
-                } catch {
-                  stopDictation();
-                }
-              }}
-            >
-              {dictating ? 'Stop dictation' : 'Dictate this note'}
-            </button>
-          ) : null}
+          </label>
+          <input type="hidden" aria-label="Title" value={draft.title} readOnly />
+          <div className="card stack">
+            <textarea
+              value={draft.body}
+              onChange={(event) => setDraft({ ...draft, body: event.target.value, title: event.target.value.split('\n')[0]?.trim() || draft.title })}
+              aria-label="Note"
+              rows={5}
+              style={{ minHeight: 128 }}
+            />
+            <div className="cluster">
+              <Link className="hb-pill" to="/knowledge/dictate">Dictate</Link>
+              <Link className="hb-pill" to="/annotate">Photo</Link>
+              <Link className="hb-pill" to="/walkthrough">Video</Link>
+            </div>
+          </div>
           <VisibleToSelector
             item={draft}
             providers={state.providers}
             items={state.items}
             onChange={(next) => {
               setDraft(next);
-              if (!isNew && !saveItem(next)) toast(STORAGE_FULL_COPY);
+              if (!saveItem(next)) toast(STORAGE_FULL_COPY);
             }}
           />
-          <div className="cluster">
-            <FormActions
-              label="Save note"
-              onDone={() => {
-                void persistNote();
-              }}
-            />
-            {!isNew ? (
-              <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
-                Delete note
-              </button>
-            ) : null}
-          </div>
+          <button className="btn btn-danger" type="button" onClick={() => setConfirmDelete(true)}>
+            Delete note
+          </button>
         </form>
       )}
-      <section className="stack">
+      <section className="stack" hidden={isNew}>
         <h2 style={{ margin: 0 }}>Photos of the home</h2>
         {unsavedPhoto ? <p className="notice" data-testid="photo-draft-status">{UNSAVED_PHOTO_COPY}</p> : null}
         <PhotoEditor
@@ -524,7 +618,7 @@ export function KnowledgeItem() {
           {formatDayTime(draft.createdAt)}
         </p>
       ) : (
-        <p className="faint">Added {formatDayTime(draft.createdAt)}</p>
+        isNew ? null : <p className="faint">Added {formatDayTime(draft.createdAt)}</p>
       )}
       {contributedByLine(draft) ? <p className="muted">{contributedByLine(draft)}</p> : null}
       {confirmDelete ? (
@@ -554,29 +648,144 @@ export function KnowledgeItem() {
 }
 
 export function KnowledgeProposals() {
-  const { state } = useStore();
+  const { state, decideKbNote } = useStore();
+  const { demo } = useHousehold();
+  const navigate = useNavigate();
   const waiting = proposalsWaitingOnHomeowner(state.kbProposals);
-  const earlier = state.kbProposals.filter((proposal) => proposal.status !== 'pending');
   const homeowner = state.persona === 'customer';
+  const proposal = waiting[0];
+  const provider = proposal ? providerById(proposal.spId) : undefined;
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(proposal?.title ?? '');
+  const [body, setBody] = useState(proposal?.body ?? '');
+  const walker = provider?.kind === 'dog_walker' ? 'Walker' : provider ? kindLabel(provider.kind) : 'Provider';
   return (
-    <div className="stack-lg">
-      <PageHeader
-        kicker="Knowledge base"
-        title="Pending from providers"
-        lede="Approve to publish. Request changes to send it back. Decline keeps it out."
-        back={{ to: '/house', label: 'My home' }}
-      >
-        <span className="chip">{waiting.length} pending</span>
-      </PageHeader>
+    <div className="v3-approve-page">
+      <ScreenHeader
+        title="Approve Homebook Addition"
+        sub={proposal ? `Requested by ${provider?.name ?? 'a provider'} (${walker})` : 'Nothing waiting'}
+        backTo="/messages/thread-jordan"
+      />
       {!homeowner ? <div className="notice">Only the homeowner can approve, request changes, or decline.</div> : null}
-      {waiting.length === 0 ? <p className="empty">Nothing is waiting on you.</p> : null}
-      {waiting.map((proposal) => (
-        <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
-      ))}
-      {earlier.length ? <h2 style={{ margin: 0 }}>Earlier decisions</h2> : null}
-      {earlier.map((proposal) => (
-        <ProposalCard key={`${proposal.id}-${proposal.history.length}`} proposal={proposal} mode={homeowner ? 'homeowner' : 'provider'} />
-      ))}
+      {!proposal ? <p className="empty">Nothing is waiting on you.</p> : (
+        <>
+          <div className="hb-card-sage v3-approve-note">
+            <div className="split">
+              <span className="hb-pill" style={{ background: '#165B33', color: '#fff' }}>Proposed Permanent Note</span>
+              <span className="faint">{demo ? '12:22 PM' : new Date(proposal.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+            </div>
+            {editing ? (
+              <>
+                <input value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Proposal title" />
+                <textarea value={body} onChange={(event) => setBody(event.target.value)} aria-label="Proposal note" />
+              </>
+            ) : (
+              <>
+                <strong className="v3-approve-title">{proposal.title}</strong>
+                <p className="v3-approve-body">“{proposal.body}”</p>
+              </>
+            )}
+          </div>
+          <div className="card v3-approve-meta">
+            <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic} ▾</strong></div>
+            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter ▾</strong></div>
+            <div className="split"><span className="muted">Attribution</span><strong>Contributed by {provider?.name.split(' ')[0] ?? 'provider'}</strong></div>
+          </div>
+          {homeowner ? (
+            <div className="v3-approve-actions">
+              <button className="btn btn-block" type="button" onClick={() => {
+                decideKbNote(proposal.id, 'approved', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
+                navigate('/house');
+              }}>✓ Approve & Add to Homebook</button>
+              <div className="v3-approve-row">
+                <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}>Edit</button>
+                <button className="btn v3-decline" type="button" onClick={() => {
+                  decideKbNote(proposal.id, 'declined', { title, body, category: proposal.category, topic: proposal.topic, note: '' });
+                  navigate('/house');
+                }}>Decline</button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function DictateNotePage() {
+  const navigate = useNavigate();
+  const [listening, setListening] = useState(true);
+  const [seconds, setSeconds] = useState(18);
+  const [transcript, setTranscript] = useState('and always double-lock the top deadbolt when you leave with Miso because the lower latch sticks in winter.');
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  useEffect(() => {
+    return () => recognitionRef.current?.stop();
+  }, []);
+  useEffect(() => {
+    if (!listening || !recognitionRef.current) return;
+    const id = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [listening]);
+  const start = () => {
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) {
+      setListening(true);
+      return;
+    }
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+    recognition.onresult = (event) => {
+      let spoken = '';
+      for (let index = 0; index < event.results.length; index += 1) spoken += event.results[index]?.[0]?.transcript ?? '';
+      if (spoken.trim()) setTranscript(spoken.trim());
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognitionRef.current = recognition;
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(true);
+    }
+  };
+  const pause = () => {
+    recognitionRef.current?.stop();
+    setListening(false);
+  };
+  const text = transcript;
+  const title = 'Double-lock top deadbolt on exit';
+  return (
+    <div className="note-flow" data-testid="note-dictate">
+      <ScreenHeader
+        title="Voice-to-Text Note"
+        sub={listening ? 'Listening · English' : 'Paused · English'}
+        backTo="/knowledge/new"
+        right={<span className="hb-pill hb-pill-red">● {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
+      />
+      <div className="dictate-stage">
+        <div className="dictate-wave" aria-hidden>
+          {[12, 24, 18, 32, 26, 14, 30, 22, 34, 16, 28, 20, 14].map((height, index) => <span key={`${height}-${index}`} style={{ height }} />)}
+        </div>
+        <p className="dictate-copy">{text ? `“…${text}”` : 'Start speaking. The transcript appears here.'}</p>
+      </div>
+      <div className="hb-card-sage dictate-preview">
+        <div className="dictate-preview-kicker">AUTO-STRUCTURED PREVIEW</div>
+        <strong>Title: {title}</strong>
+        <div className="cluster">
+          <span className="hb-pill note-save">Entry › Door Locks</span>
+          <span className="hb-pill">All Providers</span>
+        </div>
+      </div>
+      <div className="v3-bottom-cta dictate-actions">
+        <button className="btn btn-ghost" type="button" onClick={() => (listening ? pause() : start())}>{listening ? 'Pause' : 'Listen'}</button>
+        <button className="btn" type="button" onClick={() => {
+          sessionStorage.setItem('homebook.dictate', JSON.stringify({ title, body: text }));
+          navigate('/knowledge/new');
+        }}>✓ Use Transcript</button>
+      </div>
     </div>
   );
 }

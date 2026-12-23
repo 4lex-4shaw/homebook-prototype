@@ -40,8 +40,8 @@ describe('invite sender name', () => {
   });
 
   it('formats the co-owner share message with the sender name', () => {
-    expect(coOwnerInviteShareText('Alex Forshaw')).toBe('Alex Forshaw invited you to share Homebook as a co-owner. A co-owner can manage the home and can delete or transfer it.');
-    expect(coOwnerInviteShareText('I')).toBe('I invited you to share Homebook as a co-owner. A co-owner can manage the home and can delete or transfer it.');
+    expect(coOwnerInviteShareText('Alex Forshaw')).toBe('Alex Forshaw invited you to share Homebook as a co-owner.');
+    expect(coOwnerInviteShareText('I')).toBe('I invited you to share Homebook as a co-owner.');
   });
 
   it('formats the helper share message with the sender name', () => {

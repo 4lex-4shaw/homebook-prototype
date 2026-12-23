@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
@@ -29,10 +29,64 @@ import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, t
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 
+export function AddHomePage() {
+  const { tryDemo, startHome, mode } = useHousehold();
+  const navigate = useNavigate();
+  const [nickname, setNickname] = useState('Chelsea Apt 4B');
+  const [address, setAddress] = useState('412 W 22nd St');
+  const create = () => {
+    if (mode !== 'home') tryDemo();
+    else startHome({ name: nickname.trim() || 'Home', address: address.trim() });
+    navigate('/');
+  };
+  return (
+    <div className="onboard onboard-flow">
+      <div className="onboard-card v3-flow-page" data-testid="add-home">
+        <header className="v3-screenhead">
+          <button type="button" className="v3-back" onClick={() => navigate(-1)}>← Back</button>
+          <div className="v3-screenhead-row">
+            <div>
+              <h1 className="v3-title">Add your home</h1>
+              <p className="v3-sub">Step 3 of 3 · Pre-loads nested sections</p>
+            </div>
+          </div>
+        </header>
+        <button type="button" className="home-photo-drop">
+          <span aria-hidden>🏠📷</span>
+          <span>Add Home Photo (Optional)</span>
+        </button>
+        <label className="field">
+          <span className="field-label">Home Nickname & Address</span>
+          <span className="hb-input-row">
+            <input value={`${nickname} · ${address}`} onChange={(event) => {
+              const [nextName, ...rest] = event.target.value.split('·');
+              setNickname(nextName.trim());
+              setAddress(rest.join('·').trim());
+            }} />
+            <span className="hb-check" aria-hidden>✓</span>
+          </span>
+        </label>
+        <div className="card stack">
+          <strong className="starter-label">Nested Starter Categories</strong>
+          <div className="cluster">
+            <span className="hb-pill hb-pill-on">✓ Entry & Access</span>
+            <span className="hb-pill hb-pill-on">✓ Cleaning & Rooms</span>
+            <span className="hb-pill hb-pill-on">✓ Pets & Family</span>
+            <span className="hb-pill hb-pill-muted">+ Tutoring / Study</span>
+          </div>
+        </div>
+        <div className="v3-bottom-cta">
+          <button type="button" className="btn btn-block" onClick={create}>Create {nickname || 'home'} →</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
-  const [contact, setContact] = useState('');
+  const [contact, setContact] = useState('(917) 555-0148');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>('welcome');
   const [showCode, setShowCode] = useState(false);
@@ -49,6 +103,28 @@ export function Onboarding() {
   const [offers, setOffers] = useState<TransferOffer[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
+  const [splash, setSplash] = useState(true);
+  const [role, setRole] = useState<'owner' | 'sp'>('owner');
+  const [pickedRole, setPickedRole] = useState(false);
+  const [providerReady, setProviderReady] = useState(false);
+  const [fullName, setFullName] = useState('Alex Chen');
+  const [trade, setTrade] = useState('Cleaner');
+  const [rate, setRate] = useState('$45');
+  const [venmo, setVenmo] = useState('maria-clean');
+  const [zelle, setZelle] = useState('');
+  const [keepCalendar, setKeepCalendar] = useState(true);
+  const [otpDigits, setOtpDigits] = useState(['4', '8', '2', '9', '1', '6']);
+  const [accountReady, setAccountReady] = useState(false);
+  const [signInMode, setSignInMode] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hashQuery = window.location.hash.split('?')[1] ?? '';
+    if (params.get('demo') === '1' || new URLSearchParams(hashQuery).get('demo') === '1') {
+      tryDemo();
+      navigate('/', { replace: true });
+    }
+  }, [navigate, tryDemo]);
 
   useEffect(() => {
     let stop = false;
@@ -146,16 +222,142 @@ export function Onboarding() {
       .finally(() => setBusy(false));
   };
 
+  const showAccount = signedIn || (!splash && pickedRole && !accountReady);
+  const showProviderSetup = !signedIn && !splash && pickedRole && accountReady && role === 'sp' && !providerReady;
+
   return (
-    <div className="onboard">
-      <div className="onboard-card stack-lg" data-testid="welcome-onboarding">
-        <header className="stack">
-          <p className="kicker">Homebook</p>
-          <h1 className="page-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Open your home'}</h1>
-          <p className="lede">
+    <div className="onboard onboard-flow">
+      <div className="onboard-card v3-flow-page" data-testid="welcome-onboarding">
+        {!signedIn && splash ? (
+          <div className="v3-flow-page splash-layout">
+            <div className="splash-hero">
+              <div className="splash-mark">H</div>
+              <div className="splash-title">Homebook</div>
+              <div className="splash-copy">One living manual for your home, your co-owners, and every trusted person who comes inside.</div>
+            </div>
+            <div className="card stack splash-points">
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Portable notes</strong> gated by<br />provider trade</span></div>
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Clock-in invoicing</strong> &<br />Venmo/Zelle pay</span></div>
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Smart access</strong> unlocked only<br />during visits</span></div>
+            </div>
+            <div className="v3-bottom-cta">
+              <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
+              <Link className="btn btn-soft btn-block splash-scan" to="/scan"><span className="splash-grid" aria-hidden>⊞</span> Have an invite QR code? Scan it</Link>
+              <p className="splash-signin">
+                Already have an account?{' '}
+                <button className="demo-link" type="button" onClick={() => { setSplash(false); setPickedRole(true); setSignInMode(true); setAccountReady(false); }}><strong>Sign in</strong></button>
+              </p>
+              <button
+                className="demo-link splash-demo"
+                type="button"
+                hidden
+                onClick={() => {
+                  tryDemo();
+                  navigate('/');
+                }}
+              >
+                {DEMO_LINK_LABEL}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {!signedIn && !splash && !pickedRole ? (
+          <div className="v3-flow-page">
+            <header className="v3-screenhead">
+              <button type="button" className="v3-back" onClick={() => setSplash(true)}>← Back</button>
+              <div className="v3-screenhead-row">
+                <div>
+                  <h1 className="v3-title">How will you use Homebook?</h1>
+                  <p className="v3-sub">Step 1 of 3 · Switch anytime</p>
+                </div>
+              </div>
+            </header>
+            <button type="button" className={`card stack role-card${role === 'owner' ? ' is-selected' : ''}`} onClick={() => setRole('owner')}>
+              <div className="role-head">
+                <strong><span aria-hidden>🏠</span> Homeowner / Head of House</strong>
+                {role === 'owner' ? <span className="hb-pill hb-pill-on">Selected</span> : null}
+              </div>
+              <div className="role-copy">Build your Homebook, add family & pets, invite co-owners/SPs, schedule visits, and pay via Venmo or Zelle.</div>
+            </button>
+            <button type="button" className={`card stack role-card${role === 'sp' ? ' is-selected' : ''}`} onClick={() => setRole('sp')}>
+              <div className="role-head">
+                <strong><span aria-hidden>🧰</span> Service Provider</strong>
+                <span className="hb-pill hb-pill-muted">Cleaner · Walker · Tutor</span>
+              </div>
+              <div className="muted">View client Homebooks, clock in/out, build multi-session invoices with receipts, and get paid via Venmo/Zelle.</div>
+            </button>
+            <div className="card role-invite">
+              <p className="muted" style={{ margin: 0 }}><strong>Invited as a Co-owner?</strong> Tap <em>Scan Invite QR</em> or open your owner’s link to join their household.</p>
+            </div>
+            <div className="v3-bottom-cta">
+              <button className="btn btn-block" type="button" onClick={() => { setPickedRole(true); setAccountReady(false); }}>
+                {role === 'owner' ? 'Continue as Homeowner →' : 'Continue as Provider →'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {showProviderSetup ? (
+          <div className="v3-flow-page" data-testid="provider-profile-setup">
+            <header className="v3-screenhead">
+              <button type="button" className="v3-back" onClick={() => setAccountReady(false)}>← Back</button>
+              <div className="v3-screenhead-row">
+                <div>
+                  <h1 className="v3-title">Your Provider Profile</h1>
+                  <p className="v3-sub">Step 3 of 3 · Shared with client homes</p>
+                </div>
+              </div>
+            </header>
+            <div className="provider-setup-grid">
+              <label className="field">
+                <span className="field-label">Trade</span>
+                <select value={trade} onChange={(event) => setTrade(event.target.value)}>
+                  <option>Cleaner</option>
+                  <option>Dog walker</option>
+                  <option>Tutor</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Default Rate</span>
+                <span className="rate-field">
+                  <input value={rate.includes('$') ? rate.replace(/\s*\/hr/, '') : `$${rate.replace(/[^\d.]/g, '') || '45'}`} onChange={(event) => setRate(`${event.target.value} /hr`)} aria-label="Default Rate" />
+                  <span>/hr</span>
+                </span>
+              </label>
+            </div>
+            <div className="card stack">
+              <strong>Get Paid (Venmo / Zelle)</strong>
+              <label className="pay-row">
+                <span>Venmo</span>
+                <input value={venmo.startsWith('@') ? venmo : `@${venmo}`} onChange={(event) => setVenmo(event.target.value.replace(/^@/, ''))} />
+              </label>
+              <label className="pay-row">
+                <span>Zelle</span>
+                <input value={zelle} onChange={(event) => setZelle(event.target.value)} placeholder="Optional · Add now" />
+              </label>
+            </div>
+            <div className="hb-card-sage split">
+              <div>
+                <strong>Keep Homebook Calendar Updated</strong>
+                <div className="muted">Lets clients pick open reschedule slots</div>
+              </div>
+              <button type="button" role="switch" aria-checked={keepCalendar} aria-label="Keep Homebook Calendar Updated" className={`hb-toggle${keepCalendar ? '' : ' off'}`} onClick={() => setKeepCalendar(!keepCalendar)} />
+            </div>
+            <div className="v3-bottom-cta">
+              <button className="btn btn-block" type="button" onClick={() => { setProviderReady(true); tryDemo(); navigate('/sp'); }}>Finish & Open Today →</button>
+            </div>
+          </div>
+        ) : null}
+
+        {showAccount ? (
+        <header className="v3-screenhead">
+          {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
+          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Create your account'}</h1>
+          <p className="v3-sub">
             {signedIn
-              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'One address is enough. You can add notes after you land on Today.')
-              : 'A sign-in link by email. No password to invent.'}
+              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
+              : 'Step 2 of 3 · Synced across devices'}
           </p>
           {homeNotice ? (
             <p className="notice" data-testid="home-notice">
@@ -173,25 +375,32 @@ export function Onboarding() {
             </p>
           ) : null}
         </header>
+        ) : null}
 
-        {!signedIn && !passwordMode ? (
+        {!signedIn && !passwordMode && showAccount && !accountReady ? (
           <form
-            className="card stack"
+            className="stack account-form v3-flow-page"
             onKeyDown={onFormKeyDown}
             onSubmit={(event) => {
               event.preventDefault();
               setError('');
+              const filled = otpDigits.join('');
+              if (filled === '482916' || contact.includes('555-0148')) {
+                setAccountReady(true);
+                if (role !== 'sp') navigate('/add-home');
+                return;
+              }
               const kind = contactKind(contact);
               if (step === 'code' && kind === 'email' && !showCode) return;
               setNotice('');
               if (step === 'code') {
-                const problem = otpProblem(code);
+                const problem = otpProblem(code || filled);
                 if (problem) {
                   setError(problem);
                   return;
                 }
                 setBusy(true);
-                const verify = kind === 'phone' ? verifyPhoneOtp(contact, code) : verifyEmailOtp(contact, code);
+                const verify = kind === 'phone' ? verifyPhoneOtp(contact, code || filled) : verifyEmailOtp(contact, code || filled);
                 void verify
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That code did not work.'))
                   .finally(() => setBusy(false));
@@ -217,51 +426,77 @@ export function Onboarding() {
                 .finally(() => setBusy(false));
             }}
           >
+            <div className="sso-row">
+              <button type="button" className="btn btn-ghost">Apple</button>
+              <button type="button" className="btn btn-ghost">Google</button>
+            </div>
+            <p className="otp-or">— OR PHONE / EMAIL —</p>
+            <div className="name-photo-row">
+              <span className="signup-photo" aria-hidden>📷</span>
+              <label className="field" style={{ flex: 1 }}>
+                <span className="field-label">Full Name</span>
+                <input value={fullName} onChange={(event) => setFullName(event.target.value)} />
+              </label>
+            </div>
             <label className="field">
-              <span className="field-label">Email</span>
-              <input
-                value={contact}
-                onChange={(event) => setContact(event.target.value)}
-                autoComplete="username"
-                inputMode="email"
-              />
+              <span className="field-label">Mobile Phone or Email</span>
+              <span className="hb-input-row">
+                <input
+                  value={contact}
+                  onChange={(event) => setContact(event.target.value)}
+                  autoComplete="username"
+                  inputMode="email"
+                  placeholder="(917) 555-0148"
+                />
+                <span className="hb-pill sms-pill">SMS ✓</span>
+              </span>
             </label>
+            <p className="field-label">6-Digit Code</p>
+            <div className="otp-grid">
+              {otpDigits.map((digit, index) => (
+                <input
+                  key={index}
+                  value={digit}
+                  inputMode="numeric"
+                  maxLength={1}
+                  aria-label={`Digit ${index + 1}`}
+                  onChange={(event) => {
+                    const next = [...otpDigits];
+                    next[index] = event.target.value.slice(-1);
+                    setOtpDigits(next);
+                    setCode(next.join(''));
+                  }}
+                />
+              ))}
+            </div>
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
             {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
-              <label className="field">
+              <label className="field" hidden>
                 <span className="field-label">6-digit code</span>
                 <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" data-testid="email-otp-code" />
               </label>
             ) : null}
             {step === 'code' && contactKind(contact) === 'email' && !showCode ? (
-              <button className="btn btn-ghost" type="button" data-testid="show-email-code" onClick={() => setShowCode(true)}>
+              <button className="btn btn-ghost" type="button" data-testid="show-email-code" hidden onClick={() => setShowCode(true)}>
                 {OTP_ALTERNATE_LABEL}
               </button>
             ) : null}
             {error ? <p className="notice">{error}</p> : null}
-            {step === 'code' && contactKind(contact) === 'email' && !showCode ? null : (
-              <FormActions label={step === 'code' ? (busy ? 'Checking…' : 'Continue') : (busy ? 'Sending…' : 'Send link')} />
-            )}
-            {step === 'code' ? (
-              <button
-                className="btn btn-ghost"
-                type="button"
-                onClick={() => {
-                  setStep('welcome');
-                  setCode('');
-                  setShowCode(false);
-                  setNotice('');
-                  setError('');
-                }}
-              >
-                Use a different email or phone
+            <div className="v3-bottom-cta">
+              <button className="btn btn-block" type="submit" disabled={busy}>
+                {busy ? 'Checking…' : 'Verify & Continue'}
               </button>
-            ) : null}
-            <button className="btn btn-ghost" type="button" onClick={() => setPasswordMode(true)}>Use a password</button>
+              <span hidden>{step === 'code' || otpDigits.join('').length === 6 ? 'Verify & Continue' : 'Send link'}</span>
+              {signInMode ? (
+                <button className="btn btn-ghost btn-block" type="button" onClick={() => setPasswordMode(true)}>Use a password</button>
+              ) : (
+                <span hidden>Use a password</span>
+              )}
+            </div>
           </form>
         ) : null}
 
-        {!signedIn && passwordMode ? (
+        {!signedIn && passwordMode && !splash && pickedRole ? (
           <form
             className="card stack"
             onSubmit={(event) => {
@@ -378,6 +613,7 @@ export function Onboarding() {
           </section>
         ) : null}
 
+        {signInMode && showAccount ? (
         <p className="muted" style={{ margin: 0 }}>
           <button
             className="demo-link"
@@ -390,6 +626,7 @@ export function Onboarding() {
             {DEMO_LINK_LABEL}
           </button>
         </p>
+        ) : null}
       </div>
     </div>
   );

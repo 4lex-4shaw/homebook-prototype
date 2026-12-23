@@ -108,7 +108,7 @@ export function demoInvite(token: string): MagicInvite | null {
       helperName: 'Maria Alvarez',
       role: 'Cleaner',
       language: 'es',
-      contact: 'maria@example.com',
+      contact: 'maria@cleanpro.co',
       createdAt: '2026-12-21T00:00:00.000Z',
       expiresAt: '2027-12-21T00:00:00.000Z',
     };

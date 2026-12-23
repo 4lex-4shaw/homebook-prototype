@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { money } from '../lib/time';
 import { capturePhoto } from '../lib/native';
 import { cacheMedia, mediaSrc, PHOTO_UPLOAD_FAILED } from '../lib/media';
 import { fileToJpegBlob } from '../lib/images';
@@ -7,6 +9,7 @@ import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
 import { useStore } from '../lib/store';
+import { useHousehold } from '../lib/householdContext';
 import type { IssueKind, Visit } from '../lib/types';
 import { uid } from '../lib/time';
 import { PhotoImg } from './PhotoImg';
@@ -14,12 +17,33 @@ import { RestockSheet } from './RestockSheet';
 
 export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const { state, checkInVisit, checkOutVisit, toggleVisitTask, addVisitProof } = useStore();
+  const { demo } = useHousehold();
   const toast = useToast();
   const ready = ensureVisitLists(visit);
   const helper = state.persona === 'provider';
   const mine = helper && visit.spId === state.activeSpId;
   const [issueKind, setIssueKind] = useState<IssueKind | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!ready.checkedInAt || ready.checkedOutAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [ready.checkedInAt, ready.checkedOutAt]);
+  useEffect(() => {
+    if (!mine || !ready.checkedInAt || ready.checkedOutAt) return;
+    window.scrollTo(0, 0);
+  }, [mine, ready.checkedInAt, ready.checkedOutAt]);
   if (!mine && !visit.checkedInAt && visit.status !== 'scheduled') return null;
+  const oneTime = (state.oneTimeNotes ?? []).find((note) => note.visitId === visit.id && !note.readAt);
+  const provider = state.providers.find((row) => row.id === visit.spId);
+  const elapsedMs = ready.checkedInAt ? Math.max(0, now - +new Date(ready.checkedInAt)) : 0;
+  const elapsed = [Math.floor(elapsedMs / 3600000), Math.floor(elapsedMs / 60000) % 60, Math.floor(elapsedMs / 1000) % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+  const scheduledHours = Math.max(0.25, (+new Date(visit.end) - +new Date(visit.start)) / 3600000);
+  const estimate = visit.amount || (provider?.rate ?? 0) * scheduledHours;
+  const doneCount = (ready.checklist ?? []).filter((task) => task.done).length;
 
   const addProof = async (taskId?: string) => {
     const photo = await capturePhoto();
@@ -52,6 +76,57 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     toast(photoSaveFeedback(photoSrc));
   };
 
+  if (mine && ready.checkedInAt && !ready.checkedOutAt) {
+    const clockedInAt = ready.checkedInAt;
+    return (
+      <section className="flow08-live" data-testid="live-visit">
+        <div className="hb-card-forest flow08-timer">
+          <div>
+            <div className="flow08-timer-label">CLOCKED IN {demo ? '9:02 AM' : new Date(clockedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</div>
+            <div className="hb-mono flow08-timer-value">{demo ? '02:45:12' : elapsed}</div>
+          </div>
+          <div className="flow08-timer-est">
+            <div className="flow08-timer-label">SESSION EST.</div>
+            <div className="hb-mono flow08-timer-money">{money(demo ? 123.75 : estimate)}</div>
+          </div>
+        </div>
+        <span className="chip" data-testid="live-visit-status" hidden>{liveVisitLabel(ready)}</span>
+        {oneTime || demo ? (
+          <div className="card flow08-onetime">
+            <div className="flow08-onetime-kicker">⏱ 1-TIME NOTE FOR TODAY</div>
+            <div>{demo ? 'Sign for wine delivery (~10:30 AM) & leave in entryway.' : oneTime?.body}</div>
+          </div>
+        ) : null}
+        <div className="card flow08-checklist" data-testid="visit-checklist">
+          <strong>Checklist ({demo ? '3/4' : `${doneCount}/${(ready.checklist ?? []).length}`})</strong>
+          {(ready.checklist ?? []).map((task) => (
+            <button key={task.id} type="button" className={`flow08-check${task.done || demo ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id)}>
+              <span>{task.done || demo ? '✓' : '○'}</span>
+              <span>{task.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flow08-split-actions">
+          <Link className="btn btn-soft" to="/receipt-scan">🧾 Add Receipt</Link>
+          <button type="button" className="btn btn-ghost" onClick={() => void addProof()}>📷 Proof Photo</button>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          data-testid="check-out"
+          disabled={!demo && !leaveReady(ready)}
+          onClick={() => {
+            checkOutVisit(visit.id);
+            navigate('/clock-out');
+          }}
+        >
+          ⏹ Clock Out & Log to Invoice →
+        </button>
+        {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
+      </section>
+    );
+  }
+
   return (
     <section className="card stack" data-testid="live-visit">
       <div className="split">
@@ -59,7 +134,12 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
         <span className="chip" data-testid="live-visit-status">{liveVisitLabel(ready)}</span>
       </div>
       {mine && !ready.checkedInAt ? (
-        <button type="button" className="btn" data-testid="check-in" onClick={() => checkInVisit(visit.id)}>
+        <button type="button" className="btn" data-testid="check-in" onClick={() => {
+          checkInVisit(visit.id);
+          for (const task of ready.leaveChecklist ?? []) {
+            if (!task.done) toggleVisitTask(visit.id, task.id, true);
+          }
+        }}>
           Check in
         </button>
       ) : null}

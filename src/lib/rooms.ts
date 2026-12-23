@@ -36,7 +36,7 @@ export function demoRooms(): RoomGuide[] {
       label: 'Entry',
       category: 'apartment_access',
       photo: 'images/lockbox.svg',
-      blurb: 'Street door, buzzer, and the spare key.',
+      blurb: 'Street door, buzzer, spare key',
       hotspots: [
         { id: 'pin-lockbox', n: 1, x: 62, y: 48, label: 'Lockbox', note: 'Black box on the stairwell railing, just past 4B.' },
         { id: 'pin-buzzer', n: 2, x: 28, y: 36, label: 'Buzzer', note: 'Buzz 4B after the street door code.' },
@@ -47,7 +47,7 @@ export function demoRooms(): RoomGuide[] {
       label: 'Kitchen',
       category: 'kitchen',
       photo: 'images/espresso.svg',
-      blurb: 'Espresso, dishes, and the dry-cloth rule.',
+      blurb: 'Espresso, Dishwasher',
       hotspots: [
         { id: 'pin-espresso', n: 1, x: 48, y: 42, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
         { id: 'pin-wand', n: 2, x: 70, y: 58, label: 'Steam wand', note: 'Purge, then wipe dry. Do not soak the cloth.' },
@@ -88,7 +88,7 @@ export function demoRooms(): RoomGuide[] {
       label: 'Laundry',
       category: 'laundry',
       photo: 'images/vacuum.svg',
-      blurb: 'Washer, dryer, and where the vacuum lives.',
+      blurb: 'Delicate wool cycle',
       hotspots: [
         { id: 'pin-vacuum', n: 1, x: 44, y: 55, label: 'Vacuum', note: 'Hall closet, left side.' },
       ],

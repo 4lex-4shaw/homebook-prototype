@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader, highlight } from '../components/ui';
+import { ScreenHeader } from '../components/V3Header';
 import { currentVisitLock } from '../components/VaultPanel';
 import { providerById } from '../data/load';
 import { threadIdFor } from '../lib/inbox';
@@ -117,13 +118,35 @@ export function NotificationsPage() {
   const { state, markNotificationRead, markAllNotificationsRead } = useStore();
   const { demo } = useHousehold();
   const notes = notificationsFor(state);
+  if (demo) {
+    return (
+      <div className="lock-alerts">
+        <div className="lock-clock">
+          <div className="lock-time hb-mono">18:00</div>
+          <div className="lock-date">Tuesday, December 22</div>
+        </div>
+        <article className="lock-note">
+          <div className="split"><span className="lock-badge">H · IMMEDIATE · INVOICE</span><span className="lock-when">now</span></div>
+          <strong>Pay Maria Alvarez — $387.01 ready</strong>
+          <p>3 visits + $15.76 Trader Joe’s receipt. Tap to pay via Venmo/Zelle.</p>
+        </article>
+        <article className="lock-note">
+          <div className="split"><span className="lock-badge">H · DAILY SUMMARY · 6:00 PM</span><span className="lock-when">6:00p</span></div>
+          <strong>Chelsea Apt 4B Daily Recap (3 updates)</strong>
+          <p>• Jordan walked Miso (12:04–12:48)<br />• 1-time wine note marked read<br />• Sarah added wool rule to Book</p>
+        </article>
+        <article className="lock-note">
+          <div className="split"><span className="lock-badge">H · PROVIDER · IMMEDIATE</span><span className="lock-when">11:30a</span></div>
+          <strong>🔑 Entry code unlocked · Chelsea Apt 4B</strong>
+          <p>Your 12:00 PM walk starts in 30m. 1 new 1-time note.</p>
+        </article>
+      </div>
+    );
+  }
   return (
     <div className="stack-lg">
-      <PageHeader kicker="Notifications" title="What’s waiting" lede={demo ? 'Bookings and payments in this demo. Not a real push.' : 'Updates for this home. These are not phone alerts.'}>
-        <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>
-          Mark all read
-        </button>
-      </PageHeader>
+      <ScreenHeader title="Alerts" sub={demo ? 'Immediate and daily summary previews' : 'Updates for this home'} backTo="/" right={<Link to="/notify-settings" className="hb-pill">Settings</Link>} />
+      <button type="button" className="btn btn-ghost" onClick={() => markAllNotificationsRead()}>Mark all read</button>
       <div className="stack">
         {notes.map((note) => (
           <Link

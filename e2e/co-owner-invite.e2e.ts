@@ -13,12 +13,14 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await openDemo(page);
   const nav = page.locator(testInfo.project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
   await nav.getByRole('link', { name: 'People' }).click();
+  await page.getByRole('button', { name: /Co-owners/ }).click();
   const panel = page.getByTestId('co-owner-panel');
   await expect(panel).toBeVisible();
   await expect(page.getByTestId('co-owner-accepted-list')).toContainText('Jamie Chen');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Co-owner');
   await expect(page.getByTestId('co-owner-pending-list')).toContainText('Pending invites');
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByTestId('invite-channel-email').click();
   await panel.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
   await panel.getByRole('button', { name: 'Invite co-owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
@@ -48,6 +50,18 @@ async function stubLiveCoOwnerInvite(page: import('@playwright/test').Page, acce
     const original = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('open_magic_invite') || url.includes('peek_magic_invite')) {
+        return new Response(JSON.stringify({
+          status: 'open',
+          home_name: 'Chelsea apartment',
+          address: '412 West 22nd Street, Apt 4B',
+          helper_name: 'Ana Forshaw',
+          role_label: 'co_owner',
+          language: 'en',
+          contact: '5083082958',
+          expires_at: '2027-01-05T00:30:19.000Z',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (url.includes('accept-magic-invite')) {
         await new Promise((resolve) => setTimeout(resolve, payload.status === 200 ? 800 : 0));
         return new Response(JSON.stringify(payload.body), {

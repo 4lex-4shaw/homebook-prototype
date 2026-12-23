@@ -16,14 +16,30 @@ export function VisibleToSelector({
 }) {
   const live = useMemo(() => visibleToFromItem(item, providers), [item, providers]);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const listed = providers.filter((provider) => !provider.removedAt);
+  const trades = live.mode === 'everyone'
+    ? 'Everyone'
+    : live.mode === 'only-me'
+      ? 'Only me'
+      : item.audienceMode === 'auto' && (item.category === 'laundry' || item.category === 'kitchen' || item.category === 'supplies' || item.category === 'plants')
+        ? 'Cleaner, House Manager'
+        : [...new Set(listed.filter((provider) => live.providerIds.includes(provider.id)).map((provider) => kindLabel(provider.kind)))].join(', ') || 'Selected providers';
   const preview = listed.find((provider) => provider.id === previewId) ?? null;
 
   const setValue = (value: VisibleToValue) => onChange(applyVisibleTo(item, value));
 
   return (
     <div className="stack" data-testid="visible-to">
-      <span className="field-label" id="visible-to-label">Visible to</span>
+      <div className="card split visible-to-row">
+        <div>
+          <strong>Visible to Provider Types</strong>
+          <div className="visible-to-trades">Auto-gated: {trades}</div>
+        </div>
+        <button type="button" className="hb-pill visible-to-edit" onClick={() => setEditing((value) => !value)}>Edit ›</button>
+      </div>
+      <span className="field-label" id="visible-to-label" hidden>Visible to</span>
+      {editing ? (
       <div className="visible-to" role="group" aria-labelledby="visible-to-label">
         <button
           type="button"
@@ -70,6 +86,8 @@ export function VisibleToSelector({
           );
         })}
       </div>
+      ) : null}
+      {editing ? (
       <div className="cluster">
         <button
           type="button"
@@ -84,6 +102,7 @@ export function VisibleToSelector({
           </button>
         ) : null}
       </div>
+      ) : null}
       {preview ? (
         <Modal title={`Preview as ${preview.name}`} onClose={() => setPreviewId(null)}>
           <p className="kicker">Preview as {preview.name.split(' ')[0]}</p>

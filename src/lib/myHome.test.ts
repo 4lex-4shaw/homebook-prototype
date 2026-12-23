@@ -33,8 +33,8 @@ describe('canonical My home destination', () => {
     expect(isMyHomeAlias('/home')).toBe(true);
     expect(isMyHomeAlias('/packet')).toBe(true);
     expect(isMyHomeAlias('/house')).toBe(false);
-    expect(primaryNav('customer', 'phone').find((item) => item.label === 'My home')?.to).toBe(MY_HOME_PATH);
-    expect(primaryNav('customer', 'phone').filter((item) => /home|house/i.test(item.label)).map((item) => item.label)).toEqual(['My home']);
+    expect(primaryNav('customer', 'phone').find((item) => item.label === 'Homebook')?.to).toBe(MY_HOME_PATH);
+    expect(primaryNav('customer', 'phone').filter((item) => /home|house|homebook/i.test(item.label)).map((item) => item.label)).toEqual(['Homebook']);
   });
 
   it('sends every My home and Open my home control to the same route', () => {

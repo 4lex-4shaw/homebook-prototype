@@ -34,6 +34,6 @@ export async function qrDataUrl(payload: string): Promise<string> {
     errorCorrectionLevel: 'M',
     margin: 1,
     width: 240,
-    color: { dark: '#0f3d4c', light: '#FFFFFF' },
+    color: { dark: '#165B33', light: '#FFFFFF' },
   });
 }

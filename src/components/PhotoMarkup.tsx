@@ -67,7 +67,7 @@ export function PhotoMarkup({
         className="markup-canvas"
         onPointerDown={(event) => {
           const start = point(event);
-          drawing.current = { tool, color: '#b4532a', points: [start], text: tool === 'note' ? 'Here' : undefined };
+          drawing.current = { tool, color: '#165B33', points: [start], text: tool === 'note' ? 'Here' : undefined };
         }}
         onPointerMove={(event) => {
           if (!drawing.current || tool === 'note') return;
