@@ -246,6 +246,8 @@ export function HomeSync() {
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
+          const publishedProvider = await publishHomePhotos(next);
+          next = publishedProvider.state;
           for (const visit of next.visits) {
             if (visit.spId === next.activeSpId && !remoteVisits.some((row) => row.id === visit.id)) {
               void saveProviderVisit(visit).catch(() => undefined);
@@ -254,7 +256,7 @@ export function HomeSync() {
           for (const issue of next.issues ?? []) {
             void saveHouseIssue(issue).catch(() => undefined);
           }
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits) {
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits || publishedProvider.failed) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);

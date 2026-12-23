@@ -12,6 +12,7 @@ import { fileToJpegBlob } from '../lib/images';
 import { formatRange, uid } from '../lib/time';
 import { cacheMedia } from '../lib/media';
 import { saveClip } from '../lib/audioStore';
+import { rememberVoiceBlob } from '../lib/voiceMedia';
 
 const NOTE_DRAFT_KEY = 'homebook.noteDraft';
 const NOTE_MEDIA_KEY = 'homebook.noteMedia';
@@ -149,6 +150,7 @@ export function VoiceMessagePage() {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const [clip, setClip] = useState<{ blob: Blob; mimeType: string } | null>(null);
+  const attached = useRef(false);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const start = async () => {
@@ -163,7 +165,7 @@ export function VoiceMessagePage() {
       recorder.onstop = () => {
         const mimeType = recorder.mimeType || 'audio/webm';
         const blob = new Blob(chunks.current, { type: mimeType });
-        if (blob.size) setClip({ blob, mimeType });
+        if (blob.size && !attached.current) setClip({ blob, mimeType });
       };
       recorder.start();
       mediaRef.current = recorder;
@@ -225,6 +227,7 @@ export function VoiceMessagePage() {
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (!file) return;
+              attached.current = true;
               stop();
               setClip({ blob: file, mimeType: file.type || 'audio/webm' });
             }}
@@ -248,6 +251,7 @@ export function VoiceMessagePage() {
             try {
               await saveClip(mediaId, recorded.blob, recorded.mimeType);
               await cacheMedia(mediaId, recorded.blob, recorded.mimeType);
+              await rememberVoiceBlob(mediaId, recorded.blob, recorded.mimeType);
             } catch (caught) {
               setError(caught instanceof Error ? caught.message : 'Could not save that recording.');
               return;
