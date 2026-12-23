@@ -15,7 +15,8 @@ import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
 import { helperSeesVault } from './permissions';
 import { currentVisitLock } from '../components/VaultPanel';
-import { mergePhase4, pullPhase4 } from './providerRemote';
+import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
+import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
 import type { AppNotification, State, Visit } from './types';
 import { uid } from './time';
 
@@ -150,6 +151,7 @@ export function HomeSync() {
     visits: new Map(),
     invoices: new Set(),
   });
+  const seenRemoteVisitIds = useRef(new Set<string>());
   const [accessToken, setAccessToken] = useState('');
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
@@ -178,12 +180,13 @@ export function HomeSync() {
           const pulled = await memberPull(meta.homeId);
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
           next = await absorbMessages(next);
+          next = materializeAcceptedVisits(next);
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
           const publishedMember = await publishHomePhotos(next);
           next = publishedMember.state;
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications) {
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.invoices !== stateRef.current.invoices) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -232,11 +235,26 @@ export function HomeSync() {
             visitWindowLock: currentVisitLock(),
           });
           let next = applyProviderView(stateRef.current, pulled.records, helper, canSeeCodes);
+          const remoteVisits = pulled.records.filter((row) => row.kind === 'visit' && !row.deleted_at);
+          for (const row of remoteVisits) seenRemoteVisitIds.current.add(row.id);
+          next = {
+            ...next,
+            visits: keepUnsyncedProviderVisits(stateRef.current.visits, next.visits, stateRef.current.activeSpId, seenRemoteVisitIds.current),
+          };
           next = await absorbMessages(next);
+          next = materializeAcceptedVisits(next);
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.notifications !== stateRef.current.notifications) {
+          for (const visit of next.visits) {
+            if (visit.spId === next.activeSpId && !remoteVisits.some((row) => row.id === visit.id)) {
+              void saveProviderVisit(visit).catch(() => undefined);
+            }
+          }
+          for (const issue of next.issues ?? []) {
+            void saveHouseIssue(issue).catch(() => undefined);
+          }
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -277,6 +295,7 @@ export function HomeSync() {
           replaceState(settled);
         }
         next = await absorbMessages(stateRef.current);
+        next = materializeAcceptedVisits(next);
         next = mergePhase4(next, await pullPhase4().catch(() => null));
         next = await deliverPending(next);
         next = noteFromRemote(next, seenRemote.current);

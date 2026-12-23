@@ -3,7 +3,7 @@ import { clearClips } from './audioStore';
 import { isDurablePhotoSrc, persistableSrc } from './media';
 import { migrateAppointments } from './visit';
 import { markThreadSeen, saveMessageAsHouseRule, toggleReaction } from './inboxRich';
-import { addVisitProof, checkInVisit, checkOutVisit, toggleVisitTask } from './visitLive';
+import { addVisitProof, checkInVisit, checkOutVisit, markLeaveChecklistDone, toggleVisitTask } from './visitLive';
 import { flagIssue, ownerCanResolve, setIssueStatus } from './restock';
 import { helperCanSubmitPay, ownerCanReviewPay, reimbursementProblem, reviewReimbursement } from './pay';
 import { ensurePhase4State } from './phase4State';
@@ -606,7 +606,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           if (message.proposal.status !== 'pending' && message.proposal.status !== 'proposed') return current;
           const thread = current.threads.find((row) => row.id === message.threadId);
           if (!thread) return current;
-          const provider = providerById(thread.spId);
+          const provider = current.providers.find((row) => row.id === thread.spId) ?? providerById(thread.spId);
           if (!provider) return current;
           const ignoreId = message.proposal.kind === 'reschedule' ? message.proposal.visitId : undefined;
           const problem = scheduleProblem(
@@ -658,6 +658,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           result = { ok: true, visitId };
           const accepted = { ...message.proposal!, status: 'accepted' as const, chosen: index, visitId };
           void saveMessageProposal(messageId, accepted).catch(() => undefined);
+          const savedVisit = visits.find((visit) => visit.id === visitId);
+          if (savedVisit) void saveProviderVisit(savedVisit).catch(() => undefined);
           return {
             ...current,
             visits,
@@ -1093,7 +1095,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const visit = current.visits.find((row) => row.id === visitId);
           if (!visit) return current;
           if (current.persona === 'provider' && visit.spId !== current.activeSpId) return current;
-          const next = checkInVisit(visit);
+          const next = markLeaveChecklistDone(checkInVisit(visit));
           const provider = providerById(visit.spId);
           return {
             ...current,

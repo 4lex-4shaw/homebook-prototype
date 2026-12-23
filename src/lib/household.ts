@@ -503,9 +503,18 @@ function mergeKind<T extends Stampable>(
   return [...map.values()];
 }
 
-/** Drop the owner's private notes and pay details before a provider's screen can show them. */
-export function providerVisibleToMember(provider: Provider): Provider {
-  return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '', appleCash: '' };
+/** Drop the owner's private notes. A helper still sees their own rate and payout handles. */
+export function providerVisibleToMember(provider: Provider, viewerId?: string): Provider {
+  const own = Boolean(viewerId && provider.id === viewerId);
+  return {
+    ...provider,
+    notes: undefined,
+    bio: '',
+    rate: own ? provider.rate : 0,
+    venmo: own ? provider.venmo : '',
+    zelle: own ? provider.zelle : '',
+    appleCash: own ? provider.appleCash : '',
+  };
 }
 
 export function stripPrivateVisitFields<T extends { confirmProfile?: { notes?: string } }>(row: T): T {
@@ -538,7 +547,7 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
     : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
-    providers: merged.providers.map(providerVisibleToMember),
+    providers: merged.providers.map((provider) => providerVisibleToMember(provider, viewer?.id ?? local.activeSpId)),
     items: redactLockedAccessNotes(visible, canSeeCodes),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),

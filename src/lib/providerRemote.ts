@@ -64,6 +64,41 @@ function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+function tasks(value: unknown): Visit['checklist'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      label: text(item.label, 'Task'),
+      done: Boolean(item.done),
+      photoSrc: text(item.photoSrc) || undefined,
+      mediaId: text(item.mediaId) || undefined,
+    }];
+  });
+}
+
+function proofs(value: unknown): Visit['proof'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      taskId: text(item.taskId) || undefined,
+      mediaId: text(item.mediaId) || id,
+      photoSrc: text(item.photoSrc) || undefined,
+      caption: text(item.caption),
+      createdAt: text(item.createdAt, new Date().toISOString()),
+    }];
+  });
+}
+
 function mergeRemoteReactions(messages: State['messages'], remote: unknown): State['messages'] {
   if (!Array.isArray(remote) || remote.length === 0) return messages;
   return messages.map((message) => {
@@ -160,7 +195,12 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
   }));
   return {
     ...state,
-    issues: nextIssues.length ? nextIssues : state.issues,
+    issues: Array.isArray(remote.issues)
+      ? [
+          ...nextIssues,
+          ...(state.issues ?? []).filter((issue) => !nextIssues.some((row) => row.id === issue.id)),
+        ]
+      : state.issues,
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
     kbProposals: mergeKbProposals(state.kbProposals, nextProposals),
@@ -172,6 +212,9 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
         ...visit,
         checkedInAt: text(live.checked_in_at) || visit.checkedInAt,
         checkedOutAt: text(live.checked_out_at) || visit.checkedOutAt,
+        checklist: tasks(live.checklist) ?? visit.checklist,
+        leaveChecklist: tasks(live.leave_checklist) ?? visit.leaveChecklist,
+        proof: proofs(live.proof) ?? visit.proof,
       };
     }),
   };

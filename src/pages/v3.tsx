@@ -17,6 +17,7 @@ import { telHref } from '../lib/providers';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import { inviteUrl } from '../lib/magicInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
+import { providerHourlyRate } from '../lib/acceptedVisits';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
@@ -585,7 +586,7 @@ function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId
   const existing = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft');
   if (!provider || !visit) return { invoice: existing ?? null, visit: visit ?? null, provider: provider ?? null };
   const hours = visitHours(visit);
-  const amount = Math.round((provider.rate || 0) * hours * 100) / 100;
+  const amount = Math.round((providerHourlyRate(provider, state.visits) || visit.amount || 0) * hours * 100) / 100;
   const line = {
     id: `ln-${visit.id}`,
     kind: 'session' as const,
@@ -594,7 +595,12 @@ function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId
     visitId: visit.id,
   };
   if (existing) {
-    if (existing.lines.some((row) => row.visitId === visit.id)) return { invoice: existing, visit, provider };
+    if (existing.lines.some((row) => row.visitId === visit.id)) {
+      const current = existing.lines.find((row) => row.visitId === visit.id && row.kind === 'session');
+      if (current?.amount === amount) return { invoice: existing, visit, provider };
+      const lines = existing.lines.map((row) => (row.visitId === visit.id && row.kind === 'session' ? { ...row, amount, label: line.label } : row));
+      return { invoice: { ...existing, lines, venmo: provider.venmo, zelle: provider.zelle, updatedAt: new Date().toISOString() }, visit, provider };
+    }
     return {
       invoice: { ...existing, lines: [...existing.lines, line], venmo: provider.venmo, zelle: provider.zelle, updatedAt: new Date().toISOString() },
       visit,
@@ -627,7 +633,7 @@ export function ClockOutInvoicePage() {
   const amount = invoice?.lines.find((line) => line.visitId === visit?.id)?.amount ?? 0;
   useEffect(() => {
     if (!invoice) return;
-    if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.lines.length === invoice.lines.length)) return;
+    if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.lines.length === invoice.lines.length && invoiceTotal(row) === invoiceTotal(invoice))) return;
     const next = { ...state, invoices: [...(state.invoices ?? []).filter((row) => row.id !== invoice.id), invoice] };
     replaceState(next);
     void saveProviderInvoice(invoice as unknown as Record<string, unknown>).catch(() => undefined);
@@ -646,7 +652,7 @@ export function ClockOutInvoicePage() {
       <div className="hb-card-forest clock-out-hero">
         <span className="hb-pill clock-out-pill">Clocked Out ✓</span>
         <div className="clock-out-title">{name || 'Home'} Complete</div>
-        <div className="clock-out-meta hb-mono">{hours.toFixed(2)}h × {cash(built.provider?.rate ?? 0)}/hr</div>
+        <div className="clock-out-meta hb-mono">{hours.toFixed(2)}h × {cash(providerHourlyRate(built.provider ?? undefined, state.visits) || visit.amount || 0)}/hr</div>
       </div>
       <div className="card split clock-labor">
         <div>
@@ -1124,7 +1130,7 @@ export function ProviderProfileSelfPage() {
         <PhotoAvatar name={provider.name} size={48} camera />
         <div>
           <strong className="profile-name">{provider.name}</strong>
-          <div style={{ color: '#165B33', fontWeight: 600 }}>{kindLabel(provider.kind)} · {money(provider.rate)}/hr</div>
+          <div style={{ color: '#165B33', fontWeight: 600 }}>{kindLabel(provider.kind)} · {money(providerHourlyRate(provider, state.visits))}/hr</div>
           <div className="muted">Rate is set by the homeowner</div>
         </div>
       </div>
