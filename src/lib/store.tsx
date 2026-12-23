@@ -1080,10 +1080,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }
       },
       markThreadSeen: (threadId) => {
-        update((current) => ({
-          ...current,
-          messages: markThreadSeen(current.messages, threadId, current.persona === 'customer' ? 'customer' : 'provider'),
-        }));
+        update((current) => {
+          const messages = markThreadSeen(current.messages, threadId, current.persona === 'customer' ? 'customer' : 'provider');
+          return messages === current.messages ? current : { ...current, messages };
+        });
       },
       saveAsHouseRule: (messageId, share = 'thread') => {
         let itemId: string | null = null;

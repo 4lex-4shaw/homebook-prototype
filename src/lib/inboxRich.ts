@@ -35,10 +35,13 @@ export function markThreadSeen(
   viewer: Message['from'],
   at = new Date().toISOString(),
 ): Message[] {
-  return messages.map((message) => {
+  let changed = false;
+  const next = messages.map((message) => {
     if (message.threadId !== threadId || message.from === viewer || message.seenAt) return message;
+    changed = true;
     return { ...message, seenAt: at, seenBy: viewer };
   });
+  return changed ? next : messages;
 }
 
 export function receiptWord(message: Message, viewer: Message['from']): string {

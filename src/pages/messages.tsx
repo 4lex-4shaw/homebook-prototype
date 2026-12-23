@@ -138,7 +138,8 @@ export function ThreadPage() {
   const { state, markThreadSeen, replaceState } = useStore();
   const { name, demo } = useHousehold();
   const thread = state.threads.find((row) => row.id === threadId);
-  const provider = thread ? providerById(thread.spId) : undefined;
+  const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
+  const provider = (spId ? state.providers.find((row) => row.id === spId) : undefined) ?? (spId ? providerById(spId) : undefined);
   usePageTitle(state.persona === 'provider' ? (name || 'Home') : provider ? provider.name : 'Message');
   useEffect(() => {
     markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));

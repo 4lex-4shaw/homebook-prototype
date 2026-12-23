@@ -366,15 +366,8 @@ function ShellFrame() {
   );
 }
 
-function showPhoneTabs(path: string, search: string, persona: Persona) {
-  if (persona === 'provider') {
-    return path === '/sp' || path === '/sp/homes' || path === '/sp/schedule' || path === '/messages' || path === '/sp/payments';
-  }
-  if (path === '/house') {
-    const params = new URLSearchParams(search);
-    return !params.get('room') && params.get('tab') !== 'access';
-  }
-  return path === '/' || path === '/people' || path === '/messages' || path === '/wallet';
+function showPhoneTabs(_path: string, _search: string, _persona: Persona) {
+  return true;
 }
 
 function sideClass(isActive: boolean, to: string, path: string, persona: Persona) {

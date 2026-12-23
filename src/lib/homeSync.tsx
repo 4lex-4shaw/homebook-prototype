@@ -385,7 +385,7 @@ export function HomeSync() {
     void syncNow.current();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
-    }, 4_000);
+    }, 12_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
@@ -438,6 +438,11 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: 'INSERT', schema: 'household', table: 'home_messages', filter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'household', table: 'home_messages', filter },
             () => onInsert(),
           )
           .subscribe((status) => {

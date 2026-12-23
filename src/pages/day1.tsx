@@ -14,6 +14,8 @@ import { PhotoImg } from '../components/PhotoImg';
 import { formatRange, uid } from '../lib/time';
 import { saveClip } from '../lib/audioStore';
 import { rememberVoiceBlob } from '../lib/voiceMedia';
+import { deliverUnsent } from '../lib/homeMessages';
+import { readMode } from '../lib/householdCache';
 
 const NOTE_DRAFT_KEY = 'homebook.noteDraft';
 const NOTE_MEDIA_KEY = 'homebook.noteMedia';
@@ -283,6 +285,9 @@ export function VoiceMessagePage() {
             if (!sent) {
               setError('That voice message could not be saved. Try again.');
               return;
+            }
+            if (readMode() === 'home' && provider) {
+              void deliverUnsent({ provider, messages: [sent] });
             }
             navigate(`/messages/${threadId}`);
           })();

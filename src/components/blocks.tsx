@@ -924,12 +924,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [alsoBook, setAlsoBook] = useState(demo);
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void sessionUserId().then(setViewerUserId).catch(() => setViewerUserId(''));
   }, []);
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
-  const provider = spId ? providerById(spId) : undefined;
+  const provider = (spId ? state.providers.find((row) => row.id === spId) : undefined) ?? (spId ? providerById(spId) : undefined);
   const liveMessages = spId ? conversationFor(state, spId).messages : [];
   const demoJordan = demo && spId === 'sp-jordan';
   const extras = liveMessages.filter((message) => !message.id.startsWith('msg-jordan'));
@@ -1127,6 +1128,34 @@ export function ThreadView({ threadId }: { threadId: string }) {
               onChange={(event) => setText(event.target.value)}
               placeholder={state.persona === 'provider' ? 'Type or dictate…' : `Message ${provider.name.split(' ')[0]}…`}
               aria-label={`Message ${provider.name.split(' ')[0]}`}
+            />
+            <button type="button" className="v3-mic" aria-label="Photo message" onClick={() => photoInput.current?.click()}>📷</button>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              data-testid="chat-photo"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                const problem = imageTypeProblem(file);
+                if (problem) {
+                  toast(problem);
+                  return;
+                }
+                void (async () => {
+                  try {
+                    const imageId = uid('chat');
+                    const photoSrc = await storeAndUploadPhoto(file, imageId, 'messages');
+                    sendRich(text.trim() || 'Photo', { kind: 'photo', media: { mediaId: imageId, mimeType: 'image/jpeg', photoSrc } });
+                    setText('');
+                  } catch (caught) {
+                    toast(caught instanceof Error ? caught.message : 'That photo could not be sent.');
+                  }
+                })();
+              }}
             />
             <button type="button" className="v3-mic" aria-label="Voice message" onClick={() => navigate(`/voice-message?thread=${encodeURIComponent(threadId)}`)}>🎙</button>
             <button className={`v3-send${state.persona === 'provider' ? ' dark' : ''}`} type="submit" aria-label="Send">↑</button>
