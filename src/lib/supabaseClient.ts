@@ -15,7 +15,19 @@ const key = requiredEnv('VITE_SUPABASE_PUBLISHABLE_KEY');
 export const SUPABASE_URL = url;
 export const SUPABASE_PUBLISHABLE_KEY = key;
 
-export const AUTH_REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
+export const LIVE_AUTH_REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
+
+/** Return email links to the origin that requested them, including local and preview builds. */
+export function authRedirectBase(
+  origin = typeof window === 'undefined' ? '' : window.location.origin,
+  base = import.meta.env.BASE_URL || '/homebook-prototype/',
+): string {
+  if (!origin || origin === 'null') return LIVE_AUTH_REDIRECT;
+  const path = base.endsWith('/') ? base : `${base}/`;
+  return `${origin}${path}`;
+}
+
+export const AUTH_REDIRECT = authRedirectBase();
 
 /** The client exchanges ?code= once during startup. Do not exchange it again. */
 export const DETECT_SESSION_IN_URL = true;
@@ -30,24 +42,87 @@ export const supabase = createClient(url, key, {
 });
 
 const EMAIL_CONFIRMED_KEY = 'homebook.emailConfirmed';
+const AUTH_NOTICE_KEY = 'homebook.authNotice';
+let cachedAuthNotice: string | null = null;
+let cachedEmailConfirmed: boolean | null = null;
+
+export const AUTH_LINK_BROWSER_COPY =
+  'That email link could not finish signing you in on this browser. Request a new link from this page and open it here. Check Spam or Junk if the message is not in your inbox.';
+export const RESET_LINK_FAILED_COPY =
+  'That reset link could not finish in this browser. Request a new password reset from Sign in and open the new link in this same browser. Check Spam or Junk if the message is not in your inbox.';
+export const AUTH_LINK_EXPIRED_COPY = 'That link has expired. Request a new one.';
 
 /** The confirmation link can succeed in a browser that does not hold the PKCE verifier. */
 export function takeEmailConfirmedNotice(): boolean {
+  if (cachedEmailConfirmed != null) return cachedEmailConfirmed;
   try {
     const value = sessionStorage.getItem(EMAIL_CONFIRMED_KEY);
     sessionStorage.removeItem(EMAIL_CONFIRMED_KEY);
-    return value === '1';
+    cachedEmailConfirmed = value === '1';
+    return cachedEmailConfirmed;
   } catch {
+    cachedEmailConfirmed = false;
     return false;
   }
 }
 
 function rememberEmailConfirmed(): void {
+  cachedEmailConfirmed = true;
   try {
     sessionStorage.setItem(EMAIL_CONFIRMED_KEY, '1');
   } catch {
     /* Private mode can refuse storage. The sign-in screen still loads. */
   }
+}
+
+export function rememberAuthNotice(message: string): void {
+  cachedAuthNotice = message;
+  try {
+    sessionStorage.setItem(AUTH_NOTICE_KEY, message);
+  } catch {
+    /* Private mode can refuse storage. The sign-in screen still loads. */
+  }
+}
+
+export function takeAuthNotice(): string {
+  if (cachedAuthNotice != null) return cachedAuthNotice;
+  try {
+    const value = sessionStorage.getItem(AUTH_NOTICE_KEY) ?? '';
+    sessionStorage.removeItem(AUTH_NOTICE_KEY);
+    cachedAuthNotice = value;
+    return value;
+  } catch {
+    cachedAuthNotice = '';
+    return '';
+  }
+}
+
+export function authRedirectParams(search: string, hash: string): URLSearchParams {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const hashQuery = rawHash.includes('?')
+    ? rawHash.slice(rawHash.indexOf('?') + 1)
+    : rawHash.includes('=') && !rawHash.startsWith('/')
+      ? rawHash
+      : '';
+  const fromHash = new URLSearchParams(hashQuery);
+  fromHash.forEach((value, key) => {
+    if (!params.has(key)) params.set(key, value);
+  });
+  return params;
+}
+
+export function authRedirectErrorCopy(input: {
+  error?: string | null;
+  errorCode?: string | null;
+  errorDescription?: string | null;
+}): string | null {
+  const text = `${input.error ?? ''} ${input.errorCode ?? ''} ${input.errorDescription ?? ''}`.toLowerCase();
+  if (!text.trim()) return null;
+  if (text.includes('otp_expired') || text.includes('expired') || text.includes('invalid')) {
+    return AUTH_LINK_EXPIRED_COPY;
+  }
+  return AUTH_LINK_BROWSER_COPY;
 }
 
 export interface AuthExchangeError {
@@ -73,8 +148,26 @@ export function emailConfirmedAfterExchange(input: {
 function clearAuthCode(): void {
   const url = new URL(window.location.href);
   url.searchParams.delete('code');
+  url.searchParams.delete('token_hash');
+  url.searchParams.delete('type');
+  url.searchParams.delete('error');
+  url.searchParams.delete('error_code');
+  url.searchParams.delete('error_description');
   const hashPath = url.hash.split('?')[0] || '#/';
-  window.history.replaceState({}, '', `${url.pathname}${url.search}${hashPath}`);
+  const cleanHash = hashPath.includes('=') && !hashPath.startsWith('#/') ? '#/' : hashPath;
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${cleanHash}`);
+}
+
+function landAfterAuthFailure(next: string | null): void {
+  if (next === 'reset') rememberAuthNotice(RESET_LINK_FAILED_COPY);
+  else rememberAuthNotice(AUTH_LINK_BROWSER_COPY);
+  const path = urlAfterAuthCode({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash,
+    next,
+  });
+  window.history.replaceState({}, '', path);
 }
 
 /** Keep a hash route such as #/invite/<token>. Reset links still go to the reset screen. */
@@ -83,6 +176,8 @@ export function urlAfterAuthCode(input: { pathname: string; search: string; hash
   if (hash.startsWith('#/') && hash.length > 2 && input.next !== 'reset') {
     const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
     params.delete('code');
+    params.delete('token_hash');
+    params.delete('type');
     const query = params.toString();
     return `${input.pathname}${query ? `?${query}` : ''}${hash}`;
   }
@@ -90,6 +185,8 @@ export function urlAfterAuthCode(input: { pathname: string; search: string; hash
   if (pending && input.next !== 'reset') {
     const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
     params.delete('code');
+    params.delete('token_hash');
+    params.delete('type');
     params.delete('next');
     const query = params.toString();
     return `${input.pathname}${query ? `?${query}` : ''}#/invite/${pending}`;
@@ -99,6 +196,7 @@ export function urlAfterAuthCode(input: { pathname: string; search: string; hash
 
 function finishConfirmedLanding(): void {
   rememberEmailConfirmed();
+  rememberAuthNotice(AUTH_LINK_BROWSER_COPY);
   clearAuthCode();
 }
 
@@ -119,9 +217,11 @@ async function sessionFromClientInit(): Promise<{ session: boolean; error: AuthE
 
 /** Pull a confirmation link's session in before the hash router rewrites the URL. */
 export async function completeAuthRedirect(): Promise<void> {
-  const search = new URLSearchParams(window.location.search);
-  const code = search.get('code');
-  const next = search.get('next');
+  const params = authRedirectParams(window.location.search, window.location.hash);
+  const code = params.get('code');
+  const next = params.get('next') ?? new URLSearchParams(window.location.search).get('next');
+  const tokenHash = params.get('token_hash');
+  const otpType = params.get('type');
   const hash = window.location.hash.replace(/^#/, '');
   const tokenSource = hash.includes('#access_token=')
     ? hash.slice(hash.indexOf('#access_token=') + 1)
@@ -129,11 +229,36 @@ export async function completeAuthRedirect(): Promise<void> {
       ? hash.replace(/^\//, '')
       : '';
   const hashParams = new URLSearchParams(tokenSource);
-  const accessToken = hashParams.get('access_token');
-  const refreshToken = hashParams.get('refresh_token');
-  if (!code && !(accessToken && refreshToken)) return;
+  const accessToken = hashParams.get('access_token') ?? params.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') ?? params.get('refresh_token');
+  const redirectError = authRedirectErrorCopy({
+    error: params.get('error'),
+    errorCode: params.get('error_code'),
+    errorDescription: params.get('error_description'),
+  });
+  if (!code && !tokenHash && !(accessToken && refreshToken)) {
+    if (redirectError) {
+      rememberAuthNotice(redirectError);
+      clearAuthCode();
+    }
+    return;
+  }
   try {
-    if (code) {
+    if (tokenHash && otpType) {
+      const verified = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: otpType as 'signup' | 'invite' | 'magiclink' | 'recovery' | 'email_change' | 'email',
+      });
+      if (verified.error || !verified.data.session) {
+        if (next === 'reset') rememberAuthNotice(RESET_LINK_FAILED_COPY);
+        else if (emailConfirmedAfterExchange({ next, error: verified.error, hasSession: false })) {
+          rememberEmailConfirmed();
+          rememberAuthNotice(AUTH_LINK_BROWSER_COPY);
+        } else rememberAuthNotice(AUTH_LINK_BROWSER_COPY);
+        landAfterAuthFailure(next);
+        return;
+      }
+    } else if (code) {
       const exchanged = await settlePkceCode({
         code,
         detectSessionInUrl: DETECT_SESSION_IN_URL,
@@ -149,7 +274,7 @@ export async function completeAuthRedirect(): Promise<void> {
       const hasSession = exchanged.session;
       if (!hasSession || exchanged.error) {
         if (emailConfirmedAfterExchange({ next, error: exchanged.error, hasSession })) rememberEmailConfirmed();
-        clearAuthCode();
+        landAfterAuthFailure(next);
         return;
       }
     } else if (accessToken && refreshToken) {

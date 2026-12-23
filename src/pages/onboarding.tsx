@@ -569,6 +569,22 @@ export function ResetPasswordPage() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [done, setDone] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void sessionEmail().then((email) => setSignedIn(Boolean(email)));
+  }, []);
+  if (signedIn === false) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">Reset link did not finish</h1>
+          <p className="muted">Request a new password reset from Sign in, then open that email link in this same browser. Check Spam or Junk if the message is not in your inbox.</p>
+          <Link className="btn" to="/">Back to sign in</Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="onboard">
       <form

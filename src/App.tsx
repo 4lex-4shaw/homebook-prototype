@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParam
 import { AppFeedback } from './components/AppFeedback';
 import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
+import { SignedOutFrame } from './components/SignedOutFrame';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
@@ -182,7 +183,7 @@ function AppRoutes() {
       <ToastProvider>
         <FlowProvider>
           <InviteArrival />
-          <main>
+          <SignedOutFrame>
           <Routes>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<ReviewGate />} />
@@ -198,7 +199,7 @@ function AppRoutes() {
             <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
-          </main>
+          </SignedOutFrame>
           <div className="desktop-only"><AppFeedback dock="page" /></div>
           <FeedbackThanks />
         </FlowProvider>
@@ -231,18 +232,18 @@ function AppRoutes() {
         <InviteArrival />
         {home ? <HomeSync /> : null}
         <Routes>
-          <Route path="/yes/:token" element={<ConfirmYesPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/set-password" element={<SetPasswordPage />} />
-          <Route path="/recover/:code" element={<RecoverPage />} />
-          <Route path="/pass/:token" element={<VendorPassPublicPage />} />
-          <Route path="/add-home" element={<AddHomePage />} />
-          <Route path="/invite/:token" element={<HelperInvitePage />} />
-          <Route path="/i/:token" element={<ShortInviteRedirect />} />
-          <Route path="/invite" element={<PendingInviteRedirect />} />
-          <Route path="/scan" element={<ScanInvitePage />} />
-          <Route path="/receipt-scan" element={<ReceiptScanPage />} />
           <Route element={<Shell />}>
+            <Route path="/yes/:token" element={<ConfirmYesPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/set-password" element={<SetPasswordPage />} />
+            <Route path="/recover/:code" element={<RecoverPage />} />
+            <Route path="/pass/:token" element={<VendorPassPublicPage />} />
+            <Route path="/add-home" element={<AddHomePage />} />
+            <Route path="/invite/:token" element={<HelperInvitePage />} />
+            <Route path="/i/:token" element={<ShortInviteRedirect />} />
+            <Route path="/invite" element={<PendingInviteRedirect />} />
+            <Route path="/scan" element={<ScanInvitePage />} />
+            <Route path="/receipt-scan" element={<ReceiptScanPage />} />
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />
             <Route path="/settings" element={<SettingsPage />} />

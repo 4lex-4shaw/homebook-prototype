@@ -25,7 +25,7 @@ describe('PR 207 auth and provider profile fixes', () => {
     expect(welcome).not.toContain('data-testid="show-email-code" hidden');
     expect(welcome).not.toContain("if (step === 'code' && kind === 'email' && !showCode) return;");
     expect(welcome).toContain('MAGIC_LINK_COPY');
-    expect(MAGIC_LINK_COPY).toBe('Check your email and tap the sign-in link.');
+    expect(MAGIC_LINK_COPY).toBe('Check your email and tap the sign-in link. If it is not in your inbox, check Spam or Junk.');
     expect(welcome).toContain('Waiting for a home invite');
     expect(welcome).toContain('signupRedirect(role)');
   });

@@ -261,7 +261,7 @@ export function HomeSync() {
           for (const issue of next.issues ?? []) {
             void saveHouseIssue(issue).catch(() => undefined);
           }
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits || publishedProvider.failed) {
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits || next.invoices !== stateRef.current.invoices || publishedProvider.failed) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -289,7 +289,7 @@ export function HomeSync() {
         }
         const pulled = await homePull(latest.key);
         let next = mergeHousehold(before, pulled.records, latest.tombstones);
-        if (homeSignature(next) !== homeSignature(before)) {
+        if (homeSignature(next) !== homeSignature(before) || next.invoices !== before.invoices) {
           skip.current = true;
           stateRef.current = next;
           replaceState(next);
@@ -385,7 +385,7 @@ export function HomeSync() {
     void syncNow.current();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
-    }, 4_000);
+    }, 12_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
@@ -438,6 +438,11 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: 'INSERT', schema: 'household', table: 'home_messages', filter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'household', table: 'home_messages', filter },
             () => onInsert(),
           )
           .subscribe((status) => {

@@ -62,6 +62,11 @@ export function authLandingHash(next: string | null): string {
 export function authReturnUrl(input: { pathname: string; search: string; next: string | null }): string {
   const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
   params.delete('code');
+  params.delete('token_hash');
+  params.delete('type');
+  params.delete('error');
+  params.delete('error_code');
+  params.delete('error_description');
   if (input.next === 'invite') params.delete('next');
   const query = params.toString();
   return `${input.pathname}${query ? `?${query}` : ''}${authLandingHash(input.next)}`;

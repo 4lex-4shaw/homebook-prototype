@@ -1,10 +1,12 @@
 import { clearDeviceHome } from './householdCache';
 import { friendlyHomeError } from './household';
-import { AUTH_REDIRECT, supabase } from './supabaseClient';
+import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
-export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then sign in.';
-export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password.';
+export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then sign in. If it is not in your inbox, check Spam or Junk.';
+export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password, or request a new sign-in link.';
+export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
+export const SIGN_IN_EMAIL_COPY = 'Use an email address. Text codes are turned off for this project.';
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
@@ -89,6 +91,9 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
   ) {
     return EMAIL_RATE_LIMIT_COPY;
   }
+  if (/only request this after/i.test(message)) {
+    return 'Wait a minute before requesting another email, then try again.';
+  }
   if (error.status === 429 || code === 'over_request_rate_limit' || code === 'over_sms_send_rate_limit' || /rate limit/i.test(message)) {
     return 'Too many attempts. Please try again in a little while.';
   }
@@ -154,7 +159,7 @@ export async function signInAccount(email: string, password: string): Promise<vo
   if (error) throw authFailure(error);
 }
 
-export async function requestEmailOtp(email: string, redirectTo = AUTH_REDIRECT): Promise<void> {
+export async function requestEmailOtp(email: string, redirectTo = authRedirectBase()): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
     options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
@@ -180,7 +185,7 @@ export async function verifyPhoneOtp(phone: string, token: string): Promise<void
   if (error) throw authFailure(error);
 }
 
-export async function signInWithProvider(provider: 'apple' | 'google', redirectTo = AUTH_REDIRECT): Promise<void> {
+export async function signInWithProvider(provider: 'apple' | 'google', redirectTo = authRedirectBase()): Promise<void> {
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo },
@@ -195,7 +200,7 @@ export async function signUpAccount(email: string, password: string): Promise<st
   const { data, error } = await supabase.auth.signUp({
     email: trimmed,
     password,
-    options: { emailRedirectTo: AUTH_REDIRECT },
+    options: { emailRedirectTo: authRedirectBase() },
   });
   if (error) throw authFailure(error);
   if (isExistingConfirmedSignup(data.user)) {
@@ -216,14 +221,14 @@ export async function resendConfirmation(email: string): Promise<void> {
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: email.trim(),
-    options: { emailRedirectTo: AUTH_REDIRECT },
+    options: { emailRedirectTo: authRedirectBase() },
   });
   if (error) throw authFailure(error);
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-    redirectTo: `${AUTH_REDIRECT}?next=reset`,
+    redirectTo: `${authRedirectBase()}?next=reset`,
   });
   if (error) throw authFailure(error);
 }
