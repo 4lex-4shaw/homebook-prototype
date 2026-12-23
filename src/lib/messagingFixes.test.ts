@@ -31,8 +31,9 @@ describe('in-app messaging fixes', () => {
     const voice = readFileSync(new URL('../pages/day1.tsx', import.meta.url), 'utf8');
     expect(thread).toContain('data-testid="chat-photo"');
     expect(thread).toContain("kind: 'photo'");
-    expect(shell).toContain('function showPhoneTabs(_path: string, _search: string, _persona: Persona)');
-    expect(shell).toContain('return true;');
+    expect(shell).toContain('<nav className="bottom-nav" aria-label="Primary">');
+    expect(shell).not.toContain('phoneTabs ?');
+    expect(shell).not.toContain('function showPhoneTabs');
     expect(voice).toContain('deliverUnsent({ provider, messages: [sent] })');
   });
 });
