@@ -29,6 +29,7 @@ import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHo
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
+import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
 function postalFromFreeform(value: string): PostalAddress | null {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -116,7 +117,7 @@ export function Onboarding() {
   const [showCode, setShowCode] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
-  const [homesLoading, setHomesLoading] = useState(false);
+  const [homesLoading, setHomesLoading] = useState(true);
   const [address, setAddress] = useState('');
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [passwordMode, setPasswordMode] = useState(false);
@@ -128,9 +129,9 @@ export function Onboarding() {
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
   const [splash, setSplash] = useState(true);
-  const [role, setRole] = useState<'owner' | 'sp'>('owner');
-  const [pickedRole, setPickedRole] = useState(false);
-  const [providerReady, setProviderReady] = useState(false);
+  const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
+  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()));
+  const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [trade, setTrade] = useState('Cleaner');
   const [rate, setRate] = useState('');
@@ -158,6 +159,12 @@ export function Onboarding() {
       const who = await sessionEmail();
       if (stop) return;
       setSession(who);
+      if (who) setHomesLoading(true);
+      const storedRole = readSignupRole();
+      if (storedRole) {
+        setRole(storedRole);
+        setPickedRole(true);
+      }
       const pending = readPendingInvite();
       if (who && pending) {
         navigate(pendingInvitePath(pending), { replace: true });
@@ -251,8 +258,14 @@ export function Onboarding() {
       .finally(() => setBusy(false));
   };
 
-  const showAccount = signedIn || (!splash && pickedRole && !accountReady);
-  const showProviderSetup = !signedIn && !splash && pickedRole && accountReady && role === 'sp' && !providerReady;
+  const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
+  const needsRoleChoice = signedIn && !homesLoading && homes.length === 0 && !readSignupRole() && !pickedRole;
+  const showProviderSetup = role === 'sp' && !providerReady && (
+    (!signedIn && !splash && pickedRole && accountReady)
+    || (signedIn && !homesLoading && homes.length === 0)
+  );
+  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice) || (!signedIn && !splash && pickedRole && !accountReady);
+  const showOwnerHomeForm = signedIn && !homesLoading && homes.length === 0 && role !== 'sp' && !needsRoleChoice;
 
   return (
     <div className="onboard onboard-flow">
@@ -291,10 +304,10 @@ export function Onboarding() {
           </div>
         ) : null}
 
-        {!signedIn && !splash && !pickedRole ? (
+        {(!signedIn && !splash && !pickedRole) || needsRoleChoice ? (
           <div className="v3-flow-page">
             <header className="v3-screenhead">
-              <button type="button" className="v3-back" onClick={() => setSplash(true)}>← Back</button>
+              <button type="button" className="v3-back" onClick={() => { if (!signedIn) setSplash(true); }}>← Back</button>
               <div className="v3-screenhead-row">
                 <div>
                   <h1 className="v3-title">How will you use Homebook?</h1>
@@ -302,14 +315,14 @@ export function Onboarding() {
                 </div>
               </div>
             </header>
-            <button type="button" className={`card stack role-card${role === 'owner' ? ' is-selected' : ''}`} onClick={() => setRole('owner')}>
+            <button type="button" className={`card stack role-card${role === 'owner' ? ' is-selected' : ''}`} onClick={() => { setRole('owner'); rememberSignupRole('owner'); }}>
               <div className="role-head">
                 <strong><span aria-hidden>🏠</span> Homeowner / Head of House</strong>
                 {role === 'owner' ? <span className="hb-pill hb-pill-on">Selected</span> : null}
               </div>
               <div className="role-copy">Build your Homebook, add family & pets, invite co-owners/SPs, schedule visits, and pay via Venmo or Zelle.</div>
             </button>
-            <button type="button" className={`card stack role-card${role === 'sp' ? ' is-selected' : ''}`} onClick={() => setRole('sp')}>
+            <button type="button" className={`card stack role-card${role === 'sp' ? ' is-selected' : ''}`} onClick={() => { setRole('sp'); rememberSignupRole('sp'); }}>
               <div className="role-head">
                 <strong><span aria-hidden>🧰</span> Service Provider</strong>
                 <span className="hb-pill hb-pill-muted">Cleaner · Walker · Tutor</span>
@@ -320,7 +333,7 @@ export function Onboarding() {
               <p className="muted" style={{ margin: 0 }}><strong>Invited as a Co-owner?</strong> Tap <em>Scan Invite QR</em> or open your owner’s link to join their household.</p>
             </div>
             <div className="v3-bottom-cta">
-              <button className="btn btn-block" type="button" onClick={() => { setPickedRole(true); setAccountReady(false); }}>
+              <button className="btn btn-block" type="button" onClick={() => { rememberSignupRole(role); setPickedRole(true); setAccountReady(false); }}>
                 {role === 'owner' ? 'Continue as Homeowner →' : 'Continue as Provider →'}
               </button>
             </div>
@@ -330,7 +343,7 @@ export function Onboarding() {
         {showProviderSetup ? (
           <div className="v3-flow-page" data-testid="provider-profile-setup">
             <header className="v3-screenhead">
-              <button type="button" className="v3-back" onClick={() => setAccountReady(false)}>← Back</button>
+              <button type="button" className="v3-back" onClick={() => { if (signedIn) { clearSignupOnboarding(); void signOutAccount().then(() => closeHome()); } else setAccountReady(false); }}>← Back</button>
               <div className="v3-screenhead-row">
                 <div>
                   <h1 className="v3-title">Your Provider Profile</h1>
@@ -374,7 +387,7 @@ export function Onboarding() {
               <button type="button" role="switch" aria-checked={keepCalendar} aria-label="Keep Homebook Calendar Updated" className={`hb-toggle${keepCalendar ? '' : ' off'}`} onClick={() => setKeepCalendar(!keepCalendar)} />
             </div>
             <div className="v3-bottom-cta">
-              <button className="btn btn-block" type="button" onClick={() => { setProviderReady(true); navigate('/'); }}>Finish & Open Today →</button>
+              <button className="btn btn-block" type="button" onClick={() => { rememberProviderOnboardingDone(); setProviderReady(true); if (!signedIn) navigate('/'); }}>Finish & Open Today →</button>
             </div>
           </div>
         ) : null}
@@ -382,10 +395,10 @@ export function Onboarding() {
         {showAccount ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : 'Add your home') : 'Create your account'}</h1>
+          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : 'Create your account'}</h1>
           <p className="v3-sub">
             {signedIn
-              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
+              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
               : 'Step 2 of 3 · Synced across devices'}
           </p>
           {homeNotice ? (
@@ -415,12 +428,19 @@ export function Onboarding() {
               setError('');
               const filled = otpDigits.join('');
               const kind = contactKind(contact);
-              if (step === 'code' && kind === 'email' && !showCode) return;
               setNotice('');
+              if (step === 'code' && kind === 'email' && !showCode) {
+                setBusy(true);
+                void requestEmailOtp(contact, signupRedirect(role))
+                  .then(() => setNotice(MAGIC_LINK_COPY))
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a sign-in link.'))
+                  .finally(() => setBusy(false));
+                return;
+              }
               if (step === 'code') {
                 const problem = otpProblem(code || filled);
                 if (problem) {
-                  setError(problem);
+                  setError(kind === 'email' ? 'Open the sign-in link in your email. This message does not include a 6-digit code unless you asked for one.' : problem);
                   return;
                 }
                 setBusy(true);
@@ -439,7 +459,7 @@ export function Onboarding() {
                 return;
               }
               setBusy(true);
-              const send = requestEmailOtp(contact);
+              const send = requestEmailOtp(contact, signupRedirect(role));
               void send
                 .then(() => {
                   setStep('code');
@@ -475,40 +495,47 @@ export function Onboarding() {
                 <span className="hb-pill sms-pill">SMS ✓</span>
               </span>
             </label>
-            <p className="field-label">6-Digit Code</p>
-            <div className="otp-grid">
-              {otpDigits.map((digit, index) => (
-                <input
-                  key={index}
-                  value={digit}
-                  inputMode="numeric"
-                  maxLength={1}
-                  aria-label={`Digit ${index + 1}`}
-                  onChange={(event) => {
-                    const next = [...otpDigits];
-                    next[index] = event.target.value.slice(-1);
-                    setOtpDigits(next);
-                    setCode(next.join(''));
-                  }}
-                />
-              ))}
-            </div>
+            {waitingForLink ? null : (
+              <>
+                <p className="field-label">6-Digit Code</p>
+                <div className="otp-grid">
+                  {otpDigits.map((digit, index) => (
+                    <input
+                      key={index}
+                      value={digit}
+                      inputMode="numeric"
+                      maxLength={1}
+                      aria-label={`Digit ${index + 1}`}
+                      onChange={(event) => {
+                        const next = [...otpDigits];
+                        next[index] = event.target.value.slice(-1);
+                        setOtpDigits(next);
+                        setCode(next.join(''));
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
+            {waitingForLink ? (
+              <p className="notice" data-testid="open-email-link">Open the sign-in link in that email. It does not include a 6-digit code unless you request one.</p>
+            ) : null}
             {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
-              <label className="field" hidden>
+              <label className="field">
                 <span className="field-label">6-digit code</span>
                 <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" data-testid="email-otp-code" />
               </label>
             ) : null}
             {step === 'code' && contactKind(contact) === 'email' && !showCode ? (
-              <button className="btn btn-ghost" type="button" data-testid="show-email-code" hidden onClick={() => setShowCode(true)}>
+              <button className="btn btn-ghost" type="button" data-testid="show-email-code" onClick={() => setShowCode(true)}>
                 {OTP_ALTERNATE_LABEL}
               </button>
             ) : null}
             {error ? <p className="notice">{error}</p> : null}
             <div className="v3-bottom-cta">
               <button className="btn btn-block" type="submit" disabled={busy}>
-                {busy ? 'Checking…' : 'Verify & Continue'}
+                {busy ? (waitingForLink ? 'Sending…' : 'Checking…') : waitingForLink ? 'Resend sign-in link' : showCode || step === 'code' ? 'Verify & Continue' : 'Send link'}
               </button>
               <span hidden>{step === 'code' || otpDigits.join('').length === 6 ? 'Verify & Continue' : 'Send link'}</span>
               {signInMode ? (
@@ -616,7 +643,8 @@ export function Onboarding() {
                 ))}
               </div>
             ) : null}
-            <button className="btn btn-soft" type="button" onClick={() => { void signOutAccount().then(() => closeHome()); }}>Sign out</button>
+            <button className="btn btn-soft" type="button" onClick={() => { clearSignupOnboarding(); void signOutAccount().then(() => closeHome()); }}>Sign out</button>
+            {showOwnerHomeForm ? (
             <form
               className="stack"
               onKeyDown={onFormKeyDown}
@@ -681,6 +709,7 @@ export function Onboarding() {
               ) : null}
               <FormActions label={busy ? 'Opening…' : 'Open Today'} />
             </form>
+            ) : null}
           </section>
         ) : null}
 

@@ -523,10 +523,24 @@ export function redactLockedAccessNotes(items: KbItem[], canSeeCodes: boolean): 
   ));
 }
 
+/** Keep the signed-in helper's own payout fields. Other providers stay redacted. */
+export function ownProviderView(provider: Provider, localOwn?: Provider): Provider {
+  return {
+    ...provider,
+    notes: undefined,
+    venmo: provider.venmo || localOwn?.venmo || '',
+    zelle: provider.zelle || localOwn?.zelle || '',
+    rate: provider.rate || localOwn?.rate || 0,
+    bio: provider.bio || localOwn?.bio || '',
+    appleCash: provider.appleCash || localOwn?.appleCash || '',
+  };
+}
+
 /** A provider view replaces the household lists with the rows the server allows. */
 export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider, canSeeCodes = false): State {
+  const localOwn = local.providers.find((provider) => provider.id === (helper?.id || local.activeSpId));
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
-  const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId);
+  const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId) ?? localOwn;
   const visible = viewer
     ? merged.items.filter((item) => {
         if (item.providerIds && item.providerIds.length === 0) return false;
@@ -538,7 +552,9 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
     : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
-    providers: merged.providers.map(providerVisibleToMember),
+    providers: merged.providers.map((provider) => (
+      viewer && provider.id === viewer.id ? ownProviderView(provider, localOwn) : providerVisibleToMember(provider)
+    )),
     items: redactLockedAccessNotes(visible, canSeeCodes),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),
