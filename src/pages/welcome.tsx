@@ -14,29 +14,52 @@ import {
   signOutAccount,
   verifyEmailOtp,
   verifyPhoneOtp,
+  requestPasswordReset,
   type AccountHome,
 } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
-import { formatPostalAddress } from '../lib/address';
+import { formatPostalAddress, type PostalAddress } from '../lib/address';
 import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress, nextOnboardingStep, oneStepHomeProblem, otpProblem } from '../lib/onboarding';
 import { MAGIC_LINK_COPY, OTP_ALTERNATE_LABEL } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
-import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
+import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 
+function postalFromFreeform(value: string): PostalAddress | null {
+  const text = value.replace(/\s+/g, ' ').trim();
+  const match = text.match(/^(.*?),\s*(?:(.*?),\s*)?([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
+  if (!match) return null;
+  return {
+    line1: match[1].trim(),
+    line2: (match[2] || '').trim(),
+    city: match[3].trim(),
+    state: match[4].trim().toUpperCase(),
+    zip: match[5].trim(),
+  };
+}
+
 export function AddHomePage() {
-  const { tryDemo, startHome, mode } = useHousehold();
+  const { startHome, mode } = useHousehold();
   const navigate = useNavigate();
-  const [nickname, setNickname] = useState('Chelsea Apt 4B');
-  const [address, setAddress] = useState('412 W 22nd St');
+  const [nickname, setNickname] = useState('');
+  const [address, setAddress] = useState('');
+  const [error, setError] = useState('');
   const create = () => {
-    if (mode !== 'home') tryDemo();
-    else startHome({ name: nickname.trim() || 'Home', address: address.trim() });
+    if (!address.trim() && !nickname.trim()) {
+      setError('Add a home name or address.');
+      return;
+    }
+    if (mode !== 'home') {
+      setError('Sign in before adding a home.');
+      navigate('/');
+      return;
+    }
+    startHome({ name: nickname.trim() || 'Home', address: address.trim() });
     navigate('/');
   };
   return (
@@ -75,6 +98,7 @@ export function AddHomePage() {
             <span className="hb-pill hb-pill-muted">+ Tutoring / Study</span>
           </div>
         </div>
+        {error ? <p className="notice">{error}</p> : null}
         <div className="v3-bottom-cta">
           <button type="button" className="btn btn-block" onClick={create}>Create {nickname || 'home'} →</button>
         </div>
@@ -86,7 +110,7 @@ export function AddHomePage() {
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
-  const [contact, setContact] = useState('(917) 555-0148');
+  const [contact, setContact] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>('welcome');
   const [showCode, setShowCode] = useState(false);
@@ -107,13 +131,15 @@ export function Onboarding() {
   const [role, setRole] = useState<'owner' | 'sp'>('owner');
   const [pickedRole, setPickedRole] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
-  const [fullName, setFullName] = useState('Alex Chen');
+  const [fullName, setFullName] = useState('');
   const [trade, setTrade] = useState('Cleaner');
-  const [rate, setRate] = useState('$45');
-  const [venmo, setVenmo] = useState('maria-clean');
+  const [rate, setRate] = useState('');
+  const [venmo, setVenmo] = useState('');
   const [zelle, setZelle] = useState('');
   const [keepCalendar, setKeepCalendar] = useState(true);
-  const [otpDigits, setOtpDigits] = useState(['4', '8', '2', '9', '1', '6']);
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [accountReady, setAccountReady] = useState(false);
   const [signInMode, setSignInMode] = useState(false);
 
@@ -218,7 +244,10 @@ export function Onboarding() {
       await openKey(key);
       navigate('/');
     })()
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not start the home.'))
+      .catch((caught: unknown) => {
+        const message = caught instanceof Error ? caught.message : 'Could not start the home.';
+        setError(message);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -345,7 +374,7 @@ export function Onboarding() {
               <button type="button" role="switch" aria-checked={keepCalendar} aria-label="Keep Homebook Calendar Updated" className={`hb-toggle${keepCalendar ? '' : ' off'}`} onClick={() => setKeepCalendar(!keepCalendar)} />
             </div>
             <div className="v3-bottom-cta">
-              <button className="btn btn-block" type="button" onClick={() => { setProviderReady(true); tryDemo(); navigate('/sp'); }}>Finish & Open Today →</button>
+              <button className="btn btn-block" type="button" onClick={() => { setProviderReady(true); navigate('/'); }}>Finish & Open Today →</button>
             </div>
           </div>
         ) : null}
@@ -385,11 +414,6 @@ export function Onboarding() {
               event.preventDefault();
               setError('');
               const filled = otpDigits.join('');
-              if (filled === '482916' || contact.includes('555-0148')) {
-                setAccountReady(true);
-                if (role !== 'sp') navigate('/add-home');
-                return;
-              }
               const kind = contactKind(contact);
               if (step === 'code' && kind === 'email' && !showCode) return;
               setNotice('');
@@ -446,7 +470,7 @@ export function Onboarding() {
                   onChange={(event) => setContact(event.target.value)}
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="(917) 555-0148"
+                  placeholder="you@email.com"
                 />
                 <span className="hb-pill sms-pill">SMS ✓</span>
               </span>
@@ -516,6 +540,27 @@ export function Onboarding() {
             {error ? <p className="notice">{error}</p> : null}
             <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             <button className="btn btn-ghost" type="button" onClick={() => setPasswordMode(false)}>Use a code instead</button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                if (!contact.includes('@')) {
+                  setError('Enter the account email first.');
+                  return;
+                }
+                setBusy(true);
+                void requestPasswordReset(contact)
+                  .then(() => {
+                    setResetSent(true);
+                    setNotice('Check your email for a password reset link.');
+                  })
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Forgot password
+            </button>
+            {resetSent ? <p className="notice">Check your email for a password reset link.</p> : null}
           </form>
         ) : null}
 
@@ -608,6 +653,32 @@ export function Onboarding() {
                 </div>
               ) : null}
               {error ? <p className="notice">{error}</p> : null}
+              {/already manages this address/i.test(error) ? (
+                <button
+                  className="btn btn-soft"
+                  type="button"
+                  disabled={joinBusy}
+                  onClick={() => {
+                    const parsed = postalFromFreeform(address);
+                    if (!parsed) {
+                      setError('Use a full address with city, state, and ZIP to request access.');
+                      return;
+                    }
+                    setJoinBusy(true);
+                    void requestJoinHome(parsed, 'Please add me to this home.')
+                      .then((sentence) => {
+                        setNotice(sentence);
+                        setError('');
+                        return myJoinRequests();
+                      })
+                      .then(setMine)
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send the request.'))
+                      .finally(() => setJoinBusy(false));
+                  }}
+                >
+                  {joinBusy ? 'Sending request…' : 'Request access to this home'}
+                </button>
+              ) : null}
               <FormActions label={busy ? 'Opening…' : 'Open Today'} />
             </form>
           </section>

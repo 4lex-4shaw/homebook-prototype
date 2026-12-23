@@ -199,7 +199,10 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           className="btn"
           data-testid="check-out"
           disabled={!leaveReady(ready)}
-          onClick={() => checkOutVisit(visit.id)}
+          onClick={() => {
+            checkOutVisit(visit.id);
+            navigate('/clock-out');
+          }}
         >
           Check out
         </button>

@@ -41,6 +41,18 @@ export async function saveKbProposal(proposal: KbProposal): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function saveProviderInvoice(invoice: Record<string, unknown>): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('provider_invoice_save', { p_home_id: homeId(), p_invoice: invoice });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveProviderProfile(profile: { phone?: string; venmo?: string; zelle?: string; email?: string }): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('provider_profile_save', { p_home_id: homeId(), p_profile: profile });
+  if (error) throw new Error(error.message);
+}
+
 export async function pullPhase4(): Promise<Record<string, unknown> | null> {
   if (!liveHome()) return null;
   const { data, error } = await supabase.rpc('phase4_pull', { p_home_id: homeId() });
@@ -66,6 +78,22 @@ function mergeRemoteReactions(messages: State['messages'], remote: unknown): Sta
       })),
     };
   });
+}
+
+function mergeKbProposals(local: KbProposal[], remote: KbProposal[]): KbProposal[] {
+  if (!remote.length) return local;
+  const byId = new Map(local.map((row) => [row.id, row]));
+  for (const row of remote) {
+    const current = byId.get(row.id);
+    if (!current) {
+      byId.set(row.id, row);
+      continue;
+    }
+    const remoteAt = Date.parse(row.history?.[row.history.length - 1]?.at || row.createdAt || '') || 0;
+    const localAt = Date.parse(current.history?.[current.history.length - 1]?.at || current.createdAt || '') || 0;
+    if (remoteAt >= localAt) byId.set(row.id, row);
+  }
+  return [...byId.values()];
 }
 
 export function mergePhase4(state: State, remote: Record<string, unknown> | null): State {
@@ -135,7 +163,7 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     issues: nextIssues.length ? nextIssues : state.issues,
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
-    kbProposals: nextProposals.length ? nextProposals : state.kbProposals,
+    kbProposals: mergeKbProposals(state.kbProposals, nextProposals),
     messages: mergeRemoteReactions(state.messages, remote.reactions),
     visits: state.visits.map((visit) => {
       const live = visitPatch.get(visit.id);

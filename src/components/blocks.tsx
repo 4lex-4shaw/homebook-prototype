@@ -1038,8 +1038,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   if (viewerLang === sourceLang) return <MessageBody text={message.body} />;
                   return <TranslatedText text={message.body} from={sourceLang} to={viewerLang} as="span" />;
                 })() : null}
-                {saved || message.id === 'msg-jordan-v3-out' ? (
-                  <div className="v3-bubble-saved">📌 Also saved to Homebook › Pets (Dog Walkers)</div>
+                {saved ? (
+                  <div className="v3-bubble-saved">📌 Also saved to Homebook › {saved.category} ({(saved.audience ?? []).map((id) => kindLabel(id)).join(', ') || 'Home'})</div>
                 ) : null}
               </div>
               {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
@@ -1128,7 +1128,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
               placeholder={state.persona === 'provider' ? 'Type or dictate…' : `Message ${provider.name.split(' ')[0]}…`}
               aria-label={`Message ${provider.name.split(' ')[0]}`}
             />
-            <button type="button" className="v3-mic" aria-label="Voice message" onClick={() => navigate('/voice-message')}>🎙</button>
+            <button type="button" className="v3-mic" aria-label="Voice message" onClick={() => navigate(`/voice-message?thread=${encodeURIComponent(threadId)}`)}>🎙</button>
             <button className={`v3-send${state.persona === 'provider' ? ' dark' : ''}`} type="submit" aria-label="Send">↑</button>
           </span>
         </label>

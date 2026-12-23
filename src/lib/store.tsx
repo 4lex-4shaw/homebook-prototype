@@ -15,6 +15,8 @@ import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { overlapProblem, travelProblem } from './schedule';
 import { formatRange, uid } from './time';
 import { saveHouseIssue, saveKbProposal, savePayRecord, saveProviderVisit, saveReimbursement } from './providerRemote';
+import { confirmationRevoke } from './confirmVisit';
+import { saveMessageProposal } from './homeMessages';
 import type {
   AppNotification,
   Appointment,
@@ -512,6 +514,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 from: 'customer' as const,
                 body,
                 createdAt: new Date().toISOString(),
+                pending: true,
                 proposal: { kind: 'booking' as const, status: 'pending' as const, slots: [{ start: input.start, end: input.end }] },
               },
             ],
@@ -534,7 +537,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         );
         if (existing) return existing.id;
         const visit = ref.current.visits.find((row) => row.id === visitId);
-        if (!visit || visit.status !== 'scheduled') return null;
+        if (!visit || (visit.status !== 'scheduled' && visit.status !== 'awaiting')) return null;
         if (!ref.current.providers.some((provider) => provider.id === visit.spId)) return null;
         const id = uid('msg');
         const body = note.trim() || `Can we move ${formatRange(visit.start, visit.end)}?`;
@@ -551,6 +554,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 from: 'customer' as const,
                 body,
                 createdAt: new Date().toISOString(),
+                pending: true,
                 proposal: { kind: 'reschedule' as const, status: 'pending' as const, visitId, slots: [] },
               },
             ],
@@ -576,6 +580,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const provider = thread ? providerById(thread.spId) : undefined;
           ok = true;
           const proposal: Proposal = { ...message.proposal, status: 'proposed', slots };
+          void saveMessageProposal(messageId, proposal).catch(() => undefined);
           return {
             ...current,
             messages: current.messages.map((row) => (row.id === messageId ? { ...row, proposal } : row)),
@@ -651,12 +656,14 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   href: `/visits/${visitId}`,
                 };
           result = { ok: true, visitId };
+          const accepted = { ...message.proposal!, status: 'accepted' as const, chosen: index, visitId };
+          void saveMessageProposal(messageId, accepted).catch(() => undefined);
           return {
             ...current,
             visits,
             messages: current.messages.map((row) =>
               row.id === messageId
-                ? { ...row, proposal: { ...message.proposal!, status: 'accepted', chosen: index, visitId } }
+                ? { ...row, proposal: accepted }
                 : row,
             ),
             notifications: pushNote(current, note),
@@ -685,6 +692,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(message.body),
                   href: `/messages/${message.threadId}`,
                 };
+          if (message.proposal) void saveMessageProposal(messageId, { ...message.proposal, status: 'declined' }).catch(() => undefined);
           return {
             ...current,
             messages: current.messages.map((row) =>
@@ -716,10 +724,15 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled' } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', updatedAt: new Date().toISOString() } : row)),
             notifications: pushNote(current, note),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) {
+          void saveProviderVisit({ ...visit, status: 'cancelled' }).catch(() => undefined);
+          void confirmationRevoke(visitId).catch(() => undefined);
+        }
       },
       markCompleted: (visitId) => {
         update((current) => ({
@@ -755,6 +768,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       requestPayment: (visitId) => {
         update((current) => {
@@ -920,6 +935,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               href: `/knowledge/${built.item.id}`,
             }),
           }));
+          void saveKbProposal(built.proposal).catch(() => undefined);
           return { ok: true, itemId: built.item.id };
         }
         const built = action === 'declined' ? declineKbProposal(current, edit.note, now, eventId) : requestKbChanges(current, edit.note, now, eventId);
@@ -935,6 +951,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             href: `/sp/clients/${current.clientId}`,
           }),
         }));
+        void saveKbProposal(built.proposal).catch(() => undefined);
         return { ok: true };
       },
       saveProvider: (draft) => {
@@ -1019,6 +1036,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             appointments: [],
           };
         });
+        if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
         return { ok: true, id };
       },
       deleteAppointment: (id) => {
@@ -1027,6 +1045,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           visits: current.visits.filter((row) => row.id !== id),
           appointments: current.appointments.filter((row) => row.id !== id),
         }));
+        void confirmationRevoke(id).catch(() => undefined);
       },
       reactToMessage: (messageId, emoji) => {
         update((current) => ({

@@ -187,8 +187,8 @@ export function VisitPage() {
   return (
     <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
       <ScreenHeader
-        title={liveNow ? 'Chelsea Apt 4B · Live' : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
-        sub={liveNow ? `${provider.name} · Cleaner` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
+        title={liveNow ? `${name || 'Home'} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : `${provider.name} · Live`}
+        sub={liveNow ? `${provider.name} · ${provider.service || kindLabel(provider.kind)}` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
         right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : 'LIVE'}</span>}
       />

@@ -15,7 +15,7 @@ import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
-import { Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { AddHomePage } from './pages/welcome';
 import {
   HomeProfilePage,
@@ -44,7 +44,7 @@ import {
 } from './pages/v3';
 import { AnnotatePhotoPage, CancelAppointmentPage, ConfirmAppointmentPage, FeedbackPage, RequestReschedulePage, VideoWalkthroughPage, VoiceMessagePage } from './pages/day1';
 import { HelperInvitePage } from './pages/helperInvite';
-import { VendorPassPublicPage } from './pages/vendorPass';
+import { VendorPassOwnerPage, VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
 import { devReviewEnabled } from './lib/devReview';
 
@@ -244,7 +244,7 @@ function AppRoutes() {
           <Route path="/receipt-scan" element={<ReceiptScanPage />} />
           <Route element={<Shell />}>
             <Route path="/" element={<HomeSwitch />} />
-            <Route path="/backup" element={<Navigate to="/settings" replace />} />
+            <Route path="/backup" element={<BackupPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/household" element={<HouseholdPage />} />
@@ -274,6 +274,7 @@ function AppRoutes() {
             <Route path="/sp/profile" element={<ProviderProfileSelfPage />} />
             <Route path="/providers/:spId/remove" element={<RemoveProviderPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
+            <Route path="/vendor-pass" element={<VendorPassOwnerPage />} />
             <Route path="/house" element={<HouseHome />} />
             <Route path="/home" element={<MyHomeRedirect />} />
             <Route path="/my-home" element={<MyHomeRedirect />} />

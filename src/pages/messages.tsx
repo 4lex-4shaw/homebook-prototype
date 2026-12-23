@@ -163,8 +163,8 @@ export function ThreadPage() {
   return (
     <div className="v3-thread-page">
       <ScreenHeader
-        title={state.persona === 'provider' ? 'Chelsea Apt 4B' : provider?.name || 'Message'}
-        sub={state.persona === 'provider' ? 'Alex & Sarah (Owners) · Shared thread' : `${trade} · Shared with Sarah`}
+        title={state.persona === 'provider' ? (name || 'Home') : provider?.name || 'Message'}
+        sub={state.persona === 'provider' ? 'Shared thread' : `${trade} · Shared thread`}
         backTo="/messages"
         right={<span className={`hb-pill${state.persona === 'provider' ? ' hb-pill-dark' : ''}`}>{state.persona === 'provider' ? 'Provider' : 'On Site'}</span>}
       />

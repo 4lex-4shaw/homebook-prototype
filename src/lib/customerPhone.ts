@@ -66,8 +66,8 @@ export function phoneAfterPull(
  */
 export function planHomePush(input: {
   hasLocalChanges: boolean;
-  local: { phone?: string | null; profileUpdatedAt?: string };
-  remote: { phone?: string | null; updated_at?: string };
+  local: { phone?: string | null; profileUpdatedAt?: string; name?: string };
+  remote: { phone?: string | null; updated_at?: string; name?: string };
 }): { push: boolean; phone?: string } {
   const adopted = phoneAfterPull(input.local, input.remote);
   const chosen = savedCustomerPhone(input.local.phone) ? cleanPhone(input.local.phone ?? '') : adopted.phone;
@@ -75,7 +75,10 @@ export function planHomePush(input: {
   const localPhone = cleanPhone(input.local.phone ?? '');
   const phoneChanged = savedCustomerPhone(input.local.phone)
     && localPhone !== resolvedHomePhone(input.remote, localPhone);
-  const push = input.hasLocalChanges || phoneChanged;
+  const nameChanged = Boolean(input.local.name && input.remote.name && input.local.name !== input.remote.name
+    && input.local.profileUpdatedAt && input.remote.updated_at
+    && input.local.profileUpdatedAt >= input.remote.updated_at);
+  const push = input.hasLocalChanges || phoneChanged || nameChanged;
   return {
     push,
     ...(push && phone ? { phone } : {}),

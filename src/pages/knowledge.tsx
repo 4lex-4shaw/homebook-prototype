@@ -27,6 +27,7 @@ import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
 import { ScreenHeader } from '../components/V3Header';
+import { rememberNoteDraft, takeNoteMedia } from './day1';
 
 export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
@@ -199,6 +200,20 @@ export function KnowledgeItem() {
   const existing = state.items.find((item) => item.id === id);
   const [draft, setDraft] = useState<KbItem>(() => {
     if (existing) return existing;
+    const savedDraft = sessionStorage.getItem('homebook.noteDraft');
+    const media = takeNoteMedia();
+    if (savedDraft || media) {
+      sessionStorage.removeItem('homebook.noteDraft');
+      try {
+        const parsed = savedDraft ? JSON.parse(savedDraft) as { title?: string; body?: string } : { title: '', body: '' };
+        const next = { ...blank(), title: parsed.title ?? '', body: parsed.body ?? '' };
+        if (media?.photoSrc) next.images = [{ id: `img-${Date.now()}`, src: media.photoSrc, caption: parsed.title || 'Photo' }];
+        if (media?.videoName) next.body = `${next.body}\n\nVideo: ${media.videoName}`.trim();
+        return next;
+      } catch {
+        /* Fall through to a blank draft. */
+      }
+    }
     const saved = sessionStorage.getItem('homebook.dictate');
     if (!saved) {
       const next = blank();
@@ -233,7 +248,8 @@ export function KnowledgeItem() {
   const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [requireReceipt, setRequireReceipt] = useState(true);
-  const [visitId, setVisitId] = useState(() => state.visits.find((visit) => visit.status === 'scheduled' && visit.spId === 'sp-maria')?.id ?? state.visits.find((visit) => visit.status === 'scheduled')?.id ?? '');
+  const upcomingVisits = state.visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting');
+  const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
@@ -374,21 +390,26 @@ export function KnowledgeItem() {
       }
     }
     if (once && isNew) {
-      const visit = state.visits.find((row) => row.id === visitId) ?? state.visits.find((row) => row.status === 'scheduled');
-      replaceState({
-        ...state,
-        oneTimeNotes: [
-          ...(state.oneTimeNotes ?? []),
-          {
-            id: `otn-${Date.now()}`,
-            visitId: visit?.id ?? '',
-            body: prepared.body,
-            expiresAt: visit?.end ?? new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-            requireReceipt,
-            createdAt: now,
-          },
-        ],
-      });
+      const visit = state.visits.find((row) => row.id === visitId);
+      if (!visit) {
+        toast('Pick an upcoming visit first.');
+        return false;
+      }
+      const nextNotes = [
+        ...(state.oneTimeNotes ?? []),
+        {
+          id: `otn-${Date.now()}`,
+          visitId: visit.id,
+          body: prepared.body,
+          expiresAt: visit.end,
+          requireReceipt,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ];
+      const nextState = { ...state, oneTimeNotes: nextNotes };
+      replaceState(nextState);
+      void pushSharedHomeNow(nextState).catch(() => undefined);
       toast('1-time note pinned to the visit');
       navigate('/house?tab=onetime');
       return true;
@@ -466,15 +487,15 @@ export function KnowledgeItem() {
           <label className="field">
             <span className="field-label">Attach to Upcoming Visit</span>
             <select value={visitId} onChange={(event) => setVisitId(event.target.value)} aria-label="Attach to Upcoming Visit">
-              {state.visits.filter((visit) => visit.status === 'scheduled').slice(0, 6).map((visit) => (
-                <option key={visit.id} value={visit.id}>{demo && visit.spId === 'sp-maria' ? 'Maria · Thu Dec 24 (9:00 AM)' : `${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
+              {upcomingVisits.length === 0 ? <option value="">No upcoming visit</option> : upcomingVisits.slice(0, 6).map((visit) => (
+                <option key={visit.id} value={visit.id}>{`${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
               ))}
             </select>
           </label>
           <div className="note-once-card">
             <div className="split">
               <strong className="note-once-kicker">⏱ Today Only</strong>
-              <span className="hb-pill hb-pill-warn">Expires Dec 24 · 12pm</span>
+              <span className="hb-pill hb-pill-warn">{upcomingVisits.find((visit) => visit.id === visitId) ? `Expires after ${formatDayTime(upcomingVisits.find((visit) => visit.id === visitId)!.end)}` : 'Pick a visit'}</span>
             </div>
             <textarea
               value={draft.body}
@@ -484,7 +505,7 @@ export function KnowledgeItem() {
             />
             <div className="cluster">
               <Link className="hb-pill hb-pill-muted" to="/knowledge/dictate">🎙 Voice</Link>
-              <Link className="hb-pill hb-pill-muted" to="/annotate">📷 Photo</Link>
+              <Link className="hb-pill hb-pill-muted" to="/annotate" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>📷 Photo</Link>
             </div>
           </div>
           <div className="card split">
@@ -493,7 +514,7 @@ export function KnowledgeItem() {
           </div>
           <input type="hidden" aria-label="Title" value={draft.title} readOnly />
           <div className="v3-bottom-cta">
-            <button type="button" className="btn btn-block" onClick={() => void persistNote()}>Pin to Thursday’s Visit →</button>
+            <button type="button" className="btn btn-block" onClick={() => void persistNote()} disabled={!visitId}>Pin to this visit →</button>
           </div>
         </form>
       ) : isNew ? (
@@ -534,8 +555,8 @@ export function KnowledgeItem() {
             />
             <div className="note-media-dock">
               <Link className="hb-pill" to="/knowledge/dictate">🎙 Dictate</Link>
-              <Link className="hb-pill" to="/annotate">📷 Photo</Link>
-              <Link className="hb-pill" to="/walkthrough">🎬 Video</Link>
+              <Link className="hb-pill" to="/annotate" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>📷 Photo</Link>
+              <Link className="hb-pill" to="/walkthrough" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>🎬 Video</Link>
             </div>
           </div>
           <VisibleToSelector
@@ -688,7 +709,7 @@ export function KnowledgeProposals() {
           </div>
           <div className="card v3-approve-meta">
             <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic} ▾</strong></div>
-            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter ▾</strong></div>
+            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>{kindLabel(proposal.category === 'pets' ? 'dog_walker' : proposal.category === 'piano' ? 'piano_teacher' : proposal.category === 'kitchen' || proposal.category === 'laundry' ? 'cleaner' : 'all')}</strong></div>
             <div className="split"><span className="muted">Attribution</span><strong>Contributed by {provider?.name.split(' ')[0] ?? 'provider'}</strong></div>
           </div>
           {homeowner ? (

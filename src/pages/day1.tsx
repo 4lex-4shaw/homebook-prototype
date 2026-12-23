@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ScreenHeader } from '../components/V3Header';
 import { useStore } from '../lib/store';
 import { buildTicketInsert } from '../lib/feedbackSync';
@@ -7,52 +7,90 @@ import { rememberFeedback } from '../lib/feedbackThanks';
 import { submitToSupabase } from '../lib/feedbackRemote';
 import { speechRecognitionCtor } from '../lib/speech';
 import type { FeedbackType } from '../lib/tickets';
+import { capturePhoto } from '../lib/native';
+import { fileToJpegBlob } from '../lib/images';
+import { formatRange } from '../lib/time';
+
+const NOTE_DRAFT_KEY = 'homebook.noteDraft';
+const NOTE_MEDIA_KEY = 'homebook.noteMedia';
+
+export function rememberNoteDraft(draft: { title: string; body: string }) {
+  sessionStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
+}
+
+export function takeNoteMedia(): { photoSrc?: string; videoName?: string } | null {
+  try {
+    const raw = sessionStorage.getItem(NOTE_MEDIA_KEY);
+    sessionStorage.removeItem(NOTE_MEDIA_KEY);
+    return raw ? JSON.parse(raw) as { photoSrc?: string; videoName?: string } : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AnnotatePhotoPage() {
   const navigate = useNavigate();
-  const [pins, setPins] = useState([
-    { id: 'pin-1', n: 1, x: 32, y: 39, note: 'Turn dial to Delicates / Cold' },
-    { id: 'pin-2', n: 2, x: 70, y: 61, note: 'Use 1 cap unscented detergent only' },
-  ]);
+  const [photo, setPhoto] = useState('');
+  const [pins, setPins] = useState<Array<{ id: string; n: number; x: number; y: number; note: string }>>([]);
+  const [error, setError] = useState('');
+  const pick = () => {
+    void capturePhoto().then(async (captured) => {
+      if (!captured) return;
+      const jpeg = await fileToJpegBlob(captured.blob);
+      setPhoto(URL.createObjectURL(jpeg));
+    }).catch(() => setError('Could not read that photo.'));
+  };
+  useEffect(() => {
+    if (!photo) pick();
+  }, [photo]);
   return (
     <div className="note-flow note-annotate" data-testid="note-annotate">
       <ScreenHeader
         title="Annotate Photo"
         sub="Tap image to drop a numbered pin"
         backTo="/knowledge/new"
-        right={<button type="button" className="hb-pill note-save" onClick={() => navigate('/knowledge/new')}>Attach</button>}
+        right={<button type="button" className="hb-pill note-save" onClick={() => {
+          if (!photo) {
+            setError('Add a photo first.');
+            return;
+          }
+          sessionStorage.setItem(NOTE_MEDIA_KEY, JSON.stringify({ photoSrc: photo, pins }));
+          navigate('/knowledge/new');
+        }}>Attach</button>}
       />
-      <button
-        type="button"
-        className="annotate-photo"
-        aria-label="Washer control dial photo"
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const x = ((event.clientX - rect.left) / rect.width) * 100;
-          const y = ((event.clientY - rect.top) / rect.height) * 100;
-          setPins((current) => [...current, { id: `pin-${current.length + 1}`, n: current.length + 1, x, y, note: `Pin ${current.length + 1}` }]);
-        }}
-      >
-        <img src="images/washer-dial.svg" alt="Washer control dial" />
-        <span className="annotate-chip annotate-chip-left">Washer Control Dial</span>
-        <span className="annotate-chip annotate-chip-right">{pins.length} Pins</span>
-        {pins.map((pin) => (
-          <span key={pin.id} className="annotate-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>
-        ))}
-        <span className="annotate-hint">Tap anywhere on the photo to add a pin</span>
-      </button>
+      {error ? <p className="notice">{error}</p> : null}
+      {!photo ? (
+        <button type="button" className="btn" onClick={pick}>Choose a photo</button>
+      ) : (
+        <button
+          type="button"
+          className="annotate-photo"
+          aria-label="Note photo"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            const x = ((event.clientX - rect.left) / rect.width) * 100;
+            const y = ((event.clientY - rect.top) / rect.height) * 100;
+            setPins((current) => [...current, { id: `pin-${current.length + 1}`, n: current.length + 1, x, y, note: `Pin ${current.length + 1}` }]);
+          }}
+        >
+          <img src={photo} alt="Note attachment" />
+          <span className="annotate-chip annotate-chip-right">{pins.length} Pins</span>
+          {pins.map((pin) => (
+            <span key={pin.id} className="annotate-pin" style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>{pin.n}</span>
+          ))}
+          <span className="annotate-hint">Tap anywhere on the photo to add a pin</span>
+        </button>
+      )}
       <div className="card annotate-callouts">
         {pins.map((pin) => (
-          <div key={pin.id} className="annotate-callout">
+          <label key={pin.id} className="annotate-callout">
             <span className="annotate-pin-dot">{pin.n}</span>
-            <span>
-              {pin.n === 1 ? <>Turn dial to <strong>Delicates / Cold</strong></> : pin.n === 2 ? <>Use <strong>1 cap</strong> unscented detergent only</> : pin.note}
-            </span>
-          </div>
+            <input value={pin.note} onChange={(event) => setPins((current) => current.map((row) => row.id === pin.id ? { ...row, note: event.target.value } : row))} />
+          </label>
         ))}
       </div>
       <div className="v3-bottom-cta">
-        <button type="button" className="btn btn-block">+ Add Another Photo</button>
+        <button type="button" className="btn btn-block" onClick={pick}>Choose a different photo</button>
       </div>
     </div>
   );
@@ -60,28 +98,38 @@ export function AnnotatePhotoPage() {
 
 export function VideoWalkthroughPage() {
   const navigate = useNavigate();
-  const [captions, setCaptions] = useState(true);
+  const [fileName, setFileName] = useState('');
+  const [error, setError] = useState('');
   return (
     <div className="note-flow" data-testid="note-video">
-      <ScreenHeader title="Add Video Walkthrough" sub="Up to 2 min · Auto-captioned for SPs" backTo="/knowledge/new" />
-      <div className="video-stage">
-        <div className="video-stage-top">
-          <span className="hb-pill hb-pill-red">● 0:24 / 2:00</span>
-          <span className="hb-pill video-hd">HD · Audio On</span>
-        </div>
-        <div className="video-play" aria-hidden>▶</div>
-        <p className="video-caption"><strong>CC:</strong> “Press and hold the silver lever for 3 seconds until the green light stops blinking.”</p>
-      </div>
-      <div className="card split">
-        <div>
-          <strong>Auto-translate captions</strong>
-          <div className="muted">Translates to Maria’s Spanish automatically</div>
-        </div>
-        <button type="button" role="switch" aria-checked={captions} aria-label="Auto-translate captions" className={`hb-toggle${captions ? '' : ' off'}`} onClick={() => setCaptions(!captions)} />
+      <ScreenHeader title="Add Video Walkthrough" sub="Attach a video from this device" backTo="/knowledge/new" />
+      <div className="card stack">
+        <p className="muted">Choose a video file. Homebook attaches the file name to the note draft. Playback stays on this device until you save the note.</p>
+        <label className="btn btn-ghost">
+          Upload File
+          <input
+            type="file"
+            accept="video/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setFileName(file.name);
+            }}
+          />
+        </label>
+        {fileName ? <p>Selected: {fileName}</p> : <p className="empty">No video selected.</p>}
+        {error ? <p className="notice">{error}</p> : null}
       </div>
       <div className="v3-bottom-cta video-actions">
-        <button type="button" className="btn btn-ghost">Upload File</button>
-        <button type="button" className="btn" onClick={() => navigate('/knowledge/new')}>Attach Video ✓</button>
+        <button type="button" className="btn" onClick={() => {
+          if (!fileName) {
+            setError('Choose a video first.');
+            return;
+          }
+          sessionStorage.setItem(NOTE_MEDIA_KEY, JSON.stringify({ videoName: fileName }));
+          navigate('/knowledge/new');
+        }}>Attach Video</button>
       </div>
     </div>
   );
@@ -90,73 +138,117 @@ export function VideoWalkthroughPage() {
 export function VoiceMessagePage() {
   const { state, sendMessage } = useStore();
   const navigate = useNavigate();
-  const [transcript, setTranscript] = useState('“Hi Maria, we’re running low on unscented dishwasher pods — feel free to grab a pack at Trader Joe’s and add the receipt to your draft invoice!”');
+  const [params] = useSearchParams();
+  const threadId = params.get('thread') || '';
+  const thread = state.threads.find((row) => row.id === threadId);
+  const provider = state.providers.find((row) => row.id === thread?.spId);
+  const [transcript, setTranscript] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [error, setError] = useState('');
+  const mediaRef = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const start = async () => {
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunks.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.current.push(event.data);
+      };
+      recorder.start();
+      mediaRef.current = recorder;
+      setRecording(true);
+      const Ctor = speechRecognitionCtor();
+      if (Ctor) {
+        const recognition = new Ctor();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+        recognition.onresult = (event) => {
+          const text = Array.from(event.results).map((row) => row[0]?.transcript ?? '').join(' ').trim();
+          if (text) setTranscript(text);
+        };
+        recognition.start();
+      }
+    } catch {
+      setError('Microphone access was blocked. Type the message instead.');
+    }
+  };
+  const stop = () => {
+    mediaRef.current?.stop();
+    mediaRef.current?.stream.getTracks().forEach((track) => track.stop());
+    setRecording(false);
+  };
+  useEffect(() => {
+    void start();
+    return () => stop();
+    // Start recording when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!threadId || !thread) {
+    return (
+      <div className="v3-voice-page">
+        <ScreenHeader title="Voice Message" sub="Open a thread first" backTo="/messages" />
+        <p className="empty">Choose a conversation, then tap the microphone.</p>
+      </div>
+    );
+  }
   return (
     <div className="v3-voice-page">
-      <ScreenHeader title="Voice Message · Maria" sub="Auto-transcribing & translating to ES" backTo="/messages/thread-maria" right={<span className="hb-pill hb-pill-red">● 0:09</span>} />
+      <ScreenHeader title={`Voice Message · ${provider?.name ?? 'Thread'}`} sub={recording ? 'Recording' : 'Review the transcript'} backTo={`/messages/${threadId}`} />
       <div className="card v3-voice-card">
-        <div className="v3-voice-kicker">LIVE TRANSCRIPT (EDITABLE)</div>
+        <div className="v3-voice-kicker">TRANSCRIPT (EDITABLE)</div>
         <textarea
           className="v3-voice-transcript"
           value={transcript}
           onChange={(event) => setTranscript(event.target.value)}
           aria-label="Live transcript (editable)"
         />
-        <div className="v3-voice-preview">🌐 Spanish preview sent: “Hola Maria, nos quedan pocas pastillas…”</div>
       </div>
-      <div className="hb-card-forest v3-voice-wave">
-        <div className="dictate-wave" aria-hidden>
-          {[10, 20, 14, 26, 18, 24, 12, 22, 16].map((height) => <span key={height} style={{ height }} />)}
-        </div>
-        <strong>0:09</strong>
-      </div>
+      {error ? <p className="notice">{error}</p> : null}
       <div className="v3-voice-actions">
-        <button type="button" className="btn btn-ghost" onClick={() => navigate('/messages/thread-maria')}>Cancel</button>
+        <button type="button" className="btn btn-ghost" onClick={() => { stop(); navigate(`/messages/${threadId}`); }}>Cancel</button>
         <button type="button" className="btn" onClick={() => {
-          sendMessage('thread-maria', transcript.replace(/^[“"]|[”"]$/g, ''));
-          navigate('/messages/thread-maria');
-        }}>Send Transcript + Audio ↑</button>
+          stop();
+          const body = transcript.trim();
+          if (!body) {
+            setError('Add a transcript before sending.');
+            return;
+          }
+          sendMessage(threadId, body, { kind: 'voice', media: { mediaId: `voice-${Date.now()}`, mimeType: 'audio/webm', transcript: body } });
+          navigate(`/messages/${threadId}`);
+        }}>Send voice message</button>
       </div>
-      <span hidden>{state.persona}</span>
     </div>
   );
 }
 
 export function ConfirmAppointmentPage() {
-  const { id = 'visit-maria-alex-confirm' } = useParams();
+  const { id = '' } = useParams();
   const { state } = useStore();
-  const navigate = useNavigate();
   const visit = state.visits.find((row) => row.id === id) ?? state.visits.find((row) => row.status === 'awaiting');
-  const provider = state.providers.find((row) => row.id === visit?.spId) ?? state.providers.find((row) => row.id === 'sp-maria');
-  const [note, setNote] = useState('');
+  const provider = state.providers.find((row) => row.id === visit?.spId);
+  if (!visit || !provider) {
+    return (
+      <div className="flow08-page">
+        <ScreenHeader title="Confirm Appointment" sub="No visit is waiting" backTo="/schedule" />
+        <p className="empty">There is no visit waiting for confirmation.</p>
+      </div>
+    );
+  }
   return (
     <div className="flow08-page">
-      <ScreenHeader title="Confirm Appointment" sub="Thu Dec 24 · 9:00 AM – 12:00 PM" backTo="/schedule" right={<span className="hb-pill hb-pill-warn">Confirm</span>} />
+      <ScreenHeader title="Confirm Appointment" sub={formatRange(visit.start, visit.end)} backTo="/schedule" right={<span className="hb-pill hb-pill-warn">Confirm</span>} />
       <div className="hb-card-forest flow08-person">
-        <span className="flow08-avatar" aria-hidden>👩🏽</span>
         <div>
-          <strong className="flow08-person-name">{provider?.name ?? 'Maria Alvarez'} · Cleaning</strong>
-          <div className="flow08-person-sub">Chelsea Apt 4B · Est. 3 hrs ($135)</div>
+          <strong className="flow08-person-name">{provider.name} · {provider.service}</strong>
         </div>
-      </div>
-      <div className="card flow08-notes">
-        <div className="flow08-kicker">APPOINTMENT NOTES (EITHER PERSONA)</div>
-        <div className="flow08-note flow08-note-plain">
-          <strong>Sarah (Co-owner):</strong> “Guest bedroom sheets are already stripped — fresh set is on the chair!”
-        </div>
-        <div className="flow08-note flow08-note-sage">
-          <strong>Maria (Provider):</strong> “Got it! Bringing the steam mop for the kitchen tile.”
-        </div>
-        <label className="flow08-note-input">
-          <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a confirmation note…" aria-label="Add a confirmation note" />
-          <span aria-hidden>🎙</span>
-        </label>
       </div>
       <div className="v3-bottom-cta flow08-cta">
-        <button type="button" className="btn" onClick={() => navigate('/schedule')}>✓ Confirm Appointment</button>
+        {visit.confirmToken ? <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link> : <Link className="btn" to={`/visits/${visit.id}`}>Open visit</Link>}
         <div className="flow08-split-actions">
-          <Link className="btn btn-ghost" to="/reschedule">Reschedule</Link>
-          <Link className="btn flow08-btn-danger-soft" to="/cancel-visit">Cancel</Link>
+          <Link className="btn btn-ghost" to={`/visits/${visit.id}`}>Open visit</Link>
         </div>
       </div>
     </div>
@@ -164,36 +256,16 @@ export function ConfirmAppointmentPage() {
 }
 
 export function RequestReschedulePage() {
-  const [slot, setSlot] = useState<'fri' | 'mon'>('fri');
+  const { state } = useStore();
+  const visit = state.visits.find((row) => row.status === 'scheduled' || row.status === 'awaiting');
   return (
     <div className="flow08-page">
-      <ScreenHeader title="Request Reschedule" sub="Smart mode based on provider setup" backTo="/schedule" />
-      <div className="hb-card-sage flow08-sage-strong">
-        <div className="split">
-          <strong className="flow08-forest-title">📅 Live Calendar Available</strong>
-          <span className="hb-pill flow08-pill-on">Maria · Synced</span>
-        </div>
-        <p className="flow08-copy">Maria keeps her Homebook calendar updated — pick an open slot directly:</p>
-        <div className="flow08-slot-grid">
-          <button type="button" className={`card flow08-pick${slot === 'fri' ? ' is-open' : ''}`} onClick={() => setSlot('fri')}>
-            <strong>Fri Dec 25</strong>
-            <div className="flow08-ok">9:00 AM–12:00</div>
-          </button>
-          <button type="button" className={`card flow08-pick${slot === 'mon' ? ' is-open' : ''}`} onClick={() => setSlot('mon')}>
-            <strong>Mon Dec 28</strong>
-            <div className="flow08-muted">1:00 PM–4:00</div>
-          </button>
-        </div>
-        <button type="button" className="btn">{slot === 'fri' ? 'Request Fri 9:00 AM Slot' : 'Request Mon 1:00 PM Slot'}</button>
-      </div>
-      <div className="card flow08-chat-card">
-        <div className="split">
-          <strong>💬 Reschedule via Chat</strong>
-          <span className="hb-pill hb-pill-muted">All Providers</span>
-        </div>
-        <p className="flow08-muted">For providers who don’t use the calendar (e.g. Jordan), reschedule goes directly to your shared chat thread.</p>
-        <Link className="btn btn-ghost" to="/messages/thread-maria">Message Provider to Reschedule →</Link>
-      </div>
+      <ScreenHeader title="Request Reschedule" sub="Ask in the visit thread" backTo="/schedule" />
+      {visit ? (
+        <Link className="btn" to={`/visits/${visit.id}`}>Open the visit to request a new time</Link>
+      ) : (
+        <p className="empty">No upcoming visit to reschedule.</p>
+      )}
     </div>
   );
 }
@@ -201,26 +273,22 @@ export function RequestReschedulePage() {
 export function CancelAppointmentPage() {
   const { state, cancelVisit } = useStore();
   const navigate = useNavigate();
-  const visit = state.visits.find((row) => row.id === 'visit-maria-alex-next') ?? state.visits.find((row) => row.status === 'scheduled');
-  const [reason, setReason] = useState('We caught a cold and want to keep you safe — sorry for the late notice!');
+  const visit = state.visits.find((row) => row.status === 'scheduled' || row.status === 'awaiting');
+  if (!visit) {
+    return (
+      <div className="flow08-page">
+        <ScreenHeader title="Cancel Appointment?" sub="No visit to cancel" backTo="/schedule" />
+        <p className="empty">There is no upcoming visit to cancel.</p>
+      </div>
+    );
+  }
   return (
     <div className="flow08-page">
-      <ScreenHeader title="Cancel Appointment?" sub="Thu Dec 24 · 9:00 AM · Maria Alvarez" backTo="/schedule" />
-      <div className="card flow08-late">
-        <strong>⚠ Late Cancellation (&lt; 24 hours notice)</strong>
-        <p>Because this visit starts in 14 hours, Maria may choose to send a cancellation fee invoice per her policy.</p>
-      </div>
-      <label className="field">
-        <span className="field-label">Reason / Note to Maria (Optional)</span>
-        <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
-      </label>
-      <div className="card flow08-help">
-        <strong>Note:</strong> Service Providers can also cancel an appointment from their end (e.g. illness/emergency) with 1-tap reschedule prompt.
-      </div>
+      <ScreenHeader title="Cancel Appointment?" sub={formatRange(visit.start, visit.end)} backTo="/schedule" />
       <div className="v3-bottom-cta flow08-cta">
         <button type="button" className="btn btn-danger" onClick={() => {
-          if (visit) cancelVisit(visit.id);
-          navigate(state.persona === 'provider' ? '/cancel-fee' : '/schedule');
+          cancelVisit(visit.id);
+          navigate(state.persona === 'provider' ? '/sp' : '/schedule');
         }}>Confirm Cancellation</button>
         <Link className="btn btn-ghost" to="/schedule">Keep Appointment</Link>
       </div>
@@ -230,7 +298,7 @@ export function CancelAppointmentPage() {
 
 export function FeedbackPage() {
   const [type, setType] = useState<FeedbackType>('idea');
-  const [text, setText] = useState('Multi-session draft invoices are a lifesaver! Would love a 1-tap button to add a recurring Venmo reminder on Day 2.');
+  const [text, setText] = useState('');
   const [attach, setAttach] = useState(true);
   const [notice, setNotice] = useState('');
   const [dictating, setDictating] = useState(false);
@@ -257,7 +325,7 @@ export function FeedbackPage() {
       type,
       testerName: '',
       context: {
-        route: attach ? '/invoice-draft' : location.hash,
+        route: attach ? location.hash : location.hash,
         flow: 'feedback',
         step: 'compose',
         screen: 'FeedbackPage',
@@ -294,7 +362,7 @@ export function FeedbackPage() {
         <button type="button" className={`feedback-chip${type === 'other' ? ' on' : ''}`} onClick={() => setType('other')}>★ Praise</button>
       </div>
       <div className="card feedback-box">
-        <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" />
+        <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label="Feedback" placeholder="What should we know?" />
         <div className="split feedback-box-foot">
           <button type="button" className="hb-pill" onClick={dictate}>{dictating ? 'Listening…' : '🎙 Dictate Feedback'}</button>
           <span className="faint">{text.length} chars</span>
@@ -303,7 +371,7 @@ export function FeedbackPage() {
       <div className="card split">
         <div>
           <strong>Attach current screen context</strong>
-          <div className="muted">Screen: Invoicing › Draft #HB-2048</div>
+          <div className="muted">Screen: {location.hash || '#/'}</div>
         </div>
         <button type="button" role="switch" aria-checked={attach} aria-label="Attach current screen context" className={`hb-toggle${attach ? '' : ' off'}`} onClick={() => setAttach(!attach)} />
       </div>

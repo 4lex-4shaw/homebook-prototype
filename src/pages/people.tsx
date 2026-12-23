@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { PageHeader, copyText, useToast } from '../components/ui';
@@ -20,15 +20,18 @@ import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
 import { readMagicInvites } from '../lib/magicInvite';
+import { listLiveHelperInvites } from '../lib/inviteRemote';
 
-function pendingInviteFor(provider: { email?: string; phone?: string }): boolean {
+function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
+  if (acceptedIds.has(provider.id)) return false;
   const email = (provider.email ?? '').trim().toLowerCase();
   const phone = (provider.phone ?? '').replace(/\D/g, '');
-  return readMagicInvites().some((invite) => {
+  const localPending = readMagicInvites().some((invite) => {
     if (invite.acceptedAt || invite.role === 'co_owner') return false;
     const contact = invite.contact.trim().toLowerCase();
     return (email && contact === email) || (phone && contact.replace(/\D/g, '') === phone);
   });
+  return localPending || Boolean(provider.invitedAt);
 }
 import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { demoCoOwners } from '../lib/coOwner';
@@ -48,6 +51,13 @@ export function ProvidersPage() {
   const [params, setParams] = useSearchParams();
   const inviteOpen = params.get('invite') === '1';
   const [helperInviteTick, setHelperInviteTick] = useState(0);
+  const [pendingContacts, setPendingContacts] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (demo) return;
+    void listLiveHelperInvites().then((rows) => {
+      setPendingContacts(new Set(rows.map((row) => row.contact.trim().toLowerCase())));
+    }).catch(() => setPendingContacts(null));
+  }, [demo, helperInviteTick]);
   const tab = params.get('tab') === 'coowners' ? 'coowners' : 'providers';
   const listed = state.providers.filter(isListedProvider).sort((a, b) => {
     if (!demo) return 0;
@@ -108,7 +118,7 @@ export function ProvidersPage() {
                 <span
                   className={`hb-pill${onSite ? ' hb-pill-onsite' : past ? ' hb-pill-muted' : ''}`}
                 >
-                  {onSite ? 'On Site' : past ? 'Past' : pendingInviteFor(provider) ? 'Invited' : 'Active'}
+                  {onSite ? 'On Site' : past ? 'Past' : (pendingContacts ? pendingContacts.has((provider.email ?? '').trim().toLowerCase()) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active'}
                 </span>
               </div>
               <div className="people-role">
