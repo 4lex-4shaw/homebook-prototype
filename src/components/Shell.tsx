@@ -11,6 +11,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { BottomNav, navOn } from './BottomNav';
 import { HOME_CLIENT_ID, alex, providerById } from '../data/load';
 import { packetLinkLabel } from '../lib/honest';
 import { useHousehold } from '../lib/householdContext';
@@ -261,21 +262,7 @@ function ShellFrame() {
           </button>
         </div>
       ) : null}
-      <nav className="bottom-nav" aria-label="Primary">
-        {nav.map((item) => {
-          const Icon = ICONS[item.icon];
-          const badge = badgeFor(item.to);
-          return (
-            <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => `bn-link${navOn(isActive, item.to, location.pathname, state.persona) ? ' active' : ''}`}>
-              <span className="bn-icon">
-                <Icon size={22} strokeWidth={2} aria-hidden />
-                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
-              </span>
-              {item.label}
-            </NavLink>
-          );
-        })}
-      </nav>
+      <BottomNav persona={state.persona} badgeFor={badgeFor} />
       {demo && demoOpen ? (
         <Modal title="Demo" onClose={() => setDemoOpen(false)}>
           <h2>Demo controls</h2>
@@ -365,19 +352,6 @@ function ShellFrame() {
 
 function sideClass(isActive: boolean, to: string, path: string, persona: Persona) {
   return `side-link${navOn(isActive, to, path, persona) ? ' active' : ''}`;
-}
-
-function navOn(isActive: boolean, to: string, path: string, persona: Persona) {
-  if (to === '/') return path === '/' || path.startsWith('/schedule') || path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
-  if (to === '/schedule') return path.startsWith('/schedule') || path.startsWith('/calendar') || (persona === 'customer' && path.startsWith('/visits'));
-  if (to === '/sp' && persona === 'provider') return path === '/sp' || path.startsWith('/visits');
-  if (to === '/sp/schedule' && persona === 'provider') return path.startsWith('/sp/schedule');
-  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/book') || path.startsWith('/invite-hub');
-  if (to === '/house' || to === '/knowledge') return path.startsWith('/house') || path.startsWith('/knowledge') || path.startsWith('/packet') || path.startsWith('/visibility');
-  if (to === '/sp/homes') return path.startsWith('/sp/homes') || path.startsWith('/sp/clients');
-  if (to === '/messages') return path.startsWith('/messages');
-  if (to === '/wallet' || to === '/sp/payments') return path.startsWith('/wallet') || path.startsWith('/sp/payments') || path.startsWith('/invoice');
-  return isActive;
 }
 
 function Logo() {

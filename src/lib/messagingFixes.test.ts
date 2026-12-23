@@ -28,12 +28,18 @@ describe('in-app messaging fixes', () => {
   it('lets a thread send a photo and keeps the bottom tabs on message screens', () => {
     const thread = readFileSync(new URL('../components/blocks.tsx', import.meta.url), 'utf8');
     const shell = readFileSync(new URL('../components/Shell.tsx', import.meta.url), 'utf8');
+    const nav = readFileSync(new URL('../components/BottomNav.tsx', import.meta.url), 'utf8');
+    const signedOut = readFileSync(new URL('../components/SignedOutFrame.tsx', import.meta.url), 'utf8');
+    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     const voice = readFileSync(new URL('../pages/day1.tsx', import.meta.url), 'utf8');
     expect(thread).toContain('data-testid="chat-photo"');
     expect(thread).toContain("kind: 'photo'");
-    expect(shell).toContain('<nav className="bottom-nav" aria-label="Primary">');
+    expect(nav).toContain('<nav className="bottom-nav" aria-label="Primary">');
+    expect(shell).toContain('<BottomNav persona={state.persona} badgeFor={badgeFor} />');
     expect(shell).not.toContain('phoneTabs ?');
     expect(shell).not.toContain('function showPhoneTabs');
+    expect(signedOut).toContain('<BottomNav signedOut />');
+    expect(app).toContain('<SignedOutFrame>');
     expect(voice).toContain('deliverUnsent({ provider, messages: [sent] })');
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
@@ -33,6 +33,13 @@ import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, r
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
+
+function wantsSignInScreen(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const hashQuery = window.location.hash.split('?')[1] ?? '';
+  return params.get('signin') === '1' || new URLSearchParams(hashQuery).get('signin') === '1';
+}
 
 function postalFromFreeform(value: string): PostalAddress | null {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -132,9 +139,9 @@ export function Onboarding() {
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
   const [authNotice] = useState(() => takeAuthNotice() || (takeEmailConfirmedNotice() ? EMAIL_CONFIRMED_COPY : ''));
-  const [splash, setSplash] = useState(() => !authNotice);
+  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen());
   const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
-  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice));
+  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen());
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [trade, setTrade] = useState('Cleaner');
@@ -146,16 +153,26 @@ export function Onboarding() {
   const [joinBusy, setJoinBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [accountReady, setAccountReady] = useState(false);
-  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice));
+  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen());
+  const location = useLocation();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const hashQuery = window.location.hash.split('?')[1] ?? '';
-    if (params.get('demo') === '1' || new URLSearchParams(hashQuery).get('demo') === '1') {
+    const hashParams = new URLSearchParams(hashQuery);
+    if (params.get('demo') === '1' || hashParams.get('demo') === '1') {
       tryDemo();
       navigate('/', { replace: true });
+      return;
     }
-  }, [navigate, tryDemo]);
+    if (params.get('signin') === '1' || hashParams.get('signin') === '1' || new URLSearchParams(location.search).get('signin') === '1') {
+      setSplash(false);
+      setPickedRole(true);
+      setSignInMode(true);
+      setPasswordMode(false);
+      setAccountReady(false);
+    }
+  }, [navigate, tryDemo, location.search, location.pathname]);
 
   useEffect(() => {
     let stop = false;

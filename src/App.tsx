@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate, useParam
 import { AppFeedback } from './components/AppFeedback';
 import { FeedbackThanks } from './components/FeedbackThanks';
 import { Shell } from './components/Shell';
+import { SignedOutFrame } from './components/SignedOutFrame';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
@@ -182,7 +183,7 @@ function AppRoutes() {
       <ToastProvider>
         <FlowProvider>
           <InviteArrival />
-          <main>
+          <SignedOutFrame>
           <Routes>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<ReviewGate />} />
@@ -198,7 +199,7 @@ function AppRoutes() {
             <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
-          </main>
+          </SignedOutFrame>
           <div className="desktop-only"><AppFeedback dock="page" /></div>
           <FeedbackThanks />
         </FlowProvider>
