@@ -1,4 +1,4 @@
-import { AUTH_REDIRECT } from './supabaseClient';
+import { authRedirectBase } from './supabaseClient';
 
 export type SignupRole = 'owner' | 'sp';
 
@@ -38,7 +38,7 @@ export function readSignupRole(): SignupRole | null {
 }
 
 export function signupRedirect(role: SignupRole): string {
-  const url = new URL(AUTH_REDIRECT);
+  const url = new URL(authRedirectBase());
   url.searchParams.set('signup', role);
   return url.toString();
 }
