@@ -1,0 +1,78 @@
+[
+  {
+    "name": "owner-today",
+    "hash": "/",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/",
+    "body": "GOOD EVENING\n\n77 HB R1 Single\n\n77 HB R1 Single, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\n\nQUICK SETUP\n\nThree things to start\nDismiss\n\nEach step is one tap. You can come back later.\n\nAdd Entry & Wi-Fi\nOpen\nInvite First Helper\nDone\nAdd First Room Note\nOpen\nRestock & Fix Queue\n\nNothing waiting.\n\nYour phone\nPhone\nDone\nSave phone\nMy home\n\nKeep door codes, photos, and spoken instructions here, then choose which providers should follow each one.\n\nOpen my home\nEmergency\nPeople\nPat Cleaner R1\nCleaner\nComing up\n\nNothing scheduled.\n\n0 notes\n\nThis home is on your account.\n\nToday\nHomebook\nPeople\nInbox\nWallet"
+  },
+  {
+    "name": "owner-people",
+    "hash": "/people",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/people",
+    "body": "⌂\n77 HB R1 Single\nOwner\n🔔\nA\nProviders (1)\nCo-owners\n+ Invite\nPending helper invites\nPat Cleaner R1\nalex.forshaw+hb207pat@gmail.com · Cleaner · Invite sent\nPC\nPat Cleaner R1\nInvited\nCleaner · $42/hr · 📅 Cal On\nZelle linked\nToday\nHomebook\nPeople\nInbox\nWallet"
+  },
+  {
+    "name": "b5-scan",
+    "hash": "/scan",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/scan",
+    "body": "✕ Close\nScanning Invite QR\n⚡\nCamera access was blocked. Type the invite code instead.\n\nAlign the Homebook QR code inside the frame\n\nInvite code or link\nOpen invite"
+  },
+  {
+    "name": "b16-feedback",
+    "hash": "/feedback",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/feedback",
+    "body": "← Back\nFeedback to Homebook\n\nHelp us improve the app\n\n💡 Idea\n🐛 Bug\n😕 Confusing\n★ Praise\n🎙 Dictate Feedback\n0 chars\nAttach current screen context\nScreen: #/feedback\nSend Feedback to Team →"
+  },
+  {
+    "name": "b10-pass-hub",
+    "hash": "/invite-hub?role=pass",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/invite-hub?role=pass",
+    "body": "← Back\nInvite to 77 HB R1 Single\n\nChoose who is joining your household\n\nProvider\nCo-owner\n1-Time Pass\n\nGUEST PASS\n\nVendor web pass\nNew pass\n\nA time window for a plumber or guest. They see only the notes you pick. No app needed."
+  },
+  {
+    "name": "b8-new-note",
+    "hash": "/knowledge/new",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/knowledge/new",
+    "body": "← Back\nNew Note\n\nHomebook\n\nSave\n📌 Permanent Book\n⏱ 1-Time Visit\n\nSaved permanently for all current & future providers in selected trades.\n\nRooms › Apartment access\nRooms › Pets\nRooms › Laundry › Delicates\nRooms › Kitchen\nRooms › Plants\nRooms › Do-not-touch\nRooms › Supplies location\nRooms › Wi-Fi\nRooms › Emergency contacts\nRooms › Piano\nRooms › General\n🎙 Dictate\n📷 Photo\n🎬 Video\nVisible to Provider Types\nAuto-gated: Everyone\nEdit ›"
+  },
+  {
+    "name": "owner-settings",
+    "hash": "/settings",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/settings",
+    "body": "← Back\nAccount & Settings\n\nalex.forshaw+hb207owner@gmail.com\n\n🎁 Refer & Earn\nShare your Homebook invite\nOpen ›\n🧑🏻 Profile & Household Members\n›\n🔔 Notifications (Digest & Immediate)\n›\n🌐 Language & Auto-Translate\nEnglish ›\n🖨 Print / Export Homebook PDF\n›\n💬 Send Feedback to Homebook\nBug, voice idea, or screen context\nOpen\nBack up\n\nOpen this home on another phone, or transfer it.\n\nAccount recovery\nAccount\nSign out\nAlerts\n\nGet a ping when someone checks in, flags a supply, or sends a receipt.\n\nTurn on alerts"
+  },
+  {
+    "name": "b9-backup",
+    "hash": "/backup",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/backup",
+    "body": "BACK UP\n\nOpen this home on another phone\n\nThis home is saved to your account. Sign in on another phone to open it.\n\nBacked up\n\nHome name and address\nHome name\nAddress\nSave home\nYour phone\nPhone\nDone\nSave phone\nAccount\nAll homes\nSign out\nSwitch home\n77 HB R1 Single · 77 HB R1 Single, Apt 1, Brooklyn, NY 11201 · Owner\n77 HB Test Lane · 77 HB Test Lane, Apt 9, Brooklyn, NY 11201 · Owner\nWhat is saved\n\nThis home is on your account.\n\nNotes, photos, and visits stay with this home.\n\nSounds and haptics\n\nA quiet tick for navigation, a different tone when something is saved or refused. Reduced motion turns both off.\n\nMute sounds and haptics\nTransfer this home\n\nA co-owner can start this transfer. They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here.\n\nNew owner email\nReview transfer\nDelete my home\n\nA co-owner can delete this home. This removes the server copy and this phone’s copy. The demo is left alone.\n\nDelete my home"
+  },
+  {
+    "name": "owner-wallet",
+    "hash": "/wallet",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/wallet",
+    "body": "⌂\n77 HB R1 Single\nOwner\n🔔\nA\nTRACKED SPEND\n0% Fee\n$0.00\nMy Methods: Venmo — · Zelle —\n\nINVOICES TO PAY (0)\n\nSaved Payment Handles\nVenmo & Zelle preferences\nEdit ›\nToday\nHomebook\nPeople\nInbox\nWallet"
+  },
+  {
+    "name": "owner-inbox",
+    "hash": "/inbox",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/inbox",
+    "body": "That page isn’t in this home\n\nYour home is still here.\n\nBack home"
+  },
+  {
+    "name": "owner-pat-profile",
+    "hash": "/providers/sp-patcleanerr1-my0i241p",
+    "url": "http://127.0.0.1:4173/homebook-prototype/#/providers/sp-patcleanerr1-my0i241p",
+    "body": "← Back\nPat Cleaner R1\n\nCleaner · Active\n\nEdit\nPC\n$42 / hr\nVenmo — · Cal Synced\n💬 Chat\n📅 Schedule\n📞 Call\nHomebook Access (0 notes)\nPreview ›\nSees: No notes yet."
+  },
+  {
+    "check": "b4-empty-fields",
+    "name": "",
+    "contact": ""
+  },
+  {
+    "check": "b4-after-sample",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "body": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nUse an email address.\n\nSend link"
+  }
+]

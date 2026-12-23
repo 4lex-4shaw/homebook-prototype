@@ -1,0 +1,55 @@
+[
+  {
+    "name": "auth-splash",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "title": []
+  },
+  {
+    "name": "auth-signin-link",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "title": [
+      "Create your account"
+    ]
+  },
+  {
+    "check": "signin-heading-before-password",
+    "heading": "Create your account"
+  },
+  {
+    "name": "auth-signin-password",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "title": [
+      "Create your account"
+    ]
+  },
+  {
+    "check": "password-signin-heading",
+    "headings": [
+      "Create your account"
+    ],
+    "hasCreateYourAccount": true,
+    "hasForgot": true,
+    "bodySnippet": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nEmail\nPassword\nShow\nSign in\nUse a code instead\nForgot password\n\nExplore Interactive Demo (Alex's Chelsea Apt)"
+  },
+  {
+    "name": "auth-role",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "title": [
+      "How will you use Homebook?"
+    ]
+  },
+  {
+    "name": "auth-signup-owner",
+    "url": "http://127.0.0.1:4173/homebook-prototype/",
+    "title": [
+      "Create your account"
+    ]
+  },
+  {
+    "check": "signup-owner-fields",
+    "heading": [
+      "Create your account"
+    ],
+    "emptyish": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nSend link"
+  }
+]
