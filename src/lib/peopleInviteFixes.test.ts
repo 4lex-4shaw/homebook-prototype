@@ -27,7 +27,7 @@ describe('people, invite, note, and pet retest fixes', () => {
   });
 
   it('ships a migration that accepts leftover helper invites and lists each contact once', () => {
-    const sql = readFileSync(new URL('../../supabase/migrations/20261223180000_helper_invite_accept_reuse.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(new URL('../../supabase/migrations/20261223181000_helper_invite_accept_reuse.sql', import.meta.url), 'utf8');
     expect(sql).toContain('already joined');
     expect(sql).toContain('list_helper_invites');
     expect(sql).toContain('accept_magic_invite');

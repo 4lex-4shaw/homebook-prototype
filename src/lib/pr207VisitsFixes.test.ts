@@ -97,8 +97,10 @@ describe('PR 207 visit, rate, restock, and proof fixes', () => {
   });
 
   it('ships the provider rate and accepted-visit migration', () => {
-    const sql = readFileSync(new URL('../../supabase/migrations/20261223180000_provider_rate_accepted_visit.sql', import.meta.url), 'utf8');
-    expect(sql).toContain("when r.kind = 'provider' then r.payload - 'notes' - 'bio'");
+    const sql = readFileSync(new URL('../../supabase/migrations/20261223182000_provider_rate_accepted_visit.sql', import.meta.url), 'utf8');
+    expect(sql).toContain("when r.kind = 'provider' then r.payload - 'notes'");
+    expect(sql).not.toContain("r.payload - 'notes' - 'rate' - 'venmo' - 'zelle' - 'bio'");
+    expect(sql).not.toContain("r.payload - 'notes' - 'bio'");
     expect(sql).toContain('insert into household.records');
     expect(sql).toContain('Apply after 20261223160000_e2e_sync_confirm_invoice_proposal.sql');
     const camera = readFileSync(new URL('./native/camera.ts', import.meta.url), 'utf8');

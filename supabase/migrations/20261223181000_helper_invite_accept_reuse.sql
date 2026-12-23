@@ -1,6 +1,7 @@
 -- Keep one open helper invite per contact, mark every matching invite accepted,
 -- and hide invites for helpers who already joined.
 -- Apply after 20261223160000_e2e_sync_confirm_invoice_proposal.sql.
+-- Apply after 20261223180000_confirm_live_revoke_proposal_limits.sql.
 -- Do not run this from the coding agent against the live project.
 
 create or replace function public.create_magic_invite(

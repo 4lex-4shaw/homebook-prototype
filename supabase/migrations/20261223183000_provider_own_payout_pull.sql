@@ -1,8 +1,11 @@
 -- Providers must see their own Venmo, Zelle, rate, and bio after reload.
 -- provider_pull already returns only the caller's provider row, but it still
 -- strips payout fields as if other helpers were visible.
+-- This definition matches 20261223182000_provider_rate_accepted_visit.sql so
+-- neither the visit-rate fix nor the payout/bio reload fix is lost.
 -- Apply after merge. Do not run this from the coding agent against production.
 -- Apply after 20261223160000_e2e_sync_confirm_invoice_proposal.sql.
+-- Apply after 20261223182000_provider_rate_accepted_visit.sql.
 
 create or replace function public.provider_pull(p_home_id uuid)
 returns jsonb
@@ -86,4 +89,4 @@ revoke all on function public.provider_pull(uuid) from public, anon;
 grant execute on function public.provider_pull(uuid) to authenticated;
 
 comment on function public.provider_pull(uuid) is
-  'Helpers read their own provider row, including payout handles, plus their visits and visible notes. Owner-private notes stay hidden. Door and Wi-Fi bodies stay blank until the visit window.';
+  'Helpers read their own provider row, including rate, payout handles, and bio, plus their visits and visible notes. Owner-private notes stay hidden. Door and Wi-Fi bodies stay blank until the visit window.';

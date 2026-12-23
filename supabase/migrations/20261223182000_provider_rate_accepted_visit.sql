@@ -1,7 +1,10 @@
--- Providers need their own rate and payout handles, and Accept must be able to
+-- Providers need their own rate, payout handles, and bio, and Accept must be able to
 -- create the visit row. Other helpers still do not see this provider's pay.
 -- Apply after merge. Do not run this from the coding agent against production.
 -- Apply after 20261223160000_e2e_sync_confirm_invoice_proposal.sql.
+-- Apply after 20261223181000_helper_invite_accept_reuse.sql.
+-- provider_pull matches 20261223183000_provider_own_payout_pull.sql so rate,
+-- Venmo, Zelle, and bio all survive a later payout migration.
 
 create or replace function public.provider_pull(p_home_id uuid)
 returns jsonb
@@ -43,7 +46,7 @@ begin
     'kind', r.kind,
     'id', r.record_id,
     'payload', case
-      when r.kind = 'provider' then r.payload - 'notes' - 'bio'
+      when r.kind = 'provider' then r.payload - 'notes'
       when r.kind = 'visit' then (r.payload - 'confirmProfile')
       when r.kind = 'appointment' then (r.payload - 'confirmProfile')
       when r.kind = 'note'
@@ -85,7 +88,7 @@ revoke all on function public.provider_pull(uuid) from public, anon;
 grant execute on function public.provider_pull(uuid) to authenticated;
 
 comment on function public.provider_pull(uuid) is
-  'Helpers read their own visits, notes, rate, and payout handles. Door and Wi-Fi bodies stay blank until the visit window.';
+  'Helpers read their own provider row, including rate, payout handles, and bio, plus their visits and visible notes. Owner-private notes stay hidden. Door and Wi-Fi bodies stay blank until the visit window.';
 
 create or replace function household.provider_can_write_visit(p_home_id uuid, p_visit_id text)
 returns boolean
