@@ -718,15 +718,22 @@ export function ClockOutInvoicePage() {
         <Link className="btn btn-block" to="/invoice-draft">Add to draft invoice →</Link>
       </div>
       <div className="v3-flow-cta">
-        <Link className="btn btn-ghost btn-block" to={`/invoice/${invoice.id}`}>Send this invoice ({cash(invoiceTotal(invoice))})</Link>
+        <Link className="btn btn-ghost btn-block" to="/invoice-push">Send this invoice ({cash(invoiceTotal(invoice))})</Link>
       </div>
     </div>
   );
 }
 
+function openInvoice(state: ReturnType<typeof useStore>['state']) {
+  const invoices = state.invoices ?? [];
+  return invoices.find((row) => row.status === 'draft' && (!state.activeSpId || row.spId === state.activeSpId))
+    ?? invoices.find((row) => row.status === 'draft')
+    ?? invoices[0];
+}
+
 export function DraftInvoicePage() {
   const { state } = useStore();
-  const invoice = (state.invoices ?? [])[0];
+  const invoice = openInvoice(state);
   if (!invoice) return <PageHeader title="No draft invoice" />;
   const sessions = invoice.lines.filter((line) => line.kind === 'session');
   const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
@@ -885,7 +892,7 @@ export function PayoutGatePage() {
 export function PushInvoicePage() {
   const { state, replaceState } = useStore();
   const navigate = useNavigate();
-  const invoice = (state.invoices ?? [])[0];
+  const invoice = openInvoice(state);
   if (!invoice) return <PageHeader title="No invoice" />;
   const total = invoiceTotal(invoice);
   return (
