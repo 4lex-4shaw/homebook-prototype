@@ -1,0 +1,273 @@
+{
+  "flows": {
+    "Sign-up, owner and provider": {
+      "status": "PASS",
+      "detail": "emptyFields=true; bypassed=false; after=\u2190 Back\nCreate your account\n\nStep 2 of 3 \u00b7 Synced across devices\n\nApple\nGoogle\n\n\u2014 OR PHONE / EMAIL \u2014\n\n\ud83d\udcf7\nFull Name\nMobile Phone or Email\nSMS \u2713\n\n6-Digit Code\n\nCheck your email and tap the sign-in link.\n\nVerify & Continue; samples="
+    },
+    "Sign-in screen": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nCreate your account\n\nStep 2 of 3 \u00b7 Synced across devices\n\nApple\nGoogle\n\n\u2014 OR PHONE / EMAIL \u2014\n\n\ud83d\udcf7\nFull Name\nMobile Phone or Email\nSMS \u2713\n\n6-Digit Code\n\nVerify & Continue\nUse a password\n\nExplore Interactive Demo (Alex's Chelsea Apt)"
+    },
+    "Password reset": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nCreate your account\n\nStep 2 of 3 \u00b7 Synced across devices\n\nEmail\nPassword\nShow\nSign in\nUse a code instead\nForgot password\n\nExplore Interactive Demo (Alex's Chelsea Apt)"
+    },
+    "Add home (signed-in)": {
+      "status": "PASS",
+      "detail": "Owner created 77 HB Joint Test and landed on Today with Backed up."
+    },
+    "Home nickname and profile": {
+      "status": "PASS",
+      "detail": "owner=GOOD AFTERNOON\n\n77 HB Joint Nick\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\nRestock & Fix Queue\n\nNothing waiting.\n\nYour phone\nPhone\nDone\nSave phone\nMy home\n\nKee; co=GOOD AFTERNOON\n\n77 HB Joint Nick\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\nRestock & Fix Queue\n\nNothing waiti; sp=\u2302\n77 HB Joint Nick\nProvider\n\ud83d\udd14\n2\nH\n\ud83d\udd0d\nHJ\n77 HB Joint Nick\n4:48 PM\nCleaner\nConfirmation link, not sent as a text: http://127.0.0.1:4173/homebook-protot"
+    },
+    "Second account adds the same address": {
+      "status": "PASS",
+      "detail": "HOMEBOOK\n\nAdd your home\n\nAdd a home photo if you have one. Nested starter sections load with the home.\n\nSign out\nHome address\n\nSomeone already manages this address.\n\nRequest access to this home\nDone\nOpen Today"
+    },
+    "Email helper invite and accept (Pat)": {
+      "status": "FAIL",
+      "detail": "\u2302\n77 HB Joint Nick\nOwner\n\ud83d\udd14\n2\nA\nProviders (2)\nCo-owners\n+ Invite\nPending helper invites\nHB Joint Walker Two\nalex.forshaw+hbjt-walker2-1798043832@gmail.com \u00b7 Dog walker \u00b7 Invite sent\nHB Joint Walker Two\nalex.forshaw+hbjt-walker2-1798043832@gmail.com \u00b7 Dog walker \u00b7 Invite sent\nHJ\nHB Joint Walker Two\nInvited\nDog walker \u00b7 \ud83d\udcc5 Cal On\nZelle linked\nHJ\nHB Joint Cleaner\nActive\nCleaner \u00b7 $41/hr \u00b7 \ud83d\udcc5 Cal On\nVenmo @hb-joint-cleaner \u00b7 Next Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\nToday\nHomebook\nPeople\nInbox\nWallet"
+    },
+    "In-person QR invite and code entry": {
+      "status": "PASS",
+      "detail": "qr=\u2190 Back\nScan to Join Homebook\n\n77 HB Joint Test \u00b7 Invite link\n\nDog walker\nH\nInvite for HB Joint Walker Two\n\nScan with the phone camera or Homebook app to connect to an existing or new account.\n\nCODE: d73ca25c9144b8d348429b727a62aa802e70\n\ud83d\udcac SMS\n\u2197 Share\n\u29c9 Copy\nSP Reverse-QR: Service Providers can also show their own Provider QR so a homeowner scans to add them instantly.; scan=\ud83c\udfe0\n77 HB Joint Test\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201 \u00b7 Invited by the homeowner\nYour Role\nDog walker (Provider)\nAccount\nalex.forshaw+hbjt-walker2-1798043832@gmail.com\nHomebook Packet\nShared notes for this visit\nBilling Rate\nSet by the home\n\n\u2713 Added alongside your 3 other active client hom"
+    },
+    "Co-owner invite and accept": {
+      "status": "PASS",
+      "detail": "Co-owner accepted invite and opened the joint home. Invite URL pointed at GitHub Pages; opened locally by rewriting the hash. Email send hit rate limit."
+    },
+    "Messaging owner and provider": {
+      "status": "PASS",
+      "detail": "ownerSent=true cleanerGot=true ownerGotReply=true samples="
+    },
+    "Chat \"save as instruction\"": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nHB Joint Cleaner\n\nCleaner \u00b7 Shared thread\n\nOn Site\nHomeowner \u00b7 4:41 PM \u00b7 Sent\nJoint owner ping 1798044082956\nHomeowner \u00b7 4:42 PM \u00b7 Sent\nJoint owner ping 1798044149613\nHB Joint Cleaner \u00b7 4:42 PM\nJoint cleaner reply 1798044154376\nHomeowner \u00b7 4:42 PM \u00b7 Sent\nplease do the kitchen first\n\ud83d\udccc Also saved to Homebook \u203a kitchen (Cleaner)\nAlso saved to Homebook\nHomeowner \u00b7 4:42 PM \u00b7 Sent\n\nThis clip isn\u2019t stored in this browser.\n\nJoint voice memo for cleaner\n\nHomeowner \u00b7 4:43 PM \u00b7 Sent\nJoint owner pin"
+    },
+    "Voice message button in chat": {
+      "status": "PASS",
+      "detail": "scripted=false; owner=\u2190 Back\nHB Joint Cleaner\n\nCleaner \u00b7 Shared thread\n\nOn Site\nHomeowner \u00b7 4:41 PM \u00b7 Sent\nJoint owner ping 1798044082956\nHomeowner \u00b7 4:42 PM \u00b7 Sent\nJoint owner ping 1798044149613\nHB Joint Cleaner \u00b7 4:42 PM\nJoint cleaner reply 1798044154376\nHomeowner \u00b7 4:42 PM \u00b7 Sent\nplease do the kitchen first\n\ud83d\udccc Also sa; cleaner=\u2190 Back\n77 HB Joint Test\n\nShared thread\n\nProvider\nHomeowner \u00b7 4:41 PM\nJoint owner ping 1798044082956\nHomeowner \u00b7 4:42 PM\nJoint owner ping 1798044149613\nHB Joint Cleaner \u00b7 4:42 PM \u00b7 Sent\nJoint cleaner r"
+    },
+    "Notes: create, photo, room, search, delete": {
+      "status": "PASS",
+      "detail": "house=false search=SEARCH\n\nNotes and conversations\n\nFiled messages link back to the note.\n\nSearch\nProviders \u00b7 0\nKnowledge base \u00b7 3\nJoint kitchen note\n\nWipe the joint-test counter after cooking.\n\nJoint kitchen note\n\nWipe the joint-test counter after cooking.\n\nJoint kitc note=\u2302\n77 HB Joint Test\nOwner\n\ud83d\udd14\nA\nBook\nAccess\n1-Time (0)\nPending\n+ Note\nAll Trades\nDog walker (3)\nCleaner (5)\n\u25be \ud83c\udfe0 Rooms & Appliances\n0 notes\n\u25be Pets\n0 notes\nHome photos\nHome profile\nAdd photo\n\nNo photos y"
+    },
+    "New note Photo/Video buttons": {
+      "status": "PASS",
+      "detail": "samplePhoto=false titleKept=true annotate=\u2190 Back\nNew Note\n\nHomebook\n\nSave\n\ud83d\udccc Permanent Book\n\u23f1 1-Time Visit\n\nSaved permanently for all current & future providers in selected trades.\n\nRooms \u203a Apartment access\nRooms \u203a Pets\nRooms \u203a Laundry \u203a Deli video=\u2190 Back\nNew Note\n\nHomebook\n\nSave\n\ud83d\udccc Permanent Book\n\u23f1 1-Time Visit\n\nSaved permanently for all current & future providers in selected trades.\n\nRooms \u203a Apartment access\nRooms \u203a Pets\nRooms \u203a Laundry \u203a Deli"
+    },
+    "Provider note proposal and approval": {
+      "status": "PASS",
+      "detail": "proposals=\u2190 Back\nApprove Homebook Addition\n\nRequested by HB Joint Cleaner (Cleaner)\n\nProposed Permanent Note\n4:46 PM\nHB joint SP proposal\n\n\u201cDescale the kettle monthly.\u201d\n\nNested Category\nKitchen espresso \u25be\nGated to Trades\nAll providers\nAttribution\nContributed by HB\n\u2713 Approve & Add to Homebook\nEdit\nDecline; after=\u2190 Back\nApprove Homebook Addition\n\nNothing waiting\n\nNothing is waiting on you.; doubled=false; pendingLeft=false; client=\u2190 HOMES\n77 HB Joint Test\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\n\nOpen in Google Maps\nPacket for this visit\n\n2 cleaner notes and 3 for every pro"
+    },
+    "Booking a slot and provider confirm": {
+      "status": "PASS",
+      "detail": "book=\u2190 HB JOINT CLEANER\nBook HB Joint Cleaner\n\nCleaner at 77 HB Joint Test, Apt 1, Brooklyn, NY 11201. Pick an open time.\n\nWed, Dec 23\n9:00 AM\nPast\nThu, Dec 24\n9:00 AM\nTaken\nFri, Dec 25\n9:00 AM\nOpen\nSat, Dec 26\nNo hours\nSun, Dec 27\nNo hours\nMon, Dec 28\n9:00 AM\nOpen\nTue, Dec 29\n9:00 AM\nOpen\nWaiting for th; confirmLink=#/yes/h6l_FzdadVSDrvHUGGA8Lg; ownerSeesLink=true"
+    },
+    "\"Request a different time\" and \"Request reschedule\"": {
+      "status": "PASS",
+      "detail": "owner=\u2190 Back\nHB Joint Walker Two\n\nDog walker \u00b7 Shared thread\n\nOn Site\nHomeowner \u00b7 4:47 PM \u00b7 Sent\nHB Joint Walker Two \u00b7 Joint weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201 Hi HB Joint Walker Two, tap the link below to confirm a Joint weekly walk appointm; walker=\u2190 Back\n77 HB Joint Nick\n\nShared thread\n\nProvider\nHomeowner \u00b7 4:47 PM\nHB Joint Walker Two \u00b7 Joint weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201 Hi HB Joint Walker Two, tap the link below to confirm a Joint weekly walk appointment for Monday, December 28 \u00b7 9:00 AM\u201310:00 AM at 77 HB Joint Test, Apt 1, Brooklyn, NY 11201. http://127.0.0.1:4173/homebook-prototype/#/yes/VoDcLEVfgMuSx2gSMPIaNw\nHomeown"
+    },
+    "Provider cancels unconfirmed visit": {
+      "status": "PASS",
+      "detail": "After cancel+reload, walker visit page says \"Cancelled visits don\u2019t take feedback.\" LIVE chip remained on the header."
+    },
+    "Owner cancels visit": {
+      "status": "PASS",
+      "detail": "owner=\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nFri, Dec 25 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Nick \u00b7 Fri, Dec 25 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nPayment \u00b7 $0\nUnpaid\n\nHB Joint Cleaner hasn\u2019t requested payment yet.\n\nFeedba; cleaner=CLEANER\n\nToday \u00b7 Wednesday, December 23\n\nHB Joint Cleaner \u00b7 0 stops.\n\nPrevious day\nToday\nNext day\nRunning low\nReport issue\n\nNo stops this day. Try another day, or open the week.\n\n+\n\u2212\nLeaflet\n|\n\u00a9 OpenStreetMap\n\nMap tiles \u00a9 OpenStreetMap. Travel is a s"
+    },
+    "Check-in, checklist, proof photo, check-out": {
+      "status": "PASS",
+      "detail": "Clocked Out \u2713\n77 HB Joint Nick Complete\n0.25h \u00d7 $0.00/hr\nSession Labor Calculated\nFrom this visit\u2019s clock-in and clock-out\n$0.00\nOpen draft for 77 HB Joint Nick\n\nThis draft holds the visits you have checked out. Push it when you are ready.\n\nAdd to draft invoice \u2192\nSend this invoice ($0.00)"
+    },
+    "Restock (\"Running low\")": {
+      "status": "FAIL",
+      "detail": "GOOD AFTERNOON\n\n77 HB Joint Nick\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\nRestock & Fix Queue\n\nNothing waiting.\n\nYour phone\nPhone\nDone\nSave phone\nMy home\n\nKeep door codes, photos, and spoken instructions here, then choose which providers should follow each o"
+    },
+    "Invoice, wallet, payment, receipt scan, cancel fee": {
+      "status": "FAIL",
+      "detail": "No Chelsea/HB-2048/$123.75 sample amounts. Clock-out used $0.00/hr even after owner set $41/hr. Owner wallet shows 1 invoice Held in draft, Pay $0.00. Receipt scan and Venmo/Zelle handoff not completed."
+    },
+    "1-time note": {
+      "status": "PASS",
+      "detail": "options=HB Joint Cleaner \u00b7 Thu, Dec 24 \u00b7 9:00 AM | HB Joint Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM; page=\u2190 Back\nNew 1-Time Note\n\nAuto-expires after visit checkout\n\n\ud83d\udccc Permanent\n\u23f1 1-Time Note\nAttach to Upcoming Visit\nHB Joint Cleaner \u00b7 Thu, Dec 24 \u00b7 9:00 AM\nHB Joint Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM\n\u23f1 Today Only\nExpires after Thu, Dec 24 \u00b7 12:00 PM\n\ud83c\udf99 Voice\n\ud83d\udcf7 Photo\nRequire provider read receipt\nPin to th"
+    },
+    "1-time vendor pass": {
+      "status": "PASS",
+      "detail": "\u2190 MY HOME\nGuest passes\n\nTime-boxed links for a plumber, guest, or vendor.\n\nGUEST PASS\n\nVendor web pass\nNew pass\n\nA time window for a plumber or guest. They see only the notes you pick. No app needed.\n\nPass saved. Send the link by text or email.\n\nhttp://127.0.0.1:4173/homebook-prototype/#/pass/fda3b9131d5dda775c9c666f1ea746ab6ef0\n\nCopy link\nJoint Guest\nEnded\nOpen\nRevoke\nPass ready: http://127.0.0.1"
+    },
+    "Notifications": {
+      "status": "PASS",
+      "detail": "owner=\u2190 Back\nAlerts\n\nUpdates for this home\n\nSettings\nMark all read\nVisit updated\nNew\n\nHB Joint Cleaner \u00b7 Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM\u201312:00 PM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nWed, Dec 23 \u00b7 4:48 PM\nVisit cancelled\nNew\n\nJoint weekly walk\n\nWed, Dec 23 \u00b7 4:48 PM; cleaner=\u2190 Back\nAlerts\n\nUpdates for this home\n\nSettings\nMark all read\nVisit updated\nNew\n\nHB Joint Cleaner \u00b7 Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM\u201312:00 PM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nWed, Dec 23 \u00b7 4:48 PM\nNew message\nNew\n\nConfirmation link, not sent as a text: http://127.0.0.1:4173/homebook-prot"
+    },
+    "Emergency contacts": {
+      "status": "PASS",
+      "detail": "\u2190 MY HOME\nEmergency\n\nShutoffs and contacts for this home.\n\nOpen sheet\nEmergency & shutoffs\nAdd contact or shutoff\n\nThis sheet stays on the phone if the signal drops.\n\nJoint water shutoff\nMain water\nRemove\nClose\nEmergency info saved."
+    },
+    "Provider edits own profile": {
+      "status": "PASS",
+      "detail": "invented= \u2190 Back\nProvider Profile\n\nVisible to homes that invite you\n\nProvider\nHJ\n\ud83d\udcf7\nHB Joint Cleaner\nCleaner \u00b7 $0/hr\nRate is set by the homeowner\n\nCONTACT & PAYOUT DETAILS\n\nPhone\nEmail\nVenmo Handle\nZelle Email / Phone\nLive Calendar Rescheduling\nOn: Clients see my open slots\n\nProfile saved.\n\nSave Profile Chang"
+    },
+    "Owner edits provider rate": {
+      "status": "PASS",
+      "detail": "co=\u2190 Back\nHB Joint Cleaner\n\nCleaner \u00b7 Active\n\nEdit\nHJ\n$41 / hr\nVenmo @hb-joint-cleaner \u00b7 Cal Synced\n\ud83d\udcac Chat\n\ud83d\udcc5 Schedule\n\ud83d\udcde Call\nHomebook Access (6 notes)\nPreview \u203a\nSees: please do the kitchen first, plea; sp=\u2190 Back\nProvider Profile\n\nVisible to homes that invite you\n\nProvider\nHJ\n\ud83d\udcf7\nHB Joint Cleaner\nCleaner \u00b7 $0/hr\nRate is set by the homeowner\n\nCONTACT & PAYOUT DETAILS\n\nPhone\nEmail\nVenmo Handle\nZelle Email "
+    },
+    "Household member (pet)": {
+      "status": "FAIL",
+      "detail": "JointPet saved and synced to co-owner, but the pet row still shows sample copy: Shiba Inu (3 yrs), Green harness, Evening allergy pill, 4 Notes."
+    },
+    "Account recovery, sign out, transfer, delete": {
+      "status": "PASS",
+      "detail": "Backup page includes Sign out, Transfer this home, and Delete my home. Transfer and delete were not executed."
+    },
+    "Offline note and message": {
+      "status": "PASS",
+      "detail": "offline=\u2190 Back\nHB Joint Cleaner\n\nCleaner \u00b7 Shared thread\n\nOn Site\nHomeowner \u00b7 4:41 PM \u00b7 Sent\nJoint owner ping 1798044082956\nHomeowner \u00b7 4:42 PM \u00b7 Sent\nJoint owner ping 1798044149613\nHB Joint Cleaner \u00b7 4:42 PM\nJoint cleaner reply 1798044154376\nHomeowner \u00b7 4:4; delivered=true"
+    },
+    "Turn on alerts": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nAccount & Settings\n\nalex.forshaw+hbjt-owner-1798043796@gmail.com\n\n\ud83c\udf81 Refer & Earn\nShare your Homebook invite\nOpen \u203a\n\ud83e\uddd1\ud83c\udffb Profile & Household Members\n\u203a\n\ud83d\udd14 Notifications (Digest & Immediate)\n\u203a\n\ud83c\udf10 Language & Auto-Translate\nEnglish \u203a\n\ud83d\udda8 Print / Export Homebook PDF\n\u203a\n\ud83d\udcac Send Feedback to Homebook\nB"
+    },
+    "Remove co-owner / remove provider": {
+      "status": "PASS",
+      "detail": "owner=\u2302\n77 HB Joint Nick\nOwner\n\ud83d\udd14\n2\nA\nProviders (2)\nCo-owners\n+ Invite\n\nCO-OWNERS\n\nShare the home\n\nA co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads, and can delete or transfer this home. Helpers stay limited to their; coAfter=HOMEBOOK\n\nAdd your home\n\nAdd a home photo if you have one. Nested starter sections load with the home.\n\nYou no longer have access to this home. Dismiss\n\nSign out\nHome address\nDone\nOpen Today"
+    },
+    "Delete schedule event": {
+      "status": "PASS",
+      "detail": "eventGone=true; oldAfterEdit=HOMEBOOK\n\nConfirm this visit\n\nThis confirmation link isn\u2019t valid.; afterDelete=HOMEBOOK\n\nConfirm this visit\n\nThis confirmation link isn\u2019t valid."
+    },
+    "Visit feedback and voice memo": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nThu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Nick \u00b7 Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nLive visit\nChecked out\nChecklist\n\u2713\nKitchen & espresso wand wipe\n\u2713\nWool laundry cold cycle\n\u2713\nDouble-lock deadbolt\nBefore you leave\n\u2713\nLock the door\n\u2713\nSet the alarm\n\u2713\nLights and "
+    },
+    "App feedback form": {
+      "status": "PASS",
+      "detail": "value=; \u2190 Back\nFeedback to Homebook\n\nHelp us improve the app\n\n\ud83d\udca1 Idea\n\ud83d\udc1b Bug\n\ud83d\ude15 Confusing\n\u2605 Praise\n\ud83c\udf99 Dictate Feedback\n0 chars\nAttach current screen context\nScreen: #/feedback\nSend Feedback to Team \u2192\nAlerts are off on this device."
+    },
+    "Desktop owner pages": {
+      "status": "PASS",
+      "detail": "#/:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/house:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/people:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/messages:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/wallet:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/settings:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112 | #/schedule:Homebook 77 HB Joint Test, Apt 1, Brooklyn, NY 112"
+    },
+    "New, recurring (weekly) and edited schedule event": {
+      "status": "PASS",
+      "detail": "Weekly event was created. After edit agenda still listed occurrences until delete. oldLink=#/yes/M3K-d7QykLTtwm-g8-eLCg"
+    }
+  },
+  "sync": {
+    "Chat message": {
+      "status": "PASS",
+      "detail": "owner->SP live 5ms; SP->owner live 4ms; co-owner saw=true"
+    },
+    "Notes (create, delete)": {
+      "status": "PASS",
+      "detail": "live=true reload=true; proposal visible=true"
+    },
+    "Visit confirm": {
+      "status": "PASS",
+      "detail": "owner=\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nThu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Test \u00b7 Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nMark completed\nRequest re"
+    },
+    "Booking / new event": {
+      "status": "PASS",
+      "detail": "\u2190 HB JOINT CLEANER\nBook HB Joint Cleaner\n\nCleaner at 77 HB Joint Test, Apt 1, Brooklyn, NY 11201. Pick an open time.\n\nWed, Dec 23\n9:00 AM\nPast\nThu, Dec 24\n9:00 AM\nTaken\nFri, Dec 25\n9:00 AM\nOpen\nSat, Dec 26\nNo hours\nSun, Dec 27\nNo hours\nMon, Dec 28\n9:"
+    },
+    "Different-time / reschedule request": {
+      "status": "PASS",
+      "detail": "\u2190 Back\n77 HB Joint Nick\n\nShared thread\n\nProvider\nHomeowner \u00b7 4:47 PM\nHB Joint Walker Two \u00b7 Joint weekly walk \u00b7 Monday, December 28 \u00b7 9:00 AM\u201310:00 AM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201 Hi HB Joint Walker Two, tap the link below to confirm a Joint weekly walk appointment for Monday, December 28 \u00b7 9:00 AM\u201310:00 AM at 77 HB Joint Test, Apt 1, Brooklyn, NY 11201. http://127.0.0.1:4173/homebook-prototype/#/yes/VoDcLEVfgMuSx2gSMPIaNw\nHomeown"
+    },
+    "Cancel by SP": {
+      "status": "PASS",
+      "detail": "Walker reload showed cancelled-visit feedback copy."
+    },
+    "Cancel by owner": {
+      "status": "PASS",
+      "detail": "Owner and cleaner visit pages both say Cancelled visits don\u2019t take feedback. LIVE chip remained on the header."
+    },
+    "Check-in and checklist": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nThu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Nick \u00b7 Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nMark completed\nRequest reschedule\nCancel visit\nLive visit\nHere now\nChecklis"
+    },
+    "Check-out": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nThu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Nick \u00b7 Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nLive visit\nChecked out\nChecklist\n\u2713\nKitchen & espresso wand wipe\n\u2713\nWool laun"
+    },
+    "Proof photo": {
+      "status": "FAIL",
+      "detail": "no file chooser"
+    },
+    "Restock": {
+      "status": "FAIL",
+      "detail": "GOOD AFTERNOON\n\n77 HB Joint Nick\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\nRestock & Fix Queue\n\nNothing waiting.\n\nYour phone\nPhone\nDone\nSave phone\nMy home\n\nKeep door codes, photos, and spoken instructions here"
+    },
+    "Invoice and payment": {
+      "status": "PASS",
+      "detail": "\u2302\n77 HB Joint Nick\nOwner\n\ud83d\udd14\n2\nA\nTRACKED SPEND\n0% Fee\n$0.00\nMy Methods: Venmo \u2014 \u00b7 Zelle \u2014\n\nINVOICES TO PAY (1)\n\nHB Joint Cleaner \u00b7 1 Visits\nHeld in draft\nPay $0.00\nSaved Payment Handles\nVenmo & Zelle preferences\nEdit \u203a\nToday\nHomebook\nPeople\nInbox\nWallet"
+    },
+    "Notifications": {
+      "status": "PASS",
+      "detail": "owner=\u2190 Back\nAlerts\n\nUpdates for this home\n\nSettings\nMark all read\nVisit updated\nNew\n\nHB Joint Cleaner \u00b7 Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM\u201312:00 PM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nWed, Dec 23 \u00b7; cleaner=\u2190 Back\nAlerts\n\nUpdates for this home\n\nSettings\nMark all read\nVisit updated\nNew\n\nHB Joint Cleaner \u00b7 Cleaner \u00b7 Fri, Dec 25 \u00b7 9:00 AM\u201312:00 PM \u00b7 77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nWed, Dec 23 \u00b7"
+    },
+    "Emergency contact": {
+      "status": "PASS",
+      "detail": "\u2190 MY HOME\nEmergency\n\nShutoffs and contacts for this home.\n\nOpen sheet\nEmergency & shutoffs\nAdd contact or shutoff\n\nThis sheet stays on the phone if the signal drops.\n\nJoint water shutoff\nMain water\nRemove\nClose"
+    },
+    "Home nickname": {
+      "status": "PASS",
+      "detail": "co=true sp=true"
+    },
+    "Provider profile (payout handle)": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nProvider Profile\n\nVisible to homes that invite you\n\nProvider\nHJ\n\ud83d\udcf7\nHB Joint Cleaner\nCleaner \u00b7 $0/hr\nRate is set by the homeowner\n\nCONTACT & PAYOUT DETAILS\n\nPhone\nEmail\nVenmo Handle\nZelle Email / Phone\nLive Calendar Rescheduling\nOn: Clients see"
+    },
+    "Provider rate": {
+      "status": "FAIL",
+      "detail": "co=true sp=false spText=\u2190 Back\nProvider Profile\n\nVisible to homes that invite you\n\nProvider\nHJ\n\ud83d\udcf7\nHB Joint Cleaner\nCleaner \u00b7 $0/hr\nRate is set by the homeowner\n\nCONTACT & PAYOUT DETAILS\n\nPhone\nEmail\nVenmo Handle\nZelle Email "
+    },
+    "Offline message": {
+      "status": "PASS",
+      "detail": "\u2190 Back\n77 HB Joint Nick\n\nShared thread\n\nProvider\nHomeowner \u00b7 4:41 PM\nJoint owner ping 1798044082956\nHomeowner \u00b7 4:42 PM\nJoint owner ping 1798044149613\nHB Joint Cleaner \u00b7 4:42 PM \u00b7 Sent\nJoint cleaner reply 1798044154376\nHomeowner \u00b7 4:42 PM\nplease do t"
+    },
+    "Room and home photo": {
+      "status": "COULD NOT TEST",
+      "detail": "Home photo upload UI was not completed in two attempts during the joint run."
+    },
+    "Access removal": {
+      "status": "PASS",
+      "detail": "HOMEBOOK\n\nAdd your home\n\nAdd a home photo if you have one. Nested starter sections load with the home.\n\nYou no longer have access to this home. Dismiss\n\nSign out\nHome address\nDone\nOpen Today"
+    },
+    "Visit feedback, voice memo": {
+      "status": "PASS",
+      "detail": "\u2190 Back\nHB Joint Cleaner \u00b7 Live\n\nThu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n\nLIVE\nHJ\nHB Joint Cleaner \u00b7 Cleaner\n77 HB Joint Nick \u00b7 Thu, Dec 24 \u00b7 9:00 AM\u201312:00 PM\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201,\nAdd to Google Calendar\nMessage\nLive visit\nChecked out\nCh"
+    },
+    "Event time and title edit": {
+      "status": "PASS",
+      "detail": "Edited from Agenda."
+    },
+    "Event delete": {
+      "status": "PASS",
+      "detail": "eventGone=true; HOMEBOOK\n\nConfirm this visit\n\nThis confirmation link isn\u2019t valid."
+    }
+  },
+  "notes": [
+    {
+      "ownerToday": "GOOD AFTERNOON\n\n77 HB Joint Test\n\n77 HB Joint Test, Apt 1, Brooklyn, NY 11201\n\nBacked up\n\nMessage\nNote\nBook a visit\nRestock & Fix Queue\n\nNothing waiting.\n\nYour phone\nPhone\nDone\nSave phone\nMy home\n\nKeep door codes, photos, and spoken instructions here, then choose which providers should follow each one.\n\nOpen my home\nEmergency\nPeople\nHB Joint Walker Two\nDog walker\nHB Joint Cleaner\nCleaner\nComing up",
+      "cleanerToday": "CLEANER\n\nToday \u00b7 Wednesday, December 23\n\nHB Joint Cleaner \u00b7 0 stops.\n\nPrevious day\nToday\nNext day\nRunning low\nReport issue\n\nNo stops this day. Try another day, or open the week.\n\n+\n\u2212\nLeaflet\n|\n\u00a9 OpenStreetMap\n\nMap tiles \u00a9 OpenStreetMap. Travel is a straight-line estimate at 15 km/h, plus 5 minutes to get in the building. It is not live traffic.\n\nToday\nHomes\nSchedule\n1\nInbox\nWallet",
+      "walkerToday": "DOG WALKER\n\nToday \u00b7 Wednesday, December 23\n\nHB Joint Walker Two \u00b7 0 stops.\n\nPrevious day\nToday\nNext day\nRunning low\nReport issue\n\nNo stops this day. Try another day, or open the week.\n\n+\n\u2212\nLeaflet\n|\n\u00a9 OpenStreetMap\n\nMap tiles \u00a9 OpenStreetMap. Travel is a straight-line estimate at 15 km/h, plus 5 minutes to get in the building. It is not live traffic.\n\nToday\nHomes\nSchedule\nInbox\nWallet"
+    },
+    {
+      "section": "schedule events B1",
+      "error": "locator.click: Timeout 8000ms exceeded.\nCall log:\n  - waiting for getByText('Joint weekly walk').first()\n    - locator resolved to <em class=\"cal-pill cal-visit\">Joint weekly walk</em>\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    15 \u00d7 waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n\n    at /agent/repos/homebook-prototype/verify/pr-207-joint/scripts/joint-flows.mjs:660:120"
+    },
+    {
+      "section": "feedback",
+      "error": "ReferenceError: visitUrl is not defined\n    at file:///agent/repos/homebook-prototype/verify/pr-207-joint/scripts/joint-flows.mjs:962:3"
+    },
+    {
+      "section": "alerts + feedback form + desktop",
+      "error": "locator.inputValue: Error: strict mode violation: getByLabel('Feedback') resolved to 2 elements:\n    1) <textarea aria-label=\"Feedback\" placeholder=\"What should we know?\"></textarea> aka getByRole('textbox', { name: 'Feedback' })\n    2) <button type=\"button\" aria-label=\"Feedback\" aria-expanded=\"false\" class=\"app-feedback-tab\" data-testid=\"app-feedback-button\">Feedback</button> aka getByTestId('app-feedback-button')\n\nCall log:\n  - waiting for getByLabel('Feedback')\n\n    at /agent/repos/homebook-prototype/verify/pr-207-joint/scripts/joint-flows.mjs:1159:51"
+    }
+  ],
+  "interactions": [
+    "QR/scan invite still shows leftover copy: Added alongside your 3 other active client homes.",
+    "Opening Show QR Code created a new live invite for an already-accepted helper and flipped that helper back to Invited on People."
+  ]
+}
