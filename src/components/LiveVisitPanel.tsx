@@ -7,7 +7,7 @@ import { fileToJpegBlob } from '../lib/images';
 import { photoSaveFeedback, publishLocalSrc } from '../lib/photoUpload';
 import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
-import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
+import { ensureVisitLists, leaveReady, liveVisitLabel, visitPanelHeading } from '../lib/visitLive';
 import { providerHourlyRate } from '../lib/acceptedVisits';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
@@ -144,7 +144,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
   return (
     <section className="card stack" data-testid="live-visit">
       <div className="split">
-        <h2 style={{ margin: 0 }}>Live visit</h2>
+        <h2 style={{ margin: 0 }}>{visitPanelHeading(ready)}</h2>
         <span className="chip" data-testid="live-visit-status">{liveVisitLabel(ready)}</span>
       </div>
       {mine && !ready.checkedInAt ? (

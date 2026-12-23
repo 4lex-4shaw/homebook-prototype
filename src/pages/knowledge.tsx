@@ -7,6 +7,7 @@ import { contributedByLine } from '../components/KbSuggestions';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Modal, PageHeader, useToast } from '../components/ui';
 import { providerById } from '../data/load';
+import { upcomingVisitChoices, upcomingVisitLabel } from '../lib/upcomingVisits';
 import { classify } from '../lib/classify';
 import { effective } from '../lib/packet';
 import { speechRecognitionCtor, type BrowserSpeechRecognition } from '../lib/speech';
@@ -249,8 +250,12 @@ export function KnowledgeItem() {
   const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [requireReceipt, setRequireReceipt] = useState(true);
-  const upcomingVisits = state.visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting');
+  const upcomingVisits = upcomingVisitChoices(state.visits);
   const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
+  useEffect(() => {
+    if (upcomingVisits.some((visit) => visit.id === visitId)) return;
+    setVisitId(upcomingVisits[0]?.id ?? '');
+  }, [upcomingVisits, visitId]);
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
@@ -519,8 +524,8 @@ export function KnowledgeItem() {
           <label className="field">
             <span className="field-label">Attach to Upcoming Visit</span>
             <select value={visitId} onChange={(event) => setVisitId(event.target.value)} aria-label="Attach to Upcoming Visit">
-              {upcomingVisits.length === 0 ? <option value="">No upcoming visit</option> : upcomingVisits.slice(0, 6).map((visit) => (
-                <option key={visit.id} value={visit.id}>{`${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
+              {upcomingVisits.length === 0 ? <option value="">No upcoming visit</option> : upcomingVisits.map((visit) => (
+                <option key={visit.id} value={visit.id}>{upcomingVisitLabel(visit, state.providers)}</option>
               ))}
             </select>
           </label>

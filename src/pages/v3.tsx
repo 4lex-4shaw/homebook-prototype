@@ -628,6 +628,8 @@ function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId
   const visit = (visitId ? state.visits.find((row) => row.id === visitId) : undefined)
     ?? [...state.visits].reverse().find((row) => row.spId === state.activeSpId && row.checkedOutAt);
   const existing = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft');
+  const settled = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status !== 'draft' && row.lines.some((line) => line.visitId === visit?.id));
+  if (settled && !existing) return { invoice: settled, visit: visit ?? null, provider: provider ?? null };
   if (!provider || !visit) return { invoice: existing ?? null, visit: visit ?? null, provider: provider ?? null };
   const hours = visitHours(visit);
   const amount = Math.round((providerHourlyRate(provider, state.visits) || visit.amount || 0) * hours * 100) / 100;
@@ -667,8 +669,23 @@ function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId
   };
 }
 
+async function sendInvoiceToOwner(invoice: NonNullable<ReturnType<typeof ensureDraftInvoice>['invoice']>, state: ReturnType<typeof useStore>['state'], replaceState: ReturnType<typeof useStore>['replaceState']) {
+  const sent = { ...invoice, status: 'sent' as const, updatedAt: new Date().toISOString() };
+  const invoices = state.invoices ?? [];
+  replaceState({
+    ...state,
+    invoices: invoices.some((row) => row.id === invoice.id)
+      ? invoices.map((row) => row.id === invoice.id ? sent : row)
+      : [...invoices, sent],
+  });
+  await saveProviderInvoice(sent as unknown as Record<string, unknown>);
+  return sent;
+}
+
 export function ClockOutInvoicePage() {
   const { state, replaceState } = useStore();
+  const navigate = useNavigate();
+  const toast = useToast();
   const { name } = useHousehold();
   const built = ensureDraftInvoice(state);
   const invoice = built.invoice;
@@ -677,7 +694,9 @@ export function ClockOutInvoicePage() {
   const amount = invoice?.lines.find((line) => line.visitId === visit?.id)?.amount ?? 0;
   useEffect(() => {
     if (!invoice) return;
-    if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.lines.length === invoice.lines.length && invoiceTotal(row) === invoiceTotal(invoice))) return;
+    const current = (state.invoices ?? []).find((row) => row.id === invoice.id);
+    if (current && current.status !== 'draft') return;
+    if (current && current.lines.length === invoice.lines.length && invoiceTotal(current) === invoiceTotal(invoice)) return;
     const next = { ...state, invoices: [...(state.invoices ?? []).filter((row) => row.id !== invoice.id), invoice] };
     replaceState(next);
     void saveProviderInvoice(invoice as unknown as Record<string, unknown>).catch(() => undefined);
@@ -711,7 +730,24 @@ export function ClockOutInvoicePage() {
         <Link className="btn btn-block" to="/invoice-draft">Add to draft invoice →</Link>
       </div>
       <div className="v3-flow-cta">
-        <Link className="btn btn-ghost btn-block" to={`/invoice/${invoice.id}`}>Send this invoice ({cash(invoiceTotal(invoice))})</Link>
+        {invoice.status === 'draft' ? (
+          <button
+            className="btn btn-ghost btn-block"
+            type="button"
+            onClick={() => {
+              void sendInvoiceToOwner(invoice, state, replaceState)
+                .then(() => {
+                  toast('Invoice sent');
+                  navigate('/sp/payments');
+                })
+                .catch((caught: unknown) => toast(caught instanceof Error ? caught.message : 'The invoice could not be sent.'));
+            }}
+          >
+            Send this invoice ({cash(invoiceTotal(invoice))})
+          </button>
+        ) : (
+          <Link className="btn btn-ghost btn-block" to="/sp/payments">Invoice sent</Link>
+        )}
       </div>
     </div>
   );
@@ -878,7 +914,7 @@ export function PayoutGatePage() {
 export function PushInvoicePage() {
   const { state, replaceState } = useStore();
   const navigate = useNavigate();
-  const invoice = (state.invoices ?? [])[0];
+  const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft') ?? (state.invoices ?? []).find((row) => row.spId === state.activeSpId) ?? (state.invoices ?? [])[0];
   if (!invoice) return <PageHeader title="No invoice" />;
   const total = invoiceTotal(invoice);
   return (
@@ -900,10 +936,9 @@ export function PushInvoicePage() {
       <p className="push-note">The homeowner sees this invoice after it syncs.</p>
       <div className="v3-flow-cta">
         <button className="btn btn-block" type="button" onClick={() => {
-          const sent = { ...invoice, status: 'sent' as const, updatedAt: new Date().toISOString() };
-          replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? sent : row) });
-          void saveProviderInvoice(sent as unknown as Record<string, unknown>).catch(() => undefined);
-          navigate(`/invoice/${invoice.id}`);
+          void sendInvoiceToOwner(invoice, state, replaceState)
+            .then(() => navigate('/sp/payments'))
+            .catch(() => undefined);
         }}>
           Push Invoice ({cash(total)}) to Homeowner →
         </button>

@@ -127,7 +127,7 @@ async function syncChatMediaPath(message: Message): Promise<void> {
   });
 }
 
-async function publishChatMedia(message: Message): Promise<Message> {
+export async function publishChatMedia(message: Message): Promise<Message> {
   const media = message.media;
   if (!media) return message;
   const homeId = homeBackupId();
@@ -156,7 +156,7 @@ async function publishChatMedia(message: Message): Promise<Message> {
       mediaPath: mediaPath || (photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : media.mediaPath),
     },
   };
-  await syncChatMediaPath(next).catch(() => undefined);
+  if (!message.id.startsWith('voice-draft')) await syncChatMediaPath(next).catch(() => undefined);
   return next;
 }
 

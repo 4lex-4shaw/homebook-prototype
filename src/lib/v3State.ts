@@ -293,6 +293,11 @@ export function absorbV3Record(state: State, payload: Record<string, unknown>): 
   }
   if (type === 'invoice') {
     const row = payload as unknown as HomeInvoice;
+    const current = (state.invoices ?? []).find((item) => item.id === row.id);
+    const rank = (status: string | undefined) => (status === 'confirmed' ? 3 : status === 'paid' ? 2 : status === 'sent' ? 1 : 0);
+    const currentAt = Date.parse(current?.updatedAt || current?.createdAt || '') || 0;
+    const incomingAt = Date.parse(row.updatedAt || row.createdAt || '') || 0;
+    if (current && (rank(current.status) > rank(row.status) || (rank(current.status) === rank(row.status) && currentAt > incomingAt))) return state;
     const rest = (state.invoices ?? []).filter((item) => item.id !== row.id);
     return { ...state, invoices: [...rest, row] };
   }

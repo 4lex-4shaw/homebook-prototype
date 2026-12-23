@@ -29,6 +29,12 @@ export function liveVisitLabel(visit: Visit): string {
   return visit.status;
 }
 
+export function visitPanelHeading(visit: Visit): string {
+  if (visit.checkedOutAt || visit.status === 'completed') return 'Visit summary';
+  if (visit.checkedInAt) return 'Live visit';
+  return 'Visit';
+}
+
 export function checkInVisit(visit: Visit, at = new Date().toISOString()): Visit {
   if (visit.status === 'cancelled' || visit.status === 'completed') return visit;
   const ready = ensureVisitLists(visit);

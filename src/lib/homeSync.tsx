@@ -289,7 +289,7 @@ export function HomeSync() {
         }
         const pulled = await homePull(latest.key);
         let next = mergeHousehold(before, pulled.records, latest.tombstones);
-        if (homeSignature(next) !== homeSignature(before)) {
+        if (homeSignature(next) !== homeSignature(before) || JSON.stringify(next.invoices ?? []) !== JSON.stringify(before.invoices ?? [])) {
           skip.current = true;
           stateRef.current = next;
           replaceState(next);

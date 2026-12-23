@@ -3,6 +3,7 @@ import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
 import { homeCreate, homePush, memberPush } from './householdRemote';
 import { supabase } from './supabaseClient';
+import { publishChatMedia } from './photoUpload';
 import type { Message, Provider } from './types';
 
 export type ThreadBlock = 'ok' | 'sign_in' | 'claim' | 'no_email' | 'invite' | 'not_allowed' | 'not_synced' | 'failed';
@@ -433,15 +434,16 @@ export async function deliverUnsent(input: {
     };
     const updates: DeliveryUpdate[] = [];
     for (const message of waiting) {
+      const ready = message.kind === 'voice' ? await publishChatMedia(message).catch(() => message) : message;
       const outcome = await publishOne({
-        id: message.id,
-        threadId: message.threadId,
+        id: ready.id,
+        threadId: ready.threadId,
         spId: input.provider.id,
-        from: message.from,
-        body: message.body,
-        kind: message.kind,
-        media: message.media,
-        proposal: message.proposal,
+        from: ready.from,
+        body: ready.body,
+        kind: ready.kind,
+        media: ready.media,
+        proposal: ready.proposal,
       });
       updates.push({
         id: message.id,
@@ -458,15 +460,16 @@ export async function deliverUnsent(input: {
   }
   const updates: DeliveryUpdate[] = [];
   for (const message of waiting) {
+    const ready = message.kind === 'voice' ? await publishChatMedia(message).catch(() => message) : message;
     const outcome = await publishOne({
-      id: message.id,
-      threadId: message.threadId,
+      id: ready.id,
+      threadId: ready.threadId,
       spId: input.provider.id,
-      from: message.from,
-      body: message.body,
-      kind: message.kind,
-      media: message.media,
-      proposal: message.proposal,
+      from: ready.from,
+      body: ready.body,
+      kind: ready.kind,
+      media: ready.media,
+      proposal: ready.proposal,
     });
     updates.push({
       id: message.id,

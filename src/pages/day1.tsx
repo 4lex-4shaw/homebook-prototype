@@ -14,6 +14,7 @@ import { PhotoImg } from '../components/PhotoImg';
 import { formatRange, uid } from '../lib/time';
 import { saveClip } from '../lib/audioStore';
 import { rememberVoiceBlob } from '../lib/voiceMedia';
+import { publishChatMedia } from '../lib/photoUpload';
 
 const NOTE_DRAFT_KEY = 'homebook.noteDraft';
 const NOTE_MEDIA_KEY = 'homebook.noteMedia';
@@ -279,7 +280,17 @@ export function VoiceMessagePage() {
               return;
             }
             const body = transcript.trim() || 'Voice memo';
-            const sent = sendMessage(threadId, body, { kind: 'voice', media: { mediaId, mimeType: recorded.mimeType, transcript: transcript.trim() || undefined } });
+            const draft = {
+              id: 'voice-draft',
+              threadId,
+              from: state.persona === 'provider' ? 'provider' as const : 'customer' as const,
+              body,
+              createdAt: new Date().toISOString(),
+              kind: 'voice' as const,
+              media: { mediaId, mimeType: recorded.mimeType, transcript: transcript.trim() || undefined },
+            };
+            const published = await publishChatMedia(draft).catch(() => draft);
+            const sent = sendMessage(threadId, body, { kind: 'voice', media: published.media ?? draft.media });
             if (!sent) {
               setError('That voice message could not be saved. Try again.');
               return;
