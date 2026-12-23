@@ -50,6 +50,7 @@ describe('inbox reactions, read receipts, and save as house rule', () => {
     const seen = markThreadSeen([message, { ...message, id: 'msg-2', from: 'provider' }], 'thread-maria', 'customer', '2026-12-21T12:02:00.000Z');
     expect(seen[0]?.seenAt).toBeUndefined();
     expect(seen[1]?.seenAt).toBe('2026-12-21T12:02:00.000Z');
+    expect(markThreadSeen(seen, 'thread-maria', 'customer', '2026-12-21T12:03:00.000Z')).toBe(seen);
     expect(receiptWord({ ...message, seenAt: '2026-12-21T12:02:00.000Z' }, 'customer')).toBe('Seen');
   });
 
