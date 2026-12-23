@@ -1,0 +1,562 @@
+[
+  {
+    "engine": "chromium",
+    "width": 375,
+    "passwordToggle": {
+      "x": 266.59375,
+      "y": 277.859375,
+      "width": 75.40625,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 277.859375,
+      "width": 309,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 274.59375,
+      "y": 292.609375,
+      "width": 67.40625,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 308.140625,
+        "y": 197.65625,
+        "width": 37.859375,
+        "height": 15.9375
+      },
+      {
+        "x": 346,
+        "y": 301.609375,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 571.203125,
+        "width": 183.859375,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 744.453125,
+        "width": 183.859375,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 571.203125,
+        "width": 209.296875,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\n\nDue\n\nVERIFIED SESSIONS\n\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1",
+    "noteText": "← Back\nR1 phone sweep note\n\nHomebook\n\nSave\nLocation\nRooms › Apartment access\nRooms › Pets\nRooms › Laundry / Delicates\nRooms › Kitchen\nRooms › Plants\nRooms › Do-not-touch\nRooms › Su",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\n\nInvoice #inv-visit-b5s1nvgqe\n\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ C",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\n\nThis draft holds the"
+  },
+  {
+    "engine": "chromium",
+    "width": 390,
+    "passwordToggle": {
+      "x": 281.59375,
+      "y": 277.859375,
+      "width": 75.40625,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 277.859375,
+      "width": 324,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 289.59375,
+      "y": 292.609375,
+      "width": 67.40625,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 323.140625,
+        "y": 197.65625,
+        "width": 37.859375,
+        "height": 15.9375
+      },
+      {
+        "x": 361,
+        "y": 301.609375,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 183.859375,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 722.703125,
+        "width": 183.859375,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 209.296875,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\n\nDue\n\nVERIFIED SESSIONS\n\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1",
+    "noteText": "← Back\nR1 phone sweep note\n\nHomebook\n\nSave\nLocation\nRooms › Apartment access\nRooms › Pets\nRooms › Laundry / Delicates\nRooms › Kitchen\nRooms › Plants\nRooms › Do-not-touch\nRooms › Su",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\n\nInvoice #inv-visit-b5s1nvgqe\n\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ C",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\n\nThis draft holds the"
+  },
+  {
+    "engine": "chromium",
+    "width": 402,
+    "passwordToggle": {
+      "x": 293.59375,
+      "y": 277.859375,
+      "width": 75.40625,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 277.859375,
+      "width": 336,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 301.59375,
+      "y": 270.859375,
+      "width": 67.40625,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 335.140625,
+        "y": 197.65625,
+        "width": 37.859375,
+        "height": 15.9375
+      },
+      {
+        "x": 373,
+        "y": 301.609375,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 183.859375,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 722.703125,
+        "width": 183.859375,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 209.296875,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\n\nDue\n\nVERIFIED SESSIONS\n\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1",
+    "noteText": "← Back\nR1 phone sweep note\n\nHomebook\n\nSave\nLocation\nRooms › Apartment access\nRooms › Pets\nRooms › Laundry / Delicates\nRooms › Kitchen\nRooms › Plants\nRooms › Do-not-touch\nRooms › Su",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\n\nInvoice #inv-visit-b5s1nvgqe\n\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ C",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\n\nThis draft holds the"
+  },
+  {
+    "engine": "chromium",
+    "width": 430,
+    "passwordToggle": {
+      "x": 317.59375,
+      "y": 277.859375,
+      "width": 75.40625,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 37,
+      "y": 277.859375,
+      "width": 356,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 329.59375,
+      "y": 270.859375,
+      "width": 67.40625,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 363.140625,
+        "y": 197.65625,
+        "width": 37.859375,
+        "height": 15.9375
+      },
+      {
+        "x": 401,
+        "y": 301.609375,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 183.859375,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 722.703125,
+        "width": 183.859375,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 549.453125,
+        "width": 209.296875,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\n\nDue\n\nVERIFIED SESSIONS\n\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1",
+    "noteText": "← Back\nR1 phone sweep note\n\nHomebook\n\nSave\nLocation\nRooms › Apartment access\nRooms › Pets\nRooms › Laundry / Delicates\nRooms › Kitchen\nRooms › Plants\nRooms › Do-not-touch\nRooms › Su",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\n\nInvoice #inv-visit-b5s1nvgqe\n\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ C",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\n\nThis draft holds the"
+  },
+  {
+    "engine": "webkit",
+    "width": 375,
+    "passwordToggle": {
+      "x": 267.625,
+      "y": 274.1875,
+      "width": 74.375,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 274.1875,
+      "width": 309,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 274.65625,
+      "y": 289,
+      "width": 67.34375,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 307.75,
+        "y": 197,
+        "width": 38.25,
+        "height": 15
+      },
+      {
+        "x": 346,
+        "y": 298.5,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 182.765625,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 714,
+        "width": 182.765625,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 208.265625,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\nDue\nVERIFIED SESSIONS\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1phon",
+    "noteText": "← Back\nR1 phone sweep note\nHomebook\nSave\nLocation\n\n\nDictate\nPhoto\nVideo\nVisible to Provider Types\nAuto-gated: Everyone\nEdit ›\nDelete note\nPhotos of the home\nAdd a photo\nCaptions sa",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\nInvoice #inv-visit-b5s1nvgqe\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ Cop",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet\n",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\nThis draft holds the "
+  },
+  {
+    "engine": "webkit",
+    "width": 390,
+    "passwordToggle": {
+      "x": 282.625,
+      "y": 274.1875,
+      "width": 74.375,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 274.1875,
+      "width": 324,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 289.65625,
+      "y": 289,
+      "width": 67.34375,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 322.75,
+        "y": 197,
+        "width": 38.25,
+        "height": 15
+      },
+      {
+        "x": 361,
+        "y": 298.5,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 182.765625,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 714,
+        "width": 182.765625,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 208.265625,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\nDue\nVERIFIED SESSIONS\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1phon",
+    "noteText": "← Back\nR1 phone sweep note\nHomebook\nSave\nLocation\n\n\nDictate\nPhoto\nVideo\nVisible to Provider Types\nAuto-gated: Everyone\nEdit ›\nDelete note\nPhotos of the home\nAdd a photo\nCaptions sa",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\nInvoice #inv-visit-b5s1nvgqe\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ Cop",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet\n",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\nThis draft holds the "
+  },
+  {
+    "engine": "webkit",
+    "width": 402,
+    "passwordToggle": {
+      "x": 294.625,
+      "y": 274.1875,
+      "width": 74.375,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 33,
+      "y": 274.1875,
+      "width": 336,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 301.65625,
+      "y": 268,
+      "width": 67.34375,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 334.75,
+        "y": 197,
+        "width": 38.25,
+        "height": 15
+      },
+      {
+        "x": 373,
+        "y": 298.5,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 182.765625,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 714,
+        "width": 182.765625,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 208.265625,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\nDue\nVERIFIED SESSIONS\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1phon",
+    "noteText": "← Back\nR1 phone sweep note\nHomebook\nSave\nLocation\n\n\nDictate\nPhoto\nVideo\nVisible to Provider Types\nAuto-gated: Everyone\nEdit ›\nDelete note\nPhotos of the home\nAdd a photo\nCaptions sa",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\nInvoice #inv-visit-b5s1nvgqe\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ Cop",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet\n",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\nThis draft holds the "
+  },
+  {
+    "engine": "webkit",
+    "width": 430,
+    "passwordToggle": {
+      "x": 318.625,
+      "y": 274.1875,
+      "width": 74.375,
+      "height": 44
+    },
+    "passwordToggleFits": true,
+    "passwordField": {
+      "x": 37,
+      "y": 274.1875,
+      "width": 356,
+      "height": 52
+    },
+    "resetToggle": {
+      "x": 329.65625,
+      "y": 268,
+      "width": 67.34375,
+      "height": 44
+    },
+    "resetToggleFits": true,
+    "inboxTimes": [
+      {
+        "x": 362.75,
+        "y": 197,
+        "width": 38.25,
+        "height": 15
+      },
+      {
+        "x": 401,
+        "y": 298.5,
+        "width": 0,
+        "height": 0
+      }
+    ],
+    "inboxTimesFit": true,
+    "remove": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 182.765625,
+        "height": 44
+      },
+      {
+        "x": 33,
+        "y": 714,
+        "width": 182.765625,
+        "height": 44
+      }
+    ],
+    "removeFits": true,
+    "leave": [
+      {
+        "x": 33,
+        "y": 543,
+        "width": 208.265625,
+        "height": 44
+      }
+    ],
+    "leaveFits": true,
+    "coInboxTimesFit": true,
+    "providerInboxTimesFit": true,
+    "invoiceText": "← Back\nInvoice from HB\n#inv-visit-b5s1nvgqe · 1 visits + 0 receipt\nDue\nVERIFIED SESSIONS\nDec 24, 9:00 AM · 0.25h (Clocked ✓)\n$11.25\nTotal Due\n$11.25\nPay $11.25 via Venmo (@hbr1phon",
+    "noteText": "← Back\nR1 phone sweep note\nHomebook\nSave\nLocation\n\n\nDictate\nPhoto\nVideo\nVisible to Provider Types\nAuto-gated: Everyone\nEdit ›\nDelete note\nPhotos of the home\nAdd a photo\nCaptions sa",
+    "payText": "← Back\nPay HB R1 Phone Cleaner\nInvoice #inv-visit-b5s1nvgqe\nAMOUNT DUE\n$11.25\nMemo: Homebook #inv-visit-b5s1nvgqe\nVenmo\n@hbr1phoneclean\nOpen Venmo Pre-Filled ($11.25) ↗\nZelle\n⧉ Cop",
+    "paidText": "✓\nInvoice Paid & Confirmed\n$11.25\nMarked paid\nInvoice\n#inv-visit-b5s1nvgqe\nCovered\n1 lines\nShared With\nThis home and the provider\nDownload PDF Summary\nBack to Wallet\n",
+    "clockText": "Clocked Out ✓\n77 HB R1 Phone Complete\n0.25h × $45.00/hr\nSession Labor Calculated\nFrom this visit’s clock-in and clock-out\n$11.25\nOpen draft for 77 HB R1 Phone\nThis draft holds the "
+  }
+]
