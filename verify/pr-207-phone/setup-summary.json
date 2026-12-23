@@ -1,0 +1,17 @@
+{
+  "homeName": "77 HB Phone Test",
+  "homeAddress": "77 HB Phone Test, 770 Phone Frame Street, Brooklyn, NY 11201",
+  "ownerEmail": "ml702otliq@gmeenramy.com",
+  "coEmail": "89d1rc2b6f@gmeenramy.com",
+  "spEmail": "oo2litd5z9@gmeenramy.com",
+  "helperInviteUrl": "http://127.0.0.1:4173/homebook-prototype/#/invite/ba40aeb0d1097837f7e564b3b05825dd9bcf",
+  "coInviteUrl": "http://127.0.0.1:4173/homebook-prototype/#/invite/ad714ec7d87a48373795b474cc54a0905896",
+  "providerId": "sp-hbphoneclean-my0d3zfj",
+  "threadId": "thread-sp-hbphoneclean-my0d3zfj",
+  "visitId": "visit-wb9x84cqt",
+  "personasReady": {
+    "owner": true,
+    "coowner": true,
+    "provider": true
+  }
+}
