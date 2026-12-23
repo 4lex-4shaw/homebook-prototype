@@ -12,6 +12,8 @@ export function VoicePlayer({ audioId, mediaPath }: { audioId: string; mediaPath
   useEffect(() => {
     let objectUrl = '';
     let cancelled = false;
+    setMissing(false);
+    setUrl(null);
     const source = mediaPath
       ? (mediaPath.startsWith('storage:') ? mediaPath : `storage:${mediaPath}`)
       : audioId;

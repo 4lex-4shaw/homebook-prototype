@@ -257,7 +257,11 @@ export function VoiceMessagePage() {
               return;
             }
             const body = transcript.trim() || 'Voice memo';
-            sendMessage(threadId, body, { kind: 'voice', media: { mediaId, mimeType: recorded.mimeType, transcript: transcript.trim() || undefined } });
+            const sent = sendMessage(threadId, body, { kind: 'voice', media: { mediaId, mimeType: recorded.mimeType, transcript: transcript.trim() || undefined } });
+            if (!sent) {
+              setError('That voice message could not be saved. Try again.');
+              return;
+            }
             navigate(`/messages/${threadId}`);
           })();
         }}>Send voice message</button>
