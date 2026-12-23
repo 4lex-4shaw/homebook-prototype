@@ -3,7 +3,7 @@ import { clearClips } from './audioStore';
 import { isDurablePhotoSrc, persistableSrc } from './media';
 import { migrateAppointments } from './visit';
 import { markThreadSeen, saveMessageAsHouseRule, toggleReaction } from './inboxRich';
-import { addVisitProof, checkInVisit, checkOutVisit, toggleVisitTask } from './visitLive';
+import { addVisitProof, checkInVisit, checkOutVisit, markLeaveChecklistDone, toggleVisitTask } from './visitLive';
 import { flagIssue, ownerCanResolve, setIssueStatus } from './restock';
 import { helperCanSubmitPay, ownerCanReviewPay, reimbursementProblem, reviewReimbursement } from './pay';
 import { ensurePhase4State } from './phase4State';
@@ -15,6 +15,8 @@ import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { overlapProblem, travelProblem } from './schedule';
 import { formatRange, uid } from './time';
 import { saveHouseIssue, saveKbProposal, savePayRecord, saveProviderVisit, saveReimbursement } from './providerRemote';
+import { confirmationRevoke } from './confirmVisit';
+import { saveMessageProposal } from './homeMessages';
 import type {
   AppNotification,
   Appointment,
@@ -512,6 +514,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 from: 'customer' as const,
                 body,
                 createdAt: new Date().toISOString(),
+                pending: true,
                 proposal: { kind: 'booking' as const, status: 'pending' as const, slots: [{ start: input.start, end: input.end }] },
               },
             ],
@@ -534,7 +537,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         );
         if (existing) return existing.id;
         const visit = ref.current.visits.find((row) => row.id === visitId);
-        if (!visit || visit.status !== 'scheduled') return null;
+        if (!visit || (visit.status !== 'scheduled' && visit.status !== 'awaiting')) return null;
         if (!ref.current.providers.some((provider) => provider.id === visit.spId)) return null;
         const id = uid('msg');
         const body = note.trim() || `Can we move ${formatRange(visit.start, visit.end)}?`;
@@ -551,6 +554,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 from: 'customer' as const,
                 body,
                 createdAt: new Date().toISOString(),
+                pending: true,
                 proposal: { kind: 'reschedule' as const, status: 'pending' as const, visitId, slots: [] },
               },
             ],
@@ -576,6 +580,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const provider = thread ? providerById(thread.spId) : undefined;
           ok = true;
           const proposal: Proposal = { ...message.proposal, status: 'proposed', slots };
+          void saveMessageProposal(messageId, proposal).catch(() => undefined);
           return {
             ...current,
             messages: current.messages.map((row) => (row.id === messageId ? { ...row, proposal } : row)),
@@ -601,7 +606,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           if (message.proposal.status !== 'pending' && message.proposal.status !== 'proposed') return current;
           const thread = current.threads.find((row) => row.id === message.threadId);
           if (!thread) return current;
-          const provider = providerById(thread.spId);
+          const provider = current.providers.find((row) => row.id === thread.spId) ?? providerById(thread.spId);
           if (!provider) return current;
           const ignoreId = message.proposal.kind === 'reschedule' ? message.proposal.visitId : undefined;
           const problem = scheduleProblem(
@@ -632,7 +637,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 : visit,
             );
           } else {
-            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, provider.rate, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
+            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, Number(provider.rate) || current.visits.find((visit) => visit.spId === thread.spId && visit.amount)?.amount || 0, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
           }
           const actor = current.persona === 'customer' ? residentLabelNow() : provider.name.split(' ')[0];
           const note =
@@ -651,12 +656,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   href: `/visits/${visitId}`,
                 };
           result = { ok: true, visitId };
+          const accepted = { ...message.proposal!, status: 'accepted' as const, chosen: index, visitId };
+          void saveMessageProposal(messageId, accepted).catch(() => undefined);
+          const savedVisit = visits.find((visit) => visit.id === visitId);
+          if (savedVisit) void saveProviderVisit(savedVisit).catch(() => undefined);
           return {
             ...current,
             visits,
             messages: current.messages.map((row) =>
               row.id === messageId
-                ? { ...row, proposal: { ...message.proposal!, status: 'accepted', chosen: index, visitId } }
+                ? { ...row, proposal: accepted }
                 : row,
             ),
             notifications: pushNote(current, note),
@@ -685,6 +694,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(message.body),
                   href: `/messages/${message.threadId}`,
                 };
+          if (message.proposal) void saveMessageProposal(messageId, { ...message.proposal, status: 'declined' }).catch(() => undefined);
           return {
             ...current,
             messages: current.messages.map((row) =>
@@ -716,10 +726,15 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled' } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', updatedAt: new Date().toISOString() } : row)),
             notifications: pushNote(current, note),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) {
+          void saveProviderVisit({ ...visit, status: 'cancelled' }).catch(() => undefined);
+          void confirmationRevoke(visitId).catch(() => undefined);
+        }
       },
       markCompleted: (visitId) => {
         update((current) => ({
@@ -755,6 +770,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (visit) void saveProviderVisit(visit).catch(() => undefined);
       },
       requestPayment: (visitId) => {
         update((current) => {
@@ -906,11 +923,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const now = new Date();
         const eventId = uid('kbe');
         if (action === 'approved') {
+          if (current.publishedItemId && ref.current.items.some((item) => item.id === current.publishedItemId)) {
+            return { ok: true, itemId: current.publishedItemId };
+          }
           const built = approveKbProposal(current, edit, now, { eventId, itemId: uid('kb') });
           if (!built.ok) return built;
           update((state) => ({
             ...state,
-            items: [built.item, ...state.items],
+            items: state.items.some((item) => item.id === built.item.id || (item.title === built.item.title && item.body === built.item.body))
+              ? state.items
+              : [built.item, ...state.items],
             kbProposals: state.kbProposals.map((proposal) => (proposal.id === id ? built.proposal : proposal)),
             notifications: pushNote(state, {
               persona: 'provider',
@@ -920,6 +942,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               href: `/knowledge/${built.item.id}`,
             }),
           }));
+          void saveKbProposal(built.proposal).catch(() => undefined);
           return { ok: true, itemId: built.item.id };
         }
         const built = action === 'declined' ? declineKbProposal(current, edit.note, now, eventId) : requestKbChanges(current, edit.note, now, eventId);
@@ -935,6 +958,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             href: `/sp/clients/${current.clientId}`,
           }),
         }));
+        void saveKbProposal(built.proposal).catch(() => undefined);
         return { ok: true };
       },
       saveProvider: (draft) => {
@@ -1019,6 +1043,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             appointments: [],
           };
         });
+        if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
         return { ok: true, id };
       },
       deleteAppointment: (id) => {
@@ -1027,6 +1052,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           visits: current.visits.filter((row) => row.id !== id),
           appointments: current.appointments.filter((row) => row.id !== id),
         }));
+        void confirmationRevoke(id).catch(() => undefined);
       },
       reactToMessage: (messageId, emoji) => {
         update((current) => ({
@@ -1074,7 +1100,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const visit = current.visits.find((row) => row.id === visitId);
           if (!visit) return current;
           if (current.persona === 'provider' && visit.spId !== current.activeSpId) return current;
-          const next = checkInVisit(visit);
+          const next = markLeaveChecklistDone(checkInVisit(visit));
           const provider = providerById(visit.spId);
           return {
             ...current,

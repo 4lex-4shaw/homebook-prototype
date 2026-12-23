@@ -20,6 +20,7 @@ import { rememberHomeNotice } from './homeNotice';
 import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 import { helperSeesVault } from './permissions';
+import { withOwnPayout } from './ownPayout';
 import { currentVisitLock } from '../components/VaultPanel';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
@@ -226,6 +227,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
             ...previous,
             persona: 'provider',
             activeSpId: spId,
+            providers: withOwnPayout(previous.providers, home.id, spId),
             threads: spId ? [{ id: threadIdFor(spId), spId, clientId: HOME_CLIENT_ID }] : previous.threads,
           },
           pulled.records,

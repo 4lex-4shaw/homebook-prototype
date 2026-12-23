@@ -28,7 +28,8 @@ export interface OverlayStep {
 /** Every App route. A test fails if App.tsx and this list drift, or if flow/step/screen is blank. */
 export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/', flow: 'home', step: 'dashboard', screen: 'CustomerHome' },
-  { path: '/backup', flow: 'account', step: 'backup', screen: 'BackupRedirect' },
+  { path: '/backup', flow: 'account', step: 'backup', screen: 'BackupPage' },
+  { path: '/vendor-pass', flow: 'invites', step: 'vendor-pass', screen: 'VendorPassOwnerPage' },
   { path: '/profile', flow: 'account', step: 'profile', screen: 'ProfilePage' },
   { path: '/household', flow: 'account', step: 'household', screen: 'HouseholdPage' },
   { path: '/home-profile', flow: 'account', step: 'home-profile', screen: 'HomeProfilePage' },

@@ -41,6 +41,18 @@ export async function saveKbProposal(proposal: KbProposal): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function saveProviderInvoice(invoice: Record<string, unknown>): Promise<void> {
+  if (!liveHome()) return;
+  const { error } = await supabase.rpc('provider_invoice_save', { p_home_id: homeId(), p_invoice: invoice });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveProviderProfile(profile: { phone?: string; venmo?: string; zelle?: string; email?: string }): Promise<void> {
+  if (!liveHome()) throw new Error('Open the client home, then save the profile.');
+  const { error } = await supabase.rpc('provider_profile_save', { p_home_id: homeId(), p_profile: profile });
+  if (error) throw new Error(error.message);
+}
+
 export async function pullPhase4(): Promise<Record<string, unknown> | null> {
   if (!liveHome()) return null;
   const { data, error } = await supabase.rpc('phase4_pull', { p_home_id: homeId() });
@@ -50,6 +62,41 @@ export async function pullPhase4(): Promise<Record<string, unknown> | null> {
 
 function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+function tasks(value: unknown): Visit['checklist'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      label: text(item.label, 'Task'),
+      done: Boolean(item.done),
+      photoSrc: text(item.photoSrc) || undefined,
+      mediaId: text(item.mediaId) || undefined,
+    }];
+  });
+}
+
+function proofs(value: unknown): Visit['proof'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.id);
+    if (!id) return [];
+    return [{
+      id,
+      taskId: text(item.taskId) || undefined,
+      mediaId: text(item.mediaId) || id,
+      photoSrc: text(item.photoSrc) || undefined,
+      caption: text(item.caption),
+      createdAt: text(item.createdAt, new Date().toISOString()),
+    }];
+  });
 }
 
 function mergeRemoteReactions(messages: State['messages'], remote: unknown): State['messages'] {
@@ -66,6 +113,22 @@ function mergeRemoteReactions(messages: State['messages'], remote: unknown): Sta
       })),
     };
   });
+}
+
+function mergeKbProposals(local: KbProposal[], remote: KbProposal[]): KbProposal[] {
+  if (!remote.length) return local;
+  const byId = new Map(local.map((row) => [row.id, row]));
+  for (const row of remote) {
+    const current = byId.get(row.id);
+    if (!current) {
+      byId.set(row.id, row);
+      continue;
+    }
+    const remoteAt = Date.parse(row.history?.[row.history.length - 1]?.at || row.createdAt || '') || 0;
+    const localAt = Date.parse(current.history?.[current.history.length - 1]?.at || current.createdAt || '') || 0;
+    if (remoteAt >= localAt) byId.set(row.id, row);
+  }
+  return [...byId.values()];
 }
 
 export function mergePhase4(state: State, remote: Record<string, unknown> | null): State {
@@ -124,6 +187,14 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     }];
   });
   const nextProposals = proposals.filter((row): row is KbProposal => Boolean(row && typeof row === 'object' && typeof (row as KbProposal).id === 'string'));
+  const remoteMedia = Array.isArray(remote.media) ? remote.media : [];
+  const mediaByMessage = new Map(remoteMedia.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const item = row as Record<string, unknown>;
+    const id = text(item.message_id);
+    const path = text(item.media_path);
+    return id && path ? [[id, item] as const] : [];
+  }));
   const visitPatch = new Map(visitsLive.flatMap((row) => {
     if (!row || typeof row !== 'object') return [];
     const item = row as Record<string, unknown>;
@@ -132,11 +203,30 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
   }));
   return {
     ...state,
-    issues: nextIssues.length ? nextIssues : state.issues,
+    issues: Array.isArray(remote.issues)
+      ? [
+          ...nextIssues,
+          ...(state.issues ?? []).filter((issue) => !nextIssues.some((row) => row.id === issue.id)),
+        ]
+      : state.issues,
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
-    kbProposals: nextProposals.length ? nextProposals : state.kbProposals,
-    messages: mergeRemoteReactions(state.messages, remote.reactions),
+    kbProposals: mergeKbProposals(state.kbProposals, nextProposals),
+    messages: mergeRemoteReactions(state.messages, remote.reactions).map((message) => {
+      const media = mediaByMessage.get(message.id);
+      if (!media) return message;
+      return {
+        ...message,
+        kind: message.kind ?? (text(media.kind) === 'voice' ? 'voice' : message.kind),
+        media: {
+          mediaId: message.media?.mediaId || message.id,
+          mimeType: text(media.mime_type, message.media?.mimeType || 'audio/webm'),
+          ...message.media,
+          mediaPath: message.media?.mediaPath || text(media.media_path),
+          transcript: message.media?.transcript || text(media.transcript) || undefined,
+        },
+      };
+    }),
     visits: state.visits.map((visit) => {
       const live = visitPatch.get(visit.id);
       if (!live) return visit;
@@ -144,6 +234,9 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
         ...visit,
         checkedInAt: text(live.checked_in_at) || visit.checkedInAt,
         checkedOutAt: text(live.checked_out_at) || visit.checkedOutAt,
+        checklist: tasks(live.checklist) ?? visit.checklist,
+        leaveChecklist: tasks(live.leave_checklist) ?? visit.leaveChecklist,
+        proof: proofs(live.proof) ?? visit.proof,
       };
     }),
   };

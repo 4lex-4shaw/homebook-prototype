@@ -62,6 +62,9 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
       if (!merged.authorName && existing.authorName) merged.authorName = existing.authorName;
       if (!merged.savedAsKbItemId && existing.savedAsKbItemId) merged.savedAsKbItemId = existing.savedAsKbItemId;
       if (!merged.proposal && existing.proposal) merged.proposal = existing.proposal;
+      else if (merged.proposal && existing?.proposal && existing.proposal.status !== 'pending' && merged.proposal.status === 'pending') {
+        merged.proposal = existing.proposal;
+      }
       if (!merged.seenAt && existing.seenAt) merged.seenAt = existing.seenAt;
     }
     return merged;
@@ -138,6 +141,9 @@ export function explainDatabaseError(message: string): string {
   if (text.includes('invalid email')) return 'That email does not look right.';
   if (text.includes('invite not found')) return 'The invite was not saved, so no email was sent.';
   if (text.includes('too many requests')) return 'Too many attempts. Wait a bit and try again.';
+  if (text.includes('failed to fetch') || text.includes('networkerror') || text.includes('load failed')) {
+    return 'No connection. The message stayed on this device and will send when you are back online.';
+  }
   if (text.includes('thread mismatch')) return 'That message does not match this person.';
   if (text.includes('empty message')) return 'Write a message before sending.';
   if (text.includes('invalid message')) return MESSAGE_LIMIT_COPY;
@@ -225,6 +231,7 @@ async function publishOne(input: {
   body: string;
   kind?: Message['kind'];
   media?: Message['media'];
+  proposal?: Message['proposal'];
 }): Promise<{ stored: boolean; block: ThreadBlock | null; detail: string }> {
   const { data } = await supabase.auth.getSession();
   const meta = readMeta();
@@ -242,6 +249,7 @@ async function publishOne(input: {
     p_home_id: meta.homeId,
     p_kind: input.kind ?? null,
     p_media: input.media ?? null,
+    p_proposal: input.proposal ?? null,
   });
   if (!error) return { stored: true, block: null, detail: '' };
   return { stored: false, block: blockFromDatabaseError(error.message), detail: explainDatabaseError(error.message) };
@@ -433,6 +441,7 @@ export async function deliverUnsent(input: {
         body: message.body,
         kind: message.kind,
         media: message.media,
+        proposal: message.proposal,
       });
       updates.push({
         id: message.id,
@@ -457,6 +466,7 @@ export async function deliverUnsent(input: {
       body: message.body,
       kind: message.kind,
       media: message.media,
+      proposal: message.proposal,
     });
     updates.push({
       id: message.id,
@@ -471,6 +481,19 @@ export async function deliverUnsent(input: {
       ? ''
       : threadNotice(input.provider.name, gate).text;
   return { notice, updates, gate };
+}
+
+export async function saveMessageProposal(messageId: string, proposal: NonNullable<Message['proposal']>): Promise<void> {
+  const meta = readMeta();
+  if (!meta?.homeId) return;
+  const { error } = await supabase.rpc('update_home_message_proposal', {
+    p_home_id: meta.homeId,
+    p_id: messageId,
+    p_proposal: proposal,
+  });
+  if (error && !/could not find|schema cache|does not exist/i.test(error.message)) {
+    throw new Error(error.message);
+  }
 }
 
 export async function revokeProviderAccess(spId: string): Promise<string | null> {

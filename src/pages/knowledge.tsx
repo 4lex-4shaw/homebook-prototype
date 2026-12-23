@@ -27,6 +27,7 @@ import { helperSeesVault } from '../lib/permissions';
 import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { currentVisitLock } from '../components/VaultPanel';
 import { ScreenHeader } from '../components/V3Header';
+import { clearNoteDraft, peekNoteDraft, peekNoteMedia, rememberNoteDraft } from './day1';
 
 export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
@@ -197,8 +198,23 @@ export function KnowledgeItem() {
   const navigate = useNavigate();
   const toast = useToast();
   const existing = state.items.find((item) => item.id === id);
+  const restoredNewDraft = useRef(false);
   const [draft, setDraft] = useState<KbItem>(() => {
     if (existing) return existing;
+    const savedDraft = peekNoteDraft();
+    const media = peekNoteMedia();
+    if (savedDraft || media) {
+      try {
+        const parsed = savedDraft ?? { title: '', body: '' };
+        const next = { ...blank(), title: parsed.title ?? '', body: parsed.body ?? '' };
+        if (media?.photoSrc) next.images = [{ id: media.photoSrc.startsWith('media:') ? media.photoSrc.slice('media:'.length) : `img-${Date.now()}`, src: media.photoSrc, caption: parsed.title || 'Photo' }];
+        if (media?.videoName) next.body = `${next.body}\n\nVideo: ${media.videoName}`.trim();
+        restoredNewDraft.current = true;
+        return next;
+      } catch {
+        /* Fall through to a blank draft. */
+      }
+    }
     const saved = sessionStorage.getItem('homebook.dictate');
     if (!saved) {
       const next = blank();
@@ -233,7 +249,8 @@ export function KnowledgeItem() {
   const baselineRef = useRef<KbItem>(existing ?? blank());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [requireReceipt, setRequireReceipt] = useState(true);
-  const [visitId, setVisitId] = useState(() => state.visits.find((visit) => visit.status === 'scheduled' && visit.spId === 'sp-maria')?.id ?? state.visits.find((visit) => visit.status === 'scheduled')?.id ?? '');
+  const upcomingVisits = state.visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting');
+  const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
@@ -277,6 +294,25 @@ export function KnowledgeItem() {
   const loadedUpdatedAt = useRef(noteStamp(existing));
   useEffect(() => {
     if (isNew) {
+      const savedDraft = peekNoteDraft();
+      const media = peekNoteMedia();
+      if (savedDraft || media || restoredNewDraft.current) {
+        const parsed = savedDraft ?? { title: draft.title, body: draft.body };
+        const next = {
+          ...blank(),
+          id: draft.id,
+          title: parsed.title ?? draft.title,
+          body: media?.videoName ? `${parsed.body ?? draft.body}\n\nVideo: ${media.videoName}`.trim() : (parsed.body ?? draft.body),
+          images: media?.photoSrc
+            ? [{ id: media.photoSrc.startsWith('media:') ? media.photoSrc.slice('media:'.length) : (draft.images[0]?.id ?? `img-${Date.now()}`), src: media.photoSrc, caption: parsed.title || 'Photo' }]
+            : draft.images,
+        };
+        restoredNewDraft.current = true;
+        setDraft(next);
+        baselineRef.current = next;
+        setConflictNotice('');
+        return;
+      }
       const next = blank();
       if (demo && once) {
         next.title = 'Today Only';
@@ -317,7 +353,11 @@ export function KnowledgeItem() {
 
   const info = effective(draft);
 
+  const savingNote = useRef(false);
   const persistNote = async (images?: KbItem['images']) => {
+    if (savingNote.current) return false;
+    savingNote.current = true;
+    try {
     let liveImages = images ?? (isNew ? draft.images : (existing?.images ?? draft.images));
     if (!images && photoEditorRef.current?.hasPending()) {
       const committed = await photoEditorRef.current.commitPending();
@@ -374,21 +414,26 @@ export function KnowledgeItem() {
       }
     }
     if (once && isNew) {
-      const visit = state.visits.find((row) => row.id === visitId) ?? state.visits.find((row) => row.status === 'scheduled');
-      replaceState({
-        ...state,
-        oneTimeNotes: [
-          ...(state.oneTimeNotes ?? []),
-          {
-            id: `otn-${Date.now()}`,
-            visitId: visit?.id ?? '',
-            body: prepared.body,
-            expiresAt: visit?.end ?? new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-            requireReceipt,
-            createdAt: now,
-          },
-        ],
-      });
+      const visit = state.visits.find((row) => row.id === visitId);
+      if (!visit) {
+        toast('Pick an upcoming visit first.');
+        return false;
+      }
+      const nextNotes = [
+        ...(state.oneTimeNotes ?? []),
+        {
+          id: `otn-${Date.now()}`,
+          visitId: visit.id,
+          body: prepared.body,
+          expiresAt: visit.end,
+          requireReceipt,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ];
+      const nextState = { ...state, oneTimeNotes: nextNotes };
+      replaceState(nextState);
+      void pushSharedHomeNow(nextState).catch(() => undefined);
       toast('1-time note pinned to the visit');
       navigate('/house?tab=onetime');
       return true;
@@ -398,14 +443,22 @@ export function KnowledgeItem() {
       return false;
     }
     if (liveImages.length === 0) {
-      void pushSharedHomeNow({ ...state, items: nextItems }).catch(() => undefined);
+      try {
+        await pushSharedHomeNow({ ...state, items: nextItems });
+      } catch {
+        /* HomeSync retries the household push. */
+      }
     }
+    clearNoteDraft();
     loadedUpdatedAt.current = now;
     baselineRef.current = item;
     setConflictNotice('');
     toast('Note saved');
     navigate(`/knowledge/${item.id}`);
     return true;
+    } finally {
+      savingNote.current = false;
+    }
   };
 
   const locationLabel = (category: CategoryId) => {
@@ -466,15 +519,15 @@ export function KnowledgeItem() {
           <label className="field">
             <span className="field-label">Attach to Upcoming Visit</span>
             <select value={visitId} onChange={(event) => setVisitId(event.target.value)} aria-label="Attach to Upcoming Visit">
-              {state.visits.filter((visit) => visit.status === 'scheduled').slice(0, 6).map((visit) => (
-                <option key={visit.id} value={visit.id}>{demo && visit.spId === 'sp-maria' ? 'Maria · Thu Dec 24 (9:00 AM)' : `${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
+              {upcomingVisits.length === 0 ? <option value="">No upcoming visit</option> : upcomingVisits.slice(0, 6).map((visit) => (
+                <option key={visit.id} value={visit.id}>{`${providerById(visit.spId)?.name} · ${formatDayTime(visit.start)}`}</option>
               ))}
             </select>
           </label>
           <div className="note-once-card">
             <div className="split">
               <strong className="note-once-kicker">⏱ Today Only</strong>
-              <span className="hb-pill hb-pill-warn">Expires Dec 24 · 12pm</span>
+              <span className="hb-pill hb-pill-warn">{upcomingVisits.find((visit) => visit.id === visitId) ? `Expires after ${formatDayTime(upcomingVisits.find((visit) => visit.id === visitId)!.end)}` : 'Pick a visit'}</span>
             </div>
             <textarea
               value={draft.body}
@@ -484,7 +537,7 @@ export function KnowledgeItem() {
             />
             <div className="cluster">
               <Link className="hb-pill hb-pill-muted" to="/knowledge/dictate">🎙 Voice</Link>
-              <Link className="hb-pill hb-pill-muted" to="/annotate">📷 Photo</Link>
+              <Link className="hb-pill hb-pill-muted" to="/annotate" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>📷 Photo</Link>
             </div>
           </div>
           <div className="card split">
@@ -493,7 +546,7 @@ export function KnowledgeItem() {
           </div>
           <input type="hidden" aria-label="Title" value={draft.title} readOnly />
           <div className="v3-bottom-cta">
-            <button type="button" className="btn btn-block" onClick={() => void persistNote()}>Pin to Thursday’s Visit →</button>
+            <button type="button" className="btn btn-block" onClick={() => void persistNote()} disabled={!visitId}>Pin to this visit →</button>
           </div>
         </form>
       ) : isNew ? (
@@ -534,8 +587,8 @@ export function KnowledgeItem() {
             />
             <div className="note-media-dock">
               <Link className="hb-pill" to="/knowledge/dictate">🎙 Dictate</Link>
-              <Link className="hb-pill" to="/annotate">📷 Photo</Link>
-              <Link className="hb-pill" to="/walkthrough">🎬 Video</Link>
+              <Link className="hb-pill" to="/annotate" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>📷 Photo</Link>
+              <Link className="hb-pill" to="/walkthrough" onClick={() => rememberNoteDraft({ title: draft.title, body: draft.body })}>🎬 Video</Link>
             </div>
           </div>
           <VisibleToSelector
@@ -593,7 +646,7 @@ export function KnowledgeItem() {
           </button>
         </form>
       )}
-      <section className="stack" hidden={isNew}>
+      <section className="stack" hidden={isNew && draft.images.length === 0}>
         <h2 style={{ margin: 0 }}>Photos of the home</h2>
         {unsavedPhoto ? <p className="notice" data-testid="photo-draft-status">{UNSAVED_PHOTO_COPY}</p> : null}
         <PhotoEditor
@@ -688,7 +741,7 @@ export function KnowledgeProposals() {
           </div>
           <div className="card v3-approve-meta">
             <div className="split"><span className="muted">Nested Category</span><strong>{proposal.topic} ▾</strong></div>
-            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>Dog Walker, Sitter ▾</strong></div>
+            <div className="split"><span className="muted">Gated to Trades</span><strong style={{ color: '#165B33' }}>{kindLabel(proposal.category === 'pets' ? 'dog_walker' : proposal.category === 'piano' ? 'piano_teacher' : proposal.category === 'kitchen' || proposal.category === 'laundry' ? 'cleaner' : 'all')}</strong></div>
             <div className="split"><span className="muted">Attribution</span><strong>Contributed by {provider?.name.split(' ')[0] ?? 'provider'}</strong></div>
           </div>
           {homeowner ? (

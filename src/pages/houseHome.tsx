@@ -53,7 +53,7 @@ type BookTab = 'book' | 'access' | 'onetime' | 'pending';
 
 const ROOM_GROUPS: Array<{ id: string; label: string; roomIds: string[] }> = [
   { id: 'rooms', label: '🏠 Rooms & Appliances', roomIds: ['kitchen', 'laundry', 'piano', 'plants', 'entry'] },
-  { id: 'pets', label: '🐕 Pets · Miso', roomIds: ['pets'] },
+  { id: 'pets', label: 'Pets', roomIds: ['pets'] },
 ];
 
 export function HouseHome() {
@@ -84,7 +84,12 @@ export function HouseHome() {
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
-  const oneTime = (state.oneTimeNotes ?? []).filter((note) => !note.readAt || +new Date(note.expiresAt) > Date.now());
+  const oneTime = (state.oneTimeNotes ?? []).filter((note) => {
+    if (note.readAt && +new Date(note.expiresAt) <= Date.now()) return false;
+    if (!helper) return true;
+    const visit = state.visits.find((row) => row.id === note.visitId);
+    return Boolean(visit && visit.spId === state.activeSpId);
+  });
   const accessNotes = state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi');
   const wifi = accessNotes.find((item) => item.category === 'wifi' && parseWifiSecret(item.body));
 
@@ -250,7 +255,7 @@ export function HouseHome() {
         <ScreenHeader title="Access & Security" sub="Auto-locks outside scheduled visits" backTo="/house" right={<span className="hb-pill">FaceID ✓</span>} />
         <section className="hb-card-forest stack" data-testid="access-vault">
           <div className="split">
-            <span>Front Building & Apt 4B</span>
+            <span>Front door and building access</span>
             <span className="hb-pill" style={{ background: unlocked && windowOpen ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
           </div>
           {!windowOpen ? (
@@ -258,7 +263,7 @@ export function HouseHome() {
           ) : unlocked ? (
             <div data-testid="vault-unlocked">
               <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
-              <div className="muted">Lobby buzzer: #04B · Lockbox on left rail if keypad battery is low.</div>
+              <div className="muted">{state.ownerProfile?.entryNote || 'Entry notes saved for this home.'}</div>
             </div>
           ) : (
             <div data-testid="vault-unlock">
@@ -298,6 +303,7 @@ export function HouseHome() {
         ) : (
           <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
         )}
+        {!helper ? <Link className="btn" to="/vendor-pass">Create a 1-time vendor pass</Link> : null}
         <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>
           <span>
             <strong style={{ color: '#991B1B' }}>🚨 Emergency Shutoffs & Contacts</strong>

@@ -9,6 +9,7 @@ import {
   splitHomeRepoItems,
 } from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
+import { uniqueNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
@@ -503,9 +504,18 @@ function mergeKind<T extends Stampable>(
   return [...map.values()];
 }
 
-/** Drop the owner's private notes and pay details before a provider's screen can show them. */
-export function providerVisibleToMember(provider: Provider): Provider {
-  return { ...provider, notes: undefined, bio: '', rate: 0, venmo: '', zelle: '', appleCash: '' };
+/** Drop the owner's private notes. A helper still sees their own rate and payout handles. */
+export function providerVisibleToMember(provider: Provider, viewerId?: string): Provider {
+  const own = Boolean(viewerId && provider.id === viewerId);
+  return {
+    ...provider,
+    notes: undefined,
+    bio: '',
+    rate: own ? Number(provider.rate) || 0 : 0,
+    venmo: own ? provider.venmo : '',
+    zelle: own ? provider.zelle : '',
+    appleCash: own ? provider.appleCash : '',
+  };
 }
 
 export function stripPrivateVisitFields<T extends { confirmProfile?: { notes?: string } }>(row: T): T {
@@ -523,10 +533,28 @@ export function redactLockedAccessNotes(items: KbItem[], canSeeCodes: boolean): 
   ));
 }
 
+function uniqueVisibleNotes(items: KbItem[]): KbItem[] {
+  return uniqueNotes(items, true);
+}
+
+/** Keep the signed-in helper's own payout fields. Other providers stay redacted. */
+export function ownProviderView(provider: Provider, localOwn?: Provider): Provider {
+  return {
+    ...provider,
+    notes: undefined,
+    venmo: provider.venmo || localOwn?.venmo || '',
+    zelle: provider.zelle || localOwn?.zelle || '',
+    rate: provider.rate || localOwn?.rate || 0,
+    bio: provider.bio || localOwn?.bio || '',
+    appleCash: provider.appleCash || localOwn?.appleCash || '',
+  };
+}
+
 /** A provider view replaces the household lists with the rows the server allows. */
 export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider, canSeeCodes = false): State {
+  const localOwn = local.providers.find((provider) => provider.id === (helper?.id || local.activeSpId));
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
-  const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId);
+  const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId) ?? localOwn;
   const visible = viewer
     ? merged.items.filter((item) => {
         if (item.providerIds && item.providerIds.length === 0) return false;
@@ -538,8 +566,15 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
     : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
-    providers: merged.providers.map(providerVisibleToMember),
-    items: redactLockedAccessNotes(visible, canSeeCodes),
+    providers: merged.providers.map((provider) => {
+      const visibleProvider = viewer && provider.id === viewer.id
+        ? ownProviderView(provider, localOwn)
+        : providerVisibleToMember(provider, viewer?.id ?? local.activeSpId);
+      if (visibleProvider.rate) return visibleProvider;
+      const rated = merged.visits.find((visit) => visit.spId === visibleProvider.id && Number(visit.amount) > 0);
+      return rated ? { ...visibleProvider, rate: Number(rated.amount) } : visibleProvider;
+    }),
+    items: redactLockedAccessNotes(uniqueVisibleNotes(visible), canSeeCodes),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),
   };

@@ -59,8 +59,16 @@ export function addVisitProof(visit: Visit, proof: VisitProof): Visit {
 }
 
 export function leaveReady(visit: Visit): boolean {
-  const list = visit.leaveChecklist ?? defaultLeaveChecklist(visit.id);
+  const list = visit.leaveChecklist?.length ? visit.leaveChecklist : defaultLeaveChecklist(visit.id);
   return list.every((task) => task.done);
+}
+
+export function markLeaveChecklistDone(visit: Visit): Visit {
+  const ready = ensureVisitLists(visit);
+  return {
+    ...ready,
+    leaveChecklist: (ready.leaveChecklist ?? []).map((task) => ({ ...task, done: true })),
+  };
 }
 
 export function visitsInProgress(visits: Visit[]): Visit[] {

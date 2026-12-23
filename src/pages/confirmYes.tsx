@@ -28,8 +28,11 @@ export function ConfirmYesPage() {
     void confirmationPreview(token)
       .then((row) => {
         if (stop) return;
-        if (row) setPreview(row);
-        else setMissing(true);
+        if (row && row.status !== 'no') setPreview(row);
+        else {
+          setPreview(row);
+          setMissing(true);
+        }
       })
       .catch(() => {
         if (!stop) setMissing(true);
@@ -53,9 +56,10 @@ export function ConfirmYesPage() {
         if (store) store.replaceState(applyYes(store.state, token));
         return;
       }
-      if (store && (store.state.visits.some((visit) => visit.confirmToken === token && visit.status === 'awaiting') || store.state.appointments.some((row) => row.confirmToken === token && row.confirmStatus === 'awaiting'))) {
-        store.replaceState(applyYes(store.state, token));
-        setPreview({ status: 'yes', summary: localSummary || 'This appointment', profile: null });
+      if (row?.status === 'no') {
+        setMissing(true);
+        setPreview(row);
+        setError('This confirmation link is no longer valid.');
         return;
       }
       setError('This confirmation link isn’t valid.');
@@ -66,9 +70,11 @@ export function ConfirmYesPage() {
     }
   };
 
-  const summary = preview?.summary || localSummary;
+  const dead = missing || preview?.status === 'no';
+  const summary = preview?.summary || (dead ? '' : localSummary);
   const confirmed = preview?.status === 'yes';
   const profile = draft ?? (confirmed ? preview?.profile ?? null : null);
+  const canConfirm = preview?.status === 'pending' && !dead;
 
   const saveProfile = () => {
     if (!profile) return;
@@ -111,6 +117,7 @@ export function ConfirmYesPage() {
         <h1 className="page-title">{confirmed ? 'Booked' : 'Confirm this visit'}</h1>
         {summary ? <p>{summary}</p> : null}
         {missing && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
+        {missing && summary && !confirmed ? <p className="muted">This visit was changed or removed. Ask the homeowner for a new link.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
         {confirmed && !profile ? (
           <div className="stack">
@@ -118,7 +125,7 @@ export function ConfirmYesPage() {
             <Link className="btn" to="/">Sign in</Link>
           </div>
         ) : null}
-        {!confirmed && summary ? (
+        {canConfirm ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
             {busy ? 'Saving…' : 'Confirm'}
           </button>

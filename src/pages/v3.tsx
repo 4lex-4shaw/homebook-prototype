@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
@@ -10,9 +10,20 @@ import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
 import { MY_HOME_PATH } from '../lib/myHome';
+import { readMeta, writeMeta } from '../lib/householdCache';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
+import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
+import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStatus';
+import { inviteUrl } from '../lib/magicInvite';
+import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
+import { providerHourlyRate } from '../lib/acceptedVisits';
+import { rememberOwnPayout } from '../lib/ownPayout';
+import { pushSharedHomeNow } from '../lib/sharedPhoto';
+import { capturePhoto } from '../lib/native';
+import { fileToJpegBlob } from '../lib/images';
+import { VendorPassManager } from './vendorPass';
 
 function cash(amount: number): string {
   return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -27,9 +38,53 @@ function sessionDay(label: string): string {
   return label.split('·')[0]?.trim() || label;
 }
 
+function inviteTokenFromScan(raw: string): string {
+  const text = raw.trim();
+  const hash = text.includes('#/invite/') ? text.slice(text.indexOf('#/invite/') + '#/invite/'.length) : '';
+  const path = text.includes('/invite/') ? text.slice(text.lastIndexOf('/invite/') + '/invite/'.length) : '';
+  const token = (hash || path || text).split(/[?#]/)[0]?.trim() ?? '';
+  return token.replace(/[^A-Za-z0-9_-]/g, '');
+}
+
 export function ScanInvitePage() {
-  const code = 'HB-4B92-MA';
   const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [status, setStatus] = useState('Point the camera at a Homebook invite QR, or type the invite code.');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    let stop = false;
+    let stream: MediaStream | null = null;
+    const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
+    void navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment' } }).then((media) => {
+      if (stop) {
+        media.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = media;
+      if (videoRef.current) {
+        videoRef.current.srcObject = media;
+        void videoRef.current.play();
+      }
+      if (!Detector) {
+        setStatus('This browser cannot scan QR codes. Type the invite code instead.');
+        return;
+      }
+      const detector = new Detector({ formats: ['qr_code'] });
+      const tick = () => {
+        if (stop || !videoRef.current) return;
+        void detector.detect(videoRef.current).then((rows) => {
+          const token = inviteTokenFromScan(rows[0]?.rawValue ?? '');
+          if (token) navigate(`/invite/${token}`);
+          else window.setTimeout(tick, 400);
+        }).catch(() => window.setTimeout(tick, 800));
+      };
+      tick();
+    }).catch(() => setStatus('Camera access was blocked. Type the invite code instead.'));
+    return () => {
+      stop = true;
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [navigate]);
   return (
     <div className="scan-invite">
       <div className="scan-panel">
@@ -39,20 +94,25 @@ export function ScanInvitePage() {
           <span aria-hidden>⚡</span>
         </div>
         <div className="scan-frame">
+          <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           <span className="scan-line" aria-hidden />
-          <span>Chelsea Apt 4B detected</span>
+          <span>{status}</span>
         </div>
         <div className="scan-bottom">
           <p className="scan-hint">Align the Homebook QR code inside the frame</p>
+          <label className="field">
+            <span className="field-label">Invite code or link</span>
+            <input value={code} onChange={(event) => setCode(event.target.value)} aria-label="Invite code or link" />
+          </label>
           <button
             className="scan-code"
             type="button"
             onClick={() => {
-              const token = code.trim().split('/').pop() || '';
-              navigate(token === 'HB-4B92-MA' ? '/invite/demo-helper-maria' : token ? `/invite/${token}` : '/invite');
+              const token = inviteTokenFromScan(code);
+              navigate(token ? `/invite/${token}` : '/invite');
             }}
           >
-            Or type code: {code || 'HB-4B92-MA'}
+            Open invite
           </button>
         </div>
       </div>
@@ -102,7 +162,7 @@ export function InviteHubPage() {
             {provider ? <Link className="hb-pill" to={`/providers/${provider.id}/edit`}>Edit</Link> : null}
           </div>
           <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to="/invite-qr">⊞ Show QR Code (In-Person)</Link>
+            <Link className="btn btn-block" to={provider ? `/invite-qr?sp=${encodeURIComponent(provider.id)}` : '/invite-qr'}>⊞ Show QR Code (In-Person)</Link>
             <Link className="btn btn-ghost btn-block" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
           </div>
         </>
@@ -125,39 +185,106 @@ export function InviteHubPage() {
           </div>
         </>
       ) : null}
-      {role === 'pass' ? (
-        <div className="card stack">
-          <p className="muted">A 1-time vendor pass opens a timed packet without adding a permanent provider.</p>
-          <Link className="btn" to={MY_HOME_PATH}>Open Homebook access</Link>
-        </div>
-      ) : null}
+      {role === 'pass' ? <VendorPassManager /> : null}
     </div>
   );
 }
 
 export function InviteQrPage() {
-  const { demo, name } = useHousehold();
+  const { demo, name, address } = useHousehold();
   const { state } = useStore();
   const [params] = useSearchParams();
   const [qr, setQr] = useState('');
-  const invited = state.providers.find((provider) => provider.id === params.get('sp'));
-  const inviteName = invited?.name || (demo ? 'Maria Alvarez' : '');
-  const inviteTrade = invited ? tradeLabel(invited.trade ?? tradeFromKind(invited.kind)) : 'Cleaner';
-  const code = demo ? 'HB-4B92-MA' : 'HB-HOME';
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const invitedId = params.get('sp') || '';
+  const invited = state.providers.find((provider) => provider.id === invitedId)
+    ?? state.providers.find((provider) => !provider.removedAt);
+  const inviteName = invited?.name || '';
+  const inviteTrade = invited ? tradeLabel(invited.trade ?? tradeFromKind(invited.kind)) : 'Provider';
+  const inviteContact = invited?.email || invited?.phone || '';
+  const inviteLanguage = invited?.language || 'en';
+  const inviteSpId = invited?.id || '';
+  const [joined, setJoined] = useState(false);
   useEffect(() => {
-    void import('qrcode').then((QRCode) => QRCode.toDataURL(`${window.location.origin}${window.location.pathname}#/invite`, { width: 180, margin: 1 })).then(setQr).catch(() => undefined);
-  }, []);
+    let stop = false;
+    void (async () => {
+      try {
+        if (demo) {
+          setError('Open a real home to create an invite QR.');
+          return;
+        }
+        if (!inviteSpId || !inviteContact) {
+          setError('Add an email or phone for this provider, then show the QR.');
+          return;
+        }
+        const provider = { id: inviteSpId, email: invited?.email, phone: invited?.phone };
+        if (await helperAlreadyJoined(provider)) {
+          if (!stop) {
+            setJoined(true);
+            setError('');
+            setCode('');
+            setQr('');
+          }
+          return;
+        }
+        const existing = reusableOpenInvite(provider);
+        if (existing) {
+          const remote = await lookupMagicInvite(existing.token).catch(() => existing);
+          if (remote?.acceptedAt) {
+            if (!stop) {
+              setJoined(true);
+              setError('');
+            }
+            return;
+          }
+          if (stop) return;
+          setJoined(false);
+          setCode(existing.token);
+          const QRCode = await import('qrcode');
+          const image = await QRCode.toDataURL(inviteUrl(existing.token), { width: 180, margin: 1 });
+          if (!stop) setQr(image);
+          return;
+        }
+        const created = await createLiveMagicInvite({
+          homeName: name || 'Home',
+          address: address || '',
+          helperName: inviteName,
+          role: inviteTrade,
+          language: inviteLanguage,
+          contact: inviteContact,
+          spId: inviteSpId,
+        });
+        if (stop) return;
+        setJoined(false);
+        setCode(created.invite.token);
+        const QRCode = await import('qrcode');
+        const image = await QRCode.toDataURL(created.url || inviteUrl(created.invite.token), { width: 180, margin: 1 });
+        if (!stop) setQr(image);
+      } catch (caught) {
+        if (!stop) setError(caught instanceof Error ? caught.message : 'Could not create the invite QR.');
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [address, demo, inviteContact, inviteLanguage, inviteName, inviteSpId, inviteTrade, invited?.email, invited?.phone, name]);
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Scan to Join Homebook" sub={`${demo ? 'Chelsea Apt 4B' : name || 'Home'} · Expires in 15:00`} backTo="/invite-hub" right={<span className="hb-pill">{inviteTrade}</span>} />
+      <ScreenHeader title="Scan to Join Homebook" sub={`${name || 'Home'} · Invite link`} backTo="/invite-hub" right={<span className="hb-pill">{inviteTrade}</span>} />
       <div className="card stack qr-card">
         <div className="qr-wrap">
           {qr ? <img src={qr} alt="Invite QR" width={168} height={168} /> : <div className="skeleton" style={{ width: 168, height: 168 }} />}
           <span className="qr-mark" aria-hidden>H</span>
         </div>
         <strong>{inviteName ? `Invite for ${inviteName}` : 'Invite for this home'}</strong>
-        <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
-        <span className="hb-pill hb-mono">CODE: {code}</span>
+        {joined ? (
+          <p className="notice" data-testid="invite-already-joined">{inviteName || 'This helper'} already joined this home.</p>
+        ) : (
+          <p className="muted">Scan with the phone camera or Homebook app to connect to an existing or new account.</p>
+        )}
+        {error ? <p className="notice">{error}</p> : null}
+        {code && !joined ? <span className="hb-pill hb-mono">CODE: {code}</span> : null}
       </div>
       <div className="qr-actions">
         <Link className="btn btn-ghost" to="/people?invite=1">💬 SMS</Link>
@@ -180,7 +307,7 @@ export function ProfilePage() {
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
-        <PhotoAvatar name={profile?.name || 'Alex Chen'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
+        <PhotoAvatar name={profile?.name || 'Homeowner'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
           <strong className="profile-name">{profile?.name || 'Homeowner'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
@@ -224,6 +351,7 @@ export function HouseholdPage() {
   const { state, replaceState } = useStore();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
+  const [detail, setDetail] = useState('');
   const [kind, setKind] = useState<HouseholdMember['kind']>('child');
   const members = state.householdMembers ?? [];
   const kids = members.filter((row) => row.kind !== 'pet');
@@ -253,22 +381,24 @@ export function HouseholdPage() {
           <div className="person">
             <PhotoAvatar name={row.name} tone="plain" src={row.photo || `${import.meta.env.BASE_URL}avatars/miso.svg`} emoji="🐕" size={40} />
             <div>
-              <strong>{row.name} · Shiba Inu (3 yrs)</strong>
-              <div>Green harness · Evening allergy pill</div>
+              <strong>{row.name}</strong>
+              <div>{row.detail || 'Pet'}</div>
             </div>
           </div>
-          <Link className="pet-notes" to="/house?room=pets"><span>4</span><span>Notes</span></Link>
+          <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
         </div>
       ))}
       {adding ? (
         <form className="card stack" onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
-          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: '', updatedAt: new Date().toISOString() }] });
+          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: detail.trim(), updatedAt: new Date().toISOString() }] });
           setName('');
+          setDetail('');
           setAdding(false);
         }}>
           <label className="field"><span className="field-label">Name</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label className="field"><span className="field-label">Details</span><input value={detail} onChange={(event) => setDetail(event.target.value)} placeholder={kind === 'pet' ? 'Breed, age, care notes' : 'Age or care notes'} /></label>
           <label className="field"><span className="field-label">Type</span>
             <select value={kind} onChange={(event) => setKind(event.target.value as HouseholdMember['kind'])}>
               <option value="child">Child</option>
@@ -295,17 +425,29 @@ export function HomeProfilePage() {
   const toast = useToast();
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Home Profile" sub={`${nickname || 'Chelsea Apt 4B'} · Primary Home`} backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => {
+      <ScreenHeader title="Home Profile" sub={`${nickname || name || 'Home'} · Primary Home`} backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => {
+        const now = new Date().toISOString();
         replaceState({
           ...state,
           ownerProfile: {
             ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }),
             nickname,
             entryNote: entry,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           },
         });
-        setProfile(nickname, address, phone);
+        setProfile(nickname || name, address, phone);
+        const meta = readMeta();
+        if (meta) writeMeta({ ...meta, name: nickname || meta.name, profileUpdatedAt: now });
+        void pushSharedHomeNow({
+          ...state,
+          ownerProfile: {
+            ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }),
+            nickname,
+            entryNote: entry,
+            updatedAt: now,
+          },
+        }).catch(() => undefined);
         toast('Home profile saved');
       }}>Save</button>} />
       <div className="hb-card-forest home-photo-card">
@@ -329,7 +471,7 @@ export function HomeProfilePage() {
       <Link className="card card-link split profile-row" to="/people?tab=coowners">
         <div>
           <strong>Co-owners</strong>
-          <div className="muted">Sarah Chen (Partner)</div>
+          <div className="muted">Manage co-owners for this home</div>
         </div>
         <span className="hb-pill">Manage ›</span>
       </Link>
@@ -344,9 +486,9 @@ export function PhotoPickerPage() {
   const member = (state.householdMembers ?? []).find((row) => row.id === memberId);
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Update Photo" sub={member ? `${member.name} · Household Pet` : 'Miso · Household Pet'} backTo="/household" />
+      <ScreenHeader title="Update Photo" sub={member ? `${member.name} · Household` : 'Household photo'} backTo="/household" />
       <div className="photo-crop-stage">
-        <div className="photo-crop-circle" aria-label="Miso">🐕</div>
+        <div className="photo-crop-circle" aria-label={member?.name || 'Household photo'}>{member?.name?.slice(0, 1) || 'H'}</div>
         <span className="hb-pill hb-pill-dark crop-hint">Pinch to crop circle</span>
       </div>
       <div className="card">
@@ -475,30 +617,101 @@ export function WalletPage() {
   );
 }
 
+function visitHours(visit: { checkedInAt?: string; checkedOutAt?: string; start: string; end: string }): number {
+  const start = visit.checkedInAt || visit.start;
+  const end = visit.checkedOutAt || visit.end;
+  return Math.max(0.25, (+new Date(end) - +new Date(start)) / 3600000);
+}
+
+function ensureDraftInvoice(state: ReturnType<typeof useStore>['state'], visitId?: string) {
+  const provider = state.providers.find((row) => row.id === state.activeSpId);
+  const visit = (visitId ? state.visits.find((row) => row.id === visitId) : undefined)
+    ?? [...state.visits].reverse().find((row) => row.spId === state.activeSpId && row.checkedOutAt);
+  const existing = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft');
+  if (!provider || !visit) return { invoice: existing ?? null, visit: visit ?? null, provider: provider ?? null };
+  const hours = visitHours(visit);
+  const amount = Math.round((providerHourlyRate(provider, state.visits) || visit.amount || 0) * hours * 100) / 100;
+  const line = {
+    id: `ln-${visit.id}`,
+    kind: 'session' as const,
+    label: `${new Date(visit.start).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${hours.toFixed(2)}h`,
+    amount,
+    visitId: visit.id,
+  };
+  if (existing) {
+    if (existing.lines.some((row) => row.visitId === visit.id)) {
+      const current = existing.lines.find((row) => row.visitId === visit.id && row.kind === 'session');
+      if (current?.amount === amount) return { invoice: existing, visit, provider };
+      const lines = existing.lines.map((row) => (row.visitId === visit.id && row.kind === 'session' ? { ...row, amount, label: line.label } : row));
+      return { invoice: { ...existing, lines, venmo: provider.venmo, zelle: provider.zelle, updatedAt: new Date().toISOString() }, visit, provider };
+    }
+    return {
+      invoice: { ...existing, lines: [...existing.lines, line], venmo: provider.venmo, zelle: provider.zelle, updatedAt: new Date().toISOString() },
+      visit,
+      provider,
+    };
+  }
+  return {
+    invoice: {
+      id: `inv-${visit.id}`,
+      spId: provider.id,
+      status: 'draft' as const,
+      lines: [line],
+      venmo: provider.venmo,
+      zelle: provider.zelle,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    visit,
+    provider,
+  };
+}
+
 export function ClockOutInvoicePage() {
-  const { state } = useStore();
-  const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId) ?? (state.invoices ?? [])[0];
+  const { state, replaceState } = useStore();
+  const { name } = useHousehold();
+  const built = ensureDraftInvoice(state);
+  const invoice = built.invoice;
+  const visit = built.visit;
+  const hours = visit ? visitHours(visit) : 0;
+  const amount = invoice?.lines.find((line) => line.visitId === visit?.id)?.amount ?? 0;
+  useEffect(() => {
+    if (!invoice) return;
+    if ((state.invoices ?? []).some((row) => row.id === invoice.id && row.lines.length === invoice.lines.length && invoiceTotal(row) === invoiceTotal(invoice))) return;
+    const next = { ...state, invoices: [...(state.invoices ?? []).filter((row) => row.id !== invoice.id), invoice] };
+    replaceState(next);
+    void saveProviderInvoice(invoice as unknown as Record<string, unknown>).catch(() => undefined);
+  }, [invoice, replaceState, state]);
+  if (!visit || !invoice) {
+    return (
+      <div className="v3-flow clock-out-flow">
+        <PageHeader title="No completed visit" />
+        <p className="muted">Check out of a visit to build an invoice from the real clock times.</p>
+        <Link className="btn" to="/sp">Back to Today</Link>
+      </div>
+    );
+  }
   return (
     <div className="v3-flow clock-out-flow">
       <div className="hb-card-forest clock-out-hero">
         <span className="hb-pill clock-out-pill">Clocked Out ✓</span>
-        <div className="clock-out-title">Chelsea Apt 4B Complete</div>
-        <div className="clock-out-meta hb-mono">9:02 AM → 11:47 AM · 2h 45m × $45/hr</div>
+        <div className="clock-out-title">{name || 'Home'} Complete</div>
+        <div className="clock-out-meta hb-mono">{hours.toFixed(2)}h × {cash(providerHourlyRate(built.provider ?? undefined, state.visits) || visit.amount || 0)}/hr</div>
       </div>
       <div className="card split clock-labor">
         <div>
           <strong>Session Labor Calculated</strong>
-          <div className="muted">2.75 hrs verified by Clock-In/Out</div>
+          <div className="muted">From this visit’s clock-in and clock-out</div>
         </div>
-        <strong className="hb-mono clock-labor-amt">$123.75</strong>
+        <strong className="hb-mono clock-labor-amt">{cash(amount)}</strong>
       </div>
       <div className="hb-card-sage clock-draft">
-        <div className="clock-draft-title">📂 Open Draft for Chelsea Apt 4B</div>
-        <p>Already holding <strong>2 earlier visits</strong> ($247.50). Add today’s visit and push 1 combined invoice later!</p>
-        <Link className="btn btn-block" to="/invoice-draft">+ Add to Draft Invoice (Hold) →</Link>
+        <div className="clock-draft-title">Open draft for {name || 'this home'}</div>
+        <p>This draft holds the visits you have checked out. Push it when you are ready.</p>
+        <Link className="btn btn-block" to="/invoice-draft">Add to draft invoice →</Link>
       </div>
       <div className="v3-flow-cta">
-        <Link className="btn btn-ghost btn-block" to={invoice ? `/invoice/${invoice.id}` : '/sp/payments'}>Send Single-Visit Invoice Now ($123.75)</Link>
+        <Link className="btn btn-ghost btn-block" to={`/invoice/${invoice.id}`}>Send this invoice ({cash(invoiceTotal(invoice))})</Link>
       </div>
     </div>
   );
@@ -513,7 +726,7 @@ export function DraftInvoicePage() {
   const sessionTotal = sessions.reduce((sum, line) => sum + line.amount, 0);
   return (
     <div className="v3-flow draft-invoice">
-      <ScreenHeader title={`Draft Invoice #${invoice.id}`} sub="Chelsea Apt 4B · Held in Draft (Not sent)" backTo="/sp/payments" right={<span className="hb-pill hb-pill-warn">DRAFT</span>} />
+      <ScreenHeader title={`Draft Invoice #${invoice.id}`} sub="Held in draft (not sent)" backTo="/sp/payments" right={<span className="hb-pill hb-pill-warn">DRAFT</span>} />
       <div className="card stack draft-sessions">
         <p className="kicker">ACCUMULATED SESSIONS ({sessions.length} VISITS)</p>
         {sessions.map((line, index) => (
@@ -537,19 +750,15 @@ export function DraftInvoicePage() {
               <div key={line.id} className="draft-receipt-card">
                 <div className="draft-receipt-row">
                   <span className="draft-receipt-thumb" aria-hidden>
-                    <span>TJ</span>
+                    <span>Rcpt</span>
                   </span>
                   <div>
-                    <strong>Trader Joe’s Receipt</strong>
-                    <div className="muted">Photo ✓ · 12/22/2026</div>
+                    <strong>{line.label}</strong>
+                    <div className="muted">Receipt attached</div>
                   </div>
                   <strong className="hb-mono">{cash(line.amount)}</strong>
                 </div>
-                <div className="draft-receipt-items">
-                  <div className="split"><span>DISHWASHER PODS</span><span>$8.99</span></div>
-                  <div className="split"><span>MICROFIBER CLOTHS</span><span>$5.49</span></div>
-                  <div className="split"><span>TAX</span><span>$1.28</span></div>
-                </div>
+                null
               </div>
             ))}
           </div>
@@ -569,41 +778,55 @@ export function DraftInvoicePage() {
 
 export function ReceiptScanPage() {
   const { state, replaceState } = useStore();
+  const navigate = useNavigate();
+  const [label, setLabel] = useState('');
+  const [amount, setAmount] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [error, setError] = useState('');
+  const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId && row.status === 'draft') ?? (state.invoices ?? [])[0];
   const ingest = () => {
-    const invoice = (state.invoices ?? [])[0];
-    if (!invoice) return;
-    const hasReceipt = invoice.lines.some((line) => line.kind === 'receipt');
+    const value = Number(amount);
+    if (!invoice) {
+      setError('Create a draft invoice from a checked-out visit first.');
+      return;
+    }
+    if (!label.trim() || !Number.isFinite(value) || value <= 0) {
+      setError('Add the store name and the receipt total.');
+      return;
+    }
+    const nextInvoice = {
+      ...invoice,
+      lines: [...invoice.lines, { id: `ln-receipt-${Date.now()}`, kind: 'receipt' as const, label: label.trim(), amount: value }],
+      updatedAt: new Date().toISOString(),
+    };
     replaceState({
       ...state,
-      invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? {
-        ...row,
-        lines: hasReceipt ? row.lines : [...row.lines, { id: 'ln-receipt', kind: 'receipt' as const, label: 'Trader Joe’s receipt', amount: 15.76 }],
-        updatedAt: new Date().toISOString(),
-      } : row),
+      invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? nextInvoice : row),
     });
+    void saveProviderInvoice(nextInvoice as unknown as Record<string, unknown>).catch(() => undefined);
+    navigate('/invoice-draft');
   };
   return (
     <div className="receipt-scan">
       <div className="receipt-scan-bar">
         <Link to="/invoice-draft" className="receipt-scan-link">✕ Cancel</Link>
-        <span className="hb-pill receipt-ocr">Receipt OCR Active</span>
-        <span className="receipt-scan-link">Gallery</span>
+        <span className="hb-pill receipt-ocr">Receipt</span>
+        <button type="button" className="receipt-scan-link" onClick={() => {
+          void capturePhoto().then(async (captured) => {
+            if (!captured) return;
+            const jpeg = await fileToJpegBlob(captured.blob);
+            setPhoto(URL.createObjectURL(jpeg));
+          }).catch(() => setError('Could not read that photo.'));
+        }}>Photo</button>
       </div>
       <div className="receipt-stage">
-        <div className="receipt-photo" aria-label="Photographed Trader Joe's receipt">
-          <div className="receipt-paper">
-            <div className="receipt-store">TRADER JOE'S #542</div>
-            <div className="receipt-when">12/22/2026 · 08:41 AM</div>
-            <div className="receipt-item"><span>DISHWASHER PODS</span><strong>$8.99</strong></div>
-            <div className="receipt-item"><span>MICROFIBER CLOTHS</span><strong>$5.49</strong></div>
-            <div className="receipt-tax"><span>TAX</span><span>$1.28</span></div>
-            <div className="receipt-total"><span>TOTAL DETECTED</span><span>$15.76</span></div>
-          </div>
-        </div>
+        {photo ? <img src={photo} alt="Receipt" /> : <p className="muted">Take a photo of the receipt, then enter the store and total. Homebook does not invent receipt lines.</p>}
       </div>
-      <div className="receipt-scan-foot">
-        <p className="receipt-extracted">✓ Extracted $15.76 · Ready to add to Draft #HB-2048</p>
-        <Link className="btn btn-block" to="/invoice-draft?ingested=1" onClick={ingest}>Ingest $15.76 into Draft Invoice →</Link>
+      <div className="receipt-scan-foot stack">
+        <label className="field"><span className="field-label">Store or item</span><input value={label} onChange={(event) => setLabel(event.target.value)} /></label>
+        <label className="field"><span className="field-label">Total</span><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" /></label>
+        {error ? <p className="notice">{error}</p> : null}
+        <button className="btn btn-block" type="button" onClick={ingest}>Add receipt to draft invoice</button>
       </div>
     </div>
   );
@@ -620,9 +843,9 @@ export function PayoutGatePage() {
   const valid = /^@?[a-z0-9._-]{3,}$/i.test(venmo.trim());
   return (
     <div className="v3-flow payout-gate">
-      <ScreenHeader title="Add How You Get Paid" sub={`Required before pushing Invoice #${invoice?.id ?? 'HB-2048'}`} backTo="/invoice-draft" right={<span className="hb-pill hb-pill-warn">Missing</span>} />
+      <ScreenHeader title="Add How You Get Paid" sub={`Required before pushing Invoice #${invoice?.id ?? ''}`} backTo="/invoice-draft" right={<span className="hb-pill hb-pill-warn">Missing</span>} />
       <div className="payout-warn">
-        <strong>No Venmo or Zelle on your profile yet.</strong> Add at least one below so Alex can pay your <strong>$387.01</strong> invoice in 1 tap.
+        <strong>No Venmo or Zelle on your profile yet.</strong> Add at least one below so the homeowner can pay your {invoice ? cash(invoiceTotal(invoice)) : ''} invoice.
       </div>
       <div className="card payout-fields">
         <label className="field">
@@ -635,7 +858,7 @@ export function PayoutGatePage() {
         <label className="field">
           <span className="field-label">Zelle Email or Phone (Optional)</span>
           <span className="hb-input payout-input">
-            <input value={zelle} onChange={(e) => setZelle(e.target.value)} placeholder="maria@cleanpro.co or (917)…" aria-label="Zelle Email or Phone" />
+            <input value={zelle} onChange={(e) => setZelle(e.target.value)} placeholder="Email or phone" aria-label="Zelle Email or Phone" />
           </span>
         </label>
       </div>
@@ -660,23 +883,26 @@ export function PushInvoicePage() {
   const total = invoiceTotal(invoice);
   return (
     <div className="v3-flow push-invoice">
-      <ScreenHeader title="Ready to Push Invoice" sub={`Invoice #${invoice.id} · Chelsea Apt 4B`} backTo="/invoice-draft" />
+      <ScreenHeader title="Ready to Push Invoice" sub={`Invoice #${invoice.id}`} backTo="/invoice-draft" />
       <div className="card stack push-lines">
-        <div className="split"><span>3 Cleaning Visits (8.25 hrs × $45)</span><strong className="hb-mono">$371.25</strong></div>
-        <div className="split draft-line"><span>🧾 Trader Joe’s Receipt (Photo ✓)</span><strong className="hb-mono">$15.76</strong></div>
-        <div className="split push-total"><strong>Total Due</strong><strong className="hb-mono">$387.01</strong></div>
+        {invoice.lines.map((line) => (
+          <div key={line.id} className="split"><span>{line.label}</span><strong className="hb-mono">{cash(line.amount)}</strong></div>
+        ))}
+        <div className="split push-total"><strong>Total Due</strong><strong className="hb-mono">{cash(total)}</strong></div>
       </div>
       <div className="hb-card-sage split">
         <div>
           <div className="push-dest-label">Payment Destination</div>
-          <div className="hb-mono">Venmo @{invoice.venmo || 'maria-clean'}</div>
+          <div className="hb-mono">{invoice.venmo ? `Venmo @${invoice.venmo.replace(/^@/, '')}` : invoice.zelle || 'Add a payout handle'}</div>
         </div>
         <span className="hb-pill push-ready">Ready ✓</span>
       </div>
-      <p className="push-note">Alex & Sarah will get an immediate notification to pay via Venmo or Zelle.</p>
+      <p className="push-note">The homeowner sees this invoice after it syncs.</p>
       <div className="v3-flow-cta">
         <button className="btn btn-block" type="button" onClick={() => {
-          replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'sent', updatedAt: new Date().toISOString() } : row) });
+          const sent = { ...invoice, status: 'sent' as const, updatedAt: new Date().toISOString() };
+          replaceState({ ...state, invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? sent : row) });
+          void saveProviderInvoice(sent as unknown as Record<string, unknown>).catch(() => undefined);
           navigate(`/invoice/${invoice.id}`);
         }}>
           Push Invoice ({cash(total)}) to Homeowner →
@@ -697,10 +923,10 @@ export function CancelFeePage() {
   const selected = fees.find((fee) => fee.id === feeId) ?? fees[1];
   return (
     <div className="flow08-page">
-      <ScreenHeader title="Visit Cancelled by Alex" sub="Chelsea Apt 4B · Thu Dec 24 (9:00 AM)" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
+      <ScreenHeader title="Visit cancelled" sub="Choose whether to bill a cancellation fee" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="card flow08-cancel-note">
         <strong>Cancelled with 14h notice</strong>
-        <p>Alex’s note: “We caught a cold and want to keep you safe — sorry for the late notice!”</p>
+        <p>The homeowner cancelled this visit. You can waive the fee or add a cancellation charge.</p>
       </div>
       <div className="hb-card-sage flow08-sage-strong">
         <strong className="flow08-forest-title">Bill a Cancellation Fee?</strong>
@@ -721,7 +947,7 @@ export function CancelFeePage() {
       </div>
       <div className="v3-bottom-cta flow08-cta">
         <Link className="btn btn-ghost flow08-outline-btn" to="/sp">Waive Fee (Cancel Free)</Link>
-        <Link className="btn btn-soft flow08-soft-btn" to="/messages/thread-maria">💬 Offer Alex a New Time</Link>
+        <Link className="btn btn-soft flow08-soft-btn" to="/messages">💬 Offer a new time</Link>
       </div>
     </div>
   );
@@ -735,15 +961,15 @@ export function PayInvoicePage() {
   const provider = state.providers.find((row) => row.id === invoice?.spId);
   if (!invoice || !provider) return <PageHeader title="Invoice not found" />;
   const total = invoiceTotal(invoice);
-  const venmo = invoice.venmo || provider.venmo || 'maria-clean';
-  const zelle = invoice.zelle || provider.zelle || 'maria@cleanpro.co';
+  const venmo = invoice.venmo || provider.venmo || '';
+  const zelle = invoice.zelle || provider.zelle || '';
   return (
     <div className="v3-flow pay-handoff-page">
-      <ScreenHeader title={`Pay ${provider.name}`} sub={`Invoice #${invoice.id} · 3 visits + receipt`} backTo={`/invoice/${invoice.id}`} />
+      <ScreenHeader title={`Pay ${provider.name}`} sub={`Invoice #${invoice.id}`} backTo={`/invoice/${invoice.id}`} />
       <div className="card pay-amount">
         <div className="pay-amount-kicker">AMOUNT DUE</div>
         <div className="pay-amount-value hb-mono">{cash(total)}</div>
-        <div className="muted">Memo: Homebook #{invoice.id} (3 visits + TJ receipt)</div>
+        <div className="muted">Memo: Homebook #{invoice.id}</div>
       </div>
       <div className="hb-card-sage pay-venmo">
         <div className="split"><strong>Venmo</strong><span className="hb-mono pay-handle">@{venmo}</span></div>
@@ -773,19 +999,19 @@ export function PaidInvoicePage() {
   const { id = '' } = useParams();
   const { state } = useStore();
   const invoice = (state.invoices ?? []).find((row) => row.id === id);
-  const total = invoice ? invoiceTotal(invoice) : 387.01;
+  const total = invoice ? invoiceTotal(invoice) : 0;
   return (
     <div className="v3-flow paid-invoice">
       <div className="hb-card-forest paid-hero">
         <div className="paid-check" aria-hidden>✓</div>
         <div className="paid-title">Invoice Paid & Confirmed</div>
         <div className="paid-amount hb-mono">{cash(total)}</div>
-        <div className="paid-meta">Paid by Alex via Venmo · Confirmed by Maria</div>
+        <div className="paid-meta">{invoice?.paidBy ? `Paid by ${invoice.paidBy}` : 'Marked paid'}{invoice?.paidMethod ? ` · ${invoice.paidMethod}` : ''}</div>
       </div>
       <div className="card stack paid-ledger">
         <div className="split"><span className="muted">Invoice</span><strong className="hb-mono">#{invoice?.id ?? id}</strong></div>
-        <div className="split"><span className="muted">Covered</span><span>3 visits (Dec 10, 17, 22) + TJ rcpt</span></div>
-        <div className="split"><span className="muted">Shared With</span><span>Alex, Sarah (Co-owner) & Maria</span></div>
+        <div className="split"><span className="muted">Covered</span><span>{invoice?.lines.length ?? 0} lines</span></div>
+        <div className="split"><span className="muted">Shared With</span><span>This home and the provider</span></div>
       </div>
       <div className="v3-flow-cta paid-actions">
         <button className="btn btn-soft btn-block" type="button">Download PDF Summary</button>
@@ -808,8 +1034,8 @@ export function InvoicePage() {
   const sessions = invoice.lines.filter((line) => line.kind === 'session');
   const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
   const firstName = provider.name.split(' ')[0] || provider.name;
-  const venmo = invoice.venmo || provider.venmo || 'maria-clean';
-  const zelle = invoice.zelle || provider.zelle || 'maria@cleanpro.co';
+  const venmo = invoice.venmo || provider.venmo || '';
+  const zelle = invoice.zelle || provider.zelle || '';
   return (
     <div className="v3-flow owner-invoice">
       <ScreenHeader title={`Invoice from ${firstName}`} sub={`#${invoice.id} · ${sessions.length} visits + ${receipts.length} receipt`} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
@@ -823,7 +1049,7 @@ export function InvoicePage() {
         ))}
         {receipts.map((line) => (
           <div key={line.id} className="split draft-line">
-            <span>🧾 Trader Joe’s (Tap photo)</span>
+            <span>🧾 {line.label}</span>
             <strong className="hb-mono">{cash(line.amount)}</strong>
           </div>
         ))}
@@ -902,22 +1128,22 @@ export function ReferralsPage() {
   const toast = useToast();
   const [qr, setQr] = useState('');
   useEffect(() => {
-    void import('qrcode').then((QRCode) => QRCode.toDataURL(referrals?.code ?? 'ALEX-HOME25', { width: 184, margin: 1 })).then(setQr).catch(() => undefined);
+    void import('qrcode').then((QRCode) => QRCode.toDataURL(referrals?.code || 'HOMEBOOK', { width: 184, margin: 1 })).then(setQr).catch(() => undefined);
   }, [referrals?.code]);
   return (
     <div className="v3-flow referrals-page">
-      <ScreenHeader title="Refer & Earn" sub="Share Homebook with friends or clients" backTo="/settings" right={<span className="hb-pill">3 Joined</span>} />
+      <ScreenHeader title="Refer & Earn" sub="Share Homebook with friends or clients" backTo="/settings" right={<span className="hb-pill">{(referrals?.joined ?? []).length} Joined</span>} />
       <div className="hb-card-forest referral-hero">
         <div className="referral-title">Give 1 Month Free, Get $25 Reward</div>
         <div className="referral-qr-wrap">
           {qr ? <img src={qr} alt="Referral QR" width={112} height={112} /> : <div className="referral-qr-fallback">H</div>}
         </div>
-        <div className="hb-pill referral-code hb-mono">{referrals?.code ?? 'ALEX-HOME25'}</div>
+        <div className="hb-pill referral-code hb-mono">{referrals?.code || 'No referral code yet'}</div>
         <p>Share with neighbors or other households. Rewards unlock after their first completed visit.</p>
       </div>
       <div className="referral-actions">
-        <button className="btn" type="button" onClick={() => { void navigator.clipboard?.writeText(`https://homebook.app/r/${referrals?.code ?? 'ALEX-HOME25'}`); toast('Referral link copied'); }}>↗ Share Link</button>
-        <button className="btn btn-soft" type="button" onClick={() => { void navigator.clipboard?.writeText(referrals?.code ?? 'ALEX-HOME25'); toast('Code copied'); }}>⧉ Copy Code</button>
+        <button className="btn" type="button" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}`); toast('Referral link copied'); }}>↗ Share Link</button>
+        <button className="btn btn-soft" type="button" onClick={() => { void navigator.clipboard?.writeText(referrals?.code || ''); toast('Code copied'); }}>⧉ Copy Code</button>
       </div>
       <div className="card stack referral-list">
         <strong>Your Referrals</strong>
@@ -933,25 +1159,39 @@ export function ReferralsPage() {
 }
 
 export function ProviderProfileSelfPage() {
-  const { state } = useStore();
+  const { state, replaceState } = useStore();
   const provider = state.providers.find((row) => row.id === state.activeSpId);
+  const [phone, setPhone] = useState(provider?.phone ?? '');
+  const [venmo, setVenmo] = useState(provider?.venmo ?? '');
+  const [zelle, setZelle] = useState(provider?.zelle ?? '');
+  const [email, setEmail] = useState(provider?.email ?? '');
+  const [notice, setNotice] = useState('');
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!provider || dirty) return;
+    setPhone(provider.phone ?? '');
+    setVenmo(provider.venmo ?? '');
+    setZelle(provider.zelle ?? '');
+    setEmail(provider.email ?? '');
+  }, [provider, dirty]);
   if (!provider) return <PageHeader title="Provider Profile" />;
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="card person profile-hero">
-        <PhotoAvatar name={provider.name} emoji="👩🏽" size={48} camera />
+        <PhotoAvatar name={provider.name} size={48} camera />
         <div>
           <strong className="profile-name">{provider.name}</strong>
-          <div style={{ color: '#165B33', fontWeight: 600 }}>{kindLabel(provider.kind)} · $45.00/hr</div>
-          <div className="muted">4 active client homes</div>
+          <div style={{ color: '#165B33', fontWeight: 600 }}>{kindLabel(provider.kind)} · {money(providerHourlyRate(provider, state.visits))}/hr</div>
+          <div className="muted">Rate is set by the homeowner</div>
         </div>
       </div>
       <div className="card stack">
         <p className="section-kicker">CONTACT & PAYOUT DETAILS</p>
-        <div className="pay-row"><span>Phone</span><strong className="hb-mono">(917) 555-0182</strong></div>
-        <div className="pay-row"><span>Venmo Handle</span><strong className="hb-mono" style={{ color: '#165B33' }}>@maria-clean</strong></div>
-        <div className="pay-row"><span>Zelle Email / Phone</span><strong className="hb-mono">maria@cleanpro.co</strong></div>
+        <label className="pay-row"><span>Phone</span><input value={phone} onChange={(event) => { setDirty(true); setPhone(event.target.value); }} /></label>
+        <label className="pay-row"><span>Email</span><input value={email} onChange={(event) => { setDirty(true); setEmail(event.target.value); }} /></label>
+        <label className="pay-row"><span>Venmo Handle</span><input value={venmo} onChange={(event) => { setDirty(true); setVenmo(event.target.value); }} /></label>
+        <label className="pay-row"><span>Zelle Email / Phone</span><input value={zelle} onChange={(event) => { setDirty(true); setZelle(event.target.value); }} /></label>
       </div>
       <div className="hb-card-sage split">
         <div>
@@ -960,8 +1200,20 @@ export function ProviderProfileSelfPage() {
         </div>
         <span className={`hb-toggle${provider.bookable ? '' : ' off'}`} />
       </div>
+      {notice ? <p className="notice">{notice}</p> : null}
       <div className="v3-bottom-cta">
-        <button className="btn btn-block" type="button">Save Profile Changes</button>
+        <button className="btn btn-block" type="button" onClick={() => {
+          replaceState({
+            ...state,
+            providers: state.providers.map((row) => row.id === provider.id ? { ...row, phone, venmo, zelle, email, updatedAt: new Date().toISOString() } : row),
+          });
+          const meta = readMeta();
+          rememberOwnPayout(meta?.homeId ?? '', provider.id, { venmo, zelle });
+          void saveProviderProfile({ phone, venmo, zelle, email }).then(() => {
+            setDirty(false);
+            setNotice('Profile saved.');
+          }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
+        }}>Save Profile Changes</button>
       </div>
     </div>
   );
@@ -1064,7 +1316,7 @@ export function SettingsHubExtras() {
   return (
     <>
       <Link to="/referrals" className="hb-card-sage card-link split settings-refer">
-        <div><strong>🎁 Refer & Earn</strong><div>Share QR code · 3 referrals</div></div>
+        <div><strong>🎁 Refer & Earn</strong><div>Share your Homebook invite</div></div>
         <span className="settings-open">Open ›</span>
       </Link>
       <div className="card stack settings-rows">
@@ -1095,7 +1347,7 @@ export function ProviderHubActions({ spId }: { spId: string }) {
     <div className="stack">
       <div className="hb-card-forest split">
         <div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{money(provider.rate)} / hr</div>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>{money(providerHourlyRate(provider, state.visits))} / hr</div>
           <div className="muted">Venmo {provider.venmo || '—'} · {provider.bookable ? 'Cal Synced' : 'Chat'}</div>
         </div>
       </div>

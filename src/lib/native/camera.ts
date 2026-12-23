@@ -13,8 +13,9 @@ async function blobFromWebUrl(url: string, mimeType: string): Promise<Blob> {
 }
 
 export async function capturePhoto(): Promise<CapturedPhoto | null> {
+  if (!isNativePlatform()) return pickWebPhoto();
   const native = await loadNative(() => import('@capacitor/camera'));
-  if (native?.Camera && isNativePlatform()) {
+  if (native?.Camera) {
     const photo = await native.Camera.getPhoto({
       quality: 82,
       resultType: native.CameraResultType.Uri,
@@ -33,15 +34,23 @@ export function pickWebPhoto(): Promise<CapturedPhoto | null> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
+    input.setAttribute('data-testid', 'web-photo-input');
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    const finish = (photo: CapturedPhoto | null) => {
+      input.remove();
+      resolve(photo);
+    };
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) {
-        resolve(null);
+        finish(null);
         return;
       }
-      resolve({ blob: file, mimeType: file.type || 'image/jpeg', source: 'web' });
+      finish({ blob: file, mimeType: file.type || 'image/jpeg', source: 'web' });
     };
-    input.oncancel = () => resolve(null);
+    input.oncancel = () => finish(null);
+    document.body.appendChild(input);
     input.click();
   });
 }

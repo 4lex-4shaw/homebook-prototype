@@ -291,48 +291,53 @@ export function SpClient() {
 
 export function SpPayments() {
   const { state, replaceState } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name } = useHousehold();
   const provider = providerById(state.activeSpId);
-  const invoice = (state.invoices ?? []).find((row) => row.spId === state.activeSpId) ?? (state.invoices ?? [])[0];
-  const venmo = demo ? 'maria-clean' : (provider?.venmo || invoice?.venmo || '');
-  const zelle = demo ? 'maria@cleanpro.co' : (provider?.zelle || invoice?.zelle || '');
+  const invoices = (state.invoices ?? []).filter((row) => !state.activeSpId || row.spId === state.activeSpId);
+  const paid = invoices.filter((row) => row.status === 'paid');
+  const drafts = invoices.filter((row) => row.status === 'draft');
+  const venmo = demo ? 'maria-clean' : (provider?.venmo || '');
+  const zelle = demo ? '' : (provider?.zelle || '');
   return (
     <div className="v3-flow provider-wallet">
-      <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · Cleaner` : 'Maria Alvarez · Cleaner'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
+      <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · ${provider.service || provider.kind}` : 'Provider'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="hb-card-forest provider-handles">
         <div className="wallet-kicker">PAYOUT HANDLES ON INVOICES</div>
-        <div className="hb-mono provider-venmo">Venmo: @{venmo.replace(/^@/, '')} ✓</div>
-        <div className="hb-mono provider-zelle">Zelle: {zelle} ✓</div>
+        <div className="hb-mono provider-venmo">Venmo: {venmo ? `@${venmo.replace(/^@/, '')}` : '—'}</div>
+        <div className="hb-mono provider-zelle">Zelle: {zelle || '—'}</div>
       </div>
       <p className="wallet-section">AWAITING YOUR CONFIRMATION</p>
-      <div className="hb-card-sage provider-await">
-        <div className="split">
-          <strong>Chelsea Apt 4B · $387.01</strong>
-          <span className="hb-pill">Venmo Sent</span>
+      {paid.length === 0 ? <p className="empty">No payments waiting for confirmation.</p> : paid.map((invoice) => (
+        <div key={invoice.id} className="hb-card-sage provider-await">
+          <div className="split">
+            <strong>{name || 'Home'} · {invoice.lines.reduce((sum, line) => sum + line.amount, 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}</strong>
+            <span className="hb-pill">Marked paid</span>
+          </div>
+          <button
+            className="btn btn-block"
+            type="button"
+            onClick={() => {
+              const next = { ...invoice, status: 'confirmed' as const, updatedAt: new Date().toISOString() };
+              replaceState({
+                ...state,
+                invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? next : row),
+              });
+            }}
+          >
+            ✓ Confirm Payment Received
+          </button>
         </div>
-        <div className="provider-await-note">Alex marked paid via Venmo 2m ago</div>
-        <button
-          className="btn btn-block"
-          type="button"
-          onClick={() => {
-            if (!invoice) return;
-            replaceState({
-              ...state,
-              invoices: (state.invoices ?? []).map((row) => row.id === invoice.id ? { ...row, status: 'confirmed', updatedAt: new Date().toISOString() } : row),
-            });
-          }}
-        >
-          ✓ Confirm Payment Received
-        </button>
-      </div>
-      <p className="wallet-section">HELD MULTI-SESSION DRAFTS (1)</p>
-      <Link to="/invoice-draft" className="card card-link split provider-draft">
-        <div>
-          <strong>Brooklyn Heights (Maya)</strong>
-          <div className="muted">2 visits held in draft · $270.00</div>
-        </div>
-        <span className="hb-pill hb-pill-warn">Open ›</span>
-      </Link>
+      ))}
+      <p className="wallet-section">HELD DRAFTS ({drafts.length})</p>
+      {drafts.length === 0 ? <p className="empty">No draft invoices.</p> : drafts.map((invoice) => (
+        <Link key={invoice.id} to="/invoice-draft" className="card card-link split provider-draft">
+          <div>
+            <strong>{name || 'Home'}</strong>
+            <div className="muted">{invoice.lines.length} lines held in draft · {invoice.lines.reduce((sum, line) => sum + line.amount, 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}</div>
+          </div>
+          <span className="hb-pill hb-pill-warn">Open ›</span>
+        </Link>
+      ))}
       {!demo && (state.payRecords ?? []).filter((row) => row.spId === state.activeSpId).length ? (
         <section className="stack" data-testid="pay-history">
           <h2 style={{ margin: 0 }}>History</h2>

@@ -15,8 +15,83 @@ import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
 import { helperSeesVault } from './permissions';
 import { currentVisitLock } from '../components/VaultPanel';
-import { mergePhase4, pullPhase4 } from './providerRemote';
-import type { State, Visit } from './types';
+import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
+import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
+import { withOwnPayout } from './ownPayout';
+import type { AppNotification, State, Visit } from './types';
+import { uid } from './time';
+
+function noteFromRemote(state: State, seen: { primed: boolean; messages: Set<string>; visits: Map<string, string>; invoices: Set<string> }): State {
+  const notes: AppNotification[] = [];
+  const persona = state.persona;
+  const first = !seen.primed;
+  for (const message of state.messages) {
+    if (seen.messages.has(message.id)) continue;
+    seen.messages.add(message.id);
+    if (first || message.from === persona) continue;
+    if (message.pending) continue;
+    notes.push({
+      id: uid('ntf'),
+      createdAt: message.createdAt,
+      read: false,
+      persona,
+      spId: persona === 'provider' ? state.activeSpId : undefined,
+      title: message.proposal ? 'Schedule request' : 'New message',
+      body: message.body.slice(0, 140),
+      href: `/messages/${message.threadId}`,
+    });
+  }
+  for (const visit of state.visits) {
+    const stamp = `${visit.status}|${visit.checkedInAt ?? ''}|${visit.checkedOutAt ?? ''}|${visit.feedback?.createdAt ?? ''}|${visit.start}`;
+    const previous = seen.visits.get(visit.id);
+    seen.visits.set(visit.id, stamp);
+    if (first || !previous || previous === stamp) continue;
+    notes.push({
+      id: uid('ntf'),
+      createdAt: new Date().toISOString(),
+      read: false,
+      persona,
+      spId: persona === 'provider' ? visit.spId : undefined,
+      title: visit.status === 'cancelled' ? 'Visit cancelled' : visit.checkedOutAt ? 'Visit checked out' : visit.checkedInAt ? 'Visit checked in' : 'Visit updated',
+      body: visit.title || visit.confirmSummary || 'A visit changed.',
+      href: `/visits/${visit.id}`,
+    });
+  }
+  for (const invoice of state.invoices ?? []) {
+    if (seen.invoices.has(`${invoice.id}:${invoice.status}`)) continue;
+    seen.invoices.add(`${invoice.id}:${invoice.status}`);
+    if (first) continue;
+    if (invoice.status === 'sent' && persona === 'customer') {
+      notes.push({
+        id: uid('ntf'),
+        createdAt: invoice.updatedAt || invoice.createdAt,
+        read: false,
+        persona: 'customer',
+        title: 'Invoice ready to pay',
+        body: `Invoice ${invoice.id}`,
+        href: `/invoice/${invoice.id}`,
+      });
+    }
+    if ((invoice.status === 'paid' || invoice.status === 'confirmed') && persona === 'provider') {
+      notes.push({
+        id: uid('ntf'),
+        createdAt: invoice.updatedAt || invoice.createdAt,
+        read: false,
+        persona: 'provider',
+        spId: invoice.spId,
+        title: invoice.status === 'confirmed' ? 'Payment confirmed' : 'Payment sent',
+        body: `Invoice ${invoice.id}`,
+        href: '/sp/payments',
+      });
+    }
+  }
+  seen.primed = true;
+  if (!notes.length) return state;
+  const existing = new Set(state.notifications.map((row) => `${row.title}|${row.body}|${row.href}`));
+  const fresh = notes.filter((row) => !existing.has(`${row.title}|${row.body}|${row.href}`));
+  if (!fresh.length) return state;
+  return { ...state, notifications: [...fresh, ...state.notifications] };
+}
 
 async function absorbMessages(state: State): Promise<State> {
   const pulled = await pullHomeMessages();
@@ -27,7 +102,8 @@ async function absorbMessages(state: State): Promise<State> {
     return current?.id === message.id
       && current.body === message.body
       && Boolean(current.pending) === Boolean(message.pending)
-      && (current.sendError ?? '') === (message.sendError ?? '');
+      && (current.sendError ?? '') === (message.sendError ?? '')
+      && JSON.stringify(current.proposal ?? null) === JSON.stringify(message.proposal ?? null);
   });
   if (same) return state;
   return { ...state, messages };
@@ -70,6 +146,13 @@ export function HomeSync() {
   const { state, replaceState } = useStore();
   const { mode, setSync, setProfile, profileTick, markPhoneKnown, leaveHome } = useHousehold();
   const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
+  const seenRemote = useRef<{ primed: boolean; messages: Set<string>; visits: Map<string, string>; invoices: Set<string> }>({
+    primed: false,
+    messages: new Set(),
+    visits: new Map(),
+    invoices: new Set(),
+  });
+  const seenRemoteVisitIds = useRef(new Set<string>());
   const [accessToken, setAccessToken] = useState('');
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
@@ -98,11 +181,13 @@ export function HomeSync() {
           const pulled = await memberPull(meta.homeId);
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
           next = await absorbMessages(next);
+          next = materializeAcceptedVisits(next);
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
+          next = noteFromRemote(next, seenRemote.current);
           const publishedMember = await publishHomePhotos(next);
           next = publishedMember.state;
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items) {
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.invoices !== stateRef.current.invoices) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -150,11 +235,33 @@ export function HomeSync() {
             visits: pulled.records.filter((row) => row.kind === 'visit').map((row) => row.payload as unknown as Visit),
             visitWindowLock: currentVisitLock(),
           });
-          let next = applyProviderView(stateRef.current, pulled.records, helper, canSeeCodes);
+          const local = {
+            ...stateRef.current,
+            providers: withOwnPayout(stateRef.current.providers, meta.homeId, stateRef.current.activeSpId),
+          };
+          let next = applyProviderView(local, pulled.records, helper, canSeeCodes);
+          const remoteVisits = pulled.records.filter((row) => row.kind === 'visit' && !row.deleted_at);
+          for (const row of remoteVisits) seenRemoteVisitIds.current.add(row.id);
+          next = {
+            ...next,
+            visits: keepUnsyncedProviderVisits(stateRef.current.visits, next.visits, stateRef.current.activeSpId, seenRemoteVisitIds.current),
+          };
           next = await absorbMessages(next);
+          next = materializeAcceptedVisits(next);
           next = mergePhase4(next, await pullPhase4().catch(() => null));
           next = await deliverPending(next);
-          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages) {
+          next = noteFromRemote(next, seenRemote.current);
+          const publishedProvider = await publishHomePhotos(next);
+          next = publishedProvider.state;
+          for (const visit of next.visits) {
+            if (visit.spId === next.activeSpId && !remoteVisits.some((row) => row.id === visit.id)) {
+              void saveProviderVisit(visit).catch(() => undefined);
+            }
+          }
+          for (const issue of next.issues ?? []) {
+            void saveHouseIssue(issue).catch(() => undefined);
+          }
+          if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.visits !== stateRef.current.visits || publishedProvider.failed) {
             skip.current = true;
             stateRef.current = next;
             replaceState(next);
@@ -195,8 +302,10 @@ export function HomeSync() {
           replaceState(settled);
         }
         next = await absorbMessages(stateRef.current);
+        next = materializeAcceptedVisits(next);
         next = mergePhase4(next, await pullPhase4().catch(() => null));
         next = await deliverPending(next);
+        next = noteFromRemote(next, seenRemote.current);
         const published = await publishHomePhotos(next);
         next = published.state;
         if (next !== stateRef.current) {
@@ -276,7 +385,7 @@ export function HomeSync() {
     void syncNow.current();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
-    }, 45_000);
+    }, 4_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
@@ -315,14 +424,8 @@ export function HomeSync() {
     let stop = false;
     let handle: MessageChannelHandle | null = null;
     const apply = () => {
-      if (stop || running.current) return;
-      void absorbMessages(stateRef.current).then(async (next) => {
-        const delivered = await deliverPending(next);
-        if (stop || delivered === stateRef.current) return;
-        skip.current = true;
-        stateRef.current = delivered;
-        replaceState(delivered);
-      });
+      if (stop) return;
+      void syncNow.current();
     };
     void openMessageChannel({
       homeId: homeListen,

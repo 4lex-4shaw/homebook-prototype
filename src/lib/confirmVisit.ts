@@ -125,6 +125,20 @@ export async function confirmationYes(token: string): Promise<ConfirmationPrevie
   return readConfirmation(data);
 }
 
+export async function confirmationRevoke(visitId: string): Promise<void> {
+  const { readMeta } = await import('./householdCache');
+  const meta = readMeta();
+  if (!meta) return;
+  const { error } = await supabase.rpc('confirmation_revoke', {
+    p_key: meta.key || '',
+    p_visit_id: visitId,
+    p_home_id: meta.homeId,
+  });
+  if (error && !/could not find|schema cache|does not exist/i.test(error.message)) {
+    throw new Error(error.message);
+  }
+}
+
 export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'missing'> {
   const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
   if (error) throw new Error(error.message);

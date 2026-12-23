@@ -8,6 +8,7 @@ import { photoSaveFeedback, publishLocalSrc } from '../lib/photoUpload';
 import { useToast } from './ui';
 import { writeMediaFile } from '../lib/native/filesystem';
 import { ensureVisitLists, leaveReady, liveVisitLabel } from '../lib/visitLive';
+import { providerHourlyRate } from '../lib/acceptedVisits';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import type { IssueKind, Visit } from '../lib/types';
@@ -42,7 +43,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
     .map((part) => String(part).padStart(2, '0'))
     .join(':');
   const scheduledHours = Math.max(0.25, (+new Date(visit.end) - +new Date(visit.start)) / 3600000);
-  const estimate = visit.amount || (provider?.rate ?? 0) * scheduledHours;
+  const estimate = (providerHourlyRate(provider, state.visits) || visit.amount || 0) * scheduledHours;
   const doneCount = (ready.checklist ?? []).filter((task) => task.done).length;
 
   const addProof = async (taskId?: string) => {
@@ -108,7 +109,20 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
         </div>
         <div className="flow08-split-actions">
           <Link className="btn btn-soft" to="/receipt-scan">🧾 Add Receipt</Link>
-          <button type="button" className="btn btn-ghost" onClick={() => void addProof()}>📷 Proof Photo</button>
+          <button type="button" className="btn btn-ghost" data-testid="add-proof-photo" onClick={() => void addProof()}>Add photo</button>
+        </div>
+        <div className="cluster">
+          <button type="button" className="btn btn-soft" onClick={() => setIssueKind('restock')}>Running low</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setIssueKind('issue')}>Report issue</button>
+        </div>
+        <div className="stack" data-testid="before-you-leave">
+          <strong>Before you leave</strong>
+          {(ready.leaveChecklist ?? []).map((task) => (
+            <button key={task.id} type="button" className={`flow08-check${task.done ? ' is-done' : ''}`} onClick={() => toggleVisitTask(visit.id, task.id, true)}>
+              <span>{task.done ? '✓' : '○'}</span>
+              <span>{task.label}</span>
+            </button>
+          ))}
         </div>
         <button
           type="button"
@@ -136,9 +150,6 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
       {mine && !ready.checkedInAt ? (
         <button type="button" className="btn" data-testid="check-in" onClick={() => {
           checkInVisit(visit.id);
-          for (const task of ready.leaveChecklist ?? []) {
-            if (!task.done) toggleVisitTask(visit.id, task.id, true);
-          }
         }}>
           Check in
         </button>
@@ -160,7 +171,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
       </div>
       {mine && ready.checkedInAt && !ready.checkedOutAt ? (
         <div className="cluster">
-          <button type="button" className="btn btn-ghost" onClick={() => void addProof()}>Add photo</button>
+          <button type="button" className="btn btn-ghost" data-testid="add-proof-photo" onClick={() => void addProof()}>Add photo</button>
           <button type="button" className="btn btn-soft" onClick={() => setIssueKind('restock')}>Running low</button>
           <button type="button" className="btn btn-ghost" onClick={() => setIssueKind('issue')}>Report issue</button>
         </div>
@@ -199,7 +210,10 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           className="btn"
           data-testid="check-out"
           disabled={!leaveReady(ready)}
-          onClick={() => checkOutVisit(visit.id)}
+          onClick={() => {
+            checkOutVisit(visit.id);
+            navigate('/clock-out');
+          }}
         >
           Check out
         </button>

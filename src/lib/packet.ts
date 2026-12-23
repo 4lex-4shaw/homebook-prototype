@@ -1,4 +1,5 @@
 import { classify, type Classification } from './classify';
+import { uniqueNotes } from './homeNotes';
 import { CATEGORIES, type Audience, type CategoryId, type KbItem, type SpKind, type Visit, audienceLabel } from './types';
 
 export function itemText(item: KbItem): string {
@@ -42,7 +43,7 @@ function byCategory(list: KbItem[]): KbItem[] {
 }
 
 export function splitPacket(items: KbItem[], kind: SpKind) {
-  const relevant = items.filter((item) => isRelevant(item, kind));
+  const relevant = uniqueNotes(items, true).filter((item) => isRelevant(item, kind));
   return {
     specific: byCategory(relevant.filter((item) => !effective(item).audience.includes('all'))),
     universal: byCategory(relevant.filter((item) => effective(item).audience.includes('all'))),
