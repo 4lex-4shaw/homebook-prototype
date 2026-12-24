@@ -14,7 +14,12 @@ import { watchTaps } from './lib/tap';
 import { watchAppUpdate } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
+import { watchNativeRestore } from './lib/nativeRestore';
 import './styles.css';
+
+void watchNativeRestore((next) => {
+  window.location.hash = next === 'reset' ? '#/reset-password' : '#/';
+});
 
 watchKeyboard();
 pinBottomNav();

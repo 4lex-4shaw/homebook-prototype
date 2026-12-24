@@ -47,7 +47,7 @@ describe('owner recovery after logout', () => {
       hash: '#/',
       next: 'reset',
     })).toBe('/homebook-prototype/?next=reset#/reset-password');
-    expect(RESET_LINK_FAILED_COPY).toContain('same browser');
+    expect(RESET_LINK_FAILED_COPY).toContain('Homebook app');
     expect(AUTH_LINK_BROWSER_COPY).toContain('Spam or Junk');
   });
 
@@ -56,7 +56,7 @@ describe('owner recovery after logout', () => {
     const reset = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
     expect(welcome).toContain('SIGN_IN_EMAIL_COPY');
     expect(welcome).toContain('Forgot password');
-    expect(welcome).toContain('RESET_EMAIL_COPY');
+    expect(welcome).toContain('RESTORE_EMAIL_COPY');
     expect(welcome).toContain('takeAuthNotice');
     expect(welcome).not.toContain('SMS ✓');
     expect(welcome).not.toContain('Mobile Phone or Email');

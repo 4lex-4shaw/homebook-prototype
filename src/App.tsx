@@ -17,6 +17,7 @@ import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
+import { RestoreHandoffPage } from './pages/restoreHandoff';
 import { AddHomePage } from './pages/welcome';
 import {
   HomeProfilePage,
@@ -188,6 +189,7 @@ function AppRoutes() {
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/review" element={<ReviewGate />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/restore-handoff" element={<RestoreHandoffPage />} />
             <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="/pass/:token" element={<VendorPassPublicPage />} />
@@ -235,6 +237,7 @@ function AppRoutes() {
           <Route element={<Shell />}>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/restore-handoff" element={<RestoreHandoffPage />} />
             <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/recover/:code" element={<RecoverPage />} />
             <Route path="/pass/:token" element={<VendorPassPublicPage />} />
