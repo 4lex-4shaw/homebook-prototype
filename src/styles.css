@@ -1658,6 +1658,11 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   color: #fff; display: grid; place-items: center; flex: none;
 }
 .profile-row { align-items: center; }
+.profile-home-row { align-items: center; gap: 10px; }
+.profile-home-row .person { min-width: 0; flex: 1; }
+.profile-home-row .person > div { min-width: 0; }
+.profile-home-row .home-meta { white-space: normal; }
+.profile-home-remove { flex: none; color: #991B1B; border-color: #FECACA; }
 .row-action { color: #165B33; font-weight: 700; white-space: nowrap; }
 .row-action.strong { font-weight: 800; }
 .household-row { border: 1.5px solid #165B33; }

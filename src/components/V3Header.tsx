@@ -18,6 +18,7 @@ import { providerById } from '../data/load';
 import { PhotoImg } from './PhotoImg';
 import { usableHouseholdPhoto } from '../lib/photoUpload';
 import { Modal } from './ui';
+import { HOMES_CHANGED_EVENT } from '../lib/removeHome';
 
 export function HomeTopBar() {
   const { demo, epoch, openAccountHome, enterUnattachedRole } = useHousehold();
@@ -51,8 +52,21 @@ export function HomeTopBar() {
         if (!stop) setHomes([]);
       }
     });
+    const refresh = () => {
+      void sessionEmail().then(async (email) => {
+        if (!email || stop) return;
+        try {
+          const rows = await listAccountHomes();
+          if (!stop) setHomes(rows);
+        } catch {
+          if (!stop) setHomes([]);
+        }
+      });
+    };
+    window.addEventListener(HOMES_CHANGED_EVENT, refresh);
     return () => {
       stop = true;
+      window.removeEventListener(HOMES_CHANGED_EVENT, refresh);
     };
   }, [demo, epoch, meta?.homeId, side]);
 

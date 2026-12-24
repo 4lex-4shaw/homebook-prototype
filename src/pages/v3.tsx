@@ -28,6 +28,7 @@ import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
 import { PhotoImg } from '../components/PhotoImg';
 import { VendorPassManager } from './vendorPass';
+import { ProfileHomes } from '../components/ProfileHomes';
 
 function cash(amount: number): string {
   return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -346,6 +347,7 @@ export function ProfilePage() {
         </div>
         <span className="row-action">Edit ›</span>
       </Link>
+      <ProfileHomes />
       <Link to="/household" className="hb-card-sage card-link split profile-row household-row">
         <div>
           <strong>👨‍👩‍👧‍👦 Household Members ({demo ? members.length + 1 : members.length})</strong>
@@ -1344,7 +1346,14 @@ export function ProviderProfileSelfPage() {
     setZelle(provider.zelle ?? '');
     setEmail(provider.email ?? '');
   }, [provider, dirty]);
-  if (!provider) return <PageHeader title="Provider Profile" />;
+  if (!provider) {
+    return (
+      <div className="stack-lg v3-flow-page">
+        <PageHeader title="Provider Profile" />
+        <ProfileHomes />
+      </div>
+    );
+  }
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
@@ -1371,6 +1380,7 @@ export function ProviderProfileSelfPage() {
         <span className={`hb-toggle${provider.bookable ? '' : ' off'}`} />
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
+      <ProfileHomes />
       <div className="v3-bottom-cta">
         <button className="btn btn-block" type="button" onClick={() => {
           replaceState({
