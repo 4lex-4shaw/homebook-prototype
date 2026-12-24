@@ -14,7 +14,13 @@ import {
   roomRecordId,
   roomsForPhoto,
 } from './myHome';
-import { demoRooms, HOMEBOOK_ROOM_GROUPS, roomsInBookGroup } from './rooms';
+import {
+  bookGroupIdForCategory,
+  demoRooms,
+  HOMEBOOK_ROOM_GROUPS,
+  noteLocationChoices,
+  roomsInBookGroup,
+} from './rooms';
 import { primaryNav } from '../shells/nav';
 
 function walk(dir: string): string[] {
@@ -127,5 +133,40 @@ describe('unified home photo and information repository', () => {
     expect(source).toContain('roomsInBookGroup(rooms, group)');
     expect(source).toContain('addNamedRoom(next, label)');
     expect(source).not.toContain('? false : group.roomIds.includes(room.id)');
+    expect(HOMEBOOK_ROOM_GROUPS.map((group) => group.label)).toEqual(['Rooms', 'Family', 'Pets', 'Furniture/Items']);
+  });
+
+  it('keeps existing demo rooms and notes under the matching new book groups', () => {
+    const rooms = demoRooms();
+    const roomsGroup = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms');
+    const furniture = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'furniture');
+    const pets = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'pets');
+    expect(roomsGroup && roomsInBookGroup(rooms, roomsGroup).map((room) => room.id)).toEqual(['entry', 'kitchen', 'plants', 'laundry']);
+    expect(furniture && roomsInBookGroup(rooms, furniture).map((room) => room.id)).toEqual(['piano']);
+    expect(pets && roomsInBookGroup(rooms, pets).map((room) => room.id)).toEqual(['pets']);
+    expect(bookGroupIdForCategory('kitchen')).toBe('rooms');
+    expect(bookGroupIdForCategory('piano')).toBe('furniture');
+    expect(bookGroupIdForCategory('pets')).toBe('pets');
+    expect(bookGroupIdForCategory('supplies')).toBe('pets');
+    const couch = addNamedRoom(rooms, 'Couch', '2026-12-24T00:00:00.000Z');
+    const bed = addNamedRoom(couch, 'Bed', '2026-12-24T00:00:00.000Z');
+    expect(furniture && roomsInBookGroup(bed, furniture).map((room) => room.label)).toEqual(['Piano', 'Couch', 'Bed']);
+  });
+
+  it('offers add-note locations in the same Rooms, Family, Pets, Furniture/Items hierarchy', () => {
+    const rooms = addNamedRoom(addNamedRoom(demoRooms(), 'Couch'), 'Bed');
+    const labels = noteLocationChoices(rooms, [
+      { id: 'mem-leo', kind: 'child', name: 'Leo Chen' },
+      { id: 'mem-miso', kind: 'pet', name: 'Miso' },
+    ]).map((choice) => choice.label);
+    expect(labels).toContain('Rooms › Kitchen');
+    expect(labels).toContain('Family › Leo Chen');
+    expect(labels).toContain('Pets › Supplies location');
+    expect(labels).toContain('Furniture/Items › Piano');
+    expect(labels).toContain('Furniture/Items › Couch');
+    expect(labels).toContain('Furniture/Items › Bed');
+    const source = readFileSync(new URL('../pages/knowledge.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('noteLocationChoices(state.rooms ?? [], state.householdMembers ?? [])');
+    expect(source).not.toContain('Rooms › ${row?.label');
   });
 });

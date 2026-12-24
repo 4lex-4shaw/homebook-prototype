@@ -1,7 +1,7 @@
 import type { EmergencyRecord } from './emergency';
 import { demoEmergency } from './emergency';
 import { persistableSrc } from './media';
-import { demoRooms, readRooms, ROOMS_KEY, type RoomGuide, type RoomPhoto } from './rooms';
+import { categoryForRoomLabel, demoRooms, readRooms, ROOMS_KEY, type RoomGuide, type RoomPhoto } from './rooms';
 import type { KbItem, State } from './types';
 import { absorbV3Record, ensureV3State, isV3Record } from './v3State';
 
@@ -203,7 +203,7 @@ export function addNamedRoom(rooms: RoomGuide[], label: string, now = new Date()
   return [...rooms, {
     id: roomIdFromLabel(trimmed, rooms),
     label: trimmed,
-    category: 'general',
+    category: categoryForRoomLabel(trimmed),
     photo: '',
     blurb: '',
     hotspots: [],

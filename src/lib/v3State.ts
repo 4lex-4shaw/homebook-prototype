@@ -342,5 +342,7 @@ export function tradeSeesCategory(kind: SpKind | 'all', category: CategoryId): b
   }
   if (category === 'pets') return kind === 'dog_walker' || kind === 'pet_sitter';
   if (category === 'piano') return kind === 'piano_teacher' || kind === 'music_teacher' || kind === 'tutor';
+  if (category === 'family') return kind === 'babysitter';
+  if (category === 'furniture') return kind === 'cleaner' || kind === 'house_manager';
   return false;
 }

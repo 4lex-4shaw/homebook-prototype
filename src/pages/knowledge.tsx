@@ -16,7 +16,8 @@ import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
-import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type CategoryId, type KbItem } from '../lib/types';
+import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type KbItem } from '../lib/types';
+import { noteLocationChoices } from '../lib/rooms';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -192,6 +193,7 @@ export function KnowledgeItem() {
   const { id } = useParams();
   const [noteParams] = useSearchParams();
   const once = noteParams.get('once') === '1';
+  const roomParam = noteParams.get('room') ?? '';
   const isNew = !id || id === 'new';
   const { state, saveItem, deleteItem, replaceState } = useStore();
   const { demo } = useHousehold();
@@ -218,6 +220,8 @@ export function KnowledgeItem() {
     const saved = sessionStorage.getItem('homebook.dictate');
     if (!saved) {
       const next = blank();
+      const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
+      if (room) next.category = room.category;
       if (demo && once) {
         return {
           ...next,
@@ -225,7 +229,7 @@ export function KnowledgeItem() {
           body: 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!',
         };
       }
-      if (!once && demo) {
+      if (!once && demo && !room) {
         return {
           ...next,
           category: 'laundry',
@@ -251,6 +255,10 @@ export function KnowledgeItem() {
   const [requireReceipt, setRequireReceipt] = useState(true);
   const upcomingVisits = state.visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting');
   const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
+  const [locationKey, setLocationKey] = useState(() => {
+    if (roomParam) return `room:${roomParam}`;
+    return '';
+  });
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
@@ -461,10 +469,18 @@ export function KnowledgeItem() {
     }
   };
 
-  const locationLabel = (category: CategoryId) => {
-    if (category === 'laundry') return 'Rooms › Laundry › Delicates';
-    const row = CATEGORIES.find((item) => item.id === category);
-    return `Rooms › ${row?.label ?? 'Home'}`;
+  const locationChoices = noteLocationChoices(state.rooms ?? [], state.householdMembers ?? []);
+  const selectedLocationKey = locationChoices.some((choice) => choice.key === locationKey)
+    ? locationKey
+    : locationChoices.find((choice) => choice.key === `room:${roomParam}`)?.key
+      ?? locationChoices.find((choice) => choice.category === draft.category)?.key
+      ?? locationChoices[0]?.key
+      ?? '';
+  const applyLocation = (key: string) => {
+    const choice = locationChoices.find((row) => row.key === key);
+    if (!choice) return;
+    setLocationKey(choice.key);
+    setDraft({ ...draft, category: choice.category });
   };
 
   return (
@@ -566,9 +582,9 @@ export function KnowledgeItem() {
           </div>
           <p className="note-permanent-hint">Saved permanently for all current & future providers in selected trades.</p>
           <label className="note-select">
-            <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })} aria-label="Location">
-              {CATEGORIES.map((row) => (
-                <option key={row.id} value={row.id}>{locationLabel(row.id)}</option>
+            <select value={selectedLocationKey} onChange={(event) => applyLocation(event.target.value)} aria-label="Location">
+              {locationChoices.map((row) => (
+                <option key={row.key} value={row.key}>{row.label}</option>
               ))}
             </select>
           </label>
@@ -611,9 +627,9 @@ export function KnowledgeItem() {
         >
           <label className="field">
             <span className="field-label">Location</span>
-            <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as CategoryId })}>
-              {CATEGORIES.map((row) => (
-                <option key={row.id} value={row.id}>Rooms › {row.id === 'laundry' ? 'Laundry / Delicates' : row.label}</option>
+            <select value={selectedLocationKey} onChange={(event) => applyLocation(event.target.value)} aria-label="Location">
+              {locationChoices.map((row) => (
+                <option key={row.key} value={row.key}>{row.label}</option>
               ))}
             </select>
           </label>

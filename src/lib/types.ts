@@ -49,6 +49,8 @@ export const CATEGORIES = [
   { id: 'wifi', label: 'Wi-Fi', blurb: 'Network' },
   { id: 'emergency', label: 'Emergency contacts', blurb: 'Who to call' },
   { id: 'piano', label: 'Piano', blurb: 'The instrument and lessons' },
+  { id: 'family', label: 'Family', blurb: 'Kids and family at home' },
+  { id: 'furniture', label: 'Furniture', blurb: 'Couch, bed, and other items' },
   { id: 'general', label: 'General', blurb: 'The rest of the house' },
 ] as const;
 
