@@ -90,6 +90,6 @@ test('feedback composer submits through the review queue', async ({ page }, test
   await expect(composer).toBeVisible();
   await composer.getByLabel('Feedback').fill('Feedback button restore check from Playwright.');
   await composer.getByRole('button', { name: 'Send Feedback to Team' }).click();
-  await expect(composer.getByRole('status')).toContainText(/Sent to the review queue|Queued, will send/);
+  await expect(composer.getByRole('status')).toContainText(/Thanks! Your feedback has been submitted to Homebook's review queue\.|Queued, will send/);
   await saveShot(page, testInfo, 'submitted');
 });

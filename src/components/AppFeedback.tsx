@@ -9,7 +9,7 @@ import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
 import { countPendingTickets, migrateLocalTickets, readOutbox, readTesterName, retryOutbox, submitToSupabase, writeTesterName } from '../lib/feedbackRemote';
 import type { FeedbackSeverity, FeedbackType } from '../lib/tickets';
-import { OPEN_APP_FEEDBACK } from '../lib/feedbackOpen';
+import { FEEDBACK_SUBMITTED_NOTICE, OPEN_APP_FEEDBACK } from '../lib/feedbackOpen';
 import { useOverlayStep, useResolvedFlow } from '../lib/useFlowStep';
 import { useToast } from './ui';
 
@@ -227,8 +227,8 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
     rememberFeedback(built.row.id);
     setQueued(readOutbox().length);
     if (result.status === 'sent') {
-      setNotice('Sent to the review queue.');
-      toast('Sent to the review queue.');
+      setNotice(FEEDBACK_SUBMITTED_NOTICE);
+      toast(FEEDBACK_SUBMITTED_NOTICE);
       setText('');
       setSeverity('');
       panelRef.current?.querySelector('.app-feedback-scroll')?.scrollTo({ top: 0 });
@@ -271,7 +271,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
             </p>
             {notice ? (
               <p className={notice.startsWith('Queued') ? 'notice notice-warn' : 'notice'} role="status">
-                {notice.startsWith('Queued') ? notice : notice.startsWith('Sent') ? 'Sent to the review queue.' : notice}
+                {notice.startsWith('Queued') ? notice : notice.startsWith('Sent') ? FEEDBACK_SUBMITTED_NOTICE : notice}
               </p>
             ) : null}
             {queued > 0 ? <p className="faint">Queued, will send · {queued}</p> : null}
