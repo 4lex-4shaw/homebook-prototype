@@ -14,7 +14,7 @@ import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
-import { HOMEBOOK_ROOM_GROUPS, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
+import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, bookGroupIdForCategory, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
 import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
@@ -133,7 +133,7 @@ export function HouseHome() {
         <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
         <ScreenHeader
           title={selected.label}
-          sub={`Homebook › Rooms › ${selected.label}`}
+          sub={`Homebook › ${bookGroupForRoom(selected).label} › ${selected.label}`}
           backTo="/house"
           right={!helper ? <Link to={`/knowledge/new?room=${selected.id}`} className="hb-pill">+ Sub-note</Link> : null}
         />
@@ -358,28 +358,53 @@ export function HouseHome() {
             {HOMEBOOK_ROOM_GROUPS.map((group) => {
               const groupRooms = roomsInBookGroup(rooms, group);
               const shownRooms = demo && group.id === 'rooms'
-                ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
+                ? ['kitchen', 'laundry'].flatMap((id) => groupRooms.filter((room) => room.id === id))
                 : groupRooms;
-              const groupNotes = notes.filter((item) => groupRooms.some((room) => room.category === item.category) || (group.id === 'pets' && item.category === 'pets'));
+              const groupNotes = notes.filter((item) => bookGroupIdForCategory(item.category) === group.id);
+              const familyMembers = group.id === 'family'
+                ? (state.householdMembers ?? []).filter((member) => member.kind !== 'pet')
+                : [];
+              const petMembers = group.id === 'pets'
+                ? (state.householdMembers ?? []).filter((member) => member.kind === 'pet')
+                : [];
+              const extraNotes = group.id === 'rooms'
+                ? []
+                : groupNotes.filter((item) => !groupRooms.some((room) => room.category === item.category));
+              const listedCount = shownRooms.length + familyMembers.length + petMembers.length + extraNotes.length;
+              const badge = groupNotes.length
+                ? `${groupNotes.length} notes`
+                : listedCount
+                  ? `${listedCount} ${listedCount === 1 ? 'item' : 'items'}`
+                  : '0 notes';
               return (
-                <article key={group.id} className="card stack">
+                <article key={group.id} className="card stack" data-testid={`homebook-group-${group.id}`}>
                   <div className="split">
                     <strong>▾ {group.label}</strong>
-                    <span className="hb-pill hb-pill-muted">{demo && group.id === 'rooms' ? '8 notes' : demo && group.id === 'pets' ? '4 notes' : `${groupNotes.length} notes`}</span>
+                    <span className="hb-pill hb-pill-muted">{badge}</span>
                   </div>
                   <div className="tree-children">
-                    {demo && group.id === 'pets' ? [
-                      { title: 'Harness & Walk Route', pill: 'Dog Walker', id: groupNotes[0]?.id },
-                      { title: 'Evening Pill & Feeding', pill: 'Walker · Sitter', id: groupNotes[1]?.id ?? groupNotes[0]?.id },
-                    ].map((item) => (
-                      <Link key={item.title} to={item.id ? `/knowledge/${item.id}` : '/house?room=pets'} className="v3-tree-row">
-                        <span><strong>{item.title}</strong></span>
-                        <span className="hb-pill">{item.pill}</span>
-                      </Link>
-                    )) : shownRooms.map((room) => (
+                    {shownRooms.map((room) => (
                       <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
                         <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
-                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Tutor · Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : 'cleaner') as never)}</span>
+                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Tutor · Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
+                      </Link>
+                    ))}
+                    {familyMembers.map((member) => (
+                      <Link key={member.id} to="/household" className="v3-tree-row">
+                        <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
+                        <span className="hb-pill">Family</span>
+                      </Link>
+                    ))}
+                    {petMembers.map((member) => (
+                      <Link key={member.id} to="/house?room=pets" className="v3-tree-row">
+                        <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
+                        <span className="hb-pill">Pets</span>
+                      </Link>
+                    ))}
+                    {extraNotes.map((item) => (
+                      <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                        <span><strong>{item.title}</strong></span>
+                        <span className="hb-pill">{item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
                       </Link>
                     ))}
                   </div>

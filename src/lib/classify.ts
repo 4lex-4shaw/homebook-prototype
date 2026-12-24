@@ -108,6 +108,8 @@ const CATEGORY_AUDIENCE: Record<CategoryId, Audience[]> = {
   plants: ['cleaner'],
   supplies: ['cleaner'],
   piano: ['piano_teacher'],
+  family: ['babysitter'],
+  furniture: ['cleaner'],
   general: ['all'],
 };
 
@@ -122,6 +124,8 @@ const CATEGORY_WHY: Record<CategoryId, string> = {
   plants: 'Plant care rides along with the cleaner’s visit.',
   supplies: 'Where the supplies live matters to the cleaner.',
   piano: 'This is about the piano, so it goes to the piano teacher.',
+  family: 'This is about kids or family at home, so it goes to the babysitter.',
+  furniture: 'This is about furniture or household items, so it goes to the cleaner.',
   general: 'Nothing in the wording limits it to one trade, so every provider who works in the apartment receives it.',
 };
 
@@ -224,6 +228,8 @@ export function guessCategory(text: string): CategoryId {
     [/\b(wi-?fi|ssid)\b/i, 'wifi'],
     [/\b(emergency|hospital|super)\b/i, 'emergency'],
     [/\b(piano|scales|bach|chopin|metronome)\b/i, 'piano'],
+    [/\b(couch|sofa|bed|mattress|dresser|furniture)\b/i, 'furniture'],
+    [/\b(babysit\w*|toddler|crib|bedtime|nanny)\b/i, 'family'],
     [/\b(leash|harness|kibble|dog|miso|puppy|apoquel|feed|feeding)\b/i, 'pets'],
     [/\b(laundry|detergent|dryer|hamper|tumble)\b/i, 'laundry'],
     [/\b(espresso|dishwasher|kitchen|compost)\b/i, 'kitchen'],
