@@ -1,0 +1,128 @@
+import { CATEGORIES, type Audience, type CategoryId, type KbItem, type Provider, type SpKind } from './types';
+
+export const NOTE_GROUPS = [
+  { id: 'rooms_large_items', label: 'Rooms/Large Items' },
+  { id: 'family', label: 'Family' },
+  { id: 'pets', label: 'Pets' },
+] as const;
+
+export type NoteGroupId = (typeof NOTE_GROUPS)[number]['id'];
+
+export const NOTE_GROUP_KINDS: Record<NoteGroupId, SpKind[]> = {
+  rooms_large_items: ['cleaner', 'plumber', 'electrician', 'hvac', 'handyman'],
+  pets: ['dog_walker', 'pet_sitter', 'babysitter'],
+  family: ['teacher', 'piano_teacher', 'music_teacher', 'tutor', 'language_tutor', 'babysitter', 'nurse'],
+};
+
+const TEACHER_KINDS = new Set<SpKind>(['teacher', 'piano_teacher', 'music_teacher']);
+const TUTOR_KINDS = new Set<SpKind>(['tutor', 'language_tutor']);
+
+export function isNoteGroupId(value: unknown): value is NoteGroupId {
+  return value === 'rooms_large_items' || value === 'family' || value === 'pets';
+}
+
+export function noteGroupMeta(id: NoteGroupId) {
+  return NOTE_GROUPS.find((group) => group.id === id) ?? NOTE_GROUPS[0];
+}
+
+/** Pets and Family stay themselves. Rooms, furniture, and every older room category merge into Rooms/Large Items. */
+export function noteGroupForCategory(category: CategoryId | string | undefined): NoteGroupId {
+  if (category === 'pets') return 'pets';
+  if (category === 'family') return 'family';
+  return 'rooms_large_items';
+}
+
+export function noteGroupForItem(item: Pick<KbItem, 'category' | 'noteGroup'>): NoteGroupId {
+  if (isNoteGroupId(item.noteGroup)) return item.noteGroup;
+  return noteGroupForCategory(item.category);
+}
+
+export function categoryForNoteGroup(group: NoteGroupId, current?: CategoryId): CategoryId {
+  if (group === 'pets') return 'pets';
+  if (group === 'family') return 'family';
+  if (current && noteGroupForCategory(current) === 'rooms_large_items' && current !== 'pets' && current !== 'family') {
+    return current === 'general' ? 'rooms_large_items' : current;
+  }
+  return 'rooms_large_items';
+}
+
+export function allowedKindsForGroup(group: NoteGroupId): SpKind[] {
+  return [...NOTE_GROUP_KINDS[group]];
+}
+
+export function allowedAudienceForGroup(group: NoteGroupId): Audience[] {
+  return allowedKindsForGroup(group);
+}
+
+export function kindAllowedForGroup(kind: SpKind | string | undefined, group: NoteGroupId): boolean {
+  if (!kind) return false;
+  return NOTE_GROUP_KINDS[group].includes(kind as SpKind);
+}
+
+export function providerKinds(provider: Pick<Provider, 'kind' | 'kinds'>): SpKind[] {
+  const listed = Array.isArray(provider.kinds) ? provider.kinds.filter((kind): kind is SpKind => Boolean(kind)) : [];
+  const kinds = listed.length ? listed : provider.kind ? [provider.kind] : [];
+  if (provider.kind && !kinds.includes(provider.kind)) kinds.unshift(provider.kind);
+  return [...new Set(kinds)];
+}
+
+export function providerMatchesKinds(provider: Pick<Provider, 'kind' | 'kinds'>, kinds: readonly string[]): boolean {
+  const mine = providerKinds(provider);
+  return mine.some((kind) => kinds.includes(kind));
+}
+
+export function providerAllowedForGroup(provider: Pick<Provider, 'kind' | 'kinds'>, group: NoteGroupId): boolean {
+  return providerKinds(provider).some((kind) => kindAllowedForGroup(kind, group));
+}
+
+export function providerAllowedForNote(provider: Pick<Provider, 'kind' | 'kinds'>, item: Pick<KbItem, 'category' | 'noteGroup'>): boolean {
+  return providerAllowedForGroup(provider, noteGroupForItem(item));
+}
+
+export function noteDetailForItem(item: Pick<KbItem, 'category' | 'detail' | 'noteGroup'>): string {
+  const typed = item.detail?.trim();
+  if (typed) return typed;
+  if (isNoteGroupId(item.noteGroup)) return '';
+  const category = CATEGORIES.find((row) => row.id === item.category);
+  if (!category) return '';
+  if (category.id === 'pets' || category.id === 'family' || category.id === 'general' || category.id === 'rooms_large_items') return '';
+  return category.label;
+}
+
+export function notePathLabel(item: Pick<KbItem, 'category' | 'detail' | 'noteGroup'>): string {
+  const group = noteGroupMeta(noteGroupForItem(item)).label;
+  const detail = noteDetailForItem(item);
+  return detail ? `${group} › ${detail}` : group;
+}
+
+export function applyNoteCategory(
+  item: KbItem,
+  group: NoteGroupId,
+  detail: string,
+): KbItem {
+  const trimmed = detail.trim();
+  return {
+    ...item,
+    noteGroup: group,
+    detail: trimmed || undefined,
+    category: categoryForNoteGroup(group, item.category),
+  };
+}
+
+export function groupWhy(group: NoteGroupId): string {
+  if (group === 'pets') {
+    return 'Pets notes go to the dog walker, pet sitter, and babysitter.';
+  }
+  if (group === 'family') {
+    return 'Family notes go to teachers, tutors, the babysitter, and the nurse.';
+  }
+  return 'Rooms/Large Items notes go to the cleaner, plumber, electrician, HVAC tech, and handyman.';
+}
+
+export function isTeacherKind(kind: SpKind): boolean {
+  return TEACHER_KINDS.has(kind);
+}
+
+export function isTutorKind(kind: SpKind): boolean {
+  return TUTOR_KINDS.has(kind);
+}

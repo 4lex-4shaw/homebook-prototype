@@ -4,10 +4,12 @@ export const SP_KINDS = [
   { id: 'dog_walker', label: 'Dog walker', plural: 'dog walkers' },
   { id: 'pet_sitter', label: 'Pet sitter', plural: 'pet sitters' },
   { id: 'babysitter', label: 'Babysitter', plural: 'babysitters' },
+  { id: 'teacher', label: 'Teacher', plural: 'teachers' },
   { id: 'piano_teacher', label: 'Piano teacher', plural: 'piano teachers' },
   { id: 'music_teacher', label: 'Music teacher', plural: 'music teachers' },
   { id: 'tutor', label: 'Tutor', plural: 'tutors' },
   { id: 'language_tutor', label: 'Language tutor', plural: 'language tutors' },
+  { id: 'nurse', label: 'Nurse', plural: 'nurses' },
   { id: 'plumber', label: 'Plumber', plural: 'plumbers' },
   { id: 'electrician', label: 'Electrician', plural: 'electricians' },
   { id: 'hvac', label: 'HVAC', plural: 'HVAC techs' },
@@ -21,10 +23,12 @@ export const TRADES = [
   { id: 'dog_walker', label: 'Dog walker' },
   { id: 'pet_sitter', label: 'Pet sitter' },
   { id: 'babysitter', label: 'Babysitter' },
+  { id: 'teacher', label: 'Teacher' },
   { id: 'piano_teacher', label: 'Piano teacher' },
   { id: 'music_teacher', label: 'Music teacher' },
   { id: 'tutor', label: 'Tutor' },
   { id: 'language_tutor', label: 'Language tutor' },
+  { id: 'nurse', label: 'Nurse' },
   { id: 'plumber', label: 'Plumber' },
   { id: 'electrician', label: 'Electrician' },
   { id: 'hvac', label: 'HVAC' },
@@ -51,6 +55,7 @@ export const CATEGORIES = [
   { id: 'piano', label: 'Piano', blurb: 'The instrument and lessons' },
   { id: 'family', label: 'Family', blurb: 'Kids and family at home' },
   { id: 'furniture', label: 'Furniture', blurb: 'Couch, bed, and other items' },
+  { id: 'rooms_large_items', label: 'Rooms/Large Items', blurb: 'Rooms, furniture, and household items' },
   { id: 'general', label: 'General', blurb: 'The rest of the house' },
 ] as const;
 
@@ -99,6 +104,8 @@ export interface Provider {
   id: string;
   name: string;
   kind: SpKind;
+  /** Extra provider types tagged by an owner or co-owner. `kind` stays the primary type. */
+  kinds?: SpKind[];
   service: string;
   bio: string;
   rate: number;
@@ -188,6 +195,10 @@ export interface KbItem {
   title: string;
   body: string;
   category: CategoryId;
+  /** Required first layer: Rooms/Large Items, Family, or Pets. */
+  noteGroup?: 'rooms_large_items' | 'family' | 'pets';
+  /** Optional second layer the owner types, such as Kitchen or Miso. */
+  detail?: string;
   audienceMode: 'auto' | 'override';
   audience: Audience[];
   providerIds?: string[];

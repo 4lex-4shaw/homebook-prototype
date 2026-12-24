@@ -60,13 +60,23 @@ export function mailHref(value: string): string {
   return email ? `mailto:${email}` : '';
 }
 
+export function providerTrades(provider: Pick<Provider, 'kind' | 'kinds' | 'trade'>): TradeId[] {
+  const listed = Array.isArray(provider.kinds) ? provider.kinds.map((kind) => tradeFromKind(kind)) : [];
+  const primary = provider.trade ?? tradeFromKind(provider.kind);
+  return [...new Set([primary, ...listed].filter(Boolean))];
+}
+
 export function normalizeProvider(raw: Provider): Provider {
   const trade = raw.trade ?? tradeFromKind(raw.kind);
   const email = raw.email?.trim() || (raw.zelle?.includes('@') ? raw.zelle : '');
+  const kinds = [...new Set((raw.kinds?.length ? raw.kinds : [raw.kind || kindForTrade(trade)]).filter(Boolean))];
+  const kind = raw.kind || kinds[0] || kindForTrade(trade);
+  if (!kinds.includes(kind)) kinds.unshift(kind);
   return {
     ...raw,
     trade,
-    kind: raw.kind || kindForTrade(trade),
+    kind,
+    kinds,
     company: raw.company?.trim() ?? '',
     email,
     website: raw.website?.trim() ?? '',
@@ -82,6 +92,7 @@ export interface ProviderDraft {
   name: string;
   company: string;
   trade: TradeId | '';
+  trades?: TradeId[];
   phone: string;
   email: string;
   website: string;
@@ -134,10 +145,12 @@ export function duplicateProviderEmail(
 export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };
-  if (!draft.trade) return { ok: false, reason: 'Choose a service.' };
+  const trades = [...new Set((draft.trades?.length ? draft.trades : draft.trade ? [draft.trade] : []).filter(Boolean))] as TradeId[];
+  if (!trades.length) return { ok: false, reason: 'Choose a service.' };
   if (!phoneOk(draft.phone)) return { ok: false, reason: 'That phone number looks short. Use at least 7 digits.' };
   if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
-  const trade = draft.trade;
+  const trade = trades[0];
+  const kinds = trades.map((row) => kindForTrade(row));
   const id = draft.id || `sp-${name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12)}-${now.getTime().toString(36)}`;
   let index = 0;
   for (const ch of name) index = (index + ch.charCodeAt(0)) % COLORS.length;
@@ -148,7 +161,8 @@ export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: 
       id,
       name,
       kind: kindForTrade(trade),
-      service: tradeLabel(trade),
+      kinds,
+      service: trades.map((row) => tradeLabel(row)).join(' · '),
       bio: draft.notes.trim() || `${tradeLabel(trade)} for the apartment.`,
       rate: Number.isFinite(draft.rate) ? Number(draft.rate) : 0,
       durationMin: 60,

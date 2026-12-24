@@ -6,7 +6,7 @@ import { alex, ALEX_ID, HOME_CLIENT_ID } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { exportHeader, packetSave } from '../lib/honest';
 import { PhotoImg } from '../components/PhotoImg';
-import { effective, splitPacket } from '../lib/packet';
+import { effective, splitPacket, splitPacketForProvider } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { formatDay } from '../lib/time';
 import { CATEGORIES, SP_KINDS, audienceLabel, categoryMeta, kindMeta, type KbItem, type SpKind } from '../lib/types';
@@ -30,7 +30,8 @@ export function PacketPage() {
     clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
     visitWindowLock: currentVisitLock(),
   });
-  const packet = splitPacket(state.items, raw);
+  const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
+  const packet = helper && helperProvider ? splitPacketForProvider(state.items, helperProvider) : splitPacket(state.items, raw);
   const packetCard = (item: KbItem) => (
     helper && !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
       <article key={item.id} className="card">

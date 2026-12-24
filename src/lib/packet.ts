@@ -1,6 +1,6 @@
 import { classify, type Classification } from './classify';
-import { uniqueNotes } from './homeNotes';
-import { CATEGORIES, type Audience, type CategoryId, type KbItem, type SpKind, type Visit, audienceLabel } from './types';
+import { noteAppliesTo, uniqueNotes } from './homeNotes';
+import { CATEGORIES, type Audience, type CategoryId, type KbItem, type Provider, type SpKind, type Visit, audienceLabel } from './types';
 
 export function itemText(item: KbItem): string {
   return [item.title, item.body, ...item.images.map((image) => image.caption)].filter(Boolean).join('\n');
@@ -29,9 +29,11 @@ export function effective(item: KbItem): Classification & { mode: 'auto' | 'over
 }
 
 export function isRelevant(item: KbItem, kind: SpKind): boolean {
-  if (item.providerIds && item.providerIds.length === 0) return false;
-  const audience = effective(item).audience;
-  return audience.includes('all') || audience.includes(kind);
+  return noteAppliesTo(item, { id: '', name: '', kind } as Provider);
+}
+
+export function isRelevantToProvider(item: KbItem, provider: Provider): boolean {
+  return noteAppliesTo(item, provider);
 }
 
 function byCategory(list: KbItem[]): KbItem[] {
@@ -43,7 +45,11 @@ function byCategory(list: KbItem[]): KbItem[] {
 }
 
 export function splitPacket(items: KbItem[], kind: SpKind) {
-  const relevant = uniqueNotes(items, true).filter((item) => isRelevant(item, kind));
+  return splitPacketForProvider(items, { id: '', name: '', kind } as Provider);
+}
+
+export function splitPacketForProvider(items: KbItem[], provider: Provider) {
+  const relevant = uniqueNotes(items, true).filter((item) => noteAppliesTo(item, provider));
   return {
     specific: byCategory(relevant.filter((item) => !effective(item).audience.includes('all'))),
     universal: byCategory(relevant.filter((item) => effective(item).audience.includes('all'))),

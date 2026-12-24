@@ -17,7 +17,9 @@ import { useHousehold } from '../lib/householdContext';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type KbItem } from '../lib/types';
-import { noteLocationChoices } from '../lib/rooms';
+import { applyNoteCategory, isNoteGroupId, noteDetailForItem, noteGroupForCategory, noteGroupForItem } from '../lib/noteCategories';
+import { NoteCategoryFields } from '../components/NoteCategoryFields';
+import { noteAppliesTo } from '../lib/homeNotes';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -44,8 +46,10 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const category = params.get('category') ?? '';
   const kind = params.get('kind') ?? '';
   const [q, setQ] = useState(params.get('q') ?? '');
+  const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const items = useMemo(() => {
     return state.items
+      .filter((item) => (!helper || (helperProvider ? noteAppliesTo(item, helperProvider) : false)))
       .filter((item) => (category ? item.category === category : true))
       .filter((item) => {
         if (!kind) return true;
@@ -58,7 +62,7 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
         return blob.includes(q.trim().toLowerCase());
       })
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [state.items, category, kind, q]);
+  }, [state.items, category, kind, q, helper, helperProvider]);
 
   return (
     <div className="stack-lg" data-testid={embedded ? 'my-home-notes' : undefined}>
@@ -181,7 +185,7 @@ const blank = (): KbItem => ({
   id: uid('kb'),
   title: '',
   body: '',
-  category: 'general',
+  category: 'rooms_large_items',
   audienceMode: 'auto',
   audience: ['all'],
   providerIds: ['all'],
@@ -221,7 +225,10 @@ export function KnowledgeItem() {
     if (!saved) {
       const next = blank();
       const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
-      if (room) next.category = room.category;
+      if (room) {
+        const group = noteGroupForCategory(room.category);
+        Object.assign(next, applyNoteCategory(next, group, room.label));
+      }
       if (demo && once) {
         return {
           ...next,
@@ -232,7 +239,6 @@ export function KnowledgeItem() {
       if (!once && demo && !room) {
         return {
           ...next,
-          category: 'laundry',
           title: 'Wash cashmere & wool cold only',
           body: 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.',
         };
@@ -255,10 +261,6 @@ export function KnowledgeItem() {
   const [requireReceipt, setRequireReceipt] = useState(true);
   const upcomingVisits = state.visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting');
   const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
-  const [locationKey, setLocationKey] = useState(() => {
-    if (roomParam) return `room:${roomParam}`;
-    return '';
-  });
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
   const windowOpen = !readOnly || helperSeesVault({
@@ -322,11 +324,14 @@ export function KnowledgeItem() {
         return;
       }
       const next = blank();
+      const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
+      if (room) {
+        Object.assign(next, applyNoteCategory(next, noteGroupForCategory(room.category), room.label));
+      }
       if (demo && once) {
         next.title = 'Today Only';
         next.body = 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!';
-      } else if (!once && demo) {
-        next.category = 'laundry';
+      } else if (!once && demo && !room) {
         next.title = 'Wash cashmere & wool cold only';
         next.body = 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.';
       }
@@ -334,8 +339,13 @@ export function KnowledgeItem() {
       baselineRef.current = next;
       setConflictNotice('');
     } else if (existing) {
-      setDraft(existing);
-      baselineRef.current = existing;
+      const stamped = {
+        ...existing,
+        noteGroup: noteGroupForItem(existing),
+        detail: existing.detail ?? noteDetailForItem(existing),
+      };
+      setDraft(stamped);
+      baselineRef.current = stamped;
       loadedUpdatedAt.current = noteStamp(existing);
       setConflictNotice('');
     }
@@ -379,6 +389,11 @@ export function KnowledgeItem() {
       toast(prepared.reason);
       return false;
     }
+    const noteGroup = nextDraft.noteGroup;
+    if (!isNoteGroupId(noteGroup)) {
+      toast('Choose Rooms/Large Items, Family, or Pets.');
+      return false;
+    }
     if (!isNew && existing) {
       const pulled = await pullLatestHomeRecords();
       const remoteRow = pulled?.find((row) => row.kind === 'note' && row.id === existing.id && !row.deleted_at);
@@ -401,14 +416,15 @@ export function KnowledgeItem() {
       }
     }
     const now = new Date().toISOString();
+    const grouped = applyNoteCategory(nextDraft, noteGroup, nextDraft.detail ?? '');
     const item: KbItem = {
-      ...nextDraft,
+      ...grouped,
       title: prepared.title,
       body: prepared.body,
       updatedAt: now,
-      audience: nextDraft.audienceMode === 'auto'
-        ? classify(nextDraft.category, `${prepared.title}\n${prepared.body}\n${liveImages.map((image) => image.caption).join('\n')}`).audience
-        : nextDraft.audience,
+      audience: grouped.audienceMode === 'auto'
+        ? classify(grouped.category, `${prepared.title}\n${prepared.body}\n${liveImages.map((image) => image.caption).join('\n')}`).audience
+        : grouped.audience,
     };
     const nextItems = state.items.some((row) => row.id === item.id)
       ? state.items.map((row) => (row.id === item.id ? item : row))
@@ -469,19 +485,12 @@ export function KnowledgeItem() {
     }
   };
 
-  const locationChoices = noteLocationChoices(state.rooms ?? [], state.householdMembers ?? []);
-  const selectedLocationKey = locationChoices.some((choice) => choice.key === locationKey)
-    ? locationKey
-    : locationChoices.find((choice) => choice.key === `room:${roomParam}`)?.key
-      ?? locationChoices.find((choice) => choice.category === draft.category)?.key
-      ?? locationChoices[0]?.key
-      ?? '';
-  const applyLocation = (key: string) => {
-    const choice = locationChoices.find((row) => row.key === key);
-    if (!choice) return;
-    setLocationKey(choice.key);
-    setDraft({ ...draft, category: choice.category });
-  };
+  if (!isNew && existing && state.persona === 'provider') {
+    const helperProvider = state.providers.find((row) => row.id === state.activeSpId);
+    if (!helperProvider || !noteAppliesTo(existing, helperProvider)) {
+      return <PageHeader title="That note is not shared with you" lede="This note is filed under a category your provider types cannot see." />;
+    }
+  }
 
   return (
     <div className={isNew ? 'note-flow' : 'stack-lg'} data-testid={isNew ? (once ? 'note-once' : 'note-composer') : undefined}>
@@ -581,13 +590,11 @@ export function KnowledgeItem() {
             <Link to="/knowledge/new?once=1" className="hb-seg-item">⏱ 1-Time Visit</Link>
           </div>
           <p className="note-permanent-hint">Saved permanently for all current & future providers in selected trades.</p>
-          <label className="note-select">
-            <select value={selectedLocationKey} onChange={(event) => applyLocation(event.target.value)} aria-label="Location">
-              {locationChoices.map((row) => (
-                <option key={row.key} value={row.key}>{row.label}</option>
-              ))}
-            </select>
-          </label>
+          <NoteCategoryFields
+            item={draft}
+            requiredEmpty={isNew && !draft.noteGroup}
+            onChange={(next) => setDraft(next)}
+          />
           <input
             className="note-title"
             value={draft.title}
@@ -625,14 +632,10 @@ export function KnowledgeItem() {
             });
           }}
         >
-          <label className="field">
-            <span className="field-label">Location</span>
-            <select value={selectedLocationKey} onChange={(event) => applyLocation(event.target.value)} aria-label="Location">
-              {locationChoices.map((row) => (
-                <option key={row.key} value={row.key}>{row.label}</option>
-              ))}
-            </select>
-          </label>
+          <NoteCategoryFields
+            item={draft}
+            onChange={(next) => setDraft(next)}
+          />
           <input type="hidden" aria-label="Title" value={draft.title} readOnly />
           <div className="card stack">
             <textarea

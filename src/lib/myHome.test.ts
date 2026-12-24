@@ -18,9 +18,9 @@ import {
   bookGroupIdForCategory,
   demoRooms,
   HOMEBOOK_ROOM_GROUPS,
-  noteLocationChoices,
   roomsInBookGroup,
 } from './rooms';
+import { NOTE_GROUPS, noteGroupForCategory } from './noteCategories';
 import { primaryNav } from '../shells/nav';
 
 function walk(dir: string): string[] {
@@ -125,7 +125,7 @@ describe('unified home photo and information repository', () => {
 
   it('lists a newly added custom room on the Homebook book tab', () => {
     const rooms = addNamedRoom([], 'Office Nook', '2026-12-24T00:00:00.000Z');
-    const book = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms');
+    const book = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms_large_items');
     const pets = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'pets');
     expect(book && roomsInBookGroup(rooms, book).map((room) => room.label)).toEqual(['Office Nook']);
     expect(pets && roomsInBookGroup(rooms, pets)).toEqual([]);
@@ -133,40 +133,34 @@ describe('unified home photo and information repository', () => {
     expect(source).toContain('roomsInBookGroup(rooms, group)');
     expect(source).toContain('addNamedRoom(next, label)');
     expect(source).not.toContain('? false : group.roomIds.includes(room.id)');
-    expect(HOMEBOOK_ROOM_GROUPS.map((group) => group.label)).toEqual(['Rooms', 'Family', 'Pets', 'Furniture/Items']);
+    expect(HOMEBOOK_ROOM_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets']);
   });
 
-  it('keeps existing demo rooms and notes under the matching new book groups', () => {
+  it('keeps existing demo rooms and notes under Rooms/Large Items, Family, and Pets', () => {
     const rooms = demoRooms();
-    const roomsGroup = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms');
-    const furniture = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'furniture');
+    const roomsGroup = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms_large_items');
     const pets = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'pets');
-    expect(roomsGroup && roomsInBookGroup(rooms, roomsGroup).map((room) => room.id)).toEqual(['entry', 'kitchen', 'plants', 'laundry']);
-    expect(furniture && roomsInBookGroup(rooms, furniture).map((room) => room.id)).toEqual(['piano']);
+    expect(roomsGroup && roomsInBookGroup(rooms, roomsGroup).map((room) => room.id)).toEqual(['entry', 'kitchen', 'plants', 'piano', 'laundry']);
     expect(pets && roomsInBookGroup(rooms, pets).map((room) => room.id)).toEqual(['pets']);
-    expect(bookGroupIdForCategory('kitchen')).toBe('rooms');
-    expect(bookGroupIdForCategory('piano')).toBe('furniture');
+    expect(bookGroupIdForCategory('kitchen')).toBe('rooms_large_items');
+    expect(bookGroupIdForCategory('piano')).toBe('rooms_large_items');
+    expect(bookGroupIdForCategory('furniture')).toBe('rooms_large_items');
     expect(bookGroupIdForCategory('pets')).toBe('pets');
-    expect(bookGroupIdForCategory('supplies')).toBe('pets');
+    expect(bookGroupIdForCategory('supplies')).toBe('rooms_large_items');
+    expect(noteGroupForCategory('family')).toBe('family');
     const couch = addNamedRoom(rooms, 'Couch', '2026-12-24T00:00:00.000Z');
     const bed = addNamedRoom(couch, 'Bed', '2026-12-24T00:00:00.000Z');
-    expect(furniture && roomsInBookGroup(bed, furniture).map((room) => room.label)).toEqual(['Piano', 'Couch', 'Bed']);
+    expect(roomsGroup && roomsInBookGroup(bed, roomsGroup).map((room) => room.label)).toEqual(['Entry', 'Kitchen', 'Plants', 'Piano', 'Laundry', 'Couch', 'Bed']);
   });
 
-  it('offers add-note locations in the same Rooms, Family, Pets, Furniture/Items hierarchy', () => {
-    const rooms = addNamedRoom(addNamedRoom(demoRooms(), 'Couch'), 'Bed');
-    const labels = noteLocationChoices(rooms, [
-      { id: 'mem-leo', kind: 'child', name: 'Leo Chen' },
-      { id: 'mem-miso', kind: 'pet', name: 'Miso' },
-    ]).map((choice) => choice.label);
-    expect(labels).toContain('Rooms › Kitchen');
-    expect(labels).toContain('Family › Leo Chen');
-    expect(labels).toContain('Pets › Supplies location');
-    expect(labels).toContain('Furniture/Items › Piano');
-    expect(labels).toContain('Furniture/Items › Couch');
-    expect(labels).toContain('Furniture/Items › Bed');
+  it('requires the three first-layer note categories and an optional typed detail', () => {
+    expect(NOTE_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets']);
     const source = readFileSync(new URL('../pages/knowledge.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('noteLocationChoices(state.rooms ?? [], state.householdMembers ?? [])');
-    expect(source).not.toContain('Rooms › ${row?.label');
+    expect(source).toContain('NoteCategoryFields');
+    expect(source).toContain('Choose Rooms/Large Items, Family, or Pets.');
+    expect(source).not.toContain('noteLocationChoices(state.rooms ?? [], state.householdMembers ?? [])');
+    const fields = readFileSync(new URL('../components/NoteCategoryFields.tsx', import.meta.url), 'utf8');
+    expect(fields).toContain('Detail (optional)');
+    expect(fields).toContain('note-detail-input');
   });
 });

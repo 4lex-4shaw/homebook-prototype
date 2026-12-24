@@ -1852,6 +1852,18 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   padding: 8px 10px;
   border-radius: 10px;
 }
+.note-category-fieldset,
+[data-testid="provider-types"] {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.note-category-fields .cluster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .note-select select,
 .note-title,
 .note-once-card textarea,

@@ -66,6 +66,26 @@ describe('provider contacts', () => {
     expect(kindForTrade('babysitter')).toBe('babysitter');
   });
 
+  it('saves more than one provider type on the same person', () => {
+    const built = validateProvider({
+      name: 'Sam Ortiz',
+      company: '',
+      trade: 'dog_walker',
+      trades: ['dog_walker', 'babysitter'],
+      phone: '',
+      email: '',
+      website: '',
+      serviceArea: '',
+      preferredContact: 'text',
+      notes: '',
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.provider.kind).toBe('dog_walker');
+    expect(built.provider.kinds).toEqual(['dog_walker', 'babysitter']);
+    expect(built.provider.service).toBe('Dog walker · Babysitter');
+  });
+
   it('refuses a second active provider with the same email', () => {
     const people = [
       { id: 'sp-1', name: 'E2E Provider e2eprovdesk', email: 'fv5z2nvm+e2eprovdesk@mail.grokbot.com' },

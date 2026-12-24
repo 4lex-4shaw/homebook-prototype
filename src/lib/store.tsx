@@ -974,6 +974,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               name: built.provider.name,
               trade: built.provider.trade,
               kind: built.provider.kind,
+              kinds: built.provider.kinds,
               phone: built.provider.phone,
               company: built.provider.company,
               email: built.provider.email,
