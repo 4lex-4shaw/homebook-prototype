@@ -544,7 +544,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                       </Link>
                     ))}
                     {petMembers.map((member) => (
-                      <Link key={member.id} to="/house?room=pets" className="v3-tree-row">
+                      <Link key={member.id} to="/household" className="v3-tree-row">
                         <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
                         <span className="hb-pill">Pets</span>
                       </Link>
