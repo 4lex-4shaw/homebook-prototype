@@ -1,3 +1,4 @@
+import { clearSignupPhone } from './signupPhone';
 import { authRedirectBase } from './supabaseClient';
 
 export type SignupRole = 'owner' | 'sp';
@@ -63,6 +64,7 @@ export function clearSignupOnboarding(): void {
   try {
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(PROVIDER_READY_KEY);
+    clearSignupPhone();
   } catch {
     /* Private mode can refuse storage. */
   }

@@ -17,12 +17,13 @@ import {
 } from './householdCache';
 import { currentRoleSide, rememberRoleHome, type RoleSide } from './roleView';
 import { isHomeAdminMeta } from './coOwner';
-import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
+import { customerPhoneKnownOnLoad, homeCanPullPhone, savedCustomerPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
 import { rememberHomeNotice } from './homeNotice';
 import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
+import { persistAccountPhone, readSignupPhone, rememberSignupPhone } from './signupPhone';
 import { helperSeesVault } from './permissions';
 import { withOwnPayout } from './ownPayout';
 import { currentVisitLock } from '../components/VaultPanel';
@@ -109,6 +110,10 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     const meta = readMeta();
     if (!meta || !isHomeAdminMeta(meta)) return 'Open the home on this phone first.';
     writeMeta({ ...meta, phone, profileUpdatedAt: new Date().toISOString() });
+    if (savedCustomerPhone(phone)) {
+      rememberSignupPhone(phone);
+      void persistAccountPhone(phone).catch(() => undefined);
+    }
     setProfileState((current) => ({ ...current, phone }));
     setPhoneKnown(true);
     setProfileTick((value) => value + 1);
@@ -172,7 +177,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       const pulled = await homePull(key);
       const previous = readMeta()?.key === key ? loadHomeState() : emptyHomeState();
       const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
-      const phone = resolvedHomePhone(pulled.home, fallbackPhone);
+      const pulledPhone = resolvedHomePhone(pulled.home, fallbackPhone);
+      const adoptedSignupPhone = !savedCustomerPhone(pulledPhone) && Boolean(readSignupPhone());
+      const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
       localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
       writeMeta({
         key,
@@ -182,7 +189,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         name: pulled.home.name,
         address: pulled.home.address,
         phone,
-        profileUpdatedAt: pulled.home.updated_at,
+        profileUpdatedAt: adoptedSignupPhone ? new Date().toISOString() : pulled.home.updated_at,
         tombstones: readMeta()?.key === key ? readMeta()?.tombstones ?? [] : [],
       });
       setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
@@ -200,7 +207,8 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         const pulled = await memberPull(home.id);
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
         const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
-        const phone = resolvedHomePhone(pulled.home, home.phone ?? '');
+        const pulledPhone = resolvedHomePhone(pulled.home, home.phone ?? '');
+        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
         localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
         writeMeta({
           key: '',
@@ -212,7 +220,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           name: pulled.home.name,
           address: pulled.home.address,
           phone,
-          profileUpdatedAt: pulled.home.updated_at,
+          profileUpdatedAt: !savedCustomerPhone(pulledPhone) && savedCustomerPhone(phone) ? new Date().toISOString() : pulled.home.updated_at,
           tombstones: [],
         });
         setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });
@@ -244,7 +252,8 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
             visitWindowLock: currentVisitLock(),
           }),
         );
-        const phone = resolvedHomePhone(pulled.home, home.phone ?? '');
+        const pulledPhone = resolvedHomePhone(pulled.home, home.phone ?? '');
+        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
         localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(state));
         writeMeta({
           key: '',
@@ -254,7 +263,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           name: pulled.home.name,
           address: pulled.home.address,
           phone,
-          profileUpdatedAt: pulled.home.updated_at,
+          profileUpdatedAt: !savedCustomerPhone(pulledPhone) && savedCustomerPhone(phone) ? new Date().toISOString() : pulled.home.updated_at,
           tombstones: [],
         });
         setProfileState({ name: pulled.home.name, address: pulled.home.address, phone });

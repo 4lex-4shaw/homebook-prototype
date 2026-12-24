@@ -1,5 +1,13 @@
 export function whatsappInviteNotice(phone: string): string {
-  return `Invite ready — tap WhatsApp below to send it to ${phone.trim()}.`;
+  return `The invite was not sent. Tap WhatsApp to send it to ${phone.trim()}.`;
+}
+
+export function whatsappOpenedNotice(phone: string): string {
+  return `WhatsApp opened. Send the message there to deliver the invite to ${phone.trim()}.`;
+}
+
+export function pendingInviteLabel(contact: string): string {
+  return contact.includes('@') ? 'Invite created' : 'Invite created · not sent';
 }
 
 export function smsInviteNotice(input: { texted?: boolean; smsError?: string; phone: string }): string {

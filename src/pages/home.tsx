@@ -1,6 +1,7 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
 import { profileForPush, showCustomerPhonePrompt } from '../lib/customerPhone';
+import { knownAccountPhone, persistAccountPhone, readSignupPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
@@ -48,6 +49,7 @@ function UnattachedOwnerHome() {
   const { openKey } = useHousehold();
   const navigate = useNavigate();
   const [address, setAddress] = useState(emptyPostalAddress);
+  const [phone, setPhone] = useState(() => knownAccountPhone({ homePhone: readSignupPhone() }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const startHome = () => {
@@ -57,16 +59,22 @@ function UnattachedOwnerHome() {
       revealAddressNotice();
       return;
     }
+    const phoneIssue = signupPhoneProblem(phone);
+    if (phoneIssue) {
+      setError(phoneIssue);
+      return;
+    }
     const stored = formatPostalAddress(address);
     setBusy(true);
     setError('');
     void (async () => {
+      const savedPhone = await persistAccountPhone(phone);
       const key = generateHouseholdKey();
       const label = homeNameFromAddress(stored);
       await homeCreate(key, label, stored);
-      await homePush(key, [], profileForPush({ name: label, address: stored, phone: '', updated_at: new Date().toISOString() }));
+      await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
-      await openKey(key);
+      await openKey(key, savedPhone);
       navigate('/');
     })()
       .catch((caught: unknown) => {
@@ -89,6 +97,19 @@ function UnattachedOwnerHome() {
           }}
         >
           <PostalAddressFields value={address} onChange={setAddress} suggest />
+          <label className="field">
+            <span className="field-label">Your phone</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              maxLength={40}
+              placeholder="917-555-0100"
+              data-testid="signup-phone"
+              onChange={(event) => setPhone(event.target.value)}
+            />
+          </label>
           {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
           <FormActions label={busy ? 'Opening…' : 'Open Today'} />
         </form>

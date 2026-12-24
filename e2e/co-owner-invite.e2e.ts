@@ -4,8 +4,7 @@ import { mkdirSync } from 'node:fs';
 const artifacts = '/opt/cursor/artifacts';
 
 async function openDemo(page: import('@playwright/test').Page) {
-  await page.goto('/homebook-prototype/');
-  await page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' }).click();
+  await page.goto('/homebook-prototype/?demo=1');
   await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
 }
 
@@ -24,7 +23,7 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await panel.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
   await panel.getByRole('button', { name: 'Invite co-owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
-  await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite sent');
+  await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite created');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Jamie Chen');
   const cancel = page.getByRole('button', { name: 'Cancel' });
   if (await cancel.count()) {
