@@ -16,7 +16,10 @@ const LOCAL: AddressSuggestion[] = [
 export function localAddressSuggestions(query: string): AddressSuggestion[] {
   const needle = query.replace(/\s+/g, ' ').trim().toLowerCase();
   if (needle.length < 2) return [];
-  return LOCAL.filter((row) => row.label.toLowerCase().includes(needle) || formatPostalAddress(row.address).toLowerCase().includes(needle)).slice(0, 5);
+  return LOCAL.filter((row) => {
+    const haystack = `${row.label} ${formatPostalAddress(row.address)} ${row.address.line1} ${row.address.city}`.toLowerCase();
+    return haystack.includes(needle);
+  }).slice(0, 5);
 }
 
 export function suggestionFromNominatim(row: {

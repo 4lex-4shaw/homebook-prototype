@@ -28,7 +28,8 @@ describe('passwordless onboarding state', () => {
     expect(nextOnboardingStep({ step: 'code', channel: 'email', contact: 'alex@example.com', signedIn: false, homeReady: false })).toBe('code');
     expect(nextOnboardingStep({ step: 'home', channel: 'email', contact: 'alex@example.com', signedIn: true, homeReady: false })).toBe('home');
     expect(nextOnboardingStep({ step: 'today', channel: 'email', contact: 'alex@example.com', signedIn: true, homeReady: true })).toBe('today');
-    expect(oneStepHomeProblem('412 West 22nd Street')).toBeNull();
+    expect(oneStepHomeProblem('412 West 22nd Street')).toBe('Add a city.');
+    expect(oneStepHomeProblem('412 West 22nd Street, New York, NY 10011')).toBeNull();
     expect(homeNameFromAddress('412 West 22nd Street, Apt 4B')).toBe('412 West 22nd Street');
   });
 

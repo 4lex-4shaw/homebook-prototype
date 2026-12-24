@@ -19,7 +19,8 @@ describe('persistence fixes', () => {
   it('blocks a note that cannot sync and requires a home address', () => {
     expect(prepareNoteSave({ title: 'Long', body: 'x'.repeat(60_000), images: [] }).ok).toBe(false);
     const backup = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
-    expect(backup).toContain('Add the home address.');
+    expect(backup).toContain('requiredPostalAddressError');
+    expect(backup).toContain('PostalAddressFields');
   });
 
   it('syncs voice notes as household records', () => {
