@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { PageHeader, copyText, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
@@ -21,6 +21,10 @@ import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
 import { readMagicInvites } from '../lib/magicInvite';
 import { inviteContactKey, listOpenHelperInvites, providerHasAcceptedInvite, acceptedHelperKeys } from '../lib/helperInviteStatus';
+import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { demoCoOwners } from '../lib/coOwner';
+import { readMeta } from '../lib/householdCache';
+import { canManageHomeProviders } from '../lib/roleView';
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -33,8 +37,6 @@ function pendingInviteFor(provider: { id: string; email?: string; phone?: string
   });
   return localPending || Boolean(provider.invitedAt);
 }
-import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
-import { demoCoOwners } from '../lib/coOwner';
 
 function demoDirectoryCopy(id: string): { role: string; sub: string; status: string; onSite?: boolean; past?: boolean } | null {
   if (id === 'sp-maria') return { role: 'Cleaner · $45/hr · 📅 Cal On', sub: 'Venmo @maria-clean · Next Thu 9am', status: 'Active' };
@@ -67,6 +69,8 @@ export function ProvidersPage() {
     return order.indexOf(a.id) - order.indexOf(b.id);
   });
   const coOwnerCount = demo ? Math.max(demoCoOwners().length, 2) : 0;
+  const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
+  if (!demo && state.persona === 'provider') return <Navigate to="/sp" replace />;
   return (
     <div className="stack-lg people-directory">
       <HomeTopBar />
@@ -80,13 +84,13 @@ export function ProvidersPage() {
             Co-owners{demo ? ` (${coOwnerCount})` : ''}
           </button>
         </div>
-        {state.persona === 'customer' ? (
+        {canManage ? (
           <button className="hb-pill people-invite" type="button" onClick={() => navigate('/providers/new')}>+ Invite</button>
         ) : null}
       </div>
-      {tab === 'coowners' && state.persona === 'customer' ? <CoOwnerPanel demo={demo} /> : null}
-      {tab === 'providers' && state.persona === 'customer' ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
-      {inviteOpen && state.persona === 'customer' ? (
+      {tab === 'coowners' && canManage ? <CoOwnerPanel demo={demo} /> : null}
+      {tab === 'providers' && canManage ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
+      {inviteOpen && canManage ? (
         <MagicInviteSheet
           homeName={name || (demo ? 'Chelsea apartment' : 'Home')}
           address={address}
@@ -94,7 +98,13 @@ export function ProvidersPage() {
           onSent={() => setHelperInviteTick((value) => value + 1)}
         />
       ) : null}
-      {tab === 'providers' && listed.length === 0 ? <p className="empty">No providers yet. Add the first person who works in your home.</p> : null}
+      {tab === 'providers' && listed.length === 0 ? (
+        <p className="empty">
+          {canManage
+            ? 'No providers yet. Add the first person who works in your home.'
+            : 'Start a home on this account before inviting providers for that home.'}
+        </p>
+      ) : null}
       {tab === 'providers' ? listed.map((provider) => {
         const next = state.visits
           .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
@@ -158,7 +168,7 @@ export function ProviderPage() {
         title={provider.name}
         sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${provider.active ? 'Active' : 'Past'}`}
         backTo="/people"
-        right={state.persona === 'customer' ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
+        right={canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached }) ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
       />
       <div className="hb-card-forest split">
         <div className="person">

@@ -4,14 +4,18 @@ import type { AccountHome } from './account';
 import type { State } from './types';
 import {
   clearHomeCache,
+  emptyRoleWaitState,
   loadHomeState,
   metaCanOpen,
+  OWNER_WAIT_KEY,
+  PROVIDER_WAIT_KEY,
   readMeta,
   readMode,
   writeMeta,
   writeMode,
   type HouseholdMode,
 } from './householdCache';
+import { currentRoleSide, rememberRoleHome, type RoleSide } from './roleView';
 import { isHomeAdminMeta } from './coOwner';
 import { customerPhoneKnownOnLoad, homeCanPullPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
@@ -56,6 +60,7 @@ interface HouseholdApi {
   leaveDemo: () => void;
   openKey: (key: string, fallbackPhone?: string) => Promise<void>;
   openAccountHome: (home: AccountHome) => Promise<void>;
+  enterUnattachedRole: (side: RoleSide) => void;
   closeHome: () => void;
   leaveHome: (notice: string) => void;
   deleteHome: () => Promise<void>;
@@ -264,6 +269,52 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
     [bump, openKey],
   );
 
+  const enterUnattachedRole = useCallback(
+    (side: RoleSide) => {
+      const current = readMeta();
+      if (current?.homeId) rememberRoleHome(currentRoleSide({ meta: current }), current.homeId);
+      const now = new Date().toISOString();
+      if (side === 'provider') {
+        localStorage.setItem(PROVIDER_WAIT_KEY, JSON.stringify(emptyRoleWaitState('provider')));
+        writeMeta({
+          key: '',
+          homeId: null,
+          role: 'provider',
+          isOwner: false,
+          unattached: true,
+          spId: null,
+          name: '',
+          address: '',
+          phone: '',
+          profileUpdatedAt: now,
+          tombstones: [],
+        });
+        setProfileState({ name: '', address: '', phone: '' });
+      } else {
+        localStorage.setItem(OWNER_WAIT_KEY, JSON.stringify(emptyRoleWaitState('customer')));
+        writeMeta({
+          key: '',
+          homeId: null,
+          role: 'customer',
+          isOwner: true,
+          unattached: true,
+          spId: null,
+          name: '',
+          address: '',
+          phone: '',
+          profileUpdatedAt: now,
+          tombstones: [],
+        });
+        setProfileState({ name: '', address: '', phone: '' });
+      }
+      setPhoneKnown(true);
+      setSyncPhase('local');
+      setSyncWarning('');
+      bump('home');
+    },
+    [bump],
+  );
+
   const closeHome = useCallback(() => {
     writeMode('choose');
     setMode('choose');
@@ -318,6 +369,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       leaveDemo,
       openKey,
       openAccountHome,
+      enterUnattachedRole,
       closeHome,
       leaveHome,
       deleteHome,
@@ -340,6 +392,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       leaveDemo,
       openKey,
       openAccountHome,
+      enterUnattachedRole,
       closeHome,
       leaveHome,
       deleteHome,

@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { alex, providerById } from '../data/load';
-import { showCustomerPhonePrompt } from '../lib/customerPhone';
+import { profileForPush, showCustomerPhonePrompt } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
@@ -12,11 +12,15 @@ import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
-import { listAccountHomes, sessionEmail } from '../lib/account';
+import { claimHome, listAccountHomes, sessionEmail } from '../lib/account';
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
+import { generateHouseholdKey } from '../lib/household';
+import { homeCreate, homePush } from '../lib/householdRemote';
+import { homeNameFromAddress, oneStepHomeProblem } from '../lib/onboarding';
+import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
 import { RestockQueue } from '../components/RestockQueue';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
@@ -33,8 +37,69 @@ export function HomeSwitch() {
 
 export function CustomerHome() {
   const { demo } = useHousehold();
+  if (!demo && readMeta()?.unattached) return <UnattachedOwnerHome />;
   if (!demo) return <OwnHome />;
   return <DemoHome />;
+}
+
+function UnattachedOwnerHome() {
+  const { openKey } = useHousehold();
+  const navigate = useNavigate();
+  const [address, setAddress] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const startHome = () => {
+    const problem = oneStepHomeProblem(address);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    void (async () => {
+      const key = generateHouseholdKey();
+      const label = homeNameFromAddress(address);
+      await homeCreate(key, label, address.trim());
+      await homePush(key, [], profileForPush({ name: label, address: address.trim(), phone: '', updated_at: new Date().toISOString() }));
+      await claimHome(key);
+      await openKey(key);
+      navigate('/');
+    })()
+      .catch((caught: unknown) => {
+        setError(caught instanceof Error ? caught.message : 'Could not start the home.');
+      })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="stack-lg" data-testid="unattached-owner">
+      <HomeTopBar />
+      <section className="card stack">
+        <h1 className="page-title">Add your home</h1>
+        <p className="lede">Start a home on this account to use the Owner view. Your provider homes stay on this account.</p>
+        <form
+          className="stack"
+          onKeyDown={onFormKeyDown}
+          onSubmit={(event) => {
+            event.preventDefault();
+            startHome();
+          }}
+        >
+          <label className="field">
+            <span className="field-label">Home address</span>
+            <input
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="412 West 22nd Street"
+              autoComplete="street-address"
+              data-testid="home-address"
+            />
+          </label>
+          {error ? <p className="notice">{error}</p> : null}
+          <FormActions label={busy ? 'Opening…' : 'Open Today'} />
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function OwnHome() {

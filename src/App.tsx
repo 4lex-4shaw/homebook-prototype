@@ -6,11 +6,11 @@ import { Shell } from './components/Shell';
 import { SignedOutFrame } from './components/SignedOutFrame';
 import { NotFound, ToastProvider } from './components/ui';
 import { FlowProvider } from './lib/useFlowStep';
-import { ALEX_ID, HOME_CLIENT_ID, HOME_STORAGE_KEY, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
+import { ALEX_ID, HOME_CLIENT_ID, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
 import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/account';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
-import { loadHomeState, readMeta } from './lib/householdCache';
+import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
@@ -216,8 +216,7 @@ function AppRoutes() {
       boot={
         home
           ? {
-              initial: loadHomeState(),
-              storageKey: HOME_STORAGE_KEY,
+              ...homeStoreBoot(),
               fresh: emptyHomeState,
               trackUpdates: true,
               clientId: HOME_CLIENT_ID,

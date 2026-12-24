@@ -10,6 +10,8 @@ import type { State } from './types';
 
 export const MODE_KEY = 'homebook.mode';
 export const META_KEY = 'homebook.home.meta.v1';
+export const PROVIDER_WAIT_KEY = 'homebook.providerWait.v1';
+export const OWNER_WAIT_KEY = 'homebook.ownerWait.v1';
 
 export type HouseholdMode = 'choose' | 'demo' | 'home';
 
@@ -27,9 +29,12 @@ export interface HomeMeta {
   isOwner?: boolean;
   coOwner?: boolean;
   spId?: string | null;
+  /** True when this signed-in account is viewing a role it does not yet hold on a home. */
+  unattached?: boolean;
 }
 
 export function metaCanOpen(meta: HomeMeta): boolean {
+  if (meta.unattached && (meta.role === 'provider' || meta.role === 'customer' || !meta.role)) return true;
   if (meta.key) return true;
   if (meta.role === 'provider' && meta.homeId) return true;
   if (meta.role === 'co_owner' && meta.homeId) return true;
@@ -60,6 +65,21 @@ export function readMeta(): HomeMeta | null {
     const parsed = JSON.parse(raw) as HomeMeta;
     if (!parsed || !Array.isArray(parsed.tombstones)) return null;
     if (typeof parsed.key !== 'string') parsed.key = '';
+    if (parsed.unattached) {
+      parsed.unattached = true;
+      if (typeof parsed.phone !== 'string') parsed.phone = '';
+      if (parsed.role === 'provider') {
+        parsed.isOwner = false;
+        parsed.homeId = parsed.homeId ?? null;
+        parsed.spId = parsed.spId ?? null;
+        return parsed;
+      }
+      parsed.role = 'customer';
+      parsed.isOwner = true;
+      parsed.homeId = null;
+      parsed.spId = null;
+      return parsed;
+    }
     if (parsed.role === 'co_owner') {
       parsed.isOwner = false;
       parsed.coOwner = true;
@@ -83,6 +103,8 @@ export function writeMeta(meta: HomeMeta) {
 export function clearHomeCache() {
   localStorage.removeItem(META_KEY);
   localStorage.removeItem(HOME_STORAGE_KEY);
+  localStorage.removeItem(PROVIDER_WAIT_KEY);
+  localStorage.removeItem(OWNER_WAIT_KEY);
   localStorage.removeItem(MODE_KEY);
   localStorage.removeItem(VENDOR_PASS_KEY);
 }
@@ -110,6 +132,38 @@ export function forgetTombstones(rows: Tombstone[]) {
   if (!meta || !rows.length) return;
   const drop = new Set(rows.map((row) => `${row.kind}:${row.id}:${row.updatedAt}`));
   writeMeta({ ...meta, tombstones: meta.tombstones.filter((row) => !drop.has(`${row.kind}:${row.id}:${row.updatedAt}`)) });
+}
+
+export function emptyRoleWaitState(persona: 'customer' | 'provider'): State {
+  return { ...emptyHomeState(), persona, activeSpId: '' };
+}
+
+export function loadRoleWaitState(key: string, persona: 'customer' | 'provider'): State {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return emptyRoleWaitState(persona);
+    const parsed = JSON.parse(raw) as State;
+    if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return emptyRoleWaitState(persona);
+    return {
+      ...emptyRoleWaitState(persona),
+      ...parsed,
+      persona,
+      activeSpId: persona === 'provider' ? parsed.activeSpId || '' : '',
+    };
+  } catch {
+    return emptyRoleWaitState(persona);
+  }
+}
+
+export function homeStoreBoot(): { initial: State; storageKey: string } {
+  const meta = readMeta();
+  if (meta?.unattached && meta.role === 'provider') {
+    return { initial: loadRoleWaitState(PROVIDER_WAIT_KEY, 'provider'), storageKey: PROVIDER_WAIT_KEY };
+  }
+  if (meta?.unattached) {
+    return { initial: loadRoleWaitState(OWNER_WAIT_KEY, 'customer'), storageKey: OWNER_WAIT_KEY };
+  }
+  return { initial: loadHomeState(), storageKey: HOME_STORAGE_KEY };
 }
 
 export function loadHomeState(): State {

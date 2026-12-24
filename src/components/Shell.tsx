@@ -14,6 +14,7 @@ import {
 import { BottomNav, navOn } from './BottomNav';
 import { HOME_CLIENT_ID, alex, providerById } from '../data/load';
 import { packetLinkLabel } from '../lib/honest';
+import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
@@ -86,8 +87,13 @@ function ShellFrame() {
   const demoHome = location.pathname === '/' || location.pathname === '/sp';
   const [demoOpen, setDemoOpen] = useState(false);
   const home = state.persona === 'provider' ? '/sp' : '/';
+  const unattached = Boolean(readMeta()?.unattached);
   const subtitle = !demo
-    ? address || name || 'Your home'
+    ? unattached && state.persona === 'provider'
+      ? 'No client home yet'
+      : unattached
+        ? 'Add your home'
+        : address || name || 'Your home'
     : state.persona === 'provider'
       ? provider?.name
       : `${alex.neighborhood} · Apt 4B`;
@@ -184,9 +190,11 @@ function ShellFrame() {
           ) : (
             <>
               <div className="side-label">Before the job</div>
+              {unattached && !demo ? null : (
               <NavLink to={demo ? '/sp/clients/client-alex' : `/sp/clients/${HOME_CLIENT_ID}`} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 {packetLinkLabel(demo, name)}
               </NavLink>
+              )}
               <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Settings
               </NavLink>

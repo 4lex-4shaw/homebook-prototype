@@ -21,13 +21,26 @@ import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
+import { readMeta } from '../lib/householdCache';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
   const { demo } = useHousehold();
   if (state.persona !== 'provider') return <Navigate to="/" replace />;
-  if (!demo && !state.activeSpId) return <Navigate to="/" replace />;
+  if (!demo && !state.activeSpId && !readMeta()?.unattached) return <Navigate to="/" replace />;
   return children;
+}
+
+function UnattachedProviderToday() {
+  return (
+    <div className="stack-lg" data-testid="unattached-provider">
+      <HomeTopBar />
+      <section className="card stack">
+        <h1 className="page-title">Today</h1>
+        <p className="lede">Ask a homeowner to invite this account. Their home opens after you accept.</p>
+      </section>
+    </div>
+  );
 }
 
 function usePhoneLayout(): boolean {
@@ -48,7 +61,7 @@ export function SpToday() {
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
   const [flagKind, setFlagKind] = useState<IssueKind | null>(null);
-  if (!provider) return <PageHeader title="Pick a provider" />;
+  if (!provider) return <UnattachedProviderToday />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && visit.status !== 'completed' && !visit.checkedOutAt && sameDay(visit.start, day))
     .sort((a, b) => +new Date(a.start) - +new Date(b.start));
@@ -159,7 +172,14 @@ export function SpSchedule() {
   const phone = usePhoneLayout();
   const provider = providerById(state.activeSpId);
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(startOfDay(new Date()), index)), []);
-  if (!provider) return null;
+  if (!provider) {
+    return (
+      <div className="stack-lg">
+        <HomeTopBar />
+        <PageHeader kicker="Week" title="Schedule" lede="Ask a homeowner to invite this account. Their home opens after you accept." />
+      </div>
+    );
+  }
   return (
     <div className="stack-lg">
       <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
@@ -198,6 +218,15 @@ export function SpSchedule() {
 export function SpClients() {
   const { state } = useStore();
   const { demo, name, address, phone } = useHousehold();
+  if (!demo && !state.activeSpId) {
+    return (
+      <div className="stack-lg">
+        <HomeTopBar />
+        <PageHeader kicker="Homes" title="Homes" lede="Ask a homeowner to invite this account. Their home opens after you accept." />
+        <p className="empty">No client homes yet.</p>
+      </div>
+    );
+  }
   const ids = demo
     ? [...new Set(state.visits.filter((visit) => visit.spId === state.activeSpId).map((visit) => visit.clientId))]
     : [HOME_CLIENT_ID];

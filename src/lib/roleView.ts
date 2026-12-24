@@ -44,6 +44,31 @@ export function canToggleRoleSides(homes: AccountHome[]): boolean {
   return homesForSide(homes, 'owner').length > 0 && homesForSide(homes, 'provider').length > 0;
 }
 
+/** The header toggle is available on every signed-in or demo home, including a single-role account. */
+export function canShowRoleToggle(): boolean {
+  return true;
+}
+
+/** Owner and co-owner manage providers for their own homes. A provider cannot change another owner's provider relationships. */
+export function canManageHomeProviders(input: {
+  demo?: boolean;
+  persona?: string;
+  unattached?: boolean;
+}): boolean {
+  if (input.persona === 'provider') return Boolean(input.demo);
+  if (input.unattached) return false;
+  return true;
+}
+
+export function roleSwitchPlan(
+  homes: AccountHome[],
+  nextSide: RoleSide,
+): { kind: 'open'; homes: AccountHome[] } | { kind: 'unattached'; side: RoleSide } {
+  const targets = homesForSide(homes, nextSide);
+  if (targets.length > 0) return { kind: 'open', homes: targets };
+  return { kind: 'unattached', side: nextSide };
+}
+
 export function pickHomeForSide(
   homes: AccountHome[],
   side: RoleSide,
