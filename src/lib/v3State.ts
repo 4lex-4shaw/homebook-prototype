@@ -1,5 +1,6 @@
 import type { CategoryId, SpKind, State } from './types';
 import { preferOwnerProfile } from './ownerHandles';
+import { kindAllowedForGroup, noteGroupForCategory } from './noteCategories';
 
 export type HouseholdMemberKind = 'child' | 'family' | 'pet';
 
@@ -336,13 +337,5 @@ export function absorbV3Record(state: State, payload: Record<string, unknown>): 
 
 export function tradeSeesCategory(kind: SpKind | 'all', category: CategoryId): boolean {
   if (kind === 'all') return true;
-  if (category === 'apartment_access' || category === 'wifi' || category === 'do_not_touch' || category === 'emergency' || category === 'general') return true;
-  if (category === 'kitchen' || category === 'laundry' || category === 'supplies' || category === 'plants') {
-    return kind === 'cleaner' || kind === 'house_manager';
-  }
-  if (category === 'pets') return kind === 'dog_walker' || kind === 'pet_sitter';
-  if (category === 'piano') return kind === 'piano_teacher' || kind === 'music_teacher' || kind === 'tutor';
-  if (category === 'family') return kind === 'babysitter';
-  if (category === 'furniture') return kind === 'cleaner' || kind === 'house_manager';
-  return false;
+  return kindAllowedForGroup(kind, noteGroupForCategory(category));
 }

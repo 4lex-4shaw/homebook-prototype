@@ -14,7 +14,9 @@ import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
-import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, bookGroupIdForCategory, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
+import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
+import { noteAppliesTo } from '../lib/homeNotes';
+import { noteGroupForItem } from '../lib/noteCategories';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
 import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
@@ -105,7 +107,9 @@ export function HouseHome() {
     setParams(next);
   };
 
+  const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const notes = state.items.filter((item) => {
+    if (helper && (!helperProvider || !noteAppliesTo(item, helperProvider))) return false;
     if (query && !`${item.title} ${item.body}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (trade !== 'all' && !(item.audience.includes('all') || item.audience.includes(trade as never))) return false;
     return true;
@@ -357,19 +361,17 @@ export function HouseHome() {
           <section className="stack" data-testid="room-guide">
             {HOMEBOOK_ROOM_GROUPS.map((group) => {
               const groupRooms = roomsInBookGroup(rooms, group);
-              const shownRooms = demo && group.id === 'rooms'
-                ? ['kitchen', 'laundry'].flatMap((id) => groupRooms.filter((room) => room.id === id))
+              const shownRooms = demo && group.id === 'rooms_large_items'
+                ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
                 : groupRooms;
-              const groupNotes = notes.filter((item) => bookGroupIdForCategory(item.category) === group.id);
+              const groupNotes = notes.filter((item) => noteGroupForItem(item) === group.id);
               const familyMembers = group.id === 'family'
                 ? (state.householdMembers ?? []).filter((member) => member.kind !== 'pet')
                 : [];
               const petMembers = group.id === 'pets'
                 ? (state.householdMembers ?? []).filter((member) => member.kind === 'pet')
                 : [];
-              const extraNotes = group.id === 'rooms'
-                ? []
-                : groupNotes.filter((item) => !groupRooms.some((room) => room.category === item.category));
+              const extraNotes = groupNotes;
               const listedCount = shownRooms.length + familyMembers.length + petMembers.length + extraNotes.length;
               const badge = groupNotes.length
                 ? `${groupNotes.length} notes`
@@ -386,7 +388,7 @@ export function HouseHome() {
                     {shownRooms.map((room) => (
                       <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
                         <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
-                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Tutor · Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'piano' ? 'piano_teacher' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
+                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
                       </Link>
                     ))}
                     {familyMembers.map((member) => (
@@ -403,8 +405,8 @@ export function HouseHome() {
                     ))}
                     {extraNotes.map((item) => (
                       <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                        <span><strong>{item.title}</strong></span>
-                        <span className="hb-pill">{item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
+                        <span><strong>{item.title}</strong>{item.detail ? ` · ${item.detail}` : ''}</span>
+                        <span className="hb-pill">{item.detail?.trim() || 'Note'}</span>
                       </Link>
                     ))}
                   </div>

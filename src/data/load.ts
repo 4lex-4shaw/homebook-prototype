@@ -27,6 +27,7 @@ import { normalizeProvider } from '../lib/providers';
 import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
 import { ensureHomeRepo } from '../lib/myHome';
 import { demoRooms } from '../lib/rooms';
+import { noteDetailForItem, noteGroupForCategory } from '../lib/noteCategories';
 import { demoEmergency } from '../lib/emergency';
 
 interface SeedWhen {
@@ -155,6 +156,8 @@ function buildItems(): KbItem[] {
       title: raw.title,
       body: raw.body,
       category: raw.category as CategoryId,
+      noteGroup: noteGroupForCategory(raw.category as CategoryId),
+      detail: noteDetailForItem({ category: raw.category as CategoryId }),
       audienceMode: 'auto',
       audience: [],
       images: raw.images.map((image) => ({ ...image })),

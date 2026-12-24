@@ -9,7 +9,7 @@ import { HOME_CLIENT_ID, clientById, clients, providerById } from '../data/load'
 import { householdClient } from '../lib/household';
 import { CalendarPage } from './calendar';
 import { googleMapsDirUrl } from '../lib/links';
-import { splitPacket } from '../lib/packet';
+import { splitPacketForProvider } from '../lib/packet';
 import { dayLegs } from '../lib/schedule';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
@@ -257,7 +257,7 @@ export function SpClient() {
   const provider = providerById(state.activeSpId);
   const client = clientById(clientId) ?? (!demo && clientId === HOME_CLIENT_ID ? householdClient({ id: clientId, name, address, phone }) : undefined);
   if (!provider || !client) return <PageHeader title="That client isn’t on this route" />;
-  const packet = client.fullKnowledgeBase ? splitPacket(state.items, provider.kind) : null;
+  const packet = client.fullKnowledgeBase ? splitPacketForProvider(state.items, provider) : null;
   const windowOpen = helperSeesVault({
     helperId: state.activeSpId,
     visits: state.visits,

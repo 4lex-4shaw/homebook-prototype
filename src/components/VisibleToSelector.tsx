@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Avatar, Modal } from './ui';
 import { applyVisibleTo, previewNotesFor, suggestVisibleTo, visibleToFromItem, type VisibleToValue } from '../lib/visibleTo';
+import { allowedKindsForGroup, noteGroupForItem, providerKinds } from '../lib/noteCategories';
 import { kindLabel, type KbItem, type Provider } from '../lib/types';
 
 export function VisibleToSelector({
@@ -22,9 +23,9 @@ export function VisibleToSelector({
     ? 'Everyone'
     : live.mode === 'only-me'
       ? 'Only me'
-      : item.audienceMode === 'auto' && (item.category === 'laundry' || item.category === 'kitchen' || item.category === 'supplies' || item.category === 'plants')
-        ? 'Cleaner, House Manager'
-        : [...new Set(listed.filter((provider) => live.providerIds.includes(provider.id)).map((provider) => kindLabel(provider.kind)))].join(', ') || 'Selected providers';
+      : item.audienceMode === 'auto'
+        ? allowedKindsForGroup(noteGroupForItem(item)).map((kind) => kindLabel(kind)).join(', ')
+        : [...new Set(listed.filter((provider) => live.providerIds.includes(provider.id)).flatMap((provider) => providerKinds(provider).map((kind) => kindLabel(kind))))].join(', ') || 'Selected providers';
   const preview = listed.find((provider) => provider.id === previewId) ?? null;
 
   const setValue = (value: VisibleToValue) => onChange(applyVisibleTo(item, value));
@@ -73,14 +74,14 @@ export function VisibleToSelector({
                   setValue({ mode: 'only-me', providerIds: [], audience: [], audienceMode: 'override' });
                   return;
                 }
-                const kinds = [...new Set(listed.filter((row) => next.has(row.id)).map((row) => row.kind))];
+                const kinds = [...new Set(listed.filter((row) => next.has(row.id)).flatMap((row) => providerKinds(row)))];
                 setValue({ mode: 'named', providerIds: [...next], audience: kinds, audienceMode: 'override' });
               }}
             >
               <Avatar name={provider.name} color={provider.color} />
               <span>
                 {provider.name.split(' ')[0]}
-                <span className="faint"> · {kindLabel(provider.kind)}</span>
+                <span className="faint"> · {providerKinds(provider).map((kind) => kindLabel(kind)).join(', ')}</span>
               </span>
             </button>
           );

@@ -12,7 +12,7 @@ import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
 import { threadIdFor } from '../lib/inbox';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
-import { splitPacket } from '../lib/packet';
+import { splitPacketForProvider } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
@@ -168,7 +168,7 @@ export function VisitPage() {
   const proposalMessage = state.messages.find(
     (message) => message.proposal?.visitId === visit.id && message.proposal.status !== 'declined',
   );
-  const packet = client.fullKnowledgeBase ? splitPacket(state.items, provider.kind) : null;
+  const packet = client.fullKnowledgeBase ? splitPacketForProvider(state.items, provider) : null;
   const windowOpen = state.persona !== 'provider' || helperSeesVault({
     helperId: state.activeSpId,
     visits: state.visits,

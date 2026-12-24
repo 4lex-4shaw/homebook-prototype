@@ -30,6 +30,12 @@ describe('instructions for a provider', () => {
     ];
     expect(instructionsFor(items, ada).map((item) => item.id)).toEqual(['kind-only', 'everyone', 'ada-only']);
     expect(instructionsFor(items, rio).map((item) => item.id)).toEqual([]);
+    const pets = note({ id: 'pets-all', category: 'pets', noteGroup: 'pets', audience: ['all'], providerIds: ['all'] });
+    expect(instructionsFor([pets], ada).map((item) => item.id)).toEqual([]);
+    expect(instructionsFor([pets], rio).map((item) => item.id)).toEqual(['pets-all']);
+    const both = { ...rio, kinds: ['dog_walker', 'babysitter'] } as Provider;
+    const family = note({ id: 'family-all', category: 'family', noteGroup: 'family', audience: ['babysitter'], providerIds: ['all'] });
+    expect(instructionsFor([family], both).map((item) => item.id)).toEqual(['family-all']);
   });
 
   it('keeps an empty assignment with the owner and shows the chosen person, not a wording guess', () => {

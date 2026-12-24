@@ -9,7 +9,7 @@ import {
   splitHomeRepoItems,
 } from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
-import { uniqueNotes } from './homeNotes';
+import { noteAppliesTo, uniqueNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
@@ -556,13 +556,7 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
   const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId) ?? localOwn;
   const visible = viewer
-    ? merged.items.filter((item) => {
-        if (item.providerIds && item.providerIds.length === 0) return false;
-        const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
-        if (named.length) return named.includes(viewer.id);
-        const audience = item.audience?.length ? item.audience : ['all'];
-        return audience.includes('all') || audience.includes(viewer.kind);
-      })
+    ? merged.items.filter((item) => noteAppliesTo(item, viewer))
     : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,

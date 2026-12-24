@@ -1,4 +1,9 @@
 import {
+  allowedAudienceForGroup,
+  groupWhy,
+  noteGroupForCategory,
+} from './noteCategories';
+import {
   type Audience,
   type CategoryId,
   audienceLabel,
@@ -95,43 +100,28 @@ const KEYWORDS: KeywordRule[] = [
   },
 ];
 
-const UNIVERSAL = new Set<CategoryId>(['apartment_access', 'wifi', 'emergency', 'do_not_touch']);
+const UNIVERSAL = new Set<CategoryId>();
 
-const CATEGORY_AUDIENCE: Record<CategoryId, Audience[]> = {
-  apartment_access: ['all'],
-  wifi: ['all'],
-  emergency: ['all'],
-  do_not_touch: ['all'],
-  pets: ['dog_walker', 'pet_sitter'],
-  laundry: ['cleaner'],
-  kitchen: ['cleaner'],
-  plants: ['cleaner'],
-  supplies: ['cleaner'],
-  piano: ['piano_teacher'],
-  family: ['babysitter'],
-  furniture: ['cleaner'],
-  general: ['all'],
-};
+function audienceForCategory(category: CategoryId): Audience[] {
+  return allowedAudienceForGroup(noteGroupForCategory(category));
+}
 
 const CATEGORY_WHY: Record<CategoryId, string> = {
-  apartment_access: 'Everyone who comes in has to get through the door, so apartment access goes to all providers.',
-  wifi: 'Anyone working in the apartment may need the network, so Wi-Fi goes to all providers.',
-  emergency: 'If something goes wrong, every provider needs the same phone numbers.',
-  do_not_touch: 'House rules and off-limits spots apply to every person who comes inside.',
-  pets: 'This is about the dog, so it goes to the dog walker and the pet sitter — not to a cleaner or a piano teacher.',
-  laundry: 'This is laundry, so it goes to the cleaner and not to a dog walker or piano teacher.',
-  kitchen: 'Kitchen work is part of the clean, so it goes to the cleaner.',
-  plants: 'Plant care rides along with the cleaner’s visit.',
-  supplies: 'Where the supplies live matters to the cleaner.',
-  piano: 'This is about the piano, so it goes to the piano teacher.',
-  family: 'This is about kids or family at home, so it goes to the babysitter.',
-  furniture: 'This is about furniture or household items, so it goes to the cleaner.',
-  general: 'Nothing in the wording limits it to one trade, so every provider who works in the apartment receives it.',
+  apartment_access: groupWhy('rooms_large_items'),
+  wifi: groupWhy('rooms_large_items'),
+  emergency: groupWhy('rooms_large_items'),
+  do_not_touch: groupWhy('rooms_large_items'),
+  pets: groupWhy('pets'),
+  laundry: groupWhy('rooms_large_items'),
+  kitchen: groupWhy('rooms_large_items'),
+  plants: groupWhy('rooms_large_items'),
+  supplies: groupWhy('rooms_large_items'),
+  piano: groupWhy('rooms_large_items'),
+  family: groupWhy('family'),
+  furniture: groupWhy('rooms_large_items'),
+  rooms_large_items: groupWhy('rooms_large_items'),
+  general: groupWhy('rooms_large_items'),
 };
-
-function unique(list: Audience[]): Audience[] {
-  return [...new Set(list)];
-}
 
 export function keywordHits(text: string): KeywordHit[] {
   const hits: KeywordHit[] = [];
@@ -174,48 +164,10 @@ export function classify(category: CategoryId, text: string): Classification {
     return { audience: ['all'], why: `${CATEGORY_WHY[category]}${aside}`, signals };
   }
 
-  if (category === 'general') {
-    const universalHit = hits.find((hit) => hit.audience.includes('all'));
-    if (universalHit && extra.length) {
-      return {
-        audience: ['all'],
-        why: `It mentions ${universalHit.topic}, which every provider needs, so the whole note stays shared. It also mentions ${extra.map((hit) => hit.topic).join(' and ')}.`,
-        signals,
-      };
-    }
-    if (extra.length) {
-      const audience = unique(extra.flatMap((hit) => hit.audience));
-      return {
-        audience,
-        why: `The note isn’t filed under one room, but it mentions ${extra.map((hit) => hit.topic).join(' and ')}, so it goes to ${joinKinds(audience)}.`,
-        signals,
-      };
-    }
-    return { audience: ['all'], why: CATEGORY_WHY.general, signals };
-  }
-
-  const audience = [...CATEGORY_AUDIENCE[category]];
-  if (category === 'supplies') {
-    for (const hit of extra) {
-      for (const kind of hit.audience) {
-        if ((kind === 'plumber' || kind === 'handyman' || kind === 'babysitter') && !audience.includes(kind)) {
-          audience.push(kind);
-        }
-      }
-    }
-  }
-
+  const audience = audienceForCategory(category);
   const pulled = extra.filter((hit) => hit.audience.some((kind) => kind !== 'all' && !audience.includes(kind)));
   let why = CATEGORY_WHY[category];
-  if (category === 'supplies' && audience.some((kind) => kind !== 'cleaner')) {
-    const added = audience.filter((kind) => kind !== 'cleaner');
-    const topics = extra
-      .filter((hit) => hit.audience.some((kind) => kind === 'plumber' || kind === 'handyman' || kind === 'babysitter'))
-      .map((hit) => hit.topic);
-    if (topics.length) {
-      why += ` It also mentions ${topics.join(' and ')}, so ${joinKinds(added)} ${added.length === 1 ? 'is' : 'are'} included too.`;
-    }
-  } else if (pulled.length) {
+  if (pulled.length) {
     why += ` The word “${pulled[0].sample}” shows up, and it still doesn’t add ${joinKinds(pulled[0].audience)} because the category is ${categoryMeta(category).label.toLowerCase()}.`;
   }
 

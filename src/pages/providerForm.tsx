@@ -9,7 +9,7 @@ import { canManageHomeProviders } from '../lib/roleView';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
-import { TRADES, tradeFromKind, type ProviderDraft } from '../lib/providers';
+import { TRADES, providerTrades, tradeFromKind, type ProviderDraft } from '../lib/providers';
 import type { TradeId } from '../lib/types';
 
 function parseRate(value: string): number {
@@ -41,6 +41,7 @@ export function ProviderFormPage() {
     name: existing?.name ?? (demo && isNew ? 'Devon Brooks' : ''),
     company: existing?.company ?? '',
     trade: existing?.trade ?? (existing ? tradeFromKind(existing.kind) : (demo && isNew ? 'tutor' : '')),
+    trades: existing ? providerTrades(existing) : (demo && isNew ? ['tutor'] : []),
     phone: existing?.phone ?? (demo && isNew ? '(646) 555-0193' : ''),
     email: existing?.email ?? '',
     website: existing?.website ?? '',
@@ -67,6 +68,13 @@ export function ProviderFormPage() {
   if (!isNew && !existing) return <PageHeader title="That provider isn’t in the file" />;
 
   const set = (patch: Partial<ProviderDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const selectedTrades = draft.trades?.length ? draft.trades : draft.trade ? [draft.trade] : [];
+  const toggleTrade = (trade: TradeId) => {
+    const next = selectedTrades.includes(trade)
+      ? selectedTrades.filter((row) => row !== trade)
+      : [...selectedTrades, trade];
+    set({ trades: next, trade: next[0] ?? '' });
+  };
   const gatedCopy = draft.trade === 'tutor' || (demo && isNew)
     ? 'Gets 5 Universal + 2 Tutor notes'
     : draft.trade === 'cleaner'
@@ -131,15 +139,26 @@ export function ProviderFormPage() {
                 <span className="field-label">Name</span>
                 <input value={draft.name} onChange={(event) => set({ name: event.target.value })} required />
               </label>
-              <label className="field">
-                <span className="field-label">Trade</span>
-                <select value={draft.trade} onChange={(event) => set({ trade: event.target.value as TradeId | '' })} required>
-                  <option value="">Choose a trade</option>
-                  {TRADES.map((trade) => (
-                    <option key={trade.id} value={trade.id}>{trade.label}</option>
-                  ))}
-                </select>
-              </label>
+              <fieldset className="field" data-testid="provider-types">
+                <legend className="field-label">Provider types</legend>
+                <p className="muted" style={{ margin: 0 }}>Choose every type this person does. One person can be a dog walker and a babysitter.</p>
+                <div className="cluster">
+                  {TRADES.map((trade) => {
+                    const on = selectedTrades.includes(trade.id);
+                    return (
+                      <button
+                        key={trade.id}
+                        type="button"
+                        className={`hb-pill${on ? ' hb-pill-dark' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => toggleTrade(trade.id)}
+                      >
+                        {trade.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
             </div>
             <label className="field">
               <span className="field-label">Phone or Email</span>
@@ -185,23 +204,33 @@ export function ProviderFormPage() {
         ) : (
           <>
             <div className="card stack">
-              <div className="provider-billing">
-                <label className="field">
-                  <span className="field-label">Trade</span>
-                  <select value={draft.trade} onChange={(event) => set({ trade: event.target.value as TradeId | '' })}>
-                    {TRADES.map((trade) => (
-                      <option key={trade.id} value={trade.id}>{trade.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">
-                  <span className="field-label">Hourly Rate</span>
-                  <span className="rate-field">
-                    <span>$</span>
-                    <input value={rateText} onChange={(event) => setRateText(event.target.value)} aria-label="Hourly Rate" inputMode="decimal" />
-                  </span>
-                </label>
-              </div>
+              <fieldset className="field" data-testid="provider-types">
+                <legend className="field-label">Provider types</legend>
+                <p className="muted" style={{ margin: 0 }}>An owner or co-owner can tag more than one type.</p>
+                <div className="cluster">
+                  {TRADES.map((trade) => {
+                    const on = selectedTrades.includes(trade.id);
+                    return (
+                      <button
+                        key={trade.id}
+                        type="button"
+                        className={`hb-pill${on ? ' hb-pill-dark' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => toggleTrade(trade.id)}
+                      >
+                        {trade.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <label className="field">
+                <span className="field-label">Hourly Rate</span>
+                <span className="rate-field">
+                  <span>$</span>
+                  <input value={rateText} onChange={(event) => setRateText(event.target.value)} aria-label="Hourly Rate" inputMode="decimal" />
+                </span>
+              </label>
               <label className="field">
                 <span className="field-label">Language</span>
                 <select value={language} onChange={(event) => setLanguage(event.target.value)}>

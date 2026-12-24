@@ -1,4 +1,5 @@
 import type { PhotoHotspot } from './hotspots';
+import { NOTE_GROUPS, noteGroupForCategory, type NoteGroupId } from './noteCategories';
 import { CATEGORIES, type CategoryId } from './types';
 
 export interface RoomClip {
@@ -114,7 +115,7 @@ export function roomById(rooms: RoomGuide[], id: string): RoomGuide | undefined 
   return rooms.find((room) => room.id === id);
 }
 
-export type HomebookGroupId = 'rooms' | 'family' | 'pets' | 'furniture';
+export type HomebookGroupId = NoteGroupId;
 
 export interface HomebookRoomGroup {
   id: HomebookGroupId;
@@ -122,12 +123,11 @@ export interface HomebookRoomGroup {
   roomIds: string[];
 }
 
-/** Book tab groups. Custom rooms stay with Rooms unless the name or category is family, pets, or furniture. */
+/** Book tab groups. Rooms and furniture share Rooms/Large Items. Family and Pets stay separate. */
 export const HOMEBOOK_ROOM_GROUPS: HomebookRoomGroup[] = [
-  { id: 'rooms', label: 'Rooms', roomIds: ['kitchen', 'laundry', 'plants', 'entry'] },
+  { id: 'rooms_large_items', label: 'Rooms/Large Items', roomIds: ['kitchen', 'laundry', 'plants', 'entry', 'piano'] },
   { id: 'family', label: 'Family', roomIds: [] },
   { id: 'pets', label: 'Pets', roomIds: ['pets'] },
-  { id: 'furniture', label: 'Furniture/Items', roomIds: ['piano'] },
 ];
 
 const FURNITURE_LABEL = /\b(piano|couch|sofa|bed|mattress|dresser|nightstand|ottoman|crib|furniture)\b/i;
@@ -137,17 +137,11 @@ const PETS_LABEL = /\b(pets?|dog|cat|puppy)\b/i;
 export function bookGroupIdForRoom(room: Pick<RoomGuide, 'id' | 'label' | 'category'>): HomebookGroupId {
   if (room.id === 'pets' || room.category === 'pets' || PETS_LABEL.test(room.label)) return 'pets';
   if (room.category === 'family' || FAMILY_LABEL.test(room.label)) return 'family';
-  if (room.id === 'piano' || room.category === 'piano' || room.category === 'furniture' || FURNITURE_LABEL.test(room.label)) {
-    return 'furniture';
-  }
-  return 'rooms';
+  return 'rooms_large_items';
 }
 
 export function bookGroupIdForCategory(category: CategoryId): HomebookGroupId {
-  if (category === 'pets' || category === 'supplies') return 'pets';
-  if (category === 'family') return 'family';
-  if (category === 'piano' || category === 'furniture') return 'furniture';
-  return 'rooms';
+  return noteGroupForCategory(category);
 }
 
 export function bookGroupForRoom(room: Pick<RoomGuide, 'id' | 'label' | 'category'>): HomebookRoomGroup {
@@ -176,66 +170,10 @@ export function categoryForRoomLabel(label: string): CategoryId {
 export function noteLocationLabel(category: CategoryId, detail?: string): string {
   const group = bookGroupForCategory(category);
   const leaf = detail?.trim() || CATEGORIES.find((row) => row.id === category)?.label || 'Home';
-  return `${group.label} › ${leaf}`;
+  return leaf && leaf !== group.label ? `${group.label} › ${leaf}` : group.label;
 }
 
-export interface NoteLocationChoice {
-  key: string;
-  category: CategoryId;
-  label: string;
-}
-
-export function noteLocationChoices(
-  rooms: RoomGuide[],
-  members: Array<{ id: string; kind: string; name: string }> = [],
-): NoteLocationChoice[] {
-  const choices: NoteLocationChoice[] = [];
-  const seen = new Set<string>();
-  const add = (choice: NoteLocationChoice) => {
-    const labelKey = `label:${choice.label.toLowerCase()}`;
-    if (seen.has(choice.key) || seen.has(labelKey)) return;
-    seen.add(choice.key);
-    seen.add(labelKey);
-    choices.push(choice);
-  };
-
-  for (const group of HOMEBOOK_ROOM_GROUPS) {
-    for (const room of roomsInBookGroup(rooms, group)) {
-      add({
-        key: `room:${room.id}`,
-        category: room.category,
-        label: `${group.label} › ${room.label}`,
-      });
-    }
-    if (group.id === 'family') {
-      for (const member of members.filter((row) => row.kind !== 'pet')) {
-        add({
-          key: `member:${member.id}`,
-          category: 'family',
-          label: `Family › ${member.name}`,
-        });
-      }
-    }
-    if (group.id === 'pets') {
-      for (const member of members.filter((row) => row.kind === 'pet')) {
-        add({
-          key: `member:${member.id}`,
-          category: 'pets',
-          label: `Pets › ${member.name}`,
-        });
-      }
-    }
-    for (const category of CATEGORIES) {
-      if (bookGroupIdForCategory(category.id) !== group.id) continue;
-      add({
-        key: `category:${category.id}`,
-        category: category.id,
-        label: noteLocationLabel(category.id),
-      });
-    }
-  }
-  return choices;
-}
+export { NOTE_GROUPS };
 
 export function roomsInBookGroup(
   rooms: RoomGuide[],
