@@ -9,6 +9,7 @@ import '@fontsource/manrope/400.css';
 import App from './App';
 import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
+import { pinBottomNav } from './lib/pinBottomNav';
 import { watchTaps } from './lib/tap';
 import { watchAppUpdate } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
@@ -16,6 +17,7 @@ import { completeAuthRedirect } from './lib/supabaseClient';
 import './styles.css';
 
 watchKeyboard();
+pinBottomNav();
 watchTaps();
 watchInstall();
 
