@@ -115,6 +115,7 @@ function OwnHome() {
   const waitingAppointments = state.appointments.filter((appointment) => appointment.confirmStatus === 'awaiting');
   return (
     <div className="stack-lg" data-testid="own-home">
+      <HomeTopBar />
       <section className="card hero">
         <p className="kicker" style={{ color: '#d7ecdf' }}>
           {greeting()}
