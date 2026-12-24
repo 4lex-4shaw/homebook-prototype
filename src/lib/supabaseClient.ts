@@ -3,7 +3,7 @@ import { authReturnUrl } from './honest';
 import { inviteTokenFromHash, readPendingInvite } from './pendingInvite';
 import { settlePkceCode } from './pkceExchange';
 import { shouldOfferAppHandoff } from './restoreAccount';
-import { holdAuthCodeWithoutVerifier, readHeldAuthCode } from './restoreHold';
+import { authStorageKey, clearHeldAuthCode, holdAuthCodeWithoutVerifier, readHeldAuthCode } from './restoreHold';
 
 function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
   const value = import.meta.env[name];
@@ -61,7 +61,7 @@ let cachedEmailConfirmed: boolean | null = null;
 export const AUTH_LINK_BROWSER_COPY =
   'That email link could not finish signing you in on this browser. Request a new link from this page and open it here. Check Spam or Junk if the message is not in your inbox.';
 export const RESET_LINK_FAILED_COPY =
-  'That reset link could not finish in this browser. Open the Homebook app, request a new password reset, and enter the 6-digit code there. Check Spam or Junk if the message is not in your inbox.';
+  'That reset link could not finish in this browser. Open the Homebook app and paste the restore ticket from the browser page. Check Spam or Junk if the message is not in your inbox.';
 export const AUTH_LINK_EXPIRED_COPY = 'That link has expired. Request a new one.';
 
 /** The confirmation link can succeed in a browser that does not hold the PKCE verifier. */
@@ -249,7 +249,30 @@ export async function completeAuthRedirect(): Promise<void> {
     errorDescription: params.get('error_description'),
   });
   if (!code && !tokenHash && !(accessToken && refreshToken)) {
-    if (readHeldAuthCode()) {
+    const held = readHeldAuthCode();
+    if (held) {
+      const verifier = window.localStorage.getItem(`${authStorageKey(SUPABASE_URL)}-code-verifier`);
+      if (verifier) {
+        const exchanged = await supabase.auth.exchangeCodeForSession(held.code);
+        if (!exchanged.error && exchanged.data.session) {
+          clearHeldAuthCode();
+          if (shouldOfferAppHandoff()) {
+            const nextParams = new URLSearchParams(window.location.search);
+            if (held.next) nextParams.set('next', held.next);
+            const query = nextParams.toString();
+            window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}#/restore-handoff`);
+            return;
+          }
+          const path = urlAfterAuthCode({
+            pathname: window.location.pathname,
+            search: window.location.search,
+            hash: window.location.hash,
+            next: held.next,
+          });
+          window.history.replaceState({}, '', path);
+          return;
+        }
+      }
       window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#/restore-handoff`);
       return;
     }

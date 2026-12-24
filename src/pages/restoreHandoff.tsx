@@ -15,12 +15,14 @@ export function RestoreHandoffPage() {
   const held = readHeldAuthCode();
   const browserHandoff = shouldOfferAppHandoff() || Boolean(held);
   const next = held?.next ?? new URLSearchParams(window.location.search).get('next');
+  const [browserSignedIn, setBrowserSignedIn] = useState(false);
 
   useEffect(() => {
     if (!browserHandoff) return;
     void buildRestoreTicket(next).then((value) => {
       if (value) setTicket(value);
     });
+    void import('../lib/account').then(({ sessionEmail }) => sessionEmail().then((email) => setBrowserSignedIn(Boolean(email))));
   }, [browserHandoff, next]);
 
   const finishInApp = () => {
@@ -67,7 +69,8 @@ export function RestoreHandoffPage() {
             </a>
           ) : null}
           {message ? <p className="notice">{message}</p> : null}
-          {next === 'reset' ? <Link className="btn btn-ghost" to="/reset-password">Set a new password in this browser</Link> : <Link className="btn btn-ghost" to="/">Continue in this browser</Link>}
+          {browserSignedIn && next === 'reset' ? <Link className="btn btn-ghost" to="/reset-password">Set a new password in this browser</Link> : null}
+          {browserSignedIn && next !== 'reset' ? <Link className="btn btn-ghost" to="/">Continue in this browser</Link> : null}
         </div>
       </div>
     );

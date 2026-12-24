@@ -583,8 +583,9 @@ export function ResetPasswordPage() {
         <div className="onboard-card card stack">
           <p className="kicker">Homebook</p>
           <h1 className="page-title">Reset link did not finish</h1>
-          <p className="muted">Open the Homebook app, request a new password reset, and enter the 6-digit code from that email in the app. Tapping the link opens the browser, which does not sign in the home-screen app. Check Spam or Junk if the message is not in your inbox.</p>
-          <Link className="btn" to="/">Back to sign in</Link>
+          <p className="muted">Open the Homebook app and paste the restore ticket from the browser page. Check Spam or Junk if the message is not in your inbox.</p>
+          <Link className="btn" to="/restore-handoff">Paste restore ticket</Link>
+          <Link className="btn btn-ghost" to="/">Back to sign in</Link>
         </div>
       </div>
     );

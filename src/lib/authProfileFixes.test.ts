@@ -21,8 +21,8 @@ describe('PR 207 auth and provider profile fixes', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
     expect(welcome).toContain('Open the sign-in link in that email');
     expect(welcome).toContain('Resend sign-in link');
-    expect(welcome).toContain('data-testid="show-email-code"');
-    expect(welcome).not.toContain('data-testid="show-email-code" hidden');
+    expect(welcome).toContain('Paste restore ticket');
+    expect(welcome).not.toContain('data-testid="show-email-code"');
     expect(welcome).not.toContain("if (step === 'code' && kind === 'email' && !showCode) return;");
     expect(welcome).toContain('MAGIC_LINK_COPY');
     expect(MAGIC_LINK_COPY).toBe('Check your email and tap the sign-in link. If it is not in your inbox, check Spam or Junk.');

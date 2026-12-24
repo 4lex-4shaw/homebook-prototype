@@ -35,7 +35,11 @@ export function clearHeldAuthCode(): void {
   }
 }
 
-/** Keep an unused email code when this browser did not start the restore. */
+/**
+ * Hold the email code before supabase-js starts. A leftover verifier from an
+ * earlier sign-in must not be allowed to spend the exchange attempt in this
+ * browser. The code stays unused when the verifier does not match.
+ */
 export function holdAuthCodeWithoutVerifier(input: {
   href: string;
   supabaseUrl: string;
@@ -46,8 +50,6 @@ export function holdAuthCodeWithoutVerifier(input: {
   const url = new URL(input.href);
   const code = url.searchParams.get('code');
   if (!code) return null;
-  const verifier = input.storage.getItem(`${authStorageKey(input.supabaseUrl)}-code-verifier`);
-  if (verifier) return null;
   const held = { code, next: url.searchParams.get('next') };
   try {
     input.session.setItem(HELD_AUTH_CODE_KEY, JSON.stringify(held));

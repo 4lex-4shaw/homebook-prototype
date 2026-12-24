@@ -12,10 +12,7 @@ import {
   sessionEmail,
   signInAccount,
   signOutAccount,
-  verifyEmailOtp,
-  verifyPhoneOtp,
   requestPasswordReset,
-  verifyRecoveryOtp,
   EMAIL_CONFIRMED_COPY,
   SIGN_IN_EMAIL_COPY,
   type AccountHome,
@@ -31,8 +28,8 @@ import { supabase, takeAuthNotice, takeEmailConfirmedNotice } from '../lib/supab
 import { useHousehold } from '../lib/householdContext';
 import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
 import { formatPostalAddress, type PostalAddress } from '../lib/address';
-import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress, nextOnboardingStep, oneStepHomeProblem, otpProblem } from '../lib/onboarding';
-import { MAGIC_LINK_COPY, OTP_ALTERNATE_LABEL } from '../lib/inviteSignIn';
+import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress, oneStepHomeProblem } from '../lib/onboarding';
+import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
@@ -129,9 +126,8 @@ export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
   const [contact, setContact] = useState(() => readPendingRestore()?.email ?? '');
-  const [code, setCode] = useState('');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>(() => (readPendingRestore()?.kind === 'signin' ? 'code' : 'welcome'));
-  const [showCode, setShowCode] = useState(() => Boolean(readPendingRestore()));
+  const [showCode, setShowCode] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [homesLoading, setHomesLoading] = useState(true);
@@ -156,10 +152,8 @@ export function Onboarding() {
   const [venmo, setVenmo] = useState('');
   const [zelle, setZelle] = useState('');
   const [keepCalendar, setKeepCalendar] = useState(true);
-  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [joinBusy, setJoinBusy] = useState(false);
   const [resetSent, setResetSent] = useState(() => readPendingRestore()?.kind === 'recovery');
-  const [restoreCode, setRestoreCode] = useState('');
   const [accountReady, setAccountReady] = useState(false);
   const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
   const location = useLocation();
@@ -261,13 +255,6 @@ export function Onboarding() {
   }, [address]);
 
   const signedIn = Boolean(session);
-  const current = nextOnboardingStep({
-    step: signedIn ? 'home' : step,
-    channel: contactKind(contact) === 'phone' ? 'phone' : 'email',
-    contact,
-    signedIn,
-    homeReady: false,
-  });
 
   const startHome = () => {
     const problem = oneStepHomeProblem(address);
@@ -467,20 +454,7 @@ export function Onboarding() {
             data-testid="restore-email-code"
             onSubmit={(event) => {
               event.preventDefault();
-              const problem = otpProblem(restoreCode);
-              if (problem) {
-                setError(problem);
-                return;
-              }
-              setBusy(true);
-              setError('');
-              void verifyRecoveryOtp(contact, restoreCode)
-                .then(() => {
-                  clearPendingRestore();
-                  navigate('/reset-password');
-                })
-                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
-                .finally(() => setBusy(false));
+              navigate('/restore-handoff');
             }}
           >
             <p className="notice">{RESTORE_EMAIL_COPY}</p>
@@ -501,7 +475,7 @@ export function Onboarding() {
             >
               Send a new restore email
             </button>
-            <button className="btn btn-ghost" type="button" onClick={() => { setResetSent(false); setRestoreCode(''); setError(''); clearPendingRestore(); }}>
+            <button className="btn btn-ghost" type="button" onClick={() => { setResetSent(false); setError(''); clearPendingRestore(); }}>
               Back to sign in
             </button>
           </form>
@@ -514,7 +488,6 @@ export function Onboarding() {
             onSubmit={(event) => {
               event.preventDefault();
               setError('');
-              const filled = otpDigits.join('');
               const kind = contactKind(contact);
               setNotice('');
               if (step === 'code' && kind === 'email' && !showCode) {
@@ -525,19 +498,6 @@ export function Onboarding() {
                     setNotice(RESTORE_EMAIL_COPY);
                   })
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a sign-in link.'))
-                  .finally(() => setBusy(false));
-                return;
-              }
-              if (step === 'code') {
-                const problem = otpProblem(code || filled);
-                if (problem) {
-                  setError(kind === 'email' ? 'Open the sign-in link in your email. This message does not include a 6-digit code unless you asked for one.' : problem);
-                  return;
-                }
-                setBusy(true);
-                const verify = kind === 'phone' ? verifyPhoneOtp(contact, code || filled) : verifyEmailOtp(contact, code || filled);
-                void verify
-                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That code did not work.'))
                   .finally(() => setBusy(false));
                 return;
               }
@@ -555,7 +515,7 @@ export function Onboarding() {
                 .then(() => {
                   rememberPendingRestore({ email: contact, kind: 'signin' });
                   setStep('code');
-                  setShowCode(true);
+                  setShowCode(false);
                   setNotice(RESTORE_EMAIL_COPY);
                 })
                 .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a code.'))
@@ -586,28 +546,6 @@ export function Onboarding() {
                 />
               </span>
             </label>
-            {showCode ? (
-              <>
-                <p className="field-label">6-Digit Code</p>
-                <div className="otp-grid">
-                  {otpDigits.map((digit, index) => (
-                    <input
-                      key={index}
-                      value={digit}
-                      inputMode="numeric"
-                      maxLength={1}
-                      aria-label={`Digit ${index + 1}`}
-                      onChange={(event) => {
-                        const next = [...otpDigits];
-                        next[index] = event.target.value.slice(-1);
-                        setOtpDigits(next);
-                        setCode(next.join(''));
-                      }}
-                    />
-                  ))}
-                </div>
-              </>
-            ) : null}
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
             {waitingForLink ? (
               <p className="notice" data-testid="open-email-link">Open the sign-in link in that email. It does not include a 6-digit code unless you request one.</p>
@@ -615,23 +553,15 @@ export function Onboarding() {
             {step === 'code' && contactKind(contact) === 'email' && showCode ? (
               <p className="muted" data-testid="restore-in-app-copy">{RESTORE_CODE_COPY}</p>
             ) : null}
-            {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
-              <label className="field">
-                <span className="field-label">6-digit code</span>
-                <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" data-testid="email-otp-code" />
-              </label>
-            ) : null}
-            {step === 'code' && contactKind(contact) === 'email' && !showCode ? (
-              <button className="btn btn-ghost" type="button" data-testid="show-email-code" onClick={() => setShowCode(true)}>
-                {OTP_ALTERNATE_LABEL}
-              </button>
+            {step === 'code' && contactKind(contact) === 'email' ? (
+              <Link className="btn btn-ghost" to="/restore-handoff">Paste restore ticket</Link>
             ) : null}
             {error ? <p className="notice">{error}</p> : null}
             <div className="v3-bottom-cta">
               <button className="btn btn-block" type="submit" disabled={busy}>
                 {busy ? (waitingForLink ? 'Sending…' : 'Checking…') : waitingForLink ? 'Resend sign-in link' : showCode || step === 'code' ? 'Verify & Continue' : 'Send link'}
               </button>
-              <span hidden>{step === 'code' || otpDigits.join('').length === 6 ? 'Verify & Continue' : 'Send link'}</span>
+              <span hidden>{step === 'code' ? 'Verify & Continue' : 'Send link'}</span>
               {signInMode ? (
                 <>
                   <button className="btn btn-ghost btn-block" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(true); }}>Use a password</button>
@@ -658,45 +588,6 @@ export function Onboarding() {
                   >
                     Forgot password
                   </button>
-                  {resetSent ? (
-                    <div className="stack" data-testid="restore-email-code">
-                      <p className="notice">{RESTORE_EMAIL_COPY}</p>
-                      <p className="muted">{RESTORE_CODE_COPY}</p>
-                      <label className="field">
-                        <span className="field-label">6-digit restore code</span>
-                        <input
-                          value={restoreCode}
-                          onChange={(event) => setRestoreCode(event.target.value)}
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          data-testid="restore-code-input"
-                        />
-                      </label>
-                      <button
-                        className="btn btn-block"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const problem = otpProblem(restoreCode);
-                          if (problem) {
-                            setError(problem);
-                            return;
-                          }
-                          setBusy(true);
-                          setError('');
-                          void verifyRecoveryOtp(contact, restoreCode)
-                            .then(() => {
-                              clearPendingRestore();
-                              navigate('/reset-password');
-                            })
-                            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
-                            .finally(() => setBusy(false));
-                        }}
-                      >
-                        Restore in this app
-                      </button>
-                    </div>
-                  ) : null}
                 </>
               ) : (
                 <span hidden>Use a password</span>
@@ -746,45 +637,6 @@ export function Onboarding() {
             >
               Forgot password
             </button>
-            {resetSent ? (
-              <div className="stack" data-testid="restore-email-code">
-                <p className="notice">{RESTORE_EMAIL_COPY}</p>
-                <p className="muted">{RESTORE_CODE_COPY}</p>
-                <label className="field">
-                  <span className="field-label">6-digit restore code</span>
-                  <input
-                    value={restoreCode}
-                    onChange={(event) => setRestoreCode(event.target.value)}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    data-testid="restore-code-input"
-                  />
-                </label>
-                <button
-                  className="btn btn-block"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const problem = otpProblem(restoreCode);
-                    if (problem) {
-                      setError(problem);
-                      return;
-                    }
-                    setBusy(true);
-                    setError('');
-                    void verifyRecoveryOtp(contact, restoreCode)
-                      .then(() => {
-                        clearPendingRestore();
-                        navigate('/reset-password');
-                      })
-                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Restore in this app
-                </button>
-              </div>
-            ) : null}
           </form>
         ) : null}
 

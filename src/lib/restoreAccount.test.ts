@@ -52,13 +52,16 @@ describe('restore the installed app after the email link', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
     const reset = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
     expect(welcome).toContain('RESTORE_EMAIL_COPY');
-    expect(welcome).toContain('verifyRecoveryOtp');
+    expect(welcome).toContain('Paste restore ticket');
     expect(welcome).toContain('data-testid="restore-email-code"');
+    expect(welcome).not.toContain('6-digit restore code');
+    expect(reset).not.toContain('enter the 6-digit code');
+    expect(reset).toContain('Paste restore ticket');
     expect(reset).toContain('APP_PASSWORD_HANDOFF_COPY');
     expect(reset).toContain('shouldOfferAppHandoff');
     expect(RESTORE_EMAIL_COPY).toContain('restore ticket');
     expect(RESTORE_EMAIL_COPY).toContain('Spam or Junk');
-    expect(RESTORE_CODE_COPY).toContain('6-digit code');
+    expect(RESTORE_CODE_COPY).toContain('restore ticket');
     expect(APP_SESSION_HANDOFF_COPY).toContain('home screen');
     expect(APP_PASSWORD_HANDOFF_COPY).toContain('new password');
   });

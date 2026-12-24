@@ -50,7 +50,8 @@ describe('SMS invite sign-in', () => {
     expect(page).toContain('MAGIC_LINK_COPY');
     expect(page).toContain('OTP_ALTERNATE_LABEL');
     expect(welcome).toContain('MAGIC_LINK_COPY');
-    expect(welcome).toContain('OTP_ALTERNATE_LABEL');
+    expect(welcome).toContain('Paste restore ticket');
+    expect(welcome).not.toContain('OTP_ALTERNATE_LABEL');
     expect(welcome).not.toContain('Check your email for the code');
     expect(MAGIC_LINK_COPY).toBe('Check your email and tap the sign-in link. If it is not in your inbox, check Spam or Junk.');
     expect(OTP_ALTERNATE_LABEL).toBe('Have a 6-digit code instead?');

@@ -30,17 +30,26 @@ describe('restore handoff from the browser to the app', () => {
     expect(replaced).toBe('/homebook-prototype/?next=reset');
   });
 
-  it('leaves the code alone when this browser started the restore', () => {
+  it('holds the code even when a leftover verifier is still stored', () => {
+    const store = new Map<string, string>();
+    let replaced = '';
     const held = holdAuthCodeWithoutVerifier({
       href: 'https://4lex-4shaw.github.io/homebook-prototype/?code=restore-code&next=reset',
       supabaseUrl: 'https://ffhmsxgqzmljpyyidfrz.supabase.co',
       storage: {
-        getItem: (key) => (key === `${authStorageKey('https://ffhmsxgqzmljpyyidfrz.supabase.co')}-code-verifier` ? 'verifier' : null),
+        getItem: (key) => (key === `${authStorageKey('https://ffhmsxgqzmljpyyidfrz.supabase.co')}-code-verifier` ? 'stale-verifier' : null),
       },
-      session: { setItem: () => undefined },
-      replaceUrl: () => undefined,
+      session: {
+        setItem: (key, value) => {
+          store.set(key, value);
+        },
+      },
+      replaceUrl: (next) => {
+        replaced = next;
+      },
     });
-    expect(held).toBeNull();
+    expect(held).toEqual({ code: 'restore-code', next: 'reset' });
+    expect(replaced).toBe('/homebook-prototype/?next=reset');
   });
 
   it('round-trips a restore ticket and a native app URL', () => {
