@@ -5,9 +5,12 @@ describe('shell navigation', () => {
   it('keeps a symmetrical five-tab phone bar', () => {
     expect(phoneTabCount('customer')).toBe(5);
     expect(phoneTabCount('provider')).toBe(5);
-    expect(primaryNav('customer', 'phone').map((item) => item.label)).toEqual(['Today', 'Homebook', 'People', 'Inbox', 'Wallet']);
+    expect(primaryNav('customer', 'phone').map((item) => item.label)).toEqual(['Today', 'Homebook', 'People', 'Messages', 'Wallet']);
+    expect(primaryNav('customer', 'desktop').map((item) => item.label)).toEqual(['Today', 'Homebook', 'People', 'Messages', 'Wallet']);
     expect(primaryNav('customer', 'phone').map((item) => item.to)).toContain('/house');
     expect(primaryNav('customer', 'phone').map((item) => item.to)[3]).toBe('/messages');
+    expect(primaryNav('provider', 'phone').map((item) => item.label)).toEqual(['Today', 'Homes', 'Schedule', 'Messages', 'Wallet']);
+    expect(primaryNav('provider', 'desktop').map((item) => item.label)).toEqual(['Today', 'Homes', 'Schedule', 'Messages', 'Wallet']);
     expect(primaryNav('provider', 'phone').map((item) => item.to)).toEqual(['/sp', '/sp/homes', '/sp/schedule', '/messages', '/sp/payments']);
   });
 

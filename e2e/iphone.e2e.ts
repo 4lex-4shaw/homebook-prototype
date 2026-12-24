@@ -42,8 +42,8 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   await saveShot(page, testInfo, 'owner-today');
 
   const nav = page.locator(testInfo.project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
-  await nav.getByRole('link', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Messages' }).click();
+  await expect(page.getByPlaceholder('Search messages & voice transcripts…')).toBeVisible();
   await saveShot(page, testInfo, 'owner-inbox');
 
   await nav.getByRole('link', { name: 'Homebook', exact: true }).click();
