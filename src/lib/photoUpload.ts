@@ -270,9 +270,6 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     }
     try {
       const published = await publishChatMedia(message);
-      if (published.media?.mediaPath && published.media.mediaPath === message.media?.mediaPath) {
-        await syncChatMediaPath(published).catch(() => undefined);
-      }
       messages.push(published);
     } catch {
       failed = true;

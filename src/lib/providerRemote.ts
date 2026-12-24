@@ -115,6 +115,23 @@ function mergeRemoteReactions(messages: State['messages'], remote: unknown): Sta
   });
 }
 
+function mergeRemoteReads(messages: State['messages'], remote: unknown): State['messages'] {
+  if (!Array.isArray(remote) || remote.length === 0) return messages;
+  return messages.map((message) => {
+    const rows = remote.filter((row) => row && typeof row === 'object' && (row as { message_id?: string }).message_id === message.id) as Array<{
+      reader_role?: string;
+      seen_at?: string;
+    }>;
+    const seen = rows.find((row) => {
+      const role = row.reader_role === 'provider' ? 'provider' : 'customer';
+      return role !== message.from;
+    });
+    if (!seen?.seen_at) return message;
+    if (message.seenAt && message.seenAt <= seen.seen_at) return message;
+    return { ...message, seenAt: seen.seen_at, seenBy: seen.reader_role === 'provider' ? 'provider' : 'customer' };
+  });
+}
+
 function mergeKbProposals(local: KbProposal[], remote: KbProposal[]): KbProposal[] {
   if (!remote.length) return local;
   const byId = new Map(local.map((row) => [row.id, row]));
@@ -212,7 +229,7 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     reimbursements: nextRei.length ? nextRei : state.reimbursements,
     payRecords: nextPay.length ? nextPay : state.payRecords,
     kbProposals: mergeKbProposals(state.kbProposals, nextProposals),
-    messages: mergeRemoteReactions(state.messages, remote.reactions).map((message) => {
+    messages: mergeRemoteReads(mergeRemoteReactions(state.messages, remote.reactions), remote.reads).map((message) => {
       const media = mediaByMessage.get(message.id);
       if (!media) return message;
       return {

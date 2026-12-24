@@ -7,6 +7,7 @@ const upload = vi.fn();
 const createSignedUrl = vi.fn();
 const remove = vi.fn();
 const readMeta = vi.fn();
+const rpc = vi.fn();
 const cache = new Map<string, Blob>();
 
 vi.mock('./householdCache', () => ({
@@ -23,7 +24,7 @@ vi.mock('./supabaseClient', () => ({
         remove: (...args: unknown[]) => remove(...args),
       }),
     },
-    rpc: async () => ({ data: null, error: null }),
+    rpc: (...args: unknown[]) => rpc(...args),
   },
 }));
 
@@ -60,9 +61,11 @@ describe('home photo upload and sync', () => {
     createSignedUrl.mockReset();
     remove.mockReset();
     readMeta.mockReset();
+    rpc.mockReset();
     readMeta.mockReturnValue({ homeId: 'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc' });
     upload.mockResolvedValue({ error: null });
     remove.mockResolvedValue({ error: null });
+    rpc.mockResolvedValue({ data: null, error: null });
   });
 
   it('uploads a note JPEG to homebook-media and returns a storage path', async () => {
@@ -204,6 +207,26 @@ describe('home photo upload and sync', () => {
     }];
     const published = await publishHomePhotos(local, '2026-12-22T12:01:00.000Z');
     expect(published.state.messages[0]?.media?.mediaPath).toBe('ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/messages/voice-1');
+  });
+
+  it('does not rewrite chat media that already has a storage path', async () => {
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.messages = [{
+      id: 'msg-voice',
+      threadId: 'thread-pat',
+      from: 'customer',
+      body: 'Voice memo',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      kind: 'voice',
+      media: {
+        mediaId: 'voice-1',
+        mimeType: 'audio/webm',
+        mediaPath: 'ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/messages/voice-1',
+      },
+    }];
+    await publishHomePhotos(local, '2026-12-22T12:02:00.000Z');
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('uploads a room clip that still has a device-only media id', async () => {

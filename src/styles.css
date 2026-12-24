@@ -809,6 +809,19 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .waveform i { display: block; width: 4px; border-radius: 99px; background: currentColor; opacity: 0.85; }
 .waveform.is-live i { background: var(--clay); }
 .voice-bubble, .photo-bubble, .chat-card { display: grid; gap: 6px; }
+.voice-player { display: flex; align-items: center; gap: 10px; }
+.voice-player audio { display: none; }
+.voice-player-toggle {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #165B33;
+  font-weight: 700;
+}
+.voice-player-time { margin: 0; font-variant-numeric: tabular-nums; }
+.bubble.mine .voice-player-time { color: #fff; }
 .photo-bubble img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; background: var(--bg-deep); }
 .markup-canvas { width: 100%; border-radius: 14px; touch-action: none; background: var(--bg-deep); }
 .task-row {

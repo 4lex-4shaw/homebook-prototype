@@ -103,6 +103,8 @@ async function absorbMessages(state: State): Promise<State> {
       && current.body === message.body
       && Boolean(current.pending) === Boolean(message.pending)
       && (current.sendError ?? '') === (message.sendError ?? '')
+      && (current.seenAt ?? '') === (message.seenAt ?? '')
+      && JSON.stringify(current.media ?? null) === JSON.stringify(message.media ?? null)
       && JSON.stringify(current.proposal ?? null) === JSON.stringify(message.proposal ?? null);
   });
   if (same) return state;
