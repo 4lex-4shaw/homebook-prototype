@@ -4,7 +4,7 @@ import { householdRole, canManageHousehold, canTransferOrDelete, helperScope, co
 import { inviteIsOpen, inviteProblem, makeMagicInvite, demoInvite } from './magicInvite';
 import { contactKind, homeNameFromAddress, nextOnboardingStep, oneStepHomeProblem, otpProblem } from './onboarding';
 import { roleHelperScope, roleManagesHome, roleSeesPrivateNotes, roleSeesVault } from './permissions';
-import { dismissQuickSetup, emptyQuickSetup, quickSetupComplete, quickSetupItems, readQuickSetup, writeQuickSetup } from './quickSetup';
+import { dismissQuickSetup, emptyQuickSetup, hideQuickSetupForJoinedHome, quickSetupComplete, quickSetupItems, readQuickSetup, writeQuickSetup } from './quickSetup';
 import { leakedHomeFields, publicPassView, demoPass, makeVendorPass, passWindowProblem } from './vendorPass';
 import type { KbItem, Provider, Visit } from './types';
 
@@ -41,6 +41,13 @@ describe('passwordless onboarding state', () => {
     expect(quickSetupComplete(items)).toBe(false);
     dismissQuickSetup(storage);
     expect(readQuickSetup(storage).dismissed).toBe(true);
+    expect(hideQuickSetupForJoinedHome({
+      demo: false,
+      joinedExistingHome: true,
+      dismissed: false,
+      complete: false,
+      visitedCount: 0,
+    })).toBe(true);
   });
 });
 

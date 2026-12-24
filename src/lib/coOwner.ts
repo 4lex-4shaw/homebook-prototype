@@ -44,6 +44,12 @@ export function isHomeAdminMeta(meta: { key?: string; homeId?: string | null; ro
   return Boolean(meta.homeId && (meta.role === 'co_owner' || meta.coOwner));
 }
 
+/** A co-owner is joining a home the owner already started, so first-run setup stays with that owner. */
+export function joinedExistingHome(meta: { homeId?: string | null; role?: string; coOwner?: boolean; unattached?: boolean } | null | undefined): boolean {
+  if (!meta?.homeId || meta.unattached) return false;
+  return meta.role === 'co_owner' || meta.coOwner === true;
+}
+
 export function helperScope(role: HouseholdRole): 'own-visits' | 'household' {
   return role === 'helper' ? 'own-visits' : 'household';
 }

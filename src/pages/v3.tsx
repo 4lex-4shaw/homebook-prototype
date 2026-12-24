@@ -13,6 +13,7 @@ import { CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
 import { MY_HOME_PATH } from '../lib/myHome';
 import { readMeta, writeMeta } from '../lib/householdCache';
+import { headerRoleLabel } from '../lib/roleView';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
@@ -330,16 +331,19 @@ export function ProfilePage() {
   const [autoTranslate, setAutoTranslate] = useState(() => localStorage.getItem('homebook.autoTranslate') !== 'false');
   const profile = state.ownerProfile;
   const members = state.householdMembers ?? [];
+  const roleLabel = headerRoleLabel({ demo, persona: state.persona, meta: demo ? null : readMeta() });
+  const profileRole = demo || roleLabel === 'Owner' ? 'Homeowner' : roleLabel === 'Co-Owner' ? 'Co-owner' : roleLabel;
+  const profilePill = demo || roleLabel === 'Owner' ? 'Primary Owner' : profileRole;
   return (
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
-      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
+      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : profileRole}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
-        <PhotoAvatar name={profile?.name || 'Homeowner'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
+        <PhotoAvatar name={profile?.name || profileRole} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
-          <strong className="profile-name">{profile?.name || 'Homeowner'}</strong>
+          <strong className="profile-name">{profile?.name || profileRole}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
-          <span className="hb-pill">Primary Owner</span>
+          <span className="hb-pill">{profilePill}</span>
         </div>
       </div>
       <Link to="/home-profile" className="card card-link split profile-row">
