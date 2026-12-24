@@ -338,20 +338,22 @@ export const PhotoEditor = forwardRef<PhotoEditorHandle, {
         {item.images.filter((image) => photoOnThisDevice(image.src)).map((image) => (
           <figure className="photo card" key={image.id} style={{ margin: 0 }}>
             <PhotoImg src={image.src} alt={image.caption || item.title} />
-            <Field label="Annotation">
-              <input
-                className="inline-input"
-                value={image.caption}
-                placeholder="e.g. this is where the vacuum lives"
-                readOnly={locked}
-                onChange={(event) => {
-                  const nextCaption = event.target.value;
-                  if (locked) return;
-                  if (onChange) onChange(item.images.map((row) => (row.id === image.id ? { ...row, caption: nextCaption } : row)));
-                  else store.setCaption(item.id, image.id, nextCaption);
-                }}
-              />
-            </Field>
+            {locked ? (
+              image.caption ? <figcaption className="muted">{image.caption}</figcaption> : null
+            ) : (
+              <Field label="Annotation">
+                <input
+                  className="inline-input"
+                  value={image.caption}
+                  placeholder="e.g. this is where the vacuum lives"
+                  onChange={(event) => {
+                    const nextCaption = event.target.value;
+                    if (onChange) onChange(item.images.map((row) => (row.id === image.id ? { ...row, caption: nextCaption } : row)));
+                    else store.setCaption(item.id, image.id, nextCaption);
+                  }}
+                />
+              </Field>
+            )}
             {!locked ? (
               <button
                 type="button"
@@ -737,7 +739,7 @@ export function ProposalCard({ message }: { message: Message }) {
       }} /> : null}
       {spTurn || customerTurn || waiting ? (
         <button type="button" className="btn btn-small btn-ghost" onClick={() => declineProposal(message.id)}>
-          Decline
+          {waiting ? 'Cancel request' : 'Decline'}
         </button>
       ) : null}
     </div>

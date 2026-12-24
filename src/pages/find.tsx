@@ -165,21 +165,26 @@ export function NotificationsPage() {
           <div className="lock-time hb-mono">18:00</div>
           <div className="lock-date">Tuesday, December 22</div>
         </div>
-        <article className="lock-note">
-          <div className="split"><span className="lock-badge">H · IMMEDIATE · INVOICE</span><span className="lock-when">now</span></div>
-          <strong>Pay Maria Alvarez — $387.01 ready</strong>
-          <p>3 visits + $15.76 Trader Joe’s receipt. Tap to pay via Venmo/Zelle.</p>
-        </article>
-        <article className="lock-note">
-          <div className="split"><span className="lock-badge">H · DAILY SUMMARY · 6:00 PM</span><span className="lock-when">6:00p</span></div>
-          <strong>Chelsea Apt 4B Daily Recap (3 updates)</strong>
-          <p>• Jordan walked Miso (12:04–12:48)<br />• 1-time wine note marked read<br />• Sarah added wool rule to Book</p>
-        </article>
-        <article className="lock-note">
-          <div className="split"><span className="lock-badge">H · PROVIDER · IMMEDIATE</span><span className="lock-when">11:30a</span></div>
-          <strong>🔑 Entry code unlocked · Chelsea Apt 4B</strong>
-          <p>Your 12:00 PM walk starts in 30m. 1 new 1-time note.</p>
-        </article>
+        {state.persona === 'customer' ? (
+          <>
+            <article className="lock-note">
+              <div className="split"><span className="lock-badge">H · IMMEDIATE · INVOICE</span><span className="lock-when">now</span></div>
+              <strong>Pay Maria Alvarez — $387.01 ready</strong>
+              <p>3 visits + $15.76 Trader Joe’s receipt. Tap to pay via Venmo/Zelle.</p>
+            </article>
+            <article className="lock-note">
+              <div className="split"><span className="lock-badge">H · DAILY SUMMARY · 6:00 PM</span><span className="lock-when">6:00p</span></div>
+              <strong>Chelsea Apt 4B Daily Recap (3 updates)</strong>
+              <p>• Jordan walked Miso (12:04–12:48)<br />• 1-time wine note marked read<br />• Sarah added wool rule to Book</p>
+            </article>
+          </>
+        ) : (
+          <article className="lock-note">
+            <div className="split"><span className="lock-badge">H · PROVIDER · IMMEDIATE</span><span className="lock-when">11:30a</span></div>
+            <strong>🔑 Entry code unlocked · Chelsea Apt 4B</strong>
+            <p>Your upcoming visit starts in 30m. 1 new 1-time note.</p>
+          </article>
+        )}
       </div>
     );
   }

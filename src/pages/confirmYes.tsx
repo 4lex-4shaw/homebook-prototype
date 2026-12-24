@@ -42,14 +42,18 @@ export function ConfirmYesPage() {
     };
   }, [token]);
 
-  const localSummary = store?.state.visits.find((visit) => visit.confirmToken === token)?.confirmSummary
-    ?? store?.state.appointments.find((row) => row.confirmToken === token)?.confirmSummary;
+  const localVisit = store?.state.visits.find((visit) => visit.confirmToken === token);
+  const localAppointment = store?.state.appointments.find((row) => row.confirmToken === token);
+  const localSummary = localVisit?.confirmSummary ?? localAppointment?.confirmSummary;
+  const localConfirmed = localVisit?.status === 'scheduled' || localAppointment?.confirmStatus === 'yes';
+  const localCancelled = localVisit?.status === 'cancelled';
+  const localPending = Boolean((localVisit && localVisit.status === 'awaiting') || (localAppointment && localAppointment.confirmStatus === 'awaiting'));
 
   const yes = async () => {
     setBusy(true);
     setError('');
     try {
-      const row = await confirmationYes(token);
+      const row = await confirmationYes(token).catch(() => null);
       if (row?.status === 'yes') {
         setPreview(row);
         if (row.profile) setDraft(row.profile);
@@ -62,19 +66,39 @@ export function ConfirmYesPage() {
         setError('This confirmation link is no longer valid.');
         return;
       }
+      if (localPending && store) {
+        store.replaceState(applyYes(store.state, token));
+        setPreview({ status: 'yes', summary: localSummary || 'Visit confirmed', profile: null });
+        setMissing(false);
+        return;
+      }
       setError('This confirmation link isn’t valid.');
     } catch {
+      if (localPending && store) {
+        store.replaceState(applyYes(store.state, token));
+        setPreview({ status: 'yes', summary: localSummary || 'Visit confirmed', profile: null });
+        setMissing(false);
+        return;
+      }
       setError('Could not record the confirmation. Try again.');
     } finally {
       setBusy(false);
     }
   };
 
-  const dead = missing || preview?.status === 'no';
+  const decline = () => {
+    if (localVisit && store) {
+      store.cancelVisit(localVisit.id);
+      setMissing(true);
+      setError('This visit request was declined.');
+    }
+  };
+
+  const dead = (missing && !localPending && !localConfirmed) || preview?.status === 'no' || localCancelled;
   const summary = preview?.summary || (dead ? '' : localSummary);
-  const confirmed = preview?.status === 'yes';
+  const confirmed = preview?.status === 'yes' || localConfirmed;
   const profile = draft ?? (confirmed ? preview?.profile ?? null : null);
-  const canConfirm = preview?.status === 'pending' && !dead;
+  const canConfirm = (preview?.status === 'pending' || localPending) && !dead && !confirmed;
 
   const saveProfile = () => {
     if (!profile) return;
@@ -110,25 +134,38 @@ export function ConfirmYesPage() {
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not open the home.'));
   };
 
+  const backTo = store?.state.persona === 'provider' ? '/sp/schedule' : '/schedule';
+
   return (
     <div className="onboard">
       <div className="onboard-card card stack">
+        <Link to={backTo} className="v3-back" aria-label="Back">← Back to Schedule</Link>
         <p className="kicker">Homebook</p>
         <h1 className="page-title">{confirmed ? 'Booked' : 'Confirm this visit'}</h1>
         {summary ? <p>{summary}</p> : null}
-        {missing && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
-        {missing && summary && !confirmed ? <p className="muted">This visit was changed or removed. Ask the homeowner for a new link.</p> : null}
+        {dead && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
+        {dead && summary && !confirmed ? <p className="muted">This visit was changed or removed. Ask the homeowner for a new link.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
         {confirmed && !profile ? (
           <div className="stack">
-            <p className="muted">This visit is booked. Sign in to see it again in Homebook.</p>
-            <Link className="btn" to="/">Sign in</Link>
+            <p className="muted">This visit is booked on the schedule.</p>
+            <div className="cluster">
+              {localVisit ? <Link className="btn" to={`/visits/${localVisit.id}`}>Open visit</Link> : null}
+              <Link className="btn btn-soft" to={backTo}>View schedule</Link>
+            </div>
           </div>
         ) : null}
         {canConfirm ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
-            {busy ? 'Saving…' : 'Confirm'}
-          </button>
+          <div className="cluster">
+            <button type="button" className="btn" disabled={busy} onClick={() => void yes()}>
+              {busy ? 'Saving…' : 'Confirm visit'}
+            </button>
+            {localVisit ? (
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={decline}>
+                Decline
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {confirmed && profile ? (
           <div className="stack">

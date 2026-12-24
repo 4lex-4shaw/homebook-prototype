@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
-import { PageHeader, copyText, useToast } from '../components/ui';
+import { PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref, tradeFromKind, tradeLabel } from '../lib/providers';
-import { askForYes } from '../lib/confirmVisit';
-import { firstContactProfile } from '../lib/inviteProfile';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath, threadIdFor } from '../lib/inbox';
-import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
@@ -68,7 +65,7 @@ export function ProvidersPage() {
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
     return order.indexOf(a.id) - order.indexOf(b.id);
   });
-  const coOwnerCount = demo ? Math.max(demoCoOwners().length, 2) : 0;
+  const coOwnerCount = demo ? demoCoOwners().length : 0;
   const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   if (!demo && state.persona === 'provider') return <Navigate to="/sp" replace />;
   return (
@@ -161,45 +158,59 @@ export function ProviderPage() {
   const next = visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting').sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
-  const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr' : `${money(provider.rate)} / hr`;
+  const archived = Boolean(provider.removedAt || !provider.active);
+  const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr ($135 / 3h)' : `${money(provider.rate)} / hr`;
   return (
     <div className="stack-lg provider-hub">
       <ScreenHeader
         title={provider.name}
-        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${provider.active ? 'Active' : 'Past'}`}
+        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${archived ? 'Past · Archived' : 'Active'}`}
         backTo="/people"
-        right={canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached }) ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
+        right={!archived && canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached }) ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
       />
       <div className="hb-card-forest split">
         <div className="person">
           <PhotoAvatar name={provider.name} src={provider.photo} emoji={demo ? photo?.emoji : undefined} tone={photo?.tone ?? 'sage'} size={44} />
           <div>
             <div className="hb-mono" style={{ fontSize: 20, fontWeight: 800 }}>{rateLabel}</div>
-            <div style={{ fontSize: 12, color: '#D6ECDF' }}>{demo && provider.id === 'sp-maria' ? 'Venmo @maria-clean · Zelle $45/hr' : `Venmo ${provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · ${provider.bookable ? 'Cal Synced' : 'Chat'}`}</div>
+            <div style={{ fontSize: 12, color: '#D6ECDF' }}>{demo && provider.id === 'sp-maria' ? 'Venmo @maria-clean · Zelle maria@cleanpro.co' : `Venmo ${provider.venmo ? `@${provider.venmo.replace(/^@/, '')}` : '—'} · ${provider.bookable ? 'Cal Synced' : 'Chat'}`}</div>
           </div>
         </div>
         {rating ? <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>★ {rating.toFixed(1)}</span> : null}
       </div>
-      <div className="provider-action-cards">
-        <Link className="provider-action-card" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
-        <Link className="provider-action-card" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
-        {provider.phone ? <a className="provider-action-card" href={telHref(provider.phone)}>📞 Call</a> : <span className="provider-action-card">📞 Call</span>}
-      </div>
+      {archived ? (
+        <div className="card stack">
+          <strong>Past provider · Read-only history</strong>
+          <p className="muted" style={{ margin: 0 }}>
+            Access has been revoked. Past chat history and home notes stay archived for continuity.
+          </p>
+          <div className="cluster">
+            <Link className="btn btn-small btn-soft" to={messagePath(provider.id, state.threads)}>Read archived thread</Link>
+            <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>Preview {trade.toLowerCase()} packet</Link>
+          </div>
+        </div>
+      ) : (
+        <div className="provider-action-cards">
+          <Link className="provider-action-card" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
+          <Link className="provider-action-card" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
+          {provider.phone ? <a className="provider-action-card" href={telHref(provider.phone)}>📞 Call</a> : <span className="provider-action-card">📞 Call</span>}
+        </div>
+      )}
       <Link to={`/packet/${provider.kind}`} className="card card-link stack">
         <div className="split">
-          <strong>Homebook Access ({demo && provider.id === 'sp-maria' ? 9 : packet.length} notes)</strong>
+          <strong>Homebook Access ({packet.length} notes)</strong>
           <span style={{ color: '#165B33', fontWeight: 700 }}>Preview ›</span>
         </div>
-        <div className="muted">{demo && provider.id === 'sp-maria' ? 'Sees: Entry (visit window), Wi-Fi, Laundry, Kitchen, Supplies, House Rules.' : `Sees: ${packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.`}</div>
+        <div className="muted">{`Sees: ${packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.`}</div>
         {demo && provider.id === 'sp-maria' ? <div className="provider-hidden">🔒 Hidden: Pets (Miso), Kids/Piano</div> : null}
       </Link>
-      {next || (demo && provider.id === 'sp-maria') ? (
-        <Link to={demo && provider.id === 'sp-maria' ? '/confirm-visit' : `/visits/${next!.id}`} className="card card-link split upcoming-visit">
+      {next && !archived ? (
+        <Link to={`/visits/${next.id}`} className="card card-link split upcoming-visit">
           <div>
             <strong>Upcoming Visit</strong>
-            <div className="muted">{demo && provider.id === 'sp-maria' ? 'Thu Dec 24 · 9:00 AM – 12:00 PM' : formatRange(next!.start, next!.end)}</div>
+            <div className="muted">{formatRange(next.start, next.end)}</div>
           </div>
-          <span className="hb-pill">Confirm ›</span>
+          <span className="hb-pill">{next.status === 'awaiting' ? 'Awaiting ›' : 'View ›'}</span>
         </Link>
       ) : null}
     </div>
@@ -217,7 +228,7 @@ export function BookPage() {
   useOverlayStep(picked ? 'book-confirm' : null);
   const [requestDate, setRequestDate] = useState(() => localDateInput(upcomingDays(2)[1]));
   const [requestTimeValue, setRequestTimeValue] = useState('09:00');
-  const [requestNote, setRequestNote] = useState('Could we find a time outside the usual grid?');
+  const [requestNote, setRequestNote] = useState('');
   const [bookedId, setBookedId] = useState<string | null>(null);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   if (!provider.bookable) {
@@ -349,7 +360,7 @@ export function BookPage() {
         </label>
         <label className="field">
           <span className="field-label">Note</span>
-          <textarea value={requestNote} onChange={(event) => setRequestNote(event.target.value)} />
+          <textarea value={requestNote} onChange={(event) => setRequestNote(event.target.value)} placeholder="Could we find a time outside the usual grid?" />
         </label>
         <button className="btn" type="submit">
           Send request
@@ -379,8 +390,8 @@ function SlotSheet({
   onBooked: (visitId: string) => void;
 }) {
   const provider = providerById(providerId)!;
-  const { demo, name, address } = useHousehold();
-  const { state, bookVisit, requestTime, markInvited, logSentText } = useStore();
+  const { demo, address } = useHousehold();
+  const { state, bookVisit, requestTime, logSentText } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
   const visits = state.visits.filter((visit) => visit.spId === providerId);
@@ -401,35 +412,21 @@ function SlotSheet({
           type="button"
           className="btn"
           onClick={() => {
-            const profile = firstContactProfile(provider, { name: demo ? alex.name : name, address: demo ? alex.address : address });
-            const ask = askForYes({
-              provider,
-              when: formatRange(start, end),
-              place: demo ? alex.address : address,
-            });
-            if (!ask.ok) {
-              toast(ask.reason);
-              return;
-            }
             const result = bookVisit({
               spId: providerId,
               start,
               end,
-              confirmToken: ask.token,
-              confirmSummary: ask.summary,
-              confirmProfile: profile,
             });
             if (!result.ok) {
               toast(result.reason);
               return;
             }
-            if (profile) markInvited(provider.id);
-            logSentText(provider.id, `Confirmation link, not sent as a text: ${ask.link}`);
-            void copyText(ask.link).then((copied) => toast(copied ? `${CONFIRM_ON_PHONE} The link is copied.` : CONFIRM_ON_PHONE));
+            logSentText(provider.id, `Booked ${formatRange(start, end)} at ${demo ? alex.address : address || 'your home'}.`);
+            toast(`Booked ${provider.name} for ${formatRange(start, end)}`);
             onBooked(result.visitId);
           }}
         >
-          Ask them to confirm
+          Book immediately
         </button>
       ) : (
         <div className="stack">

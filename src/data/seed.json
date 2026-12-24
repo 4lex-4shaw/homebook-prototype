@@ -115,7 +115,7 @@
       "bio": "Comes when the week gets away from you. Knows the fiddle leaf and the espresso machine.",
       "rate": 145,
       "durationMin": 180,
-      "venmo": "maria-cleans",
+      "venmo": "maria-clean",
       "zelle": "maria.alvarez@email.test",
       "phone": "917-555-0164",
       "language": "es",
@@ -405,6 +405,15 @@
       "time": "21:05",
       "source": { "messageId": "msg-lena-2", "threadId": "thread-lena", "spId": "sp-lena" },
       "body": "Bach Invention in F, then the first Chopin nocturne if the hand is loose. Please don't assign new scales until the F major is clean. Recording on your phone is welcome.\n\nAlex practices after 8pm, so the bench may have moved. Slide it back to the dent in the rug.",
+      "images": []
+    },
+    {
+      "id": "kb-family-leo",
+      "title": "Leo’s lessons & peanut allergy",
+      "category": "family",
+      "dayOffset": -6,
+      "time": "16:30",
+      "body": "Leo (7) takes Thursday afternoon lessons after snack time. Strict peanut allergy — please keep snacks nut-free. Maya (4) naps 1–2:30 PM in the back bedroom.",
       "images": []
     }
   ],

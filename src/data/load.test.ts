@@ -33,7 +33,7 @@ describe('demo venmo cache', () => {
     const jordan = state.providers.find((provider) => provider.id === 'sp-jordan');
     expect(jordan?.venmo).toBe('alex-forshaw-1');
     expect(jordan?.zelle).toBe('917-555-0142');
-    expect(state.providers.find((provider) => provider.id === 'sp-maria')?.venmo).toBe('maria-cleans');
+    expect(state.providers.find((provider) => provider.id === 'sp-maria')?.venmo).toBe('maria-clean');
     expect(state.providers.find((provider) => provider.id === 'sp-sam')?.venmo).toBe('samwalksnyc');
     expect(state.providers.find((provider) => provider.id === 'sp-lena')?.venmo).toBe('lenapiano');
   });
@@ -51,7 +51,7 @@ describe('demo venmo cache', () => {
     const loaded = loadState();
     expect(loaded.providers.find((provider) => provider.id === 'sp-jordan')?.venmo).toBe('alex-forshaw-1');
     expect(loaded.providers.find((provider) => provider.id === 'sp-jordan')?.zelle).toBe('917-555-0142');
-    expect(loaded.providers.find((provider) => provider.id === 'sp-maria')?.venmo).toBe('maria-cleans');
+    expect(loaded.providers.find((provider) => provider.id === 'sp-maria')?.venmo).toBe('maria-clean');
     expect(loaded.providers.find((provider) => provider.id === 'sp-added')?.venmo).toBe('added-handle');
     expect(loaded.items.some((item) => item.id === 'kb-extra')).toBe(true);
   });

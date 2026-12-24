@@ -597,13 +597,15 @@ export function Onboarding() {
               <button type="button" className="btn btn-ghost">Google</button>
             </div>
             <p className="otp-or">— OR EMAIL —</p>
-            <div className="name-photo-row">
-              <span className="signup-photo" aria-hidden>📷</span>
-              <label className="field" style={{ flex: 1 }}>
-                <span className="field-label">Full Name</span>
-                <input value={fullName} onChange={(event) => setFullName(event.target.value)} />
-              </label>
-            </div>
+            {!signInMode ? (
+              <div className="name-photo-row">
+                <span className="signup-photo" aria-hidden>📷</span>
+                <label className="field" style={{ flex: 1 }}>
+                  <span className="field-label">Full Name</span>
+                  <input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name" />
+                </label>
+              </div>
+            ) : null}
             <label className="field">
               <span className="field-label">Email</span>
               <span className="hb-input-row">

@@ -324,12 +324,15 @@ export function InviteQrPage() {
 export function ProfilePage() {
   const { state, replaceState } = useStore();
   const { demo, name, phone } = useHousehold();
+  const toast = useToast();
+  const [language, setLanguage] = useState(() => localStorage.getItem('homebook.language') || 'en');
+  const [autoTranslate, setAutoTranslate] = useState(() => localStorage.getItem('homebook.autoTranslate') !== 'false');
   const profile = state.ownerProfile;
   const members = state.householdMembers ?? [];
   return (
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
-      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
+      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
         <PhotoAvatar name={profile?.name || 'Homeowner'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
@@ -362,6 +365,42 @@ export function ProfilePage() {
         </div>
         <span className="row-action">Edit ›</span>
       </Link>
+      <section id="language-settings" className="card stack">
+        <strong>Language & Auto-Translate</strong>
+        <label className="field">
+          <span className="field-label">Preferred language</span>
+          <select
+            value={language}
+            onChange={(event) => {
+              const next = event.target.value;
+              setLanguage(next);
+              localStorage.setItem('homebook.language', next);
+              toast('Language preference saved');
+            }}
+          >
+            <option value="en">English</option>
+            <option value="es">Español</option>
+            <option value="pt">Português</option>
+            <option value="fr">Français</option>
+          </select>
+        </label>
+        <div className="split">
+          <span>Auto-translate provider messages & notes</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoTranslate}
+            aria-label="Auto-translate provider messages and notes"
+            className={`hb-toggle${autoTranslate ? '' : ' off'}`}
+            onClick={() => {
+              const next = !autoTranslate;
+              setAutoTranslate(next);
+              localStorage.setItem('homebook.autoTranslate', String(next));
+              toast(next ? 'Auto-translate enabled' : 'Auto-translate paused');
+            }}
+          />
+        </div>
+      </section>
       {demo ? null : (
         <button type="button" className="btn btn-ghost" onClick={() => replaceState({ ...state, ownerProfile: { ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }), updatedAt: new Date().toISOString() } })}>
           Save profile
@@ -417,7 +456,7 @@ export function HouseholdPage() {
   };
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button>} />
+      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" useHistoryBack right={<button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button>} />
       <p className="section-kicker">CHILDREN & FAMILY</p>
       <div className="card stack member-card">
         {kids.map((row, index) => (
@@ -729,7 +768,7 @@ export function WalletPage() {
   const spend = demo ? 1142.01 : (state.invoices ?? []).filter((row) => row.status === 'paid' || row.status === 'confirmed' || row.status === 'sent').reduce((sum, row) => sum + invoiceTotal(row), 0);
   const profile = state.ownerProfile;
   const handles = ownerHandleSummary(profile);
-  const dueCount = demo ? 2 : invoices.length;
+  const dueCount = invoices.length;
   return (
     <div className="v3-flow wallet-hub">
       <HomeTopBar />
@@ -742,29 +781,32 @@ export function WalletPage() {
         <div className="wallet-methods">My Methods: Venmo {handles.venmoLabel} · Zelle {handles.zelleLabel}</div>
       </div>
       <p className="wallet-section">INVOICES TO PAY ({dueCount})</p>
-      {invoices.map((invoice) => {
+      {invoices.length === 0 ? <p className="empty">All caught up — no invoices due.</p> : null}
+      {invoices.map((invoice, index) => {
         const provider = state.providers.find((row) => row.id === invoice.spId);
         const receipt = invoice.lines.find((line) => line.kind === 'receipt');
+        const cancelFee = invoice.lines.find((line) => line.kind === 'cancel_fee');
         const visits = invoice.lines.filter((line) => line.kind === 'session').length;
+        const title = cancelFee && visits === 0
+          ? `${provider?.name ?? 'Provider'} · Cancel Fee`
+          : `${provider?.name ?? 'Provider'} · ${visits} ${visits === 1 ? 'Visit' : 'Visits'}`;
+        const sub = cancelFee && visits === 0
+          ? 'Late cancel · Zelle ready'
+          : receipt
+            ? `Incl. ${cash(receipt.amount)} receipt · Venmo ready`
+            : invoice.status === 'draft'
+              ? 'Held in draft'
+              : 'Ready to pay';
         return (
-          <Link key={invoice.id} to={`/invoice/${invoice.id}`} className="card card-link wallet-due is-primary">
+          <Link key={invoice.id} to={`/invoice/${invoice.id}`} className={`card card-link wallet-due${index === 0 ? ' is-primary' : ''}`}>
             <div>
-              <strong>{provider?.name ?? 'Provider'} · {visits} Visits</strong>
-              <div className="muted">{receipt ? `Incl. ${cash(receipt.amount)} receipt · Venmo ready` : invoice.status === 'draft' ? 'Held in draft' : 'Ready to pay'}</div>
+              <strong>{title}</strong>
+              <div className="muted">{sub}</div>
             </div>
             <span className="hb-pill wallet-pay">Pay {cash(invoiceTotal(invoice))}</span>
           </Link>
         );
       })}
-      {demo ? (
-        <Link to="/cancel-fee" className="card card-link wallet-due">
-          <div>
-            <strong>Lena Petrov · Cancel Fee</strong>
-            <div className="muted">Late cancel · Zelle ready</div>
-          </div>
-          <span className="hb-pill">Pay $45</span>
-        </Link>
-      ) : null}
       <Link to="/wallet/handles" className="card card-link wallet-due" data-testid="wallet-handles-link">
         <div>
           <strong>Saved Payment Handles</strong>
@@ -1086,6 +1128,7 @@ export function PushInvoicePage() {
 }
 
 export function CancelFeePage() {
+  const { state } = useStore();
   const fees = [
     { id: '25', label: '$25', bill: '$25' },
     { id: '45', label: '$45 (1 hr)', bill: '$45' },
@@ -1094,6 +1137,19 @@ export function CancelFeePage() {
   ] as const;
   const [feeId, setFeeId] = useState<(typeof fees)[number]['id']>('45');
   const selected = fees.find((fee) => fee.id === feeId) ?? fees[1];
+  if (state.persona === 'customer') {
+    return (
+      <div className="stack-lg">
+        <ScreenHeader title="Provider Billing Tool" sub="Only providers can bill a cancellation fee" backTo="/wallet" />
+        <div className="card stack">
+          <p className="muted" style={{ margin: 0 }}>
+            To review or pay a cancellation fee invoice, open it directly from your Wallet.
+          </p>
+          <Link className="btn" to="/wallet">Back to Wallet</Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flow08-page">
       <ScreenHeader title="Visit cancelled" sub="Choose whether to bill a cancellation fee" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
@@ -1206,17 +1262,30 @@ export function InvoicePage() {
   }
   const sessions = invoice.lines.filter((line) => line.kind === 'session');
   const receipts = invoice.lines.filter((line) => line.kind === 'receipt');
+  const cancelFees = invoice.lines.filter((line) => line.kind === 'cancel_fee');
   const firstName = provider.name.split(' ')[0] || provider.name;
   const venmo = invoice.venmo || provider.venmo || '';
   const zelle = invoice.zelle || provider.zelle || '';
+  const subParts = [
+    `#${invoice.id}`,
+    sessions.length ? `${sessions.length} ${sessions.length === 1 ? 'visit' : 'visits'}` : '',
+    receipts.length ? `${receipts.length} ${receipts.length === 1 ? 'receipt' : 'receipts'}` : '',
+    cancelFees.length ? 'Cancellation fee' : '',
+  ].filter(Boolean).join(' · ');
   return (
     <div className="v3-flow owner-invoice">
-      <ScreenHeader title={`Invoice from ${firstName}`} sub={`#${invoice.id} · ${sessions.length} visits + ${receipts.length} receipt`} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
+      <ScreenHeader title={`Invoice from ${firstName}`} sub={subParts} backTo="/wallet" right={<span className="hb-pill hb-pill-warn">Due</span>} />
       <div className="card stack owner-sessions">
-        <p className="kicker">VERIFIED SESSIONS</p>
+        <p className="kicker">{cancelFees.length && sessions.length === 0 ? 'CANCELLATION FEE' : 'VERIFIED SESSIONS'}</p>
         {sessions.map((line) => (
           <div key={line.id} className="split">
             <span>{sessionDay(line.label)} · {sessionHours(line.label)}h (Clocked ✓)</span>
+            <strong className="hb-mono">{cash(line.amount)}</strong>
+          </div>
+        ))}
+        {cancelFees.map((line) => (
+          <div key={line.id} className="split">
+            <span>{line.label}</span>
             <strong className="hb-mono">{cash(line.amount)}</strong>
           </div>
         ))}

@@ -164,13 +164,30 @@ export function ThreadPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId]);
   const trade = provider ? tradeLabel(provider.kind, demo) : 'Inbox';
+  const liveVisit = provider
+    ? state.visits.find((visit) => visit.spId === provider.id && visit.checkedInAt && !visit.checkedOutAt)
+    : undefined;
+  const statusLabel = state.persona === 'provider'
+    ? 'Provider'
+    : liveVisit || (demo && provider?.id === 'sp-jordan')
+      ? 'On Site'
+      : provider && (!provider.active || provider.removedAt)
+        ? 'Past'
+        : 'Active';
+  const statusClass = state.persona === 'provider'
+    ? ' hb-pill-dark'
+    : statusLabel === 'On Site'
+      ? ' hb-pill-onsite'
+      : statusLabel === 'Past'
+        ? ' hb-pill-muted'
+        : '';
   return (
     <div className="v3-thread-page">
       <ScreenHeader
         title={state.persona === 'provider' ? (name || 'Home') : provider?.name || 'Message'}
         sub={state.persona === 'provider' ? 'Shared thread' : `${trade} · Shared thread`}
         backTo="/messages"
-        right={<span className={`hb-pill${state.persona === 'provider' ? ' hb-pill-dark' : ''}`}>{state.persona === 'provider' ? 'Provider' : 'On Site'}</span>}
+        right={<span className={`hb-pill${statusClass}`}>{statusLabel}</span>}
       />
       <ThreadView threadId={threadId} />
     </div>
