@@ -13,7 +13,7 @@ describe('phone bottom navbar pin', () => {
   });
 
   it('locks the phone document and pins the tab bar to the screen bottom', () => {
-    expect(css).toContain('html, body, #root {\n    height: 100dvh;');
+    expect(css).toContain('html, body, #root {\n    height: var(--app-height, 100dvh);');
     expect(css).toContain('html { padding: 0; }');
     expect(css).toContain('bottom: var(--nav-bottom-offset, 0px);');
     expect(css).not.toMatch(/\.app \.bottom-nav \{\n    position: relative;/);
