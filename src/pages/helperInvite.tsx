@@ -136,7 +136,8 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
     if (mode !== 'home') {
       const home = (await listAccountHomes()).find((row) => row.id === homeId);
       if (!home) {
-        forgetClaimedInvite(token);
+        // The owner removed this person. Opening the icon again must not accept the invite a second time.
+        setUsedInvite(true);
         return false;
       }
       await openAccountHome(home);
@@ -182,6 +183,11 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
 
   useEffect(() => {
     if (joinedHome || !invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading || homeScreenFirst) return;
+    if (usedInvite) {
+      clearPendingInvite();
+      setAcceptError(INVITE_SPENT_COPY);
+      return;
+    }
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);

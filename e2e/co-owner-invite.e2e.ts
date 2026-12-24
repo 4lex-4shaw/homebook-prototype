@@ -182,6 +182,28 @@ test('joining a second home does not carry the first home over', async ({ page }
   expect(await page.evaluate(() => localStorage.getItem('homebook.home.v1'))).not.toContain('First Home Cleaner');
 });
 
+test('a removed co-owner does not rejoin by opening the icon again', async ({ page }) => {
+  test.skip(!isIphone(), 'The icon is an iPhone app');
+  await standalone(page);
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.addInitScript(() => {
+    localStorage.setItem('homebook.claimedInvites.v1', JSON.stringify([{ token: 'live-co-owner-token', homeId: 'home-removed' }]));
+    const session = JSON.stringify({
+      access_token: 'test-access-token', refresh_token: 'refresh', token_type: 'bearer', expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: 'user-ana', email: 'ana@example.com', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-12-22T00:00:00.000Z' },
+    });
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function read(key: string) {
+      return /^sb-.*-auth-token$/.test(key) ? session : getItem.call(this, key);
+    };
+  });
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page.getByRole('heading', { name: 'This invite no longer works' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await acceptCalls(page)).toBe(0);
+});
+
 test('a new invite link is not replaced by an older saved invite', async ({ page }) => {
   await stubLiveCoOwnerInvite(page, { status: 500, body: { ok: false, error: 'Try again.' } });
   await page.addInitScript(() => {
