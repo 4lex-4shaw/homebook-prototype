@@ -30,7 +30,7 @@ export function clearPendingInvite(storage: Pick<Storage, 'removeItem'> = localS
 /** Survives the home-open remount so a finished invite is not accepted again. */
 export function rememberJoinedInvite(
   token: string,
-  storage: Pick<Storage, 'setItem'> = sessionStorage,
+  storage: Pick<Storage, 'setItem'> = localStorage,
 ): string {
   const next = token.trim();
   if (!next) return '';
@@ -39,26 +39,42 @@ export function rememberJoinedInvite(
   } catch {
     /* Private mode can refuse storage. */
   }
+  try {
+    if (storage !== sessionStorage) sessionStorage.setItem(JOINED_INVITE_KEY, next);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
   return next;
 }
 
-export function clearJoinedInvite(storage: Pick<Storage, 'removeItem'> = sessionStorage): void {
+export function clearJoinedInvite(storage: Pick<Storage, 'removeItem'> = localStorage): void {
   try {
     storage.removeItem(JOINED_INVITE_KEY);
   } catch {
     /* Private mode can refuse storage. */
   }
+  try {
+    sessionStorage.removeItem(JOINED_INVITE_KEY);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
 }
 
-export function readJoinedInvite(storage: Pick<Storage, 'getItem'> = sessionStorage): string {
+export function readJoinedInvite(storage: Pick<Storage, 'getItem'> = localStorage): string {
   try {
-    return (storage.getItem(JOINED_INVITE_KEY) ?? '').trim();
+    const local = (storage.getItem(JOINED_INVITE_KEY) ?? '').trim();
+    if (local) return local;
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+  try {
+    return (sessionStorage.getItem(JOINED_INVITE_KEY) ?? '').trim();
   } catch {
     return '';
   }
 }
 
-export function inviteAlreadyJoined(token: string, storage: Pick<Storage, 'getItem'> = sessionStorage): boolean {
+export function inviteAlreadyJoined(token: string, storage: Pick<Storage, 'getItem'> = localStorage): boolean {
   const current = token.trim();
   return Boolean(current) && readJoinedInvite(storage) === current;
 }

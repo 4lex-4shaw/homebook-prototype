@@ -22,6 +22,11 @@ import { withOwnPayout } from './ownPayout';
 import type { AppNotification, State, Visit } from './types';
 import { uid } from './time';
 
+function syncStamp(meta: ReturnType<typeof readMeta>): string {
+  if (!meta) return '';
+  return `${meta.homeId ?? ''}|${meta.role ?? ''}|${meta.key ?? ''}|${meta.spId ?? ''}|${meta.unattached ? 1 : 0}`;
+}
+
 function noteFromRemote(state: State, seen: { primed: boolean; messages: Set<string>; visits: Map<string, string>; invoices: Set<string> }): State {
   const notes: AppNotification[] = [];
   const persona = state.persona;
@@ -178,10 +183,13 @@ export function HomeSync() {
       do {
         again.current = false;
         const meta = readMeta();
-        if (!meta || (!meta.key && meta.role !== 'provider' && meta.role !== 'co_owner' && meta.isOwner !== false)) return;
+        if (!meta || meta.unattached || (!meta.key && meta.role !== 'provider' && meta.role !== 'co_owner' && meta.isOwner !== false)) return;
+        const started = syncStamp(meta);
+        const abandoned = () => syncStamp(readMeta()) !== started;
         if (!meta.key && meta.role !== 'provider' && (meta.role === 'co_owner' || meta.isOwner === false)) {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
+          if (abandoned()) return;
           let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
           next = await absorbMessages(next);
           next = materializeAcceptedVisits(next);
@@ -189,6 +197,7 @@ export function HomeSync() {
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
           const publishedMember = await publishHomePhotos(next);
+          if (abandoned()) return;
           next = publishedMember.state;
           if (homeSignature(next) !== homeSignature(stateRef.current) || next.messages !== stateRef.current.messages || next.items !== stateRef.current.items || next.notifications !== stateRef.current.notifications || next.issues !== stateRef.current.issues || next.invoices !== stateRef.current.invoices) {
             skip.current = true;
@@ -196,6 +205,7 @@ export function HomeSync() {
             replaceState(next);
           }
           const current = readMeta() ?? meta;
+          if (abandoned()) return;
           if (current.role === 'co_owner' || current.coOwner) {
             const now = new Date().toISOString();
             const tombs = current.tombstones ?? [];
@@ -216,6 +226,7 @@ export function HomeSync() {
             }
           }
           const adopted = phoneAfterPull(current, pulled.home);
+          if (abandoned()) return;
           writeMeta({
             ...current,
             isOwner: false,
@@ -232,6 +243,7 @@ export function HomeSync() {
         if (meta.role === 'provider') {
           if (!meta.homeId) return;
           const pulled = await providerPull(meta.homeId);
+          if (abandoned()) return;
           const helper = stateRef.current.providers.find((row) => row.id === stateRef.current.activeSpId);
           const canSeeCodes = helperSeesVault({
             helperId: stateRef.current.activeSpId,
@@ -255,6 +267,7 @@ export function HomeSync() {
           next = await deliverPending(next);
           next = noteFromRemote(next, seenRemote.current);
           const publishedProvider = await publishHomePhotos(next);
+          if (abandoned()) return;
           next = publishedProvider.state;
           for (const visit of next.visits) {
             if (visit.spId === next.activeSpId && !remoteVisits.some((row) => row.id === visit.id)) {
@@ -270,6 +283,7 @@ export function HomeSync() {
             replaceState(next);
           }
           const current = readMeta() ?? meta;
+          if (abandoned()) return;
           const adopted = phoneAfterPull(current, pulled.home);
           writeMeta({
             ...current,
@@ -291,6 +305,7 @@ export function HomeSync() {
           latest = readMeta() ?? { ...latest, homeId: created.id };
         }
         const pulled = await homePull(latest.key);
+        if (abandoned()) return;
         let next = mergeHousehold(before, pulled.records, latest.tombstones);
         if (homeSignature(next) !== homeSignature(before) || next.invoices !== before.invoices) {
           skip.current = true;
@@ -310,6 +325,7 @@ export function HomeSync() {
         next = await deliverPending(next);
         next = noteFromRemote(next, seenRemote.current);
         const published = await publishHomePhotos(next);
+        if (abandoned()) return;
         next = published.state;
         if (next !== stateRef.current) {
           stateRef.current = next;
@@ -344,6 +360,7 @@ export function HomeSync() {
         }
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
+        if (abandoned()) return;
         const adopted = phoneAfterPull(current, pulled.home);
         if (adopted.useRemoteProfile) {
           writeMeta({
@@ -367,6 +384,7 @@ export function HomeSync() {
     } catch (caught) {
       const raw = caught instanceof HomeRequestError ? caught.serverMessage : caught instanceof Error ? caught.message : '';
       const failure = classifySyncFailure(raw, readMeta()?.role);
+      if (readMeta()?.unattached) return;
       if (!failure.retry) halted.current = true;
       if (failure.clear) {
         const homeId = readMeta()?.homeId ?? '';

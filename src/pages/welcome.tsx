@@ -790,7 +790,7 @@ export function Onboarding() {
             {homes.length > 1 ? <h2 style={{ margin: 0 }}>Your homes</h2> : null}
             {homes.map((home) => (
               <button
-                key={home.id}
+                key={`${home.id}:${home.role}`}
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
@@ -818,7 +818,8 @@ export function Onboarding() {
                       .then((rows) => {
                         setHomes(rows);
                         setOffers((currentOffers) => currentOffers.filter((row) => row.id !== offer.id));
-                        const home = rows.find((row) => row.id === offer.home_id);
+                        const home = rows.find((row) => row.id === offer.home_id && row.role !== 'provider')
+                          ?? rows.find((row) => row.id === offer.home_id);
                         if (!home) return;
                         return openAccountHome(home).then(() => navigate(home.role === 'provider' ? '/sp' : '/'));
                       })

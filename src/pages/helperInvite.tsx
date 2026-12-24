@@ -7,6 +7,7 @@ import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from
 import { acceptLiveHelperInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
+import { currentMembershipRole, findAccountHome } from '../lib/roleView';
 import { inviteThreadPath } from '../lib/inbox';
 import {
   contactIsPhone,
@@ -26,7 +27,7 @@ async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const homes = await listAccountHomes({ fresh: true });
     const home = homes.find((row) => row.id === homeId && row.role === role)
-      ?? (role === 'co_owner' ? homes.find((row) => row.id === homeId) : undefined);
+      ?? (role === 'co_owner' ? homes.find((row) => row.id === homeId && row.role !== 'provider') : undefined);
     if (home) return home;
     await new Promise((resolve) => window.setTimeout(resolve, 250));
   }
@@ -178,8 +179,9 @@ export function HelperInvitePage() {
       }
       if (stop) return;
       const currentHomeId = readMeta()?.homeId ?? '';
-      const home = homes.find((row) => row.id === invite?.homeId)
-        ?? homes.find((row) => row.id === currentHomeId)
+      const meta = readMeta();
+      const home = findAccountHome(homes, { id: invite?.homeId, role: invite && isCoOwnerInvite(invite) ? 'co_owner' : invite ? 'provider' : currentMembershipRole(meta) })
+        ?? findAccountHome(homes, { id: currentHomeId, role: currentMembershipRole(meta) })
         ?? homes.find((row) => row.role === 'co_owner')
         ?? homes[0];
       if (!home) {
@@ -559,7 +561,7 @@ export function HelperInvitePage() {
           <button type="button" className="btn btn-block" data-testid="invite-open-packet" onClick={openPacket}>
             Accept & Open Homebook
           </button>
-          <Link className="btn btn-ghost btn-block" to="/">Decline Invite</Link>
+          <Link className="btn btn-ghost btn-block" to="/" onClick={() => clearPendingInvite()}>Decline Invite</Link>
         </div>
         {demo || signedIn ? null : (
         <form

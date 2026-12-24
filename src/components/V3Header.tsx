@@ -32,6 +32,7 @@ export function HomeTopBar() {
   const initial = (state.persona === 'provider' ? provider?.name : state.ownerProfile?.name || 'A')?.slice(0, 1) || 'A';
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [chooser, setChooser] = useState<AccountHome[] | null>(null);
+  const [chooserSide, setChooserSide] = useState<RoleSide>('owner');
   const [busy, setBusy] = useState(false);
   const side = currentRoleSide({ persona: state.persona, meta });
   const canToggle = canShowRoleToggle();
@@ -59,7 +60,7 @@ export function HomeTopBar() {
           const rows = await listAccountHomes();
           if (!stop) setHomes(rows);
         } catch {
-          if (!stop) setHomes([]);
+          /* Keep the last successful list. A failed lookup is not an empty account. */
         }
       });
     };
@@ -103,7 +104,12 @@ export function HomeTopBar() {
         rows = await listAccountHomes();
         setHomes(rows);
       } catch {
+        rows = homes;
         if (!homes.length) return;
+      }
+      if (rows.length === 0) {
+        if (meta?.homeId && !meta.unattached) return;
+        if (homes.length > 0) rows = homes;
       }
       const plan = roleSwitchPlan(rows, nextSide);
       if (plan.kind === 'open' && plan.homes.length === 1) {
@@ -111,9 +117,11 @@ export function HomeTopBar() {
         return;
       }
       if (plan.kind === 'open') {
+        setChooserSide(nextSide);
         setChooser(plan.homes);
         return;
       }
+      if (rows.length === 0 && meta?.homeId && !meta.unattached) return;
       enterUnattachedRole(plan.side);
       navigate(plan.side === 'provider' ? '/sp' : '/');
     } finally {
@@ -153,7 +161,7 @@ export function HomeTopBar() {
       </div>
       {chooser ? (
         <Modal title="Switch role" onClose={() => setChooser(null)}>
-          <h2>Open a {side === 'provider' ? 'home you manage' : 'provider home'}</h2>
+          <h2>Open a {chooserSide === 'owner' ? 'home you manage' : 'provider home'}</h2>
           <div className="stack">
             {chooser.map((home) => (
               <button key={`${home.id}:${home.role}`} type="button" className="btn btn-ghost" disabled={busy} onClick={() => void openHome(home)}>

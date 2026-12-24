@@ -42,7 +42,7 @@ function HomeSwitcher() {
     <section className="card stack">
       <h2 style={{ margin: 0 }}>Switch home</h2>
       {homes.map((home) => (
-        <button key={home.id} type="button" className="btn btn-ghost" onClick={() => void openAccountHome(home).then(() => navigate(home.role === 'provider' ? '/sp' : '/'))}>
+        <button key={`${home.id}:${home.role}`} type="button" className="btn btn-ghost" onClick={() => void openAccountHome(home).then(() => navigate(home.role === 'provider' ? '/sp' : '/'))}>
           {homeLabel(home)}
         </button>
       ))}

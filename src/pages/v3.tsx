@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { ProfileHomes } from '../components/ProfileHomes';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMode } from '../lib/v3State';
@@ -28,7 +29,6 @@ import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
 import { PhotoImg } from '../components/PhotoImg';
 import { VendorPassManager } from './vendorPass';
-import { ProfileHomes } from '../components/ProfileHomes';
 
 function cash(amount: number): string {
   return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -328,6 +328,7 @@ export function ProfilePage() {
   const members = state.householdMembers ?? [];
   return (
     <div className="stack-lg v3-flow-page">
+      <HomeTopBar />
       <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : 'Homeowner'}`} backTo="/settings" right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
         <PhotoAvatar name={profile?.name || 'Homeowner'} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
@@ -347,7 +348,6 @@ export function ProfilePage() {
         </div>
         <span className="row-action">Edit ›</span>
       </Link>
-      <ProfileHomes />
       <Link to="/household" className="hb-card-sage card-link split profile-row household-row">
         <div>
           <strong>👨‍👩‍👧‍👦 Household Members ({demo ? members.length + 1 : members.length})</strong>
@@ -367,6 +367,7 @@ export function ProfilePage() {
           Save profile
         </button>
       )}
+      <ProfileHomes />
     </div>
   );
 }
@@ -1349,6 +1350,7 @@ export function ProviderProfileSelfPage() {
   if (!provider) {
     return (
       <div className="stack-lg v3-flow-page">
+        <HomeTopBar />
         <PageHeader title="Provider Profile" />
         <ProfileHomes />
       </div>
@@ -1356,6 +1358,7 @@ export function ProviderProfileSelfPage() {
   }
   return (
     <div className="stack-lg v3-flow-page">
+      <HomeTopBar />
       <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="card person profile-hero">
         <PhotoAvatar name={provider.name} size={48} camera />
@@ -1380,7 +1383,6 @@ export function ProviderProfileSelfPage() {
         <span className={`hb-toggle${provider.bookable ? '' : ' off'}`} />
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      <ProfileHomes />
       <div className="v3-bottom-cta">
         <button className="btn btn-block" type="button" onClick={() => {
           replaceState({
@@ -1395,6 +1397,7 @@ export function ProviderProfileSelfPage() {
           }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
         }}>Save Profile Changes</button>
       </div>
+      <ProfileHomes />
     </div>
   );
 }
