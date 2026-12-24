@@ -12,7 +12,7 @@ import {
   transferErrorMessage,
   transferProblem,
 } from './joinHome';
-import { droppedCachedHome, noticeAfterAccountList, TRANSFERRED_COPY } from './homeNotice';
+import { droppedCachedHome, lostAccessRestored, noticeAfterAccountList, TRANSFERRED_COPY } from './homeNotice';
 import { backupSyncLines, classifySyncFailure, LOST_ACCESS_COPY, showPhoneCard, showRecoveryTools, SIGN_IN_TO_JOIN_COPY } from './syncFailure';
 
 describe('address claim follow-up', () => {
@@ -117,6 +117,14 @@ describe('address claim follow-up', () => {
       currentIds: [],
       existingNotice: TRANSFERRED_COPY,
     })).toBe(TRANSFERRED_COPY);
+    expect(lostAccessRestored(['home-1'], ['home-1'], LOST_ACCESS_COPY)).toBe(true);
+    expect(lostAccessRestored([], ['home-1'], LOST_ACCESS_COPY)).toBe(false);
+    expect(noticeAfterAccountList({
+      cachedHomeId: null,
+      seenIds: ['home-1'],
+      currentIds: ['home-1'],
+      existingNotice: LOST_ACCESS_COPY,
+    })).toBe(null);
   });
 
   it('skips the join-request list until the account still includes this home', () => {

@@ -34,10 +34,11 @@ import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { InviteHomeScreenClaim } from '../components/InviteHomeScreenPrompt';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
-import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
+import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
-import { pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
+import { magicInviteHasEnded } from '../lib/inviteRemote';
+import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
 function wantsSignInScreen(): boolean {
@@ -209,8 +210,13 @@ export function Onboarding() {
       }
       const pending = readPendingInvite();
       if (who && pending) {
-        navigate(pendingInvitePath(pending), { replace: true });
-        return;
+        const ended = await magicInviteHasEnded(pending).catch(() => false);
+        if (stop) return;
+        if (ended) clearPendingInvite();
+        else {
+          navigate(pendingInvitePath(pending), { replace: true });
+          return;
+        }
       }
       if (who && readPendingRestore()?.kind === 'recovery') {
         clearPendingRestore();
@@ -231,13 +237,16 @@ export function Onboarding() {
         const rows = await listAccountHomes();
         const ids = rows.map((home) => home.id);
         const cachedHomeId = readMeta()?.homeId ?? null;
-        const dropped = droppedCachedHome({ cachedHomeId, seenIds: readSeenAccountHomes(), currentIds: ids });
-        rememberAccountHomes(ids);
+        const seenIds = readSeenAccountHomes();
+        const dropped = droppedCachedHome({ cachedHomeId, seenIds, currentIds: ids });
         if (dropped) {
           clearHomeCache();
           if (!readHomeNotice()) rememberHomeNotice(LOST_ACCESS_COPY);
           setHomeNotice(readHomeNotice());
+        } else if (clearLostAccessIfRestored(ids, seenIds)) {
+          setHomeNotice(null);
         }
+        rememberAccountHomes(ids);
         if (!stop) setHomes(rows);
         const homePhone = rows.map((home) => home.phone ?? '').find((value) => savedCustomerPhone(value)) ?? '';
         if (!stop && homePhone) setAccountPhone(homePhone);

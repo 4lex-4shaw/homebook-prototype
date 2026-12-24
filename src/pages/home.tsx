@@ -14,7 +14,7 @@ import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
 import { claimHome, listAccountHomes, sessionEmail } from '../lib/account';
-import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
+import { clearLostAccessIfRestored, droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
@@ -148,6 +148,7 @@ function OwnHome() {
         seenIds: readSeenAccountHomes(),
         currentIds: ownedIds,
       });
+      if (cachedHomeId && ownedIds.includes(cachedHomeId)) clearLostAccessIfRestored(ownedIds);
       rememberAccountHomes(ownedIds);
       if (cachedHomeId && !ownedIds.includes(cachedHomeId)) {
         if (!stop && dropped) leaveHome(LOST_ACCESS_COPY);

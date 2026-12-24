@@ -144,6 +144,25 @@ export async function lookupMagicInvite(token: string): Promise<MagicInvite | nu
   return null;
 }
 
+/** True only when the home says this invite is revoked, expired, or missing. Network errors stay false. */
+export async function magicInviteHasEnded(token: string): Promise<boolean> {
+  const next = token.trim();
+  if (!next || next.startsWith('demo-')) return false;
+  const opened = await supabase.rpc('open_magic_invite', { p_token: next });
+  const row = asRecord(opened.data);
+  if (!opened.error && row) {
+    if (inviteFromRemote(next, row)) return false;
+    return text(row.status) === 'expired';
+  }
+  const peeked = await supabase.rpc('peek_magic_invite', { p_token: next });
+  const peek = asRecord(peeked.data);
+  if (!peeked.error && peek) {
+    if (inviteFromRemote(next, { ...peek, contact: text(peek.contact) })) return false;
+    return text(peek.status) === 'expired';
+  }
+  return false;
+}
+
 export async function createLiveVendorPass(input: {
   homeName: string;
   vendorName: string;

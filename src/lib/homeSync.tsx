@@ -9,6 +9,7 @@ import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMess
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
 import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
+import { listAccountHomes } from './account';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
@@ -368,6 +369,15 @@ export function HomeSync() {
       const failure = classifySyncFailure(raw, readMeta()?.role);
       if (!failure.retry) halted.current = true;
       if (failure.clear) {
+        const homeId = readMeta()?.homeId ?? '';
+        const stillMember = homeId
+          ? await listAccountHomes().then((homes) => homes.some((home) => home.id === homeId)).catch(() => false)
+          : false;
+        if (stillMember) {
+          halted.current = false;
+          setSync('offline', 'Could not refresh this home. Try again.');
+          return;
+        }
         const empty = emptyHomeState();
         skip.current = true;
         stateRef.current = empty;

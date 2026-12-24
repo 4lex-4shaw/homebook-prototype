@@ -321,3 +321,115 @@ test('demo helper invite still opens the packet', async ({ page }) => {
   await page.getByTestId('invite-open-packet').click();
   await expect(page.getByTestId('helper-packet')).toBeVisible();
 });
+
+async function stubSignedInCoOwner(page: import('@playwright/test').Page, options: { pendingInvite?: string; lostAccess?: boolean; homes?: boolean } = {}) {
+  await page.addInitScript((seed) => {
+    const user = {
+      id: '13cb45ff-7a19-4087-97d8-81acde664c06',
+      email: 'coowner-ana@invite.homebook.local',
+      user_metadata: { full_name: 'Ana Forshaw' },
+      app_metadata: {},
+      aud: 'authenticated',
+      role: 'authenticated',
+    };
+    const session = {
+      access_token: 'test-access-token',
+      refresh_token: 'test-refresh-token',
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: 'bearer',
+      user,
+    };
+    localStorage.setItem('sb-ffhmsxgqzmljpyyidfrz-auth-token', JSON.stringify(session));
+    if (seed.pendingInvite) localStorage.setItem('homebook.pendingInvite.v1', seed.pendingInvite);
+    if (seed.lostAccess) {
+      localStorage.setItem('homebook.homeNotice.v1', 'You no longer have access to this home.');
+      localStorage.setItem('homebook.seenAccountHomes.v1', JSON.stringify(['home-1']));
+    }
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.includes('/auth/v1/user')) return json(user);
+      if (url.includes('/auth/v1/token')) return json(session);
+      if (url.includes('open_magic_invite') || url.includes('peek_magic_invite')) {
+        const body = init?.body ? JSON.parse(String(init.body)) as { p_token?: string } : {};
+        if (body.p_token === 'accepted-qr-token') {
+          return json({
+            status: 'accepted',
+            home_id: 'home-1',
+            home_name: 'Chelsea apartment',
+            address: '412 West 22nd Street, Apt 4B',
+            helper_name: 'Ana Forshaw',
+            role_label: 'co_owner',
+            language: 'en',
+            contact: 'qr-ana',
+            expires_at: '2027-01-07T00:00:00.000Z',
+            accepted_at: '2026-12-24T19:04:36.000Z',
+          });
+        }
+        return json({ status: 'expired' });
+      }
+      if (url.includes('/rpc/my_homes')) {
+        if (seed.homes === false) return json([]);
+        return json([{
+          id: 'home-1',
+          name: 'Chelsea apartment',
+          address: '412 West 22nd Street, Apt 4B',
+          role: 'co_owner',
+          is_owner: false,
+          recovery_key: null,
+        }]);
+      }
+      if (url.includes('/rpc/member_pull') || url.includes('/rpc/home_pull')) {
+        return json({
+          home: { id: 'home-1', name: 'Chelsea apartment', address: '412 West 22nd Street, Apt 4B', phone: '', updated_at: '2026-12-24T19:04:36.000Z' },
+          records: [],
+        });
+      }
+      if (url.includes('/rpc/accept_invites') || url.includes('/rpc/my_join_requests') || url.includes('/rpc/my_transfer_offers')) return json([]);
+      if (url.includes('supabase.co')) return json([]);
+      return original(input, init);
+    };
+  }, options);
+}
+
+test('a stored revoked invite opens the co-owner home instead of trapping Back', async ({ page }, testInfo) => {
+  await stubSignedInCoOwner(page, { pendingInvite: 'revoked-whatsapp-token', lostAccess: true });
+  await page.goto('/homebook-prototype/');
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByText('This invite has ended')).toHaveCount(0);
+  await expect(page.getByText('You no longer have access to this home.')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.pendingInvite.v1'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.homeNotice.v1'))).toBeNull();
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({ path: `${artifacts}/ended-invite-opens-home-iphone.png`, fullPage: true });
+  }
+});
+
+test('Back leaves an ended invite when this account has no home', async ({ page }, testInfo) => {
+  await stubSignedInCoOwner(page, { pendingInvite: 'revoked-whatsapp-token', homes: false });
+  await page.goto('/homebook-prototype/#/invite/revoked-whatsapp-token');
+  await expect(page.getByTestId('invite-expired')).toBeVisible();
+  await page.getByTestId('invite-ended-back').click();
+  await expect(page.getByTestId('invite-expired')).toHaveCount(0);
+  await expect(page.getByText('This invite has ended')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.pendingInvite.v1'))).toBeNull();
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({ path: `${artifacts}/ended-invite-back-iphone.png`, fullPage: true });
+  }
+});
+
+test('rejoining clears a leftover lost-access notice for a current co-owner', async ({ page }, testInfo) => {
+  await stubSignedInCoOwner(page, { lostAccess: true });
+  await page.goto('/homebook-prototype/');
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByText('You no longer have access to this home.')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.homeNotice.v1'))).toBeNull();
+  if (testInfo.project.name.includes('iphone')) {
+    mkdirSync(artifacts, { recursive: true });
+    await page.screenshot({ path: `${artifacts}/co-owner-lost-access-cleared-iphone.png`, fullPage: true });
+  }
+});

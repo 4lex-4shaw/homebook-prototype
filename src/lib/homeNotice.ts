@@ -22,6 +22,24 @@ export function dismissHomeNotice() {
   localStorage.removeItem(NOTICE_KEY);
 }
 
+/** A lost-access notice is stale once every home this device had listed is on the account again. */
+export function lostAccessRestored(currentIds: string[], seenIds: string[], notice: string | null = readHomeNotice()): boolean {
+  if (notice !== LOST_ACCESS_COPY) return false;
+  if (seenIds.length === 0) return currentIds.length > 0;
+  return seenIds.every((id) => currentIds.includes(id));
+}
+
+export function clearLostAccessIfRestored(currentIds: string[], seenIds: string[] = readSeenAccountHomes()): boolean {
+  if (!lostAccessRestored(currentIds, seenIds)) return false;
+  dismissHomeNotice();
+  return true;
+}
+
+/** Opening a home this account still belongs to ends a leftover lost-access notice. */
+export function clearLostAccessNotice() {
+  if (readHomeNotice() === LOST_ACCESS_COPY) dismissHomeNotice();
+}
+
 export function readSeenAccountHomes(): string[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as unknown;
@@ -52,7 +70,9 @@ export function noticeAfterAccountList(input: {
   currentIds: string[];
   existingNotice: string | null;
 }): string | null {
-  if (input.existingNotice) return input.existingNotice;
+  if (input.existingNotice && input.existingNotice !== LOST_ACCESS_COPY) return input.existingNotice;
+  if (lostAccessRestored(input.currentIds, input.seenIds, input.existingNotice)) return null;
+  if (input.existingNotice === LOST_ACCESS_COPY) return LOST_ACCESS_COPY;
   if (droppedCachedHome(input)) return LOST_ACCESS_COPY;
   return null;
 }

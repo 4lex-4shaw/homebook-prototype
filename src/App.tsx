@@ -9,6 +9,7 @@ import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
 import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/account';
+import { magicInviteHasEnded } from './lib/inviteRemote';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
@@ -155,6 +156,25 @@ function InviteArrival() {
             clearPendingInvite();
             return;
           }
+          if (await magicInviteHasEnded(pending)) {
+            if (cancel) return;
+            clearPendingInvite();
+            const homes = await listAccountHomes();
+            if (cancel) return;
+            const meta = readMeta();
+            const home = homes.find((row) => row.id === meta?.homeId)
+              ?? homes.find((row) => row.role === 'co_owner')
+              ?? homes[0];
+            if (!home) return;
+            const alreadyOpen = mode === 'home' && meta?.homeId === home.id;
+            if (!alreadyOpen) await openAccountHome(home);
+            if (cancel) return;
+            if (location.pathname.startsWith('/invite/')) {
+              navigate(home.role === 'provider' ? '/sp' : '/', { replace: true });
+            }
+            return;
+          }
+          if (cancel) return;
           if (wantsInvite()) clearInviteFlag();
           if (!location.pathname.startsWith('/invite/')) navigate(pendingInvitePath(pending), { replace: true });
           return;

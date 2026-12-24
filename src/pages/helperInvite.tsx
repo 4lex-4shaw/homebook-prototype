@@ -4,8 +4,9 @@ import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
-import { acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
+import { acceptLiveHelperInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
+import { readMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import {
   contactIsPhone,
@@ -61,6 +62,7 @@ export function HelperInvitePage() {
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
   const [joinedHome, setJoinedHome] = useState(false);
+  const [endedStay, setEndedStay] = useState(false);
   const autoAcceptStarted = useRef('');
 
   useEffect(() => {
@@ -140,6 +142,56 @@ export function HelperInvitePage() {
   }, [token]);
 
   useEffect(() => {
+    if (loading || joinedHome) return;
+    if (invite && inviteIsOpen(invite)) {
+      setEndedStay(false);
+      return;
+    }
+    if (!token) {
+      setEndedStay(true);
+      return;
+    }
+    let stop = false;
+    setEndedStay(false);
+    void (async () => {
+      const demo = token.startsWith('demo-');
+      const ended = demo || Boolean(invite && !inviteIsOpen(invite)) || await magicInviteHasEnded(token).catch(() => false);
+      if (stop) return;
+      if (ended && readPendingInvite() === token) clearPendingInvite();
+      if (!ended || demo) {
+        setEndedStay(true);
+        return;
+      }
+      const email = await sessionEmail().catch(() => null);
+      if (stop) return;
+      if (!email) {
+        setEndedStay(true);
+        return;
+      }
+      const homes = await listAccountHomes().catch(() => []);
+      if (stop) return;
+      const currentHomeId = readMeta()?.homeId ?? '';
+      const home = homes.find((row) => row.id === invite?.homeId)
+        ?? homes.find((row) => row.id === currentHomeId)
+        ?? homes.find((row) => row.role === 'co_owner')
+        ?? homes[0];
+      if (!home) {
+        setEndedStay(true);
+        return;
+      }
+      try {
+        await openAccountHome(home);
+        if (!stop) navigate(home.role === 'provider' ? '/sp' : '/', { replace: true });
+      } catch {
+        if (!stop) setEndedStay(true);
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [invite, joinedHome, loading, navigate, openAccountHome, token]);
+
+  useEffect(() => {
     if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
     if (inviteAlreadyJoined(invite.token) || joinedHome) return;
     if (autoAcceptStarted.current === invite.token) return;
@@ -199,13 +251,34 @@ export function HelperInvitePage() {
   }
 
   if (!invite || !inviteIsOpen(invite)) {
+    if (!endedStay) {
+      return (
+        <div className="onboard">
+          <div className="onboard-card card stack" data-testid="invite-ended-recovery">
+            <p className="kicker">Homebook</p>
+            <h1 className="page-title">Opening your home</h1>
+            <p className="lede">This invite has ended. Checking whether this account already belongs to the home.</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="invite-expired">
           <p className="kicker">Homebook</p>
           <h1 className="page-title">This invite has ended</h1>
           <p className="lede">Ask the home for a new link. Nothing from the house is shown here.</p>
-          <Link className="btn" to="/">Back</Link>
+          <button
+            type="button"
+            className="btn"
+            data-testid="invite-ended-back"
+            onClick={() => {
+              clearPendingInvite();
+              navigate('/', { replace: true });
+            }}
+          >
+            Back
+          </button>
         </div>
       </div>
     );
