@@ -184,13 +184,26 @@ export function VisitPage() {
   });
   const map = googleMapsDirUrl([client]);
 
+  const visitStarted = visit.status === 'completed' || Boolean(visit.checkedInAt) || +new Date(visit.start) <= Date.now();
+  const canLeaveFeedback = visit.status !== 'cancelled' && visit.status !== 'awaiting' && visitStarted;
+
   return (
     <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
       <ScreenHeader
-        title={liveNow ? `${name || 'Home'} · Live` : visit.status === 'awaiting' ? 'Confirm Appointment' : visit.status === 'cancelled' ? `${provider.name} · Cancelled` : visit.checkedOutAt || visit.status === 'completed' ? `${provider.name} · Checked out` : `${provider.name} · Visit`}
+        title={
+          liveNow
+            ? `${name || 'Home'} · Live`
+            : visit.status === 'awaiting'
+              ? (state.persona === 'provider' ? 'Confirm Appointment' : `${provider.name} · Awaiting Confirmation`)
+              : visit.status === 'cancelled'
+                ? `${provider.name} · Cancelled`
+                : visit.checkedOutAt || visit.status === 'completed'
+                  ? `${provider.name} · Checked out`
+                  : `${provider.name} · Visit`
+        }
         sub={liveNow ? `${provider.name} · ${provider.service || kindLabel(provider.kind)}` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
-        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Confirm' : liveNow ? '● LIVE' : visit.status === 'cancelled' ? 'Cancelled' : visit.checkedOutAt || visit.status === 'completed' ? 'Checked out' : visit.checkedInAt ? 'Here now' : 'Scheduled'}</span>}
+        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Awaiting' : liveNow ? '● LIVE' : visit.status === 'cancelled' ? 'Cancelled' : visit.checkedOutAt || visit.status === 'completed' ? 'Checked out' : visit.checkedInAt ? 'Here now' : 'Scheduled'}</span>}
       />
       {liveNow ? null : (
       <div className="hb-card-forest person">
@@ -261,11 +274,17 @@ export function VisitPage() {
       {liveNow ? null : (
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>
-        {visit.status === 'cancelled' ? <p className="muted">Cancelled visits don’t take feedback.</p> : <FeedbackEditor visit={visit} />}
+        {visit.status === 'cancelled' ? (
+          <p className="muted">Cancelled visits don’t take feedback.</p>
+        ) : !canLeaveFeedback ? (
+          <p className="muted" style={{ margin: 0 }}>Feedback unlocks once this visit has started or been completed.</p>
+        ) : (
+          <FeedbackEditor visit={visit} />
+        )}
         <VoiceNoteList notes={state.voiceNotes.filter((note) => note.visitId === visit.id)} />
       </section>
       )}
-      {state.persona === 'customer' && visit.status !== 'cancelled' ? (
+      {state.persona === 'customer' && canLeaveFeedback ? (
         <VoiceFeedbackForm spId={visit.spId} visitId={visit.id} heading="Voice feedback for this visit" />
       ) : null}
       {state.persona === 'customer' ? (

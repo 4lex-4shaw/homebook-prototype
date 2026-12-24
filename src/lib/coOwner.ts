@@ -201,6 +201,6 @@ export function formatJoinedDate(value: string): string {
 
 export function demoCoOwners(): CoOwnerInvite[] {
   return [
-    { id: 'co-jamie', name: 'Jamie Chen', contact: 'jamie@example.com', status: 'active', createdAt: '2026-12-01T00:00:00.000Z' },
+    { id: 'co-sarah', name: 'Sarah Chen', contact: 'sarah@chen.io', status: 'active', createdAt: '2026-12-01T00:00:00.000Z' },
   ];
 }

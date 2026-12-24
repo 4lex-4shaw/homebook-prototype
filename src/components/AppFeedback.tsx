@@ -20,7 +20,7 @@ const TYPES: { id: FeedbackType; label: string }[] = [
   { id: 'other', label: 'Other' },
 ];
 
-export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
+export function AppFeedback({ dock = 'app', hideTab = false }: { dock?: 'app' | 'page'; hideTab?: boolean }) {
   const routed = useResolvedFlow();
   const location = useLocation();
   const household = useHousehold();
@@ -239,8 +239,11 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
     }
   };
 
+  const showTab = !hideTab && location.pathname !== '/feedback';
+
   return (
     <div className={`app-feedback${dock === 'page' ? ' dock-page' : ''}${open ? ' is-open' : ''}${sheet ? ' is-sheet' : ''}`}>
+      {showTab ? (
       <button
         type="button"
         className="app-feedback-tab"
@@ -255,6 +258,7 @@ export function AppFeedback({ dock = 'app' }: { dock?: 'app' | 'page' }) {
         Feedback
         {pending > 0 ? <span className="app-feedback-count" aria-hidden>{pending}</span> : null}
       </button>
+      ) : null}
       {open ? (
         <div className="app-feedback-panel" ref={panelRef} role="dialog" aria-labelledby={titleId}>
           <div className="split">

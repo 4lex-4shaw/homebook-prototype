@@ -10,8 +10,8 @@ export interface NavItem {
 }
 
 const CUSTOMER: NavItem[] = [
-  { to: '/', label: 'Today', icon: 'today', end: true },
   { to: '/house', label: 'Homebook', icon: 'house' },
+  { to: '/schedule', label: 'Schedule', icon: 'schedule' },
   { to: '/people', label: 'People', icon: 'people' },
   { to: '/messages', label: 'Messages', icon: 'inbox' },
   { to: '/wallet', label: 'Wallet', icon: 'pay' },

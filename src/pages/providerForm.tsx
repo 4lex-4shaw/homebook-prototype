@@ -28,8 +28,8 @@ export function ProviderFormPage() {
   const photoInput = useRef<HTMLInputElement>(null);
   const [billing, setBilling] = useState<'hourly' | 'flat'>('hourly');
   const [rateText, setRateText] = useState(() => {
-    if (isNew) return demo ? '75.00' : '';
-    if (demo && existing?.id === 'sp-maria') return '48.00';
+    if (isNew) return '';
+    if (demo && existing?.id === 'sp-maria') return '45.00';
     return existing?.rate ? existing.rate.toFixed(2) : '';
   });
   const [language, setLanguage] = useState(existing?.language === 'es' || (demo && existing?.id === 'sp-maria') ? 'es' : existing?.language || 'en');
@@ -38,16 +38,16 @@ export function ProviderFormPage() {
   const [draftInvoices, setDraftInvoices] = useState(true);
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
     id: existing?.id,
-    name: existing?.name ?? (demo && isNew ? 'Devon Brooks' : ''),
+    name: existing?.name ?? '',
     company: existing?.company ?? '',
-    trade: existing?.trade ?? (existing ? tradeFromKind(existing.kind) : (demo && isNew ? 'tutor' : '')),
-    trades: existing ? providerTrades(existing) : (demo && isNew ? ['tutor'] : []),
-    phone: existing?.phone ?? (demo && isNew ? '(646) 555-0193' : ''),
+    trade: existing?.trade ?? (existing ? tradeFromKind(existing.kind) : ''),
+    trades: existing ? providerTrades(existing) : [],
+    phone: existing?.phone ?? '',
     email: existing?.email ?? '',
     website: existing?.website ?? '',
     serviceArea: existing?.serviceArea ?? '',
     preferredContact: existing?.preferredContact ?? 'text',
-    notes: existing?.notes || existing?.bio || (demo && isNew ? 'Referred by Maya. Teaches Leo (7).' : ''),
+    notes: existing?.notes || existing?.bio || '',
     language: existing?.language,
     rate: existing?.rate,
     photo: existing?.photo,
@@ -137,7 +137,7 @@ export function ProviderFormPage() {
               />
               <label className="field">
                 <span className="field-label">Name</span>
-                <input value={draft.name} onChange={(event) => set({ name: event.target.value })} required />
+                <input value={draft.name} onChange={(event) => set({ name: event.target.value })} placeholder="e.g., Devon Brooks" required />
               </label>
             </div>
             <fieldset className="field provider-types" data-testid="provider-types">
@@ -184,7 +184,7 @@ export function ProviderFormPage() {
                 <span className="field-label">Rate</span>
                 <span className="rate-field">
                   <span>$</span>
-                  <input value={rateText} onChange={(event) => setRateText(event.target.value)} aria-label="Rate" inputMode="decimal" />
+                  <input value={rateText} onChange={(event) => setRateText(event.target.value)} placeholder="45.00" aria-label="Rate" inputMode="decimal" />
                   <span>{billing === 'hourly' ? '/hr' : ''}</span>
                 </span>
               </label>
@@ -198,7 +198,7 @@ export function ProviderFormPage() {
             </div>
             <label className="field">
               <span className="field-label">Private Owner Notes</span>
-              <textarea value={draft.notes} onChange={(event) => set({ notes: event.target.value })} rows={2} style={{ minHeight: 56 }} />
+              <textarea value={draft.notes} onChange={(event) => set({ notes: event.target.value })} placeholder="Optional notes visible only to homeowners" rows={2} style={{ minHeight: 56 }} />
             </label>
           </>
         ) : (

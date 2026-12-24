@@ -1,16 +1,14 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { alex, providerById } from '../data/load';
+import { providerById } from '../data/load';
 import { profileForPush, showCustomerPhonePrompt } from '../lib/customerPhone';
 import { knownAccountPhone, persistAccountPhone, readSignupPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
-import { countHomePhotos, splitPacket, themesFor } from '../lib/packet';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { HomeTopBar } from '../components/V3Header';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
-import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
 import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
@@ -25,7 +23,9 @@ import { emptyPostalAddress, formatPostalAddress, requiredPostalAddressError } f
 import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
+import { BookVisitModal } from '../components/BookVisitModal';
 import { RestockQueue } from '../components/RestockQueue';
+import { HouseHome } from './houseHome';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 
 export function HomeSwitch() {
@@ -206,6 +206,7 @@ function OwnHome() {
       </div>
     );
   }
+  const [bookingOpen, setBookingOpen] = useState(false);
   const empty = state.providers.length + state.items.length + state.appointments.length + state.visits.length === 0;
   const upcomingVisits = state.visits
     .filter((visit) => visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
@@ -239,9 +240,10 @@ function OwnHome() {
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
         <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }}>Message</Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/people" className="btn btn-ghost">Book a visit</Link>
+          <button type="button" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }} onClick={() => setBookingOpen(true)}>Book a visit</button>
+          <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
+          <Link to="/messages" className="btn btn-ghost">Message</Link>
+          <Link to="/people" className="btn btn-ghost">People</Link>
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
@@ -259,22 +261,14 @@ function OwnHome() {
           <CustomerPhoneForm />
         </section>
       ) : null}
-      <section className="card stack">
-        <h2 style={{ margin: 0 }}>My home</h2>
-        <p className="muted" style={{ margin: 0 }}>
-          Keep door codes, photos, and spoken instructions here, then choose which providers should follow each one.
-        </p>
-        <Link className="btn" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
-        <Link className="btn btn-ghost" to="/emergency">Emergency</Link>
-      </section>
       {empty ? (
         <section className="card stack" data-testid="empty-home">
           <h2 style={{ margin: 0 }}>Nothing here yet</h2>
           <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
           <div className="cluster">
             <Link className="btn" to="/providers/new">Add a provider</Link>
-            <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">My home</Link>
-            <Link className="btn btn-ghost" to="/schedule">Add a visit</Link>
+            <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
+            <Link className="btn btn-ghost" to="/schedule">Schedule</Link>
           </div>
         </section>
       ) : (
@@ -290,7 +284,10 @@ function OwnHome() {
             ))}
           </div>
           <div className="stack">
-            <h2 style={{ margin: 0 }}>Coming up</h2>
+            <div className="split">
+              <h2 style={{ margin: 0 }}>Coming up</h2>
+              <Link to="/schedule" className="hb-pill">Schedule ›</Link>
+            </div>
             {upcomingVisits.length === 0 && bookedAppointments.length === 0 && waitingVisits.length === 0 && waitingAppointments.length === 0 ? <p className="muted">Nothing scheduled.</p> : null}
             {waitingVisits.map((visit) => (
               <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
@@ -299,7 +296,7 @@ function OwnHome() {
               </Link>
             ))}
             {waitingAppointments.slice(0, 3).map((appointment) => (
-              <Link key={appointment.id} to="/calendar" className="card card-link">
+              <Link key={appointment.id} to="/schedule" className="card card-link">
                 <strong>{appointment.title}</strong>
                 <div className="muted">Waiting on confirmation · {appointment.date} · {appointment.startTime}</div>
               </Link>
@@ -311,142 +308,21 @@ function OwnHome() {
               </Link>
             ))}
             {bookedAppointments.slice(0, 3).map((appointment) => (
-              <Link key={appointment.id} to="/calendar" className="card card-link">
+              <Link key={appointment.id} to="/schedule" className="card card-link">
                 <strong>{appointment.title}</strong>
                 <div className="muted">{appointment.date} · {appointment.startTime}</div>
               </Link>
             ))}
-            <p className="muted">{state.items.length === 1 ? '1 note' : `${state.items.length} notes`}</p>
           </div>
         </section>
       )}
+      <HouseHome embedded />
       <PrivacyNote />
+      {bookingOpen ? <BookVisitModal onClose={() => setBookingOpen(false)} /> : null}
     </div>
   );
 }
 
 function DemoHome() {
-  const { state, setPersona } = useStore();
-  const navigate = useNavigate();
-  const upcoming = state.visits
-    .filter((visit) => visit.clientId === alex.id && visit.status === 'scheduled' && +new Date(visit.end) >= Date.now() - 60 * 60_000)
-    .sort((a, b) => +new Date(a.start) - +new Date(b.start))
-    .slice(0, 3);
-  const dog = splitPacket(state.items, 'dog_walker');
-  const themes = themesFor(state.visits, 'sp-maria');
-  return (
-    <div className="stack-lg">
-      <HomeTopBar />
-      <section className="card hero">
-        <p className="kicker" style={{ color: '#d7ecdf' }}>
-          {greeting()}
-        </p>
-        <h1 className="page-title">Alex, the house remembers.</h1>
-        <p className="lede">
-          {alex.address}, {alex.neighborhood}. A note for one cleaner or walker stays for the next.
-        </p>
-        <div className="quick-actions" style={{ marginTop: 14 }}>
-          <Link to="/messages" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }}>Message</Link>
-          <Link to="/knowledge/new" className="btn btn-ghost">Note</Link>
-          <Link to="/people" className="btn btn-ghost">Book a visit</Link>
-        </div>
-      </section>
-      <QuickSetupCard demo />
-      {visitsInProgress(state.visits.filter((visit) => visit.clientId === alex.id)).map((visit) => (
-        <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link" data-testid="live-visit-banner">
-          <strong>{providerById(visit.spId)?.name.split(' ')[0]} is here</strong>
-          <div className="muted">{liveVisitLabel(visit)}</div>
-        </Link>
-      ))}
-      <RestockQueue />
-      <section className="grid-2">
-        <div className="stack">
-          <h2 style={{ margin: 0 }}>Coming up</h2>
-          {upcoming.length === 0 ? <p className="muted">Nothing on the calendar. Book Maria, Jordan, or Lena.</p> : null}
-          {upcoming.map((visit) => {
-            const provider = providerById(visit.spId);
-            return (
-              <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link">
-                <strong>{formatRange(visit.start, visit.end)}</strong>
-                <div className="muted">
-                  {provider?.name} · {provider?.service}
-                </div>
-              </Link>
-            );
-          })}
-          <Link to="/schedule" className="btn btn-ghost">
-            Schedule
-          </Link>
-        </div>
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>The house file</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            {state.items.length} notes · {countHomePhotos(state)} photos
-          </p>
-          <div className="cluster">
-            {CATEGORIES.filter((category) =>
-              ['apartment_access', 'pets', 'laundry', 'kitchen', 'plants', 'piano'].includes(category.id),
-            ).map((category) => (
-              <Link key={category.id} to={`${MY_HOME_PATH}?category=${category.id}`} className={`chip cat-${category.id}`}>
-                {category.label}
-              </Link>
-            ))}
-          </div>
-          <Link to={MY_HOME_PATH} className="btn btn-soft" data-testid="open-my-home">
-            Open my home
-          </Link>
-          <Link to="/emergency" className="btn btn-ghost">Emergency</Link>
-        </div>
-      </section>
-      <section className="grid-cards">
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>What a new dog walker receives</h2>
-          <p className="muted">
-            {dog.specific.length} dog notes, including ones first written to Sam, plus {dog.universal.length} that every provider gets.
-          </p>
-          <Link to="/packet/dog_walker" className="btn">
-            Open the dog-walker packet
-          </Link>
-        </div>
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>Feedback, in themes</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            {themes.length
-              ? themes
-                  .slice(0, 2)
-                  .map((theme) => `${theme.theme} · ${theme.count}×`)
-                  .join(' · ')
-              : 'No themes yet'}{' '}
-            from Maria’s visits.
-          </p>
-          <Link to="/providers/sp-maria" className="btn btn-ghost">
-            See Maria’s timeline
-          </Link>
-        </div>
-      </section>
-      <section className="card stack">
-        <h2 style={{ margin: 0 }}>Try the demo</h2>
-        <div className="stack">
-          <Link to="/voice/sp-maria">Leave Maria a voice note.</Link>
-          <Link to="/knowledge/kb-laundry">See why Jordan never gets the laundry note.</Link>
-          <Link to="/knowledge/kb-quiet">Quiet hours go to everyone.</Link>
-          <Link to="/messages/thread-jordan?message=msg-jordan-4">File the note in Jordan’s thread.</Link>
-          <Link to="/book/sp-maria">Book Maria.</Link>
-          <button
-            type="button"
-            className="btn btn-soft"
-            onClick={() => {
-              setPersona('provider', 'sp-jordan');
-              navigate('/sp');
-            }}
-          >
-            See Jordan’s day on the map
-          </button>
-        </div>
-        <p className="faint" style={{ margin: 0 }}>
-          {['sp-maria', 'sp-jordan', 'sp-sam', 'sp-lena'].map((id) => providerById(id)?.name).filter(Boolean).join(', ')}. Switch persona is in the header. {kindLabel('cleaner')} is Maria.
-        </p>
-      </section>
-    </div>
-  );
+  return <HouseHome />;
 }

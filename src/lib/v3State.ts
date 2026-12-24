@@ -1,6 +1,7 @@
 import type { CategoryId, SpKind, State } from './types';
 import { preferOwnerProfile } from './ownerHandles';
 import { kindAllowedForGroup, noteGroupForCategory } from './noteCategories';
+import { atDay } from './time';
 
 export type HouseholdMemberKind = 'child' | 'family' | 'pet';
 
@@ -132,6 +133,17 @@ export function demoInvoices(): HomeInvoice[] {
       zelle: 'maria@cleanpro.co',
       createdAt: new Date().toISOString(),
     },
+    {
+      id: 'HB-2049',
+      spId: 'sp-lena',
+      status: 'sent',
+      lines: [
+        { id: 'ln-cancel-1', kind: 'cancel_fee', label: 'Late cancellation fee (< 24h notice)', amount: 45 },
+      ],
+      venmo: 'lenapiano',
+      zelle: 'lena.petrov@email.test',
+      createdAt: new Date().toISOString(),
+    },
   ];
 }
 
@@ -149,8 +161,8 @@ export function ensureV3State(state: State, demo: boolean): State {
         id: 'visit-maria-alex-confirm',
         spId: 'sp-maria',
         clientId: 'client-alex',
-        start: new Date(Date.now() + 36 * 60 * 60_000).toISOString(),
-        end: new Date(Date.now() + 39 * 60 * 60_000).toISOString(),
+        start: atDay(2, '09:00').toISOString(),
+        end: atDay(2, '12:00').toISOString(),
         status: 'awaiting' as const,
         paymentStatus: 'unpaid' as const,
         amount: 135,

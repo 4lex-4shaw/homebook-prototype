@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
+import { HomeTopBar } from '../components/V3Header';
+import { BookVisitModal } from '../components/BookVisitModal';
+import { ALEX_ID } from '../data/load';
 import {
   addDays,
   addMonths,
@@ -38,17 +41,25 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const [mode, setMode] = useState<'month' | 'week' | 'agenda'>('month');
   const [selected, setSelected] = useState(() => new Date());
   const [editing, setEditing] = useState<null | { id?: string; date: string }>(null);
-  useOverlayStep(editing ? 'appointment-form' : null);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  useOverlayStep(editing ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
 
   const maintain = canMaintainHome({ demo, persona: state.persona });
   const names = (id: string) => state.providers.find((provider) => provider.id === id)?.name ?? '';
   const rangeStart = mode === 'week' ? startOfWeek(cursor) : startOfMonth(cursor);
   const rangeEnd = mode === 'week' ? addDays(rangeStart, 6) : addDays(addMonths(cursor, 1), -1);
+  const scopedVisits = useMemo(() => {
+    if (providerId) return state.visits.filter((visit) => visit.spId === providerId);
+    if (state.persona === 'customer' && demo) {
+      return state.visits.filter((visit) => visit.clientId === ALEX_ID);
+    }
+    return state.visits;
+  }, [state.visits, state.persona, demo, providerId]);
   const events = useMemo(() => {
-    return visitEvents(state.visits, names, addDays(rangeStart, -40), addDays(rangeEnd, 40)).filter(
+    return visitEvents(scopedVisits, names, addDays(rangeStart, -40), addDays(rangeEnd, 40)).filter(
       (event) => !providerId || event.providerId === providerId,
     );
-  }, [state.visits, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
+  }, [scopedVisits, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
 
   const openNew = (day: Date) => setEditing({ date: dateKey(day) });
   const canEditEvent = (event: CalendarEvent) => {
@@ -73,6 +84,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 
   return (
     <div className="stack-lg">
+      {!providerId ? <HomeTopBar /> : null}
       <PageHeader
         level={providerId ? 2 : 1}
         kicker="Schedule"
@@ -93,12 +105,26 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       </PageHeader>
       <div className="cluster">
         {(['month', 'week', 'agenda'] as const).map((item) => (
-          <button key={item} type="button" className={`chip-button${mode === item ? ' chip-on' : ''}`} aria-pressed={mode === item} onClick={() => setMode(item)}>
+          <button
+            key={item}
+            type="button"
+            className={`chip-button${mode === item ? ' chip-on' : ''}`}
+            aria-pressed={mode === item}
+            onClick={() => {
+              setMode(item);
+              if (item === 'week') setCursor(selected);
+            }}
+          >
             {item === 'month' ? 'Month' : item === 'week' ? 'Week' : 'Agenda'}
           </button>
         ))}
+        {maintain && state.persona === 'customer' ? (
+          <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
+            + Book a visit
+          </button>
+        ) : null}
         {maintain ? (
-          <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
+          <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>
             New event
           </button>
         ) : null}
@@ -118,7 +144,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 type="button"
                 key={dateKey(day)}
                 className={`cal-day${inMonth ? '' : ' cal-muted'}${sameDay(day, selected) ? ' cal-selected' : ''}`}
-                onClick={() => { setSelected(day); }}
+                onClick={() => { setSelected(day); setCursor(day); }}
               >
                 <span>{day.getDate()}</span>
                 {dayEvents.slice(0, 3).map((event) => (
@@ -160,16 +186,26 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           })}
         </div>
       ) : null}
+      {mode !== 'agenda' ? (
       <section className="stack">
         <div className="split">
           <h2 style={{ margin: 0, fontSize: 22 }}>{selected.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
-          {maintain ? <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>Add</button> : null}
+          <div className="cluster">
+            {maintain && state.persona === 'customer' ? (
+              <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Book</button>
+            ) : null}
+            {maintain ? <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>Add</button> : null}
+          </div>
         </div>
         {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
         {eventsOnDay(events, selected).map((event) => (
           <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
         ))}
       </section>
+      ) : null}
+      {bookingOpen ? (
+        <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
+      ) : null}
       {editing ? (
         <AppointmentForm
           key={editing.id ?? editing.date}
@@ -237,6 +273,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 
 function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEvent; providerName: string; canEdit: boolean; onEdit: () => void }) {
   const { state } = useStore();
+  const toast = useToast();
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === event.id.split('::')[0]) : undefined;
   const download = () => {
     const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
@@ -246,6 +283,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
     link.download = icsFilename(event.title);
     link.click();
     URL.revokeObjectURL(url);
+    toast('Calendar file downloaded (.ics)');
   };
   return (
     <article className="card stack">

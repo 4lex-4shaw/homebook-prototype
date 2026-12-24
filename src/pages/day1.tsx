@@ -320,10 +320,10 @@ export function ConfirmAppointmentPage() {
         </div>
       </div>
       <div className="v3-bottom-cta flow08-cta">
-        {visit.confirmToken ? <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link> : <Link className="btn" to={`/visits/${visit.id}`}>Open visit</Link>}
-        <div className="flow08-split-actions">
-          <Link className="btn btn-ghost" to={`/visits/${visit.id}`}>Open visit</Link>
-        </div>
+        {visit.confirmToken ? (
+          <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>
+        ) : null}
+        <Link className={visit.confirmToken ? 'btn btn-ghost' : 'btn'} to={`/visits/${visit.id}`}>Open visit</Link>
       </div>
     </div>
   );
@@ -376,6 +376,15 @@ export function FeedbackPage() {
   const [attach, setAttach] = useState(true);
   const [notice, setNotice] = useState('');
   const [dictating, setDictating] = useState(false);
+  const sourceScreen = (() => {
+    try {
+      const prev = sessionStorage.getItem('homebook.lastRoute');
+      if (prev && !prev.startsWith('#/feedback')) return prev;
+    } catch {
+      /* ignore */
+    }
+    return '#/house';
+  })();
   const chips: Array<[FeedbackType, string]> = [['idea', '💡 Idea'], ['bug', '🐛 Bug'], ['confusing', '😕 Confusing'], ['other', '★ Praise']];
   const dictate = () => {
     const Ctor = speechRecognitionCtor();
@@ -399,7 +408,7 @@ export function FeedbackPage() {
       type,
       testerName: '',
       context: {
-        route: attach ? location.hash : location.hash,
+        route: attach ? sourceScreen : '',
         flow: 'feedback',
         step: 'compose',
         screen: 'FeedbackPage',
@@ -426,7 +435,7 @@ export function FeedbackPage() {
   };
   return (
     <div className="v3-flow feedback-compose" data-testid="feedback-page">
-      <ScreenHeader title="Feedback to Homebook" sub="Help us improve the app" backTo="/settings" />
+      <ScreenHeader title="Feedback to Homebook" sub="Help us improve the app" backTo="/house" useHistoryBack />
       <div className="feedback-chips">
         {chips.filter(([id]) => id !== 'other').map(([id, label]) => (
           <button key={id} type="button" className={`feedback-chip${type === id ? ' on' : ''}`} onClick={() => setType(id)}>{label}</button>
@@ -445,7 +454,7 @@ export function FeedbackPage() {
       <div className="card split">
         <div>
           <strong>Attach current screen context</strong>
-          <div className="muted">Screen: {location.hash || '#/'}</div>
+          <div className="muted">Screen: {sourceScreen}</div>
         </div>
         <button type="button" role="switch" aria-checked={attach} aria-label="Attach current screen context" className={`hb-toggle${attach ? '' : ' off'}`} onClick={() => setAttach(!attach)} />
       </div>

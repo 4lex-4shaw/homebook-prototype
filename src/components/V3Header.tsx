@@ -153,7 +153,7 @@ export function HomeTopBar() {
         </div>
       </div>
       <div className="v3-homebar-actions">
-        <Link to="/notifications" className="icon-btn" aria-label={unread ? `${unread} unread notifications` : 'Notifications'}>
+        <Link to="/notifications" className="icon-btn phone-only" aria-label={unread ? `${unread} unread notifications` : 'Notifications'}>
           <span aria-hidden>🔔</span>
           {unread > 0 ? <span className="badge">{unread}</span> : null}
         </Link>
@@ -179,16 +179,32 @@ export function ScreenHeader({
   title,
   sub,
   backTo,
+  useHistoryBack = false,
   right,
 }: {
   title: string;
   sub?: string;
   backTo?: string;
+  useHistoryBack?: boolean;
   right?: ReactNode;
 }) {
+  const navigate = useNavigate();
+  const handleBack = () => {
+    if (useHistoryBack && window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    if (backTo) navigate(backTo);
+  };
   return (
     <header className="v3-screenhead">
-      {backTo ? <Link to={backTo} className="v3-back" aria-label="Back">← Back</Link> : null}
+      {backTo ? (
+        useHistoryBack ? (
+          <button type="button" className="v3-back" aria-label="Back" onClick={handleBack}>← Back</button>
+        ) : (
+          <Link to={backTo} className="v3-back" aria-label="Back">← Back</Link>
+        )
+      ) : null}
       <div className="v3-screenhead-row">
         <div>
           <h1 className="v3-title">{title}</h1>

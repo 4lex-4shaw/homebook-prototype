@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { BookVisitModal } from '../components/BookVisitModal';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
+import { RestockQueue } from '../components/RestockQueue';
 import { TranslatedText } from '../components/TranslatedText';
 import { currentVisitLock } from '../components/VaultPanel';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 import { WifiQrCard } from '../components/WifiQrCard';
-import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
+import { ALEX_ID, HOME_CLIENT_ID, alex, providerById } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
 import { helperSeesVault } from '../lib/permissions';
@@ -15,14 +17,17 @@ import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
-import { noteAppliesTo } from '../lib/homeNotes';
+import { noteAppliesTo, instructionsFor } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
+import { splitPacket } from '../lib/packet';
+import { openIssues } from '../lib/restock';
 import { useStore } from '../lib/store';
+import { formatRange, greeting } from '../lib/time';
 import { clipFileProblem } from '../lib/videoClip';
 import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
-import { kindLabel } from '../lib/types';
-import { instructionsFor } from '../lib/homeNotes';
+import { kindLabel, type SpKind } from '../lib/types';
+import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 import { parseWifiSecret } from '../lib/wifiQr';
 import {
   DEMO_VAULT_PIN,
@@ -51,14 +56,16 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   );
 }
 
-type BookTab = 'book' | 'access' | 'onetime' | 'pending';
+type BookTab = 'book' | 'access' | 'onetime' | 'packets' | 'pending';
 
-export function HouseHome() {
+export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const { state, saveRooms } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name, address } = useHousehold();
   const [params, setParams] = useSearchParams();
   const roomId = params.get('room') ?? '';
-  const tab = (params.get('tab') as BookTab) || 'book';
+  const categoryParam = params.get('category') ?? '';
+  const rawTab = params.get('tab') as BookTab | null;
+  const tab: BookTab = rawTab && ['book', 'access', 'onetime', 'packets', 'pending'].includes(rawTab) ? rawTab : 'book';
   const helper = state.persona === 'provider';
   const clientId = demo ? ALEX_ID : HOME_CLIENT_ID;
   const [visitWindowLock, setVisitWindowLock] = useState(() => currentVisitLock());
@@ -69,6 +76,9 @@ export function HouseHome() {
     visitWindowLock,
   });
   const [emergency, setEmergency] = useState(false);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [todayOpen, setTodayOpen] = useState(true);
+  const [packetKind, setPacketKind] = useState<SpKind>('cleaner');
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
   const [trade, setTrade] = useState('all');
@@ -81,6 +91,7 @@ export function HouseHome() {
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
+  const queueOpen = openIssues(state.issues);
   const oneTime = (state.oneTimeNotes ?? []).filter((note) => {
     if (note.readAt && +new Date(note.expiresAt) <= Date.now()) return false;
     if (!helper) return true;
@@ -89,6 +100,17 @@ export function HouseHome() {
   });
   const accessNotes = state.items.filter((item) => item.category === 'apartment_access' || item.category === 'wifi');
   const wifi = accessNotes.find((item) => item.category === 'wifi' && parseWifiSecret(item.body));
+
+  const ownerVisits = useMemo(() => (
+    state.visits.filter((visit) => (!demo || visit.clientId === ALEX_ID) && visit.status !== 'cancelled')
+  ), [state.visits, demo]);
+  const liveVisits = useMemo(() => visitsInProgress(ownerVisits), [ownerVisits]);
+  const upcomingVisits = useMemo(() => (
+    ownerVisits
+      .filter((visit) => (visit.status === 'scheduled' || visit.status === 'awaiting') && +new Date(visit.end) >= Date.now() - 60 * 60_000)
+      .sort((a, b) => +new Date(a.start) - +new Date(b.start))
+      .slice(0, 3)
+  ), [ownerVisits]);
 
   useEffect(() => {
     if (!demo) return;
@@ -110,23 +132,35 @@ export function HouseHome() {
   const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const notes = state.items.filter((item) => {
     if (helper && (!helperProvider || !noteAppliesTo(item, helperProvider))) return false;
+    if (categoryParam && item.category !== categoryParam) return false;
     if (query && !`${item.title} ${item.body}`.toLowerCase().includes(query.toLowerCase())) return false;
-    if (trade !== 'all' && !(item.audience.includes('all') || item.audience.includes(trade as never))) return false;
+    if (trade !== 'all') {
+      const sample = { id: '', name: '', kind: trade as SpKind };
+      if (!noteAppliesTo(item, sample as never)) return false;
+    }
     return true;
   });
 
   const unlockAccess = async () => {
     if (webAuthnAvailable()) {
-      const stored = readStoredVault();
-      if (stored?.credentialId) await unlockWithPasskey(stored.credentialId);
-      else {
-        const id = await registerVaultPasskey('Homebook vault');
-        if (id && demo) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN, localStorage, id);
+      try {
+        const stored = readStoredVault();
+        if (stored?.credentialId) await unlockWithPasskey(stored.credentialId);
+        else {
+          const id = await registerVaultPasskey('Homebook vault');
+          if (id && demo) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN, localStorage, id);
+        }
+      } catch {
+        /* Fall back cleanly to demo/local vault unlock when WebAuthn is unavailable or dismissed. */
       }
     }
     if (demo) {
-      if (!readStoredVault()) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN);
-      setSecrets(await openEncryptedVault(DEMO_VAULT_PIN));
+      try {
+        if (!readStoredVault()) await persistEncryptedVault(demoVault(), DEMO_VAULT_PIN);
+        setSecrets(await openEncryptedVault(DEMO_VAULT_PIN));
+      } catch {
+        setSecrets(demoVault());
+      }
     }
     setUnlocked(true);
   };
@@ -160,8 +194,8 @@ export function HouseHome() {
                 alt={selected.label}
                 pins={demo && selected.id === 'kitchen'
                   ? [
-                      { id: 'pin-espresso', n: 1, x: 28, y: 32, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
-                      { id: 'pin-wand', n: 2, x: 68, y: 52, label: 'Steam wand', note: 'Purge, then wipe dry. Do not soak the cloth.' },
+                      { id: 'pin-espresso', n: 1, x: 28, y: 42, label: 'Espresso', note: 'Wipe with a dry cloth only. The steam wand spots if it is wet.' },
+                      { id: 'pin-wand', n: 2, x: 42, y: 48, label: 'Steam wand', note: 'Purge, then wipe dry. Do not soak the cloth.' },
                     ]
                   : selected.hotspots}
               />
@@ -218,8 +252,8 @@ export function HouseHome() {
           ) : null}
         </article>
         {(demo && selected.id === 'kitchen' ? [
-          { id: notes.find((item) => item.category === 'kitchen')?.id ?? 'kitchen-1', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Co-owner) · Permanent' },
-          { id: notes.filter((item) => item.category === 'kitchen')[1]?.id ?? notes.find((item) => item.category === 'kitchen')?.id ?? 'kitchen-2', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'All Providers', by: '' },
+          { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Co-owner) · Permanent' },
+          { id: notes.find((item) => item.id === 'kb-trash')?.id ?? 'kb-trash', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'Cleaner', by: '' },
         ] : notes.filter((item) => item.category === selected.category).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
           <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack">
             <div className="split">
@@ -245,115 +279,227 @@ export function HouseHome() {
     );
   }
 
-  if (tab === 'access') {
-    const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '4829*' : '');
-    const code = demo && unlocked ? '# 4 8 2 9 *' : spacedDoorCode(rawCode) || 'No door code saved';
-    return (
-      <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
-        <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
-        <ScreenHeader title="Access & Security" sub="Auto-locks outside scheduled visits" backTo="/house" right={<span className="hb-pill">FaceID ✓</span>} />
-        <section className="hb-card-forest stack" data-testid="access-vault">
-          <div className="split">
-            <span>Front door and building access</span>
-            <span className="hb-pill" style={{ background: unlocked && windowOpen ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
-          </div>
-          {!windowOpen ? (
-            <p data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
-          ) : unlocked ? (
-            <div data-testid="vault-unlocked">
-              <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
-              <div className="muted">{state.ownerProfile?.entryNote || 'Entry notes saved for this home.'}</div>
-            </div>
-          ) : (
-            <div data-testid="vault-unlock">
-              <p>Door codes stay locked until Face ID.</p>
-              <button type="button" className="btn" onClick={() => void unlockAccess()}>Unlock with Face ID</button>
-            </div>
-          )}
-        </section>
-        {!helper ? (
-          <div className="card split vault-lock-toggle">
-            <span>
-              <strong>Visit-Window Auto-Lock</strong>
-              <div className="muted">SPs see codes 30m before → 30m after</div>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={visitWindowLock}
-              aria-label="Visit-Window Auto-Lock"
-              className={`hb-toggle${visitWindowLock ? '' : ' off'}`}
-              onClick={() => {
-                writeVaultSettings({ visitWindowLock: !visitWindowLock });
-                setVisitWindowLock(!visitWindowLock);
-              }}
-            />
-          </div>
-        ) : null}
-        {windowOpen && unlocked ? (
-          <div className="card split">
-            <div>
-              <strong>Home Wi-Fi</strong>
-              <div className="hb-mono" style={{ color: '#165B33' }}>{demo ? 'Chelsea4B_5G' : wifi ? `${parseWifiSecret(wifi.body)?.ssid} · ${parseWifiSecret(wifi.body)?.password}` : 'No Wi-Fi saved'}</div>
-              <div className="muted">Tap to copy or scan QR</div>
-            </div>
-            {demo ? <WifiQrCard value="Chelsea4B_5G · homebook" compact /> : wifi ? <WifiQrCard value={wifi.body} compact /> : null}
-          </div>
-        ) : (
-          <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
-        )}
-        {!helper ? <Link className="btn" to="/vendor-pass">Create a 1-time vendor pass</Link> : null}
-        <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>
-          <span>
-            <strong style={{ color: '#991B1B' }}>🚨 Emergency Shutoffs & Contacts</strong>
-            <div className="muted">Water valve, super, vet, pediatric</div>
-          </span>
-          <span style={{ color: '#991B1B', fontWeight: 800 }}>Open ›</span>
-        </button>
-        <section className="stack" data-testid="home-photos" hidden>
-          <div className="photo-grid" data-testid="home-photo-grid">
-            {photos.map((photo) => (
-              <figure className="photo" key={photo.id}><PhotoImg src={photo.src} alt={photo.caption} /></figure>
-            ))}
-          </div>
-        </section>
-        <div data-testid="my-home-notes" hidden />
-        {emergency ? <EmergencySheet rows={sheet} onClose={() => setEmergency(false)} /> : null}
-      </div>
-    );
-  }
+  const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '4829*' : '');
+  const code = demo && unlocked ? '# 4 8 2 9 *' : spacedDoorCode(rawCode) || 'No door code saved';
+  const attentionCount = pending.length + queueOpen.length;
+  const activePacket = splitPacket(state.items, packetKind);
+  const cleanerCount = splitPacket(state.items, 'cleaner').specific.length + splitPacket(state.items, 'cleaner').universal.length;
+  const walkerCount = splitPacket(state.items, 'dog_walker').specific.length + splitPacket(state.items, 'dog_walker').universal.length;
+  const tutorCount = splitPacket(state.items, 'piano_teacher').specific.length + splitPacket(state.items, 'piano_teacher').universal.length;
 
   return (
     <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
       <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
-      <HomeTopBar />
-      <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} data-testid="homebook-tabs">
+      {!embedded ? <HomeTopBar /> : null}
+
+      {/* Unified Right Now command strip (merged from Today tab) */}
+      {!helper && !embedded ? (
+        <section className="stack" data-testid="right-now-strip">
+          <div className="card hero stack" style={{ gap: 10 }}>
+            <div className="split">
+              <div>
+                <p className="kicker" style={{ color: '#d7ecdf', marginBottom: 2 }}>
+                  {greeting()}
+                </p>
+                <h1 className="page-title" style={{ margin: 0 }}>
+                  {demo ? `${alex.neighborhood} · Apt 4B` : (name || 'Your Homebook')}
+                </h1>
+                <p className="lede" style={{ margin: '2px 0 0', fontSize: 14 }}>
+                  {demo ? `${alex.address}. Notes, visits, and access in one place.` : (address || 'Notes, visits, and access in one place.')}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-small btn-ghost"
+                onClick={() => setTodayOpen((value) => !value)}
+              >
+                {todayOpen ? 'Hide today' : `Today${attentionCount ? ` (${attentionCount})` : ''}`}
+              </button>
+            </div>
+            <div className="quick-actions">
+              <button
+                type="button"
+                className="btn"
+                style={{ background: '#F7F6F1', color: '#165B33' }}
+                onClick={() => setBookingOpen(true)}
+              >
+                Book a visit
+              </button>
+              <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
+              <Link to="/messages" className="btn btn-ghost">Message</Link>
+              <button type="button" className="btn btn-ghost" onClick={() => setEmergency(true)}>Emergency</button>
+            </div>
+          </div>
+
+          {liveVisits.map((visit) => (
+            <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link split" data-testid="live-visit-banner">
+              <div>
+                <strong>{providerById(visit.spId)?.name} is here</strong>
+                <div className="muted">{liveVisitLabel(visit)}</div>
+              </div>
+              <span className="hb-pill hb-pill-onsite">On Site</span>
+            </Link>
+          ))}
+
+          {todayOpen ? (
+            <div className="grid-2">
+              <section className="card stack">
+                <div className="split">
+                  <h2 style={{ margin: 0 }}>Coming up</h2>
+                  <Link to="/schedule" className="hb-pill">Schedule ›</Link>
+                </div>
+                {upcomingVisits.length === 0 ? (
+                  <p className="muted" style={{ margin: 0 }}>Nothing on the calendar. Tap Book a visit to schedule.</p>
+                ) : (
+                  upcomingVisits.map((visit) => {
+                    const provider = providerById(visit.spId);
+                    return (
+                      <Link key={visit.id} to={`/visits/${visit.id}`} className="v3-tree-row">
+                        <span>
+                          <strong>{provider?.name ?? visit.title ?? 'Visit'}</strong>
+                          <span className="muted" style={{ display: 'block', fontSize: 13 }}>
+                            {formatRange(visit.start, visit.end)}
+                          </span>
+                        </span>
+                        <span className={`hb-pill${visit.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
+                          {visit.status === 'awaiting' ? 'Awaiting' : 'Scheduled'}
+                        </span>
+                      </Link>
+                    );
+                  })
+                )}
+              </section>
+
+              <div className="stack">
+                {pending.length > 0 ? (
+                  <Link to="/knowledge/proposals" className="hb-card-sage card-link split">
+                    <div>
+                      <strong>{pending.length} pending Homebook {pending.length === 1 ? 'proposal' : 'proposals'}</strong>
+                      <div className="muted">{pending[0]?.title}</div>
+                    </div>
+                    <span className="hb-pill hb-pill-warn">Review ›</span>
+                  </Link>
+                ) : null}
+                <RestockQueue />
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* Persistent Homebook sub-tabs (never hidden when switching to Access) */}
+      <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }} data-testid="homebook-tabs">
         {([
           ['book', 'Book'],
           ['access', 'Access'],
           ['onetime', `1-Time (${oneTime.length})`],
+          ['packets', 'Packets'],
           ['pending', `Pending${pending.length ? ` •${pending.length}` : ''}`],
         ] as const).map(([id, label]) => (
           <button key={id} type="button" className={`hb-seg-item${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
 
+      {tab === 'access' ? (
+        <section className="stack-lg">
+          <section className="hb-card-forest stack" data-testid="access-vault">
+            <div className="split">
+              <span>Front door and building access</span>
+              <span className="hb-pill" style={{ background: unlocked && windowOpen ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
+            </div>
+            {!windowOpen ? (
+              <p data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
+            ) : unlocked ? (
+              <div className="stack" data-testid="vault-unlocked" style={{ gap: 6 }}>
+                <div className="split">
+                  <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
+                  {demo ? (
+                    <button type="button" className="btn btn-small btn-ghost" onClick={() => setUnlocked(false)}>Lock</button>
+                  ) : null}
+                </div>
+                <div className="muted">{state.ownerProfile?.entryNote || 'Entry notes saved for this home.'}</div>
+              </div>
+            ) : (
+              <div data-testid="vault-unlock">
+                <p>Door codes stay locked until Face ID.</p>
+                <button type="button" className="btn" onClick={() => void unlockAccess()}>Unlock with Face ID</button>
+              </div>
+            )}
+          </section>
+          {!helper ? (
+            <div className="card split vault-lock-toggle">
+              <span>
+                <strong>Visit-Window Auto-Lock</strong>
+                <div className="muted">SPs see codes 30m before → 30m after</div>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={visitWindowLock}
+                aria-label="Visit-Window Auto-Lock"
+                className={`hb-toggle${visitWindowLock ? '' : ' off'}`}
+                onClick={() => {
+                  writeVaultSettings({ visitWindowLock: !visitWindowLock });
+                  setVisitWindowLock(!visitWindowLock);
+                }}
+              />
+            </div>
+          ) : null}
+          {windowOpen && unlocked ? (
+            <div className="card split">
+              <div>
+                <strong>Home Wi-Fi</strong>
+                <div className="hb-mono" style={{ color: '#165B33' }}>{demo ? 'Chelsea4B_5G' : wifi ? `${parseWifiSecret(wifi.body)?.ssid} · ${parseWifiSecret(wifi.body)?.password}` : 'No Wi-Fi saved'}</div>
+                <div className="muted">Tap to copy or scan QR</div>
+              </div>
+              {demo ? <WifiQrCard value="Chelsea4B_5G · homebook" compact /> : wifi ? <WifiQrCard value={wifi.body} compact /> : null}
+            </div>
+          ) : (
+            <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
+          )}
+          {!helper ? <Link className="btn" to="/vendor-pass">Create a 1-time vendor pass</Link> : null}
+          <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>
+            <span>
+              <strong style={{ color: '#991B1B' }}>🚨 Emergency Shutoffs & Contacts</strong>
+              <div className="muted">Water valve, super, vet, pediatric</div>
+            </span>
+            <span style={{ color: '#991B1B', fontWeight: 800 }}>Open ›</span>
+          </button>
+        </section>
+      ) : null}
+
       {tab === 'book' ? (
         <>
           <div className="homebook-search">
-            <input className="inline-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="🔍 Search notes, rooms, pets…" aria-label="Search notes, rooms, pets" />
+            <input className="inline-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter notes, rooms, pets…" aria-label="Filter notes, rooms, pets" />
             {!helper ? <Link to="/knowledge/new" className="hb-pill homebook-note">+ Note</Link> : null}
           </div>
+          {categoryParam ? (
+            <div className="cluster">
+              <span className="hb-pill">Category: {categoryParam.replace(/_/g, ' ')}</span>
+              <button
+                type="button"
+                className="btn btn-small btn-ghost"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete('category');
+                  setParams(next);
+                }}
+              >
+                Clear filter
+              </button>
+            </div>
+          ) : null}
           <div className="trade-chips">
-            <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades</button>
+            <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades ({state.items.length})</button>
             {demo ? (
               <>
-                <button type="button" className={`hb-pill${trade === 'cleaner' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('cleaner')}>Cleaner (9)</button>
-                <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker (7)</button>
-                <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor (6)</button>
+                <button type="button" className={`hb-pill${trade === 'cleaner' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('cleaner')}>Cleaner ({cleanerCount})</button>
+                <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker ({walkerCount})</button>
+                <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor ({tutorCount})</button>
               </>
             ) : [...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
-              <button key={provider.kind} type="button" className="hb-pill" onClick={() => setTrade(provider.kind)}>
+              <button key={provider.kind} type="button" className={`hb-pill${trade === provider.kind ? ' hb-pill-dark' : ''}`} onClick={() => setTrade(provider.kind)}>
                 {kindLabel(provider.kind)} ({instructionsFor(state.items, provider).length})
               </button>
             ))}
@@ -469,8 +615,56 @@ export function HouseHome() {
         </section>
       ) : null}
 
+      {tab === 'packets' ? (
+        <section className="stack" data-testid="homebook-packets">
+          <div className="card stack">
+            <div className="split">
+              <div>
+                <strong>What each provider trade sees</strong>
+                <div className="muted">Role-gated packets carry over automatically to new providers.</div>
+              </div>
+              <Link to="/visibility" className="hb-pill">Visibility matrix ›</Link>
+            </div>
+            <div className="cluster">
+              {([
+                ['cleaner', `Cleaner (${cleanerCount})`],
+                ['dog_walker', `Dog walker (${walkerCount})`],
+                ['piano_teacher', `Piano tutor (${tutorCount})`],
+              ] as const).map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`chip-button${packetKind === kind ? ' chip-on' : ''}`}
+                  aria-pressed={packetKind === kind}
+                  onClick={() => setPacketKind(kind)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="card stack">
+            <div className="split">
+              <strong>{kindLabel(packetKind)} packet · {activePacket.specific.length + activePacket.universal.length} notes</strong>
+              <Link to={`/packet/${packetKind}`} className="hb-pill">Full packet ›</Link>
+            </div>
+            {[...activePacket.specific, ...activePacket.universal].length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>No notes tagged for this trade yet.</p>
+            ) : (
+              [...activePacket.specific, ...activePacket.universal].map((item) => (
+                <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                  <span><strong>{item.title}</strong>{item.detail ? ` · ${item.detail}` : ''}</span>
+                  <span className="hb-pill">{activePacket.specific.some((row) => row.id === item.id) ? kindLabel(packetKind) : 'All'}</span>
+                </Link>
+              ))
+            )}
+          </div>
+        </section>
+      ) : null}
+
       {tab === 'pending' ? (
         <section className="stack">
+          {pending.length === 0 ? <p className="empty">No pending provider suggestions.</p> : null}
           {pending.map((proposal) => (
             <Link key={proposal.id} to="/knowledge/proposals" className="card card-link hb-card-sage">
               <strong>{proposal.title}</strong>
@@ -479,6 +673,9 @@ export function HouseHome() {
           ))}
         </section>
       ) : null}
+
+      {emergency ? <EmergencySheet rows={sheet} onClose={() => setEmergency(false)} /> : null}
+      {bookingOpen ? <BookVisitModal onClose={() => setBookingOpen(false)} /> : null}
     </div>
   );
 }

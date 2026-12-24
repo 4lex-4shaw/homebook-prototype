@@ -70,7 +70,15 @@ function ShellFrame() {
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector('.main')?.scrollTo(0, 0);
-  }, [location.pathname]);
+    document.title = 'Homebook';
+    if (location.pathname !== '/feedback') {
+      try {
+        sessionStorage.setItem('homebook.lastRoute', `#${location.pathname}${location.search}`);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [location.pathname, location.search]);
   const [personaOpen, setPersonaOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   useOverlayStep(personaOpen ? 'switch-persona' : resetOpen ? 'reset-demo' : null);
@@ -106,7 +114,7 @@ function ShellFrame() {
 
   const badgeFor = (to: string) => {
     if (to === '/messages' && unreadInbox > 0) return unreadInbox;
-    if ((to === '/house' || to === '/knowledge') && pendingKb > 0) return pendingKb;
+    if ((to === '/house' || to === '/knowledge' || to === '/') && pendingKb > 0) return pendingKb;
     return 0;
   };
 
@@ -162,19 +170,6 @@ function ShellFrame() {
                 <NavLink to="/join-requests" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                   Address requests
                 </NavLink>
-              ) : null}
-              {demo ? (
-                <>
-                  <NavLink to="/packet/dog_walker" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                    Dog walker packet
-                  </NavLink>
-                  <NavLink to="/packet/cleaner" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                    Cleaner packet
-                  </NavLink>
-                  <NavLink to="/packet/piano_teacher" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
-                    Piano packet
-                  </NavLink>
-                </>
               ) : null}
               {demo ? (
                 <>
@@ -235,9 +230,6 @@ function ShellFrame() {
             <input name="q" placeholder="Search notes and messages" aria-label="Search notes and messages" />
           </form>
           <div className="tools">
-            <button type="button" className="btn btn-small btn-ghost feedback-open desktop-only" onClick={() => openAppFeedback()}>
-              Feedback
-            </button>
             <Link to="/notifications" className="icon-btn" aria-label={unread ? `${unread} unread notifications` : 'Notifications'}>
               <span aria-hidden>🔔</span>
               {unread > 0 ? <span className="badge">{unread}</span> : null}
@@ -250,9 +242,14 @@ function ShellFrame() {
                 {syncLabel}
               </span>
             ) : (
-              <span className="persona-pill desktop-only">
-                {state.persona === 'customer' ? 'Alex · Customer' : `${provider?.name.split(' ')[0]} · ${provider ? kindLabel(provider.kind) : 'Provider'}`}
-              </span>
+              <button
+                type="button"
+                className="persona-pill desktop-only"
+                style={{ border: 0, cursor: 'pointer' }}
+                onClick={() => setPersonaOpen(true)}
+              >
+                {state.persona === 'customer' ? 'Alex · Owner ▾' : `${provider?.name.split(' ')[0]} · ${provider ? kindLabel(provider.kind) : 'Provider'} ▾`}
+              </button>
             )}
           </div>
         </header>
@@ -261,7 +258,7 @@ function ShellFrame() {
             <Outlet />
           </Suspense>
         </main>
-        <AppFeedback />
+        <AppFeedback hideTab />
       </div>
       {demo && demoHome ? (
         <div className="demo-chip-row phone-only">

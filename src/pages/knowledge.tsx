@@ -229,20 +229,6 @@ export function KnowledgeItem() {
         const group = noteGroupForCategory(room.category);
         Object.assign(next, applyNoteCategory(next, group, room.label));
       }
-      if (demo && once) {
-        return {
-          ...next,
-          title: 'Today Only',
-          body: 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!',
-        };
-      }
-      if (!once && demo && !room) {
-        return {
-          ...next,
-          title: 'Wash cashmere & wool cold only',
-          body: 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.',
-        };
-      }
       return next;
     }
     sessionStorage.removeItem('homebook.dictate');
@@ -327,13 +313,6 @@ export function KnowledgeItem() {
       const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
       if (room) {
         Object.assign(next, applyNoteCategory(next, noteGroupForCategory(room.category), room.label));
-      }
-      if (demo && once) {
-        next.title = 'Today Only';
-        next.body = 'A fragile wine delivery is arriving around 10:30 AM. Please sign for it and leave the box in the entryway!';
-      } else if (!once && demo && !room) {
-        next.title = 'Wash cashmere & wool cold only';
-        next.body = 'Use gentle cold cycle on the Bosch washer and lay flat on the hallway rack. Never use the dryer.';
       }
       setDraft(next);
       baselineRef.current = next;
@@ -558,6 +537,7 @@ export function KnowledgeItem() {
               value={draft.body}
               onChange={(event) => setDraft({ ...draft, body: event.target.value, title: draft.title || 'Today Only' })}
               aria-label="Note"
+              placeholder="e.g., A fragile delivery is arriving at 10:30 AM — please leave it in the entryway."
               rows={3}
             />
             <div className="cluster">
@@ -599,12 +579,14 @@ export function KnowledgeItem() {
             className="note-title"
             value={draft.title}
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            placeholder="e.g., Wash cashmere & wool cold only"
             aria-label="Title"
           />
           <div className="note-body-card">
             <textarea
               value={draft.body}
               onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+              placeholder="Write clear instructions for your provider…"
               aria-label="Note"
               rows={4}
             />
@@ -736,7 +718,8 @@ export function KnowledgeProposals() {
       <ScreenHeader
         title="Approve Homebook Addition"
         sub={proposal ? `Requested by ${provider?.name ?? 'a provider'} (${walker})` : 'Nothing waiting'}
-        backTo="/messages/thread-jordan"
+        backTo="/house?tab=pending"
+        useHistoryBack
       />
       {!homeowner ? <div className="notice">Only the homeowner can approve, request changes, or decline.</div> : null}
       {!proposal ? <p className="empty">Nothing is waiting on you.</p> : (

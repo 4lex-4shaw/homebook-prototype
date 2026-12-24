@@ -467,11 +467,29 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
   padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 .modal {
+  position: relative;
   background: var(--card);
   box-shadow: var(--shadow);
   overflow: auto;
 }
-.modal h2 { font-size: 22px; line-height: 1.15; margin-top: 0; }
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  z-index: 2;
+}
+.modal-close:hover { background: var(--accent-soft); color: var(--accent); }
+.modal h2 { font-size: 22px; line-height: 1.15; margin-top: 0; padding-right: 40px; }
 .invite-url-text {
   margin: 0;
   max-width: 100%;
@@ -488,7 +506,7 @@ body.modal-open { overflow: hidden; }
   position: fixed; z-index: 90; left: 16px; right: 16px; width: min(420px, calc(100% - 32px)); top: 12px; bottom: auto;
   display: grid; gap: 8px; justify-items: center; pointer-events: none; margin-inline: auto;
 }
-@media (min-width: 960px) { .toast-wrap { top: 16px; left: 24px; right: auto; } }
+@media (min-width: 960px) { .toast-wrap { top: 16px; left: auto; right: 24px; } }
 .toast {
   pointer-events: auto; cursor: pointer; width: min(460px, 100%); background: var(--ink); color: #F7F6F1;
   border-radius: 14px; padding: 12px 14px; display: flex; gap: 12px; justify-content: space-between; align-items: center;
@@ -2300,4 +2318,33 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .flow08-check.is-done span:first-child { color: #165B33; font-weight: 800; }
 .flow08-page .v3-bottom-cta, .flow08-live { margin-top: auto; }
 .flow08-live { margin-top: 0; min-height: 0; }
+
+/* UX layout fixes: center signed-out desktop frame, prevent overflow on splash/role cards, style button v3-back */
+.app.signed-out-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.signed-out-main {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.splash-scan {
+  white-space: normal;
+  text-align: center;
+  padding: 10px 14px;
+  line-height: 1.3;
+}
+.role-head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button.v3-back {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
 

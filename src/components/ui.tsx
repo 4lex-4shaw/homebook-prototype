@@ -150,6 +150,9 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         onMouseDown={(event) => event.stopPropagation()}
       >
         {sheet ? <div className="modal-grab" aria-hidden /> : null}
+        <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+          ✕
+        </button>
         {children}
       </div>
     </div>
