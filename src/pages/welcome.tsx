@@ -8,7 +8,10 @@ import { homeCreate, homePush } from '../lib/householdRemote';
 import {
   acceptInvites,
   claimHome,
+  forgetAccountHomesCache,
+  homesListErrorCopy,
   listAccountHomes,
+  nextHomeAfterLoss,
   requestEmailOtp,
   sessionEmail,
   signInAccount,
@@ -138,6 +141,8 @@ export function Onboarding() {
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [homesLoading, setHomesLoading] = useState(true);
+  const [homesError, setHomesError] = useState('');
+  const [homesReload, setHomesReload] = useState(0);
   const [address, setAddress] = useState(emptyPostalAddress);
   const [passwordMode, setPasswordMode] = useState(false);
   const [password, setPassword] = useState('');
@@ -234,32 +239,52 @@ export function Onboarding() {
       setHomesLoading(true);
       await acceptInvites();
       try {
-        const rows = await listAccountHomes();
+        const rows = await listAccountHomes({ fresh: true });
         const ids = rows.map((home) => home.id);
         const cachedHomeId = readMeta()?.homeId ?? null;
         const seenIds = readSeenAccountHomes();
         const dropped = droppedCachedHome({ cachedHomeId, seenIds, currentIds: ids });
+        const remaining = dropped ? nextHomeAfterLoss(rows, cachedHomeId) : undefined;
         if (dropped) {
           clearHomeCache();
-          if (!readHomeNotice()) rememberHomeNotice(LOST_ACCESS_COPY);
+          if (!remaining && !readHomeNotice()) rememberHomeNotice(LOST_ACCESS_COPY);
           setHomeNotice(readHomeNotice());
         } else if (clearLostAccessIfRestored(ids, seenIds)) {
           setHomeNotice(null);
         }
         rememberAccountHomes(ids);
-        if (!stop) setHomes(rows);
+        if (!stop) {
+          setHomes(rows);
+          setHomesError('');
+        }
         const homePhone = rows.map((home) => home.phone ?? '').find((value) => savedCustomerPhone(value)) ?? '';
         if (!stop && homePhone) setAccountPhone(homePhone);
         if (!stop) setMine(await myJoinRequests());
         if (!stop) setOffers(await myTransferOffers().catch(() => []));
+        if (!stop && remaining && !readPendingInvite()) {
+          try {
+            await openAccountHome(remaining);
+            navigate(remaining.role === 'provider' ? '/sp' : '/', { replace: true });
+            return;
+          } catch {
+            /* The list loaded. Stay on the chooser if this home cannot open yet. */
+          }
+        }
         if (!stop && rows.length === 1 && !readPendingInvite()) {
-          await openAccountHome(rows[0]);
-          navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });
-          return;
+          try {
+            await openAccountHome(rows[0]);
+            navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });
+            return;
+          } catch {
+            /* The list loaded. Stay on the chooser if this home cannot open yet. */
+          }
         }
         if (!stop && rows.length === 0) setStep('home');
-      } catch {
-        if (!stop) setStep('home');
+      } catch (caught) {
+        if (!stop) {
+          const message = caught instanceof Error ? caught.message : '';
+          setHomesError(homesListErrorCopy(message));
+        }
       } finally {
         if (!stop) setHomesLoading(false);
       }
@@ -270,7 +295,7 @@ export function Onboarding() {
       stop = true;
       data.subscription.unsubscribe();
     };
-  }, []);
+  }, [homesReload]);
 
   const signedIn = Boolean(session);
 
@@ -297,6 +322,7 @@ export function Onboarding() {
       await homeCreate(key, label, stored);
       await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
+      forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
     })()
@@ -308,14 +334,15 @@ export function Onboarding() {
   };
 
   const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
-  const needsRoleChoice = signedIn && !homesLoading && homes.length === 0 && !readSignupRole() && !pickedRole;
+  const homesUnknown = Boolean(homesError);
+  const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !readSignupRole() && !pickedRole;
   const needsAccountPhone = signedIn && phoneReady && !homesLoading && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
   const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && (
     (!signedIn && !splash && pickedRole && accountReady)
-    || (signedIn && !homesLoading && homes.length === 0)
+    || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)
   );
   const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && homes.length === 0 && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
+  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
 
   return (
     <div className="onboard onboard-flow">
@@ -446,10 +473,10 @@ export function Onboarding() {
         {showAccount ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
+          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
-              ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
+              ? (homesError ? homesError : homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
               : resetSent
                 ? 'Tap the email link, then paste the restore ticket here.'
                 : passwordMode
@@ -743,6 +770,23 @@ export function Onboarding() {
         {signedIn && !needsAccountPhone ? (
           <section className="card stack">
             {homesLoading ? <p className="muted">Loading your homes…</p> : null}
+            {homesError ? (
+              <div className="stack" data-testid="homes-list-retry">
+                <p className="notice">{homesError}</p>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => {
+                    forgetAccountHomesCache();
+                    setHomesError('');
+                    setHomesLoading(true);
+                    setHomesReload((value) => value + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
             {homes.length > 1 ? <h2 style={{ margin: 0 }}>Your homes</h2> : null}
             {homes.map((home) => (
               <button
@@ -767,7 +811,10 @@ export function Onboarding() {
                   type="button"
                   onClick={() => {
                     void acceptHomeTransfer(offer.id)
-                      .then(() => listAccountHomes())
+                      .then(() => {
+                        forgetAccountHomesCache();
+                        return listAccountHomes({ fresh: true });
+                      })
                       .then((rows) => {
                         setHomes(rows);
                         setOffers((currentOffers) => currentOffers.filter((row) => row.id !== offer.id));

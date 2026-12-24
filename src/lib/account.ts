@@ -252,15 +252,69 @@ export async function updatePassword(password: string): Promise<void> {
 }
 
 export async function signOutAccount(): Promise<void> {
+  forgetAccountHomesCache();
   clearDeviceHome();
   const { error } = await supabase.auth.signOut();
   if (error) throw authFailure(error);
 }
 
-export async function listAccountHomes(): Promise<AccountHome[]> {
+export const HOMES_LIST_RETRY_COPY = 'Could not load the homes on this account. Try again.';
+export const ACCOUNT_HOMES_CACHE_MS = 30_000;
+export const ACCOUNT_HOMES_FAILURE_MS = 30_000;
+
+let homesCache: { at: number; homes: AccountHome[] } | null = null;
+let homesFailure: { at: number; error: Error } | null = null;
+let homesInflight: Promise<AccountHome[]> | null = null;
+
+export function forgetAccountHomesCache(): void {
+  homesCache = null;
+  homesFailure = null;
+  homesInflight = null;
+}
+
+export function homesListErrorCopy(message: string): string {
+  if (/too many requests|too many attempts/i.test(message)) {
+    return 'Too many attempts. Wait a bit and try again.';
+  }
+  return HOMES_LIST_RETRY_COPY;
+}
+
+/** Homes still on the account after the open home is gone. Prefer a home this person manages. */
+export function nextHomeAfterLoss(homes: AccountHome[], goneId: string | null): AccountHome | undefined {
+  const remaining = homes.filter((home) => home.id !== goneId);
+  return remaining.find((home) => home.role !== 'provider') ?? remaining[0];
+}
+
+async function fetchAccountHomes(): Promise<AccountHome[]> {
   const { data, error } = await supabase.rpc('my_homes');
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as AccountHome[]) : [];
+}
+
+export async function listAccountHomes(options?: { fresh?: boolean }): Promise<AccountHome[]> {
+  const now = Date.now();
+  if (!options?.fresh && homesCache && now - homesCache.at < ACCOUNT_HOMES_CACHE_MS) {
+    return homesCache.homes;
+  }
+  if (homesFailure && now - homesFailure.at < ACCOUNT_HOMES_FAILURE_MS) {
+    throw homesFailure.error;
+  }
+  if (homesInflight) return homesInflight;
+  homesInflight = fetchAccountHomes()
+    .then((homes) => {
+      homesCache = { at: Date.now(), homes };
+      homesFailure = null;
+      return homes;
+    })
+    .catch((caught: unknown) => {
+      const error = caught instanceof Error ? caught : new Error(HOMES_LIST_RETRY_COPY);
+      homesFailure = { at: Date.now(), error };
+      throw error;
+    })
+    .finally(() => {
+      homesInflight = null;
+    });
+  return homesInflight;
 }
 
 export interface AcceptedInvite {

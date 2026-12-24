@@ -49,7 +49,7 @@ export function HomeTopBar() {
         const rows = await listAccountHomes();
         if (!stop) setHomes(rows);
       } catch {
-        if (!stop) setHomes([]);
+        /* Keep the last successful list. A failed lookup is not an empty account. */
       }
     });
     const refresh = () => {
@@ -98,8 +98,13 @@ export function HomeTopBar() {
     const nextSide: RoleSide = side === 'provider' ? 'owner' : 'provider';
     setBusy(true);
     try {
-      const rows = await listAccountHomes().catch(() => homes);
-      setHomes(rows);
+      let rows = homes;
+      try {
+        rows = await listAccountHomes();
+        setHomes(rows);
+      } catch {
+        if (!homes.length) return;
+      }
       const plan = roleSwitchPlan(rows, nextSide);
       if (plan.kind === 'open' && plan.homes.length === 1) {
         await openHome(plan.homes[0]);

@@ -13,7 +13,7 @@ import { formatRange, greeting } from '../lib/time';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
-import { claimHome, listAccountHomes, sessionEmail } from '../lib/account';
+import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
 import { clearLostAccessIfRestored, droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
@@ -121,7 +121,7 @@ function UnattachedOwnerHome() {
 function OwnHome() {
   const { state } = useStore();
   const navigate = useNavigate();
-  const { name, address, phone, phoneKnown, syncLabel, syncPhase, syncWarning, closeHome, leaveHome } = useHousehold();
+  const { name, address, phone, phoneKnown, syncLabel, syncPhase, syncWarning, closeHome, leaveHome, openAccountHome } = useHousehold();
   const askForPhone = showPhoneCard({
     ask: showCustomerPhonePrompt({ phone, known: phoneKnown }),
     syncPhase,
@@ -134,14 +134,14 @@ function OwnHome() {
     void (async () => {
       const email = await sessionEmail();
       if (stop || !email) return;
-      let ownedIds: string[] = [];
+      let homes: Awaited<ReturnType<typeof listAccountHomes>> = [];
       try {
-        const homes = await listAccountHomes();
+        homes = await listAccountHomes({ fresh: true });
         if (stop) return;
-        ownedIds = homes.map((home) => home.id);
       } catch {
         return;
       }
+      const ownedIds = homes.map((home) => home.id);
       const cachedHomeId = meta?.homeId ?? null;
       const dropped = droppedCachedHome({
         cachedHomeId,
@@ -151,7 +151,19 @@ function OwnHome() {
       if (cachedHomeId && ownedIds.includes(cachedHomeId)) clearLostAccessIfRestored(ownedIds);
       rememberAccountHomes(ownedIds);
       if (cachedHomeId && !ownedIds.includes(cachedHomeId)) {
-        if (!stop && dropped) leaveHome(LOST_ACCESS_COPY);
+        if (!stop && dropped) {
+          const remaining = nextHomeAfterLoss(homes, cachedHomeId);
+          if (remaining) {
+            try {
+              await openAccountHome(remaining);
+              navigate(remaining.role === 'provider' ? '/sp' : '/');
+            } catch {
+              /* Keep the current screen if the remaining home cannot be opened yet. */
+            }
+          } else {
+            leaveHome(LOST_ACCESS_COPY);
+          }
+        }
         return;
       }
       if (stop || !shouldListJoinRequests({
@@ -171,7 +183,7 @@ function OwnHome() {
     return () => {
       stop = true;
     };
-  }, [leaveHome]);
+  }, [leaveHome, navigate, openAccountHome]);
   const leaveToSignIn = () => {
     closeHome();
     navigate('/');

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
-import { listAccountHomes, sessionEmail } from '../lib/account';
+import { listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
@@ -22,7 +22,8 @@ import {
 } from '../lib/joinHome';
 
 export function JoinRequestsPage() {
-  const { demo, leaveHome } = useHousehold();
+  const { demo, leaveHome, openAccountHome } = useHousehold();
+  const navigate = useNavigate();
   const [pending, setPending] = useState<OwnerJoinRequest[]>([]);
   const [members, setMembers] = useState<HomeMember[]>([]);
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
@@ -46,13 +47,13 @@ export function JoinRequestsPage() {
       void myJoinRequests()
         .then(setMine)
         .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not load your requests.'));
-      let ownedIds: string[] = [];
+      let homes: Awaited<ReturnType<typeof listAccountHomes>> = [];
       try {
-        const homes = await listAccountHomes();
-        ownedIds = homes.map((home) => home.id);
+        homes = await listAccountHomes({ fresh: true });
       } catch {
         return;
       }
+      const ownedIds = homes.map((home) => home.id);
       const cachedHomeId = meta?.homeId ?? null;
       const dropped = droppedCachedHome({
         cachedHomeId,
@@ -61,7 +62,19 @@ export function JoinRequestsPage() {
       });
       rememberAccountHomes(ownedIds);
       if (cachedHomeId && !ownedIds.includes(cachedHomeId)) {
-        if (dropped) leaveHome(LOST_ACCESS_COPY);
+        if (dropped) {
+          const remaining = nextHomeAfterLoss(homes, cachedHomeId);
+          if (remaining) {
+            try {
+              await openAccountHome(remaining);
+              navigate(remaining.role === 'provider' ? '/sp' : '/');
+            } catch {
+              /* Keep the current screen if the remaining home cannot be opened yet. */
+            }
+          } else {
+            leaveHome(LOST_ACCESS_COPY);
+          }
+        }
         setPending([]);
         return;
       }

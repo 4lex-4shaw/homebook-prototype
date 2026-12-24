@@ -9,7 +9,7 @@ import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMess
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
 import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
-import { listAccountHomes } from './account';
+import { homesListErrorCopy, listAccountHomes, nextHomeAfterLoss } from './account';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
@@ -147,7 +147,7 @@ async function deliverPending(state: State): Promise<State> {
 
 export function HomeSync() {
   const { state, replaceState } = useStore();
-  const { mode, setSync, setProfile, profileTick, markPhoneKnown, leaveHome } = useHousehold();
+  const { mode, setSync, setProfile, profileTick, markPhoneKnown, leaveHome, openAccountHome } = useHousehold();
   const [homeListen, setHomeListen] = useState<string | null>(() => readMeta()?.homeId ?? null);
   const seenRemote = useRef<{ primed: boolean; messages: Set<string>; visits: Map<string, string>; invoices: Set<string> }>({
     primed: false,
@@ -370,13 +370,32 @@ export function HomeSync() {
       if (!failure.retry) halted.current = true;
       if (failure.clear) {
         const homeId = readMeta()?.homeId ?? '';
-        const stillMember = homeId
-          ? await listAccountHomes().then((homes) => homes.some((home) => home.id === homeId)).catch(() => false)
-          : false;
+        let homes;
+        try {
+          homes = await listAccountHomes({ fresh: true });
+        } catch (listCaught) {
+          const listMessage = listCaught instanceof Error ? listCaught.message : '';
+          halted.current = false;
+          setSync('offline', homesListErrorCopy(listMessage));
+          return;
+        }
+        const stillMember = Boolean(homeId && homes.some((home) => home.id === homeId));
         if (stillMember) {
           halted.current = false;
           setSync('offline', 'Could not refresh this home. Try again.');
           return;
+        }
+        const remaining = nextHomeAfterLoss(homes, homeId || null);
+        if (remaining) {
+          try {
+            await openAccountHome(remaining);
+            halted.current = false;
+            return;
+          } catch {
+            halted.current = false;
+            setSync('offline', 'Could not refresh this home. Try again.');
+            return;
+          }
         }
         const empty = emptyHomeState();
         skip.current = true;
