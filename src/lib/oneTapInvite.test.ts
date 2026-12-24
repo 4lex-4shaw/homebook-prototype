@@ -27,7 +27,7 @@ vi.mock('./supabaseClient', () => ({
 }));
 
 import { acceptOneTapCoOwner, completeOneTapCoOwnerJoin, INVITE_USED_COPY } from './oneTapInvite';
-import { coOwnerDisplayContact, coOwnerFromRemote, isSyntheticInviteEmail as hideSynthetic, visibleCoOwnerEmail } from './coOwner';
+import { coOwnerDisplayContact, coOwnerFromRemote, isOwnHomeScreenInvite, isSyntheticInviteEmail as hideSynthetic, visibleCoOwnerEmail } from './coOwner';
 
 describe('accept-magic-invite plan', () => {
   it('hashes invite tokens the same way as household.token_hash', async () => {
@@ -142,6 +142,15 @@ describe('synthetic co-owner emails stay hidden', () => {
     expect(coOwnerDisplayContact(row ?? { contact: '5083082958' })).toBe('5083082958');
     expect(visibleCoOwnerEmail('coowner-inv-1@invite.homebook.local')).toBe('');
     expect(hideSynthetic('ana@example.com')).toBe(false);
+    expect(coOwnerDisplayContact({ contact: 'coowner-inv-1@invite.homebook.local' })).toBe('');
+  });
+
+  it('tells a co-owner’s own Home Screen link apart from an invite to someone new', () => {
+    const owners = [{ email: 'ana@example.com' }];
+    expect(isOwnHomeScreenInvite({ contact: 'coowner-inv-1@invite.homebook.local' }, owners)).toBe(true);
+    expect(isOwnHomeScreenInvite({ contact: 'Ana@example.com' }, owners)).toBe(true);
+    expect(isOwnHomeScreenInvite({ contact: 'new@example.com' }, owners)).toBe(false);
+    expect(isOwnHomeScreenInvite({ contact: '5083082958' }, owners)).toBe(false);
   });
 });
 

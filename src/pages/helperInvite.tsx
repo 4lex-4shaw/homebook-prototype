@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
+import { InviteHomeScreenFirst, InviteHomeScreenPrompt, OwnHomeScreenLink } from '../components/InviteHomeScreenPrompt';
 import { packetCopy } from '../lib/languages';
-import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { findMagicInvite, inviteIsOpen, inviteUrl, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
 import { inviteThreadPath } from '../lib/inbox';
@@ -20,9 +20,12 @@ import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { completeOneTapCoOwnerJoin, INVITE_SPENT_COPY, inviteIsSpent } from '../lib/oneTapInvite';
 import { claimedInviteHome, forgetClaimedInvite, inviteJustJoined, joinInviteOnce, markInviteJoined, rememberClaimedInvite } from '../lib/inviteJoin';
 import { readMeta } from '../lib/householdCache';
-import { shouldOfferInviteHomeScreenPrompt } from '../lib/inviteHomeScreen';
+import { inviteStartsOnHomeScreen, keepInviteAddressOnIcon, shouldOfferInviteHomeScreenPrompt } from '../lib/inviteHomeScreen';
+import { isStandaloneApp } from '../lib/install';
 import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
+
+const ICON_SIGN_IN_COPY = 'Sign-in email sent. The link opens your browser and shows a ticket. Copy it, come back to this icon, and tap Paste sign-in ticket.';
 
 function openHomePath(): string {
   return readMeta()?.role === 'provider' ? '/sp' : '/';
@@ -52,14 +55,18 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
   const [linkSent, setLinkSent] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [opened, setOpened] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [acceptError, setAcceptError] = useState('');
   const [busy, setBusy] = useState(false);
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
   const [joinedHome] = useState(() => inviteJustJoined(token));
+  const [useBrowser, setUseBrowser] = useState(false);
   const autoAcceptStarted = useRef('');
+  const checkingSession = inviteStartsOnHomeScreen() && signedIn === null && Boolean(invite) && !isCoOwnerInvite(invite) && !token.startsWith('demo-');
+  const homeScreenFirst = inviteStartsOnHomeScreen() && !joinedHome && !useBrowser && Boolean(invite) && !token.startsWith('demo-')
+    && (isCoOwnerInvite(invite) ? !invite?.acceptedAt : signedIn === false);
 
   useEffect(() => {
     if (!routeToken) {
@@ -71,6 +78,14 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
   useEffect(() => {
     if (token && !joinedHome) rememberPendingInvite(token);
   }, [joinedHome, token]);
+
+  useEffect(() => {
+    if (token) keepInviteAddressOnIcon();
+  }, [token]);
+
+  useEffect(() => {
+    if (homeScreenFirst) clearPendingInvite();
+  }, [homeScreenFirst]);
 
   useEffect(() => {
     if (joinedHome && !shouldOfferInviteHomeScreenPrompt()) navigate(openHomePath(), { replace: true });
@@ -166,13 +181,13 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
   };
 
   useEffect(() => {
-    if (joinedHome || !invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
+    if (joinedHome || !invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading || homeScreenFirst) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
     // Join as soon as the live co-owner invite is known. The token is the capability.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading]);
+  }, [invite?.token, loading, homeScreenFirst]);
 
   useEffect(() => {
     if (joinedHome || !invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
@@ -196,7 +211,7 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, loading]);
 
-  if (loading) {
+  if (loading || checkingSession) {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="invite-loading">
@@ -231,6 +246,25 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
           <Link className="btn" to="/">Back</Link>
         </div>
       </div>
+    );
+  }
+
+  if (homeScreenFirst) {
+    return (
+      <InviteHomeScreenFirst
+        homeName={invite.homeName}
+        helperName={invite.helperName}
+        coOwner={isCoOwnerInvite(invite)}
+        url={inviteUrl(invite.token)}
+        onUseBrowser={() => {
+          if (mode === 'home' && readMeta()?.homeId === invite.homeId) {
+            navigate(openHomePath(), { replace: true });
+            return;
+          }
+          rememberPendingInvite(invite.token);
+          setUseBrowser(true);
+        }}
+      />
     );
   }
 
@@ -363,9 +397,11 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
         <div className="onboard-card stack-lg" data-testid="invite-joined-homescreen">
           <p className="kicker">Homebook</p>
           <h1 className="page-title">You joined {invite.homeName}</h1>
-          <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
-          <InviteHomeScreenPrompt demo={demo} />
-          <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
+          <p className="lede">Homebook is open in this browser.</p>
+          {inviteStartsOnHomeScreen()
+            ? <OwnHomeScreenLink homeId={claimedInviteHome(token)} name={invite.helperName} />
+            : <InviteHomeScreenPrompt />}
+          <button type="button" className="btn btn-ghost" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
         </div>
       </div>
     );
@@ -408,7 +444,7 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
               {copy.openChat}
             </button>
           </section>
-          <InviteHomeScreenPrompt demo={demo} />
+          <InviteHomeScreenPrompt />
         </div>
       </div>
     );
@@ -421,7 +457,7 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
           <p className="kicker">Homebook</p>
           <h1 className="page-title">You are a co-owner</h1>
           <p className="lede">Demo invite stays on this phone. Sign in to join a live home.</p>
-          <InviteHomeScreenPrompt demo />
+          <InviteHomeScreenPrompt />
           <Link className="btn" to="/">Back</Link>
         </div>
       </div>
@@ -496,7 +532,7 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
           {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : qr ? 'Scan opened this invite. Add your email for a sign-in link, then open the packet.' : MAGIC_LINK_COPY}
         </p>
         )}
-        {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
+        {linkSent ? <p className="notice" data-testid="magic-link-sent">{isStandaloneApp() ? ICON_SIGN_IN_COPY : 'Sign-in email sent. Open it in this browser, then open the packet.'}</p> : null}
         {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
         <div className="v3-bottom-cta">
           <button type="button" className="btn btn-block" data-testid="invite-open-packet" onClick={openPacket}>
@@ -527,7 +563,8 @@ function InvitePage({ token, routeToken }: { token: string; routeToken: string }
               />
             </label>
           ) : null}
-          {linkSent && (phone || qr) ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
+          {isStandaloneApp() ? <Link className="btn btn-ghost" to="/restore-handoff" data-testid="invite-paste-ticket">Paste sign-in ticket</Link> : null}
+          {linkSent && (phone || qr) && !isStandaloneApp() ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
           {demo ? <p className="muted">Demo invites open with 000000.</p> : null}
           {showCode ? (
             <label className="field">

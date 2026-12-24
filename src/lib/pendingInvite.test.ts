@@ -4,6 +4,7 @@ import {
   clearPendingInvite,
   inviteAuthRedirect,
   inviteTokenFromHash,
+  inviteTokenFromText,
   isInvitePath,
   pendingInvitePath,
   readPendingInvite,
@@ -58,5 +59,10 @@ describe('pending invite token persistence', () => {
     expect(isInvitePath('/')).toBe(false);
     expect(isInvitePath('/invite-hub')).toBe(false);
     expect(isInvitePath('/invite-qr')).toBe(false);
+  });
+
+  it('reads the token from a pasted invite message', () => {
+    expect(inviteTokenFromText('Alex invited you.\nhttps://4lex-4shaw.github.io/homebook-prototype/#/invite/abc12345')).toBe('abc12345');
+    expect(inviteTokenFromText('hello')).toBe('');
   });
 });

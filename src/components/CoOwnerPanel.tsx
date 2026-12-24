@@ -8,7 +8,7 @@ import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
-import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, isOwnHomeScreenInvite, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
@@ -230,7 +230,11 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-pending-row">
             <div>
               <strong>{row.name}</strong>
-              <div className="muted">{inviteContactLabel(row.contact)} · {pendingInviteLabel(row.contact)}</div>
+              <div className="muted">
+                {isOwnHomeScreenInvite(row, accepted)
+                  ? 'Home Screen link for their own phone'
+                  : `${inviteContactLabel(row.contact)} · ${pendingInviteLabel(row.contact)}`}
+              </div>
             </div>
             {!demo && row.status === 'pending' ? (
               <button

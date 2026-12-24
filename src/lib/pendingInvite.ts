@@ -46,3 +46,8 @@ export function inviteTokenFromHash(hash: string): string {
 export function isInvitePath(pathname: string): boolean {
   return /^\/(?:invite|i)(?:\/|$)/.test(pathname);
 }
+
+/** The token in a pasted invite link, or an empty string when the text is not an invite link. */
+export function inviteTokenFromText(raw: string): string {
+  return raw.match(/\/(?:invite|i)\/([A-Za-z0-9_-]{8,})/)?.[1] ?? '';
+}

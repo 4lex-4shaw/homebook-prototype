@@ -25,6 +25,18 @@ The live restore email still contains a link only. Tapping that link opens the p
 
 The native apps need a rebuild after the `homebook://restore` URL scheme is added. The home-screen web app cannot be opened by that scheme, so the person returns to it and pastes the ticket.
 
+## Invites and the iPhone Home Screen
+
+iPhone gives each Home Screen icon its own storage. An icon never sees Safari's or Chrome's sign-in, and it opens the manifest's start page unless the page has no manifest.
+
+- On an iPhone, `index.html` removes the manifest link from invite addresses, so the icon saves the invite itself.
+- The browser shows the Add to Home Screen steps and does not accept a co-owner invite, because that invite opens once. The icon accepts it and keeps its own session.
+- Later launches still open the invite address. `src/lib/inviteJoin.ts` remembers the home it opened, so they go straight to that home.
+- Someone who already joined in the browser gets a new one-time co-owner invite for the same account, made with `invite_co_owner`.
+- A provider signs in from the icon by email. The email link opens the browser, so they paste its restore ticket in the icon.
+
+Android shares the browser's sign-in with the installed app, so its invites are accepted in the browser.
+
 ## Restore email templates
 
 A template change is optional. The handoff above works with the templates as they are sent today. If Alex later wants the email itself to show a code, the templates can include `{{ .Token }}`.

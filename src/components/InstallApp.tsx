@@ -89,7 +89,7 @@ export function InstallApp({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function SafariBar() {
+export function SafariBar() {
   return (
     <figure className="safari-cue">
       <div className="safari-bar">
