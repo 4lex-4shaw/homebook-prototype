@@ -313,7 +313,10 @@ test('accepting a demo invite offers Home Screen install steps on a phone', asyn
   await expect(page.getByTestId('invite-homescreen-prompt')).toBeVisible();
   await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('Add Homebook to your Home Screen');
   await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('https://4lex-4shaw.github.io/homebook-prototype/');
-  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('separate sign-ins');
+  await expect(page.getByTestId('invite-homescreen-prompt')).not.toContainText('Home Screen ticket');
+  await expect(page.getByTestId('invite-homescreen-prompt')).not.toContainText('paste');
+  await expect(page.getByTestId('invite-homescreen-ticket')).toHaveCount(0);
+  await expect(page.getByTestId('invite-homescreen-paste')).toHaveCount(0);
 });
 
 test('demo helper invite still opens the packet', async ({ page }) => {
