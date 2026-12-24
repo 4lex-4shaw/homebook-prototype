@@ -114,6 +114,26 @@ export function roomById(rooms: RoomGuide[], id: string): RoomGuide | undefined 
   return rooms.find((room) => room.id === id);
 }
 
+/** Book tab groups. Custom rooms belong with Rooms & Appliances, not only the demo ids. */
+export const HOMEBOOK_ROOM_GROUPS: Array<{ id: string; label: string; roomIds: string[] }> = [
+  { id: 'rooms', label: '🏠 Rooms & Appliances', roomIds: ['kitchen', 'laundry', 'piano', 'plants', 'entry'] },
+  { id: 'pets', label: 'Pets', roomIds: ['pets'] },
+];
+
+export function roomsInBookGroup(
+  rooms: RoomGuide[],
+  group: { id: string; roomIds: string[] },
+  groups: Array<{ id: string; roomIds: string[] }> = HOMEBOOK_ROOM_GROUPS,
+): RoomGuide[] {
+  const listed = new Set(groups.flatMap((row) => row.roomIds));
+  return rooms.filter((room) => {
+    if (group.roomIds.includes(room.id)) return true;
+    if (group.id !== 'rooms') return false;
+    if (room.id === 'pets' || room.category === 'pets') return false;
+    return !listed.has(room.id);
+  });
+}
+
 export function roomPath(roomId: string): string {
   return `/house?room=${encodeURIComponent(roomId)}`;
 }
