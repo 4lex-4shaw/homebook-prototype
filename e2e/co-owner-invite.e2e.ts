@@ -109,12 +109,15 @@ test('a live co-owner invite joins in one tap with no extra sign-in screen', asy
     },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
-  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'You joined Chelsea apartment' })).toBeVisible();
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chelsea apartment' })).toBeVisible();
   await expect(page.getByTestId('co-owner-joining')).toHaveCount(0);
   await expect(page.getByTestId('invite-loading')).toHaveCount(0);
+  await expect(page.getByTestId('invite-joined-homescreen')).toHaveCount(0);
+  await expect(page.getByTestId('quick-setup')).toHaveCount(0);
+  await expect(page.getByTestId('welcome-onboarding')).toHaveCount(0);
   await page.waitForTimeout(1500);
-  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  await expect(page.getByTestId('own-home')).toBeVisible();
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Join as co-owner' })).toHaveCount(0);
   await expect(page.getByTestId('invite-email-input')).toHaveCount(0);
@@ -420,6 +423,124 @@ test('Back leaves an ended invite when this account has no home', async ({ page 
     mkdirSync(artifacts, { recursive: true });
     await page.screenshot({ path: `${artifacts}/ended-invite-back-iphone.png`, fullPage: true });
   }
+});
+
+test('a new co-owner with empty storage skips onboarding and sees the inviting owner home', async ({ page }, testInfo) => {
+  const records = [
+    {
+      kind: 'provider',
+      id: 'sp-maria',
+      payload: { id: 'sp-maria', name: 'Maria Alvarez', kind: 'cleaner', service: 'Cleaner', bio: '', rate: 45, durationMin: 120, venmo: '', zelle: '', phone: '', active: true, bookable: true, color: '#165B33', slotTemplates: [], updatedAt: '2026-12-22T01:00:00.000Z' },
+      updated_at: '2026-12-22T01:00:00.000Z',
+      deleted_at: null,
+    },
+    {
+      kind: 'note',
+      id: 'note-wifi',
+      payload: { id: 'note-wifi', title: 'Wi-Fi', body: 'Network Chelsea4B', category: 'wifi', audienceMode: 'auto', audience: ['all'], images: [], createdAt: '2026-12-22T01:00:00.000Z', updatedAt: '2026-12-22T01:00:00.000Z' },
+      updated_at: '2026-12-22T01:00:00.000Z',
+      deleted_at: null,
+    },
+    {
+      kind: 'note',
+      id: 'note-laundry',
+      payload: { id: 'note-laundry', title: 'How to run the laundry', body: 'Use the delicate cycle.', category: 'laundry', audienceMode: 'auto', audience: ['cleaner'], images: [], createdAt: '2026-12-22T01:00:00.000Z', updatedAt: '2026-12-22T01:00:00.000Z' },
+      updated_at: '2026-12-22T01:00:00.000Z',
+      deleted_at: null,
+    },
+    {
+      kind: 'note',
+      id: 'room-kitchen',
+      payload: { id: 'kitchen', label: 'Kitchen', category: 'kitchen', photo: '', blurb: 'Espresso and dishwasher', hotspots: [], recordType: 'room', title: 'Kitchen', body: 'Espresso and dishwasher', audience: ['all'], images: [], updatedAt: '2026-12-22T01:00:00.000Z' },
+      updated_at: '2026-12-22T01:00:00.000Z',
+      deleted_at: null,
+    },
+    {
+      kind: 'note',
+      id: 'mem-freddy',
+      payload: { id: 'mem-freddy', kind: 'pet', name: 'Freddy', detail: 'Golden retriever', recordType: 'household_member', title: 'Freddy', body: 'Golden retriever', category: 'general', audience: ['all'], images: [], updatedAt: '2026-12-22T01:00:00.000Z' },
+      updated_at: '2026-12-22T01:00:00.000Z',
+      deleted_at: null,
+    },
+  ];
+  await page.addInitScript((homeRecords) => {
+    const user = { id: 'co-1', email: 'ana@example.com', user_metadata: {}, app_metadata: {}, aud: 'authenticated', role: 'authenticated' };
+    const session = {
+      access_token: 'test-access-token',
+      refresh_token: 'test-refresh-token',
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: 'bearer',
+      user,
+    };
+    localStorage.setItem('sb-ffhmsxgqzmljpyyidfrz-auth-token', JSON.stringify(session));
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.includes('/auth/v1/user')) return json(user);
+      if (url.includes('/auth/v1/token')) return json(session);
+      if (url.includes('open_magic_invite') || url.includes('peek_magic_invite')) {
+        return json({
+          status: 'open',
+          home_name: 'Chelsea apartment',
+          address: '412 West 22nd Street, Apt 4B',
+          helper_name: 'Ana Forshaw',
+          role_label: 'co_owner',
+          language: 'en',
+          contact: 'ana@example.com',
+          expires_at: '2027-01-05T00:30:19.000Z',
+          home_id: 'home-1',
+        });
+      }
+      if (url.includes('accept-magic-invite')) {
+        return json({ ok: true, status: 'accepted', home_id: 'home-1', role: 'co_owner', email: 'ana@example.com', token_hash: null, already_signed_in: true });
+      }
+      if (url.includes('/rpc/my_homes')) {
+        return json([{ id: 'home-1', name: 'Chelsea apartment', address: '412 West 22nd Street, Apt 4B', phone: '9175550148', role: 'co_owner', is_owner: false, recovery_key: null }]);
+      }
+      if (url.includes('/rpc/member_pull')) {
+        return json({
+          home: { id: 'home-1', name: 'Chelsea apartment', address: '412 West 22nd Street, Apt 4B', phone: '9175550148', updated_at: '2026-12-22T01:00:00.000Z' },
+          records: homeRecords,
+        });
+      }
+      if (url.includes('/rpc/member_push') || url.includes('/rpc/home_push')) return json({ ok: true });
+      if (url.includes('/rpc/accept_invites') || url.includes('/rpc/list_home_messages')) return json([]);
+      if (url.includes('/rest/v1/') || url.includes('/rpc/') || url.includes('/functions/v1/')) return json([]);
+      return original(input, init);
+    };
+  }, records);
+
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chelsea apartment' })).toBeVisible();
+  await expect(page.getByTestId('quick-setup')).toHaveCount(0);
+  await expect(page.getByTestId('welcome-onboarding')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Add your home' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'How will you use Homebook?' })).toHaveCount(0);
+  await expect(page.getByText('Maria Alvarez')).toBeVisible();
+  await expect(page.getByText('Kitchen · Espresso and dishwasher')).toBeVisible();
+  await expect(page.getByText('Freddy · Golden retriever')).toBeVisible();
+  await expect(page.getByText('How to run the laundry').first()).toBeVisible();
+  await expect(page.getByText('Co-Owner')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByTestId('quick-setup')).toHaveCount(0);
+  await expect(page.getByText('Maria Alvarez')).toBeVisible();
+  await expect(page.getByText('Kitchen · Espresso and dishwasher')).toBeVisible();
+  await expect(page.getByText('Freddy · Golden retriever')).toBeVisible();
+
+  await page.goto('/homebook-prototype/#/profile');
+  await expect(page.getByText('Co-owner').first()).toBeVisible();
+  await expect(page.getByText('Primary Owner')).toHaveCount(0);
+  await page.getByTestId('profile-home-remove-home-1-co_owner').click();
+  await expect(page.getByTestId('profile-home-confirm')).toHaveText('Leave this home');
+  await expect(page.getByTestId('profile-home-confirm-copy')).toContainText('The home stays for its owner');
+
+  mkdirSync(artifacts, { recursive: true });
+  await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-co-owner-same-home.png`, fullPage: true });
 });
 
 test('rejoining clears a leftover lost-access notice for a current co-owner', async ({ page }, testInfo) => {

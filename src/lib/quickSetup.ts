@@ -66,3 +66,17 @@ export function quickSetupItems(input: {
 export function quickSetupComplete(items: QuickSetupItem[]): boolean {
   return items.every((item) => item.done);
 }
+
+/** Co-owners inherit the inviting owner's finished setup, including homes set up before this flag existed. */
+export function hideQuickSetupForJoinedHome(input: {
+  demo: boolean;
+  joinedExistingHome: boolean;
+  dismissed: boolean;
+  complete: boolean;
+  visitedCount: number;
+}): boolean {
+  if (input.demo) return false;
+  if (input.joinedExistingHome) return true;
+  if (input.dismissed) return true;
+  return input.complete && input.visitedCount === 0;
+}

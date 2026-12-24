@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { dismissQuickSetup, markQuickSetupVisit, quickSetupComplete, quickSetupItems, readQuickSetup, type QuickSetupId } from '../lib/quickSetup';
+import { joinedExistingHome } from '../lib/coOwner';
+import { readMeta } from '../lib/householdCache';
+import { dismissQuickSetup, hideQuickSetupForJoinedHome, markQuickSetupVisit, quickSetupComplete, quickSetupItems, readQuickSetup, type QuickSetupId } from '../lib/quickSetup';
 import { useStore } from '../lib/store';
 
 export function QuickSetupCard({ demo }: { demo: boolean }) {
@@ -13,8 +15,13 @@ export function QuickSetupCard({ demo }: { demo: boolean }) {
     visited: setup.visited,
   }), [demo, setup.visited, state.items, state.providers.length]);
 
-  if (setup.dismissed) return null;
-  if (!demo && quickSetupComplete(items) && setup.visited.length === 0) return null;
+  if (hideQuickSetupForJoinedHome({
+    demo,
+    joinedExistingHome: joinedExistingHome(readMeta()),
+    dismissed: setup.dismissed,
+    complete: quickSetupComplete(items),
+    visitedCount: setup.visited.length,
+  })) return null;
 
   const visit = (id: QuickSetupId) => setSetup(markQuickSetupVisit(id));
 

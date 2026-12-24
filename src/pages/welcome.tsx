@@ -336,7 +336,7 @@ export function Onboarding() {
   const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
   const homesUnknown = Boolean(homesError);
   const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !readSignupRole() && !pickedRole;
-  const needsAccountPhone = signedIn && phoneReady && !homesLoading && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
+  const needsAccountPhone = signedIn && phoneReady && !homesLoading && homes.length === 0 && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
   const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)

@@ -117,7 +117,7 @@ export function HelperInvitePage() {
       rememberPendingInvite(inviteToken);
       throw caught;
     }
-    setJoinedHome(true);
+    navigate('/', { replace: true });
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
@@ -138,10 +138,32 @@ export function HelperInvitePage() {
   };
 
   useEffect(() => {
-    if (!token || !inviteAlreadyJoined(token)) return;
-    setJoinedHome(true);
-    setLoading(false);
-  }, [token]);
+    if (!token || !inviteAlreadyJoined(token) || loading) return;
+    if (invite && !isCoOwnerInvite(invite)) {
+      setJoinedHome(true);
+      return;
+    }
+    let stop = false;
+    void (async () => {
+      try {
+        const homes = await listAccountHomes({ fresh: true });
+        if (stop) return;
+        const home = homes.find((row) => row.role === 'co_owner' && (!invite?.homeId || row.id === invite.homeId))
+          ?? homes.find((row) => row.role === 'co_owner');
+        if (home) {
+          await openAccountHome(home);
+          if (!stop) navigate('/', { replace: true });
+          return;
+        }
+      } catch {
+        /* Keep the joined screen if the home cannot open yet. */
+      }
+      if (!stop) setJoinedHome(true);
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [invite, loading, navigate, openAccountHome, token]);
 
   useEffect(() => {
     if (loading || joinedHome) return;
