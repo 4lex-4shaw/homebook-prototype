@@ -4,6 +4,7 @@ import {
   clearPendingInvite,
   inviteAuthRedirect,
   inviteTokenFromHash,
+  isInvitePath,
   pendingInvitePath,
   readPendingInvite,
   rememberPendingInvite,
@@ -48,5 +49,14 @@ describe('pending invite token persistence', () => {
     expect(inviteTokenFromHash('#/invite/abc12345')).toBe('abc12345');
     expect(inviteTokenFromHash('#/i/abc12345')).toBe('abc12345');
     expect(inviteTokenFromHash('#/')).toBe('');
+  });
+
+  it('knows when the address already names an invite', () => {
+    expect(isInvitePath('/invite/new-token')).toBe(true);
+    expect(isInvitePath('/i/new-token')).toBe(true);
+    expect(isInvitePath('/invite')).toBe(true);
+    expect(isInvitePath('/')).toBe(false);
+    expect(isInvitePath('/invite-hub')).toBe(false);
+    expect(isInvitePath('/invite-qr')).toBe(false);
   });
 });

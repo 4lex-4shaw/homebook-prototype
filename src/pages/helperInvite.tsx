@@ -17,9 +17,16 @@ import {
 } from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
-import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
+import { completeOneTapCoOwnerJoin, INVITE_SPENT_COPY, inviteIsSpent } from '../lib/oneTapInvite';
+import { claimedInviteHome, forgetClaimedInvite, inviteJustJoined, joinInviteOnce, markInviteJoined, rememberClaimedInvite } from '../lib/inviteJoin';
+import { readMeta } from '../lib/householdCache';
+import { shouldOfferInviteHomeScreenPrompt } from '../lib/inviteHomeScreen';
 import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
+
+function openHomePath(): string {
+  return readMeta()?.role === 'provider' ? '/sp' : '/';
+}
 
 function isCoOwnerInvite(invite: MagicInvite | null): boolean {
   return invite?.role === 'co_owner';
@@ -28,11 +35,17 @@ function isCoOwnerInvite(invite: MagicInvite | null): boolean {
 export function HelperInvitePage() {
   const { token: routeToken = '' } = useParams();
   const token = routeToken || readPendingInvite();
+  return <InvitePage key={token} token={token} routeToken={routeToken} />;
+}
+
+function InvitePage({ token, routeToken }: { token: string; routeToken: string }) {
   const local = token ? findMagicInvite(token) : null;
-  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') ? local : null);
-  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-'));
+  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') || inviteJustJoined(token) ? local : null);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !inviteJustJoined(token));
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const [lookupTry, setLookupTry] = useState(0);
   const copy = packetCopy(invite?.language ?? 'en');
-  const { tryDemo, openAccountHome, demo: inDemo } = useHousehold();
+  const { tryDemo, openAccountHome, demo: inDemo, mode } = useHousehold();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -45,7 +58,7 @@ export function HelperInvitePage() {
   const [busy, setBusy] = useState(false);
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
-  const [joinedHome, setJoinedHome] = useState(false);
+  const [joinedHome] = useState(() => inviteJustJoined(token));
   const autoAcceptStarted = useRef('');
 
   useEffect(() => {
@@ -56,10 +69,15 @@ export function HelperInvitePage() {
   }, [navigate, routeToken]);
 
   useEffect(() => {
-    if (token) rememberPendingInvite(token);
-  }, [token]);
+    if (token && !joinedHome) rememberPendingInvite(token);
+  }, [joinedHome, token]);
 
   useEffect(() => {
+    if (joinedHome && !shouldOfferInviteHomeScreenPrompt()) navigate(openHomePath(), { replace: true });
+  }, [joinedHome, navigate]);
+
+  useEffect(() => {
+    if (joinedHome) return;
     if (!token) {
       setLoading(false);
       return;
@@ -71,13 +89,20 @@ export function HelperInvitePage() {
     }
     let stop = false;
     setLoading(true);
-    void lookupMagicInvite(token)
-      .then((remote) => {
+    setLookupFailed(false);
+    void openClaimedHome()
+      .then(async (opened) => {
+        if (stop || opened) return;
+        const remote = await lookupMagicInvite(token);
         if (stop) return;
+        if (!remote || !inviteIsOpen(remote)) clearPendingInvite();
         setInvite(remote);
       })
       .catch(() => {
-        if (!stop) setInvite(findMagicInvite(token));
+        if (stop) return;
+        const saved = findMagicInvite(token);
+        setInvite(saved);
+        setLookupFailed(!saved);
       })
       .finally(() => {
         if (!stop) setLoading(false);
@@ -85,15 +110,38 @@ export function HelperInvitePage() {
     return () => {
       stop = true;
     };
-  }, [token]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, lookupTry]);
+
+  /** A Home Screen icon keeps this invite as its address, so every later launch lands here. */
+  const openClaimedHome = async (): Promise<boolean> => {
+    const homeId = claimedInviteHome(token);
+    if (!homeId) return false;
+    if (!(await sessionEmail())) return false;
+    if (mode !== 'home') {
+      const home = (await listAccountHomes()).find((row) => row.id === homeId);
+      if (!home) {
+        forgetClaimedInvite(token);
+        return false;
+      }
+      await openAccountHome(home);
+    }
+    clearPendingInvite();
+    navigate(openHomePath(), { replace: true });
+    return true;
+  };
 
   const enterAcceptedHome = async (homeId: string) => {
-    const homes = await listAccountHomes();
-    const home = homes.find((row) => row.id === homeId) ?? homes.find((row) => row.role === 'co_owner');
-    if (!home) throw new Error('The home is not on this account yet. Open the invite again.');
-    await openAccountHome(home);
+    const home = (await listAccountHomes()).find((row) => row.id === homeId);
+    if (!home) throw new Error(INVITE_SPENT_COPY);
     clearPendingInvite();
-    setJoinedHome(true);
+    rememberClaimedInvite(token, homeId);
+    markInviteJoined(token);
+    await openAccountHome(home).catch((caught: unknown) => {
+      forgetClaimedInvite(token);
+      markInviteJoined('');
+      throw caught;
+    });
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
@@ -101,20 +149,24 @@ export function HelperInvitePage() {
     setAcceptError('');
     setUsedInvite(false);
     try {
-      const homeId = await completeOneTapCoOwnerJoin(current.token);
-      saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
-      await enterAcceptedHome(homeId);
+      await joinInviteOnce(current.token, async () => {
+        const homeId = await completeOneTapCoOwnerJoin(current.token);
+        saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
+        await enterAcceptedHome(homeId);
+      });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.';
+      const spent = inviteIsSpent(message);
+      if (spent) clearPendingInvite();
       setAcceptError(message);
-      setUsedInvite(message === INVITE_USED_COPY || message.toLowerCase().includes('already been used'));
+      setUsedInvite(spent);
     } finally {
       setBusy(false);
     }
   };
 
   useEffect(() => {
-    if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
+    if (joinedHome || !invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
@@ -123,7 +175,7 @@ export function HelperInvitePage() {
   }, [invite?.token, loading]);
 
   useEffect(() => {
-    if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
+    if (joinedHome || !invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
     let stop = false;
     void sessionEmail().then((email) => {
       if (stop) return;
@@ -151,6 +203,19 @@ export function HelperInvitePage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">Opening invite</h1>
           <p className="lede">Checking this link with the home.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (lookupFailed) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card card stack" data-testid="invite-lookup-failed">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">This invite could not be checked</h1>
+          <p className="lede">The invite may still be good. Check the connection, then try again.</p>
+          <button type="button" className="btn" onClick={() => setLookupTry((value) => value + 1)}>Try again</button>
         </div>
       </div>
     );
@@ -202,7 +267,7 @@ export function HelperInvitePage() {
       }
       await openAccountHome(home);
       clearPendingInvite();
-      setJoinedHome(true);
+      rememberClaimedInvite(invite.token, home.id);
       if (destination === 'chat' && home.sp_id) {
         navigate(inviteThreadPath(home.sp_id), { replace: true });
       } else {
@@ -380,26 +445,21 @@ export function HelperInvitePage() {
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="helper-invite">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">{invite.helperName}</h1>
-          <p className="lede">This invite could not join {invite.homeName} yet.</p>
+          <h1 className="page-title">{usedInvite ? 'This invite no longer works' : `${invite.homeName} did not open`}</h1>
+          <p className="lede">{usedInvite ? `Ask ${invite.homeName} for a new invite, ${invite.helperName}.` : `${invite.helperName}, your invite is still good. Try again.`}</p>
           {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
-          <button
-            type="button"
-            className="btn"
-            data-testid="invite-retry-co-owner"
-            disabled={busy}
-            onClick={() => {
-              autoAcceptStarted.current = '';
-              void acceptCoOwner(invite);
-            }}
-          >
-            Retry
-          </button>
           {usedInvite ? (
-            <Link className="btn btn-ghost" to="/" data-testid="invite-used-sign-in">
-              Sign in if you already joined
-            </Link>
-          ) : null}
+            <>
+              <p className="muted" style={{ margin: 0 }}>Each co-owner invite opens once, on one phone or browser. If you already joined, Homebook is open where you joined.</p>
+              <Link className="btn btn-ghost" to="/" data-testid="invite-used-sign-in">
+                Sign in if you already joined
+              </Link>
+            </>
+          ) : (
+            <button type="button" className="btn" data-testid="invite-retry-co-owner" disabled={busy} onClick={() => void acceptCoOwner(invite)}>
+              Retry
+            </button>
+          )}
         </div>
       </div>
     );

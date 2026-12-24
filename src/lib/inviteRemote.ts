@@ -128,6 +128,7 @@ export async function lookupMagicInvite(token: string): Promise<MagicInvite | nu
     if (invite) return saveMagicInvite(invite);
     if (text(peek.status) === 'expired') return null;
   }
+  if (opened.error && peeked.error) throw new Error('The invite could not be checked. Try again in a moment.');
   return null;
 }
 

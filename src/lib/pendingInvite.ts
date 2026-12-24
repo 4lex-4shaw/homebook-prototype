@@ -41,3 +41,8 @@ export function inviteTokenFromHash(hash: string): string {
   const match = path.match(/^\/(?:invite|i)\/([^/]+)$/);
   return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
+
+/** The invite in the address always wins over an older one saved on this phone. */
+export function isInvitePath(pathname: string): boolean {
+  return /^\/(?:invite|i)(?:\/|$)/.test(pathname);
+}

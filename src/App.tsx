@@ -12,7 +12,7 @@ import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
-import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
+import { isInvitePath, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
@@ -143,6 +143,7 @@ function InviteArrival() {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
+    if (isInvitePath(location.pathname)) return;
     const pending = readPendingInvite();
     if (!wantsInvite() && !pending) return;
     let cancel = false;
