@@ -24,7 +24,7 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await panel.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
   await panel.getByRole('button', { name: 'Invite co-owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
-  await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite sent');
+  await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite created');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Jamie Chen');
   const cancel = page.getByRole('button', { name: 'Cancel' });
   if (await cancel.count()) {

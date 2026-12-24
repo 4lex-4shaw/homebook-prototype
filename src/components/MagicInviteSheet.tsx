@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { FormActions, onFormKeyDown } from './FormActions';
 import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
+import { SenderPhoneGate } from './SenderPhoneGate';
 import { ShareActions } from './ShareActions';
 import { Modal } from './ui';
 import { HELPER_LANGUAGES } from '../lib/languages';
 import { useHousehold } from '../lib/householdContext';
+import { savedCustomerPhone } from '../lib/customerPhone';
 import { ensureProviderOnServer } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
@@ -13,6 +15,7 @@ import { whatsappInviteNotice } from '../lib/inviteSms';
 import { resolveInviteSender } from '../lib/inviteSender';
 import { inviteProblem, inviteShareText, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { phoneDigits } from '../lib/providers';
+import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 import { useStore } from '../lib/store';
 import { TRADES, type Provider, type TradeId } from '../lib/types';
 
@@ -27,8 +30,10 @@ export function MagicInviteSheet({
   onClose: () => void;
   onSent: (invite: MagicInvite, notice: string) => void;
 }) {
-  const { demo } = useHousehold();
+  const { demo, phone, savePhone } = useHousehold();
   const { state, saveProvider, markInvited } = useStore();
+  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
+  const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState<TradeId>('cleaner');
   const [language, setLanguage] = useState('en');
@@ -74,6 +79,10 @@ export function MagicInviteSheet({
     const problem = inviteProblem({ name, role, language, contact, channel });
     if (problem) {
       setError(problem);
+      return;
+    }
+    if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+      setError(INVITE_NEEDS_PHONE_COPY);
       return;
     }
     const ensured = ensureProviderEntry();
@@ -124,6 +133,7 @@ export function MagicInviteSheet({
       setInvite(next);
       setSender(senderName);
       setNotice(line);
+      setWhatsappOpened(false);
       onSent(next, line);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The invite could not be sent.');
@@ -137,7 +147,15 @@ export function MagicInviteSheet({
       <div data-testid="magic-invite-sheet">
         <h2>Invite a helper</h2>
         <p className="muted">They open one link, enter a code, and see the home packet. No password.</p>
-        {!invite ? (
+        {!invite && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+          <SenderPhoneGate
+            onSaved={(saved) => {
+              savePhone(saved);
+              setSenderPhone(saved);
+              setError('');
+            }}
+          />
+        ) : !invite ? (
           <form
             className="stack"
             noValidate
@@ -183,7 +201,7 @@ export function MagicInviteSheet({
         ) : (
           <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-whatsapp-ready'}>
             {channel === 'whatsapp' && !demo ? (
-              <InviteSmsNotice phone={invite.contact} />
+              <InviteSmsNotice phone={invite.contact} opened={whatsappOpened} />
             ) : notice ? <p className="notice">{notice}</p> : null}
             <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
             <ShareActions
@@ -191,6 +209,7 @@ export function MagicInviteSheet({
               subject="Homebook invite"
               text={inviteShareText(sender)}
               url={inviteUrl(invite.token)}
+              onWhatsApp={() => setWhatsappOpened(true)}
             />
             <button type="button" className="btn btn-ghost" onClick={onClose}>Done</button>
           </div>

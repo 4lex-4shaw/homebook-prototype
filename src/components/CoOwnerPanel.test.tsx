@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/householdContext', () => ({
-  useHousehold: () => ({ name: 'Chelsea apartment', demo: true, leaveHome: () => undefined }),
+  useHousehold: () => ({ name: 'Chelsea apartment', demo: true, leaveHome: () => undefined, phone: '9175550148', savePhone: () => '' }),
 }));
 
 vi.mock('../lib/inviteRemote', () => ({
@@ -72,6 +72,9 @@ describe('CoOwnerPanel', () => {
     expect(panel).not.toContain('smsInviteNotice');
     expect(panel).not.toContain("Couldn't text automatically");
     expect(panel).not.toContain('live.texted');
-    expect(whatsappInviteNotice('5083082958')).toBe('Invite ready — tap WhatsApp below to send it to 5083082958.');
+    expect(panel).toContain('pendingInviteLabel');
+    expect(panel).toContain('SenderPhoneGate');
+    expect(panel).not.toContain('Invite sent');
+    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. Tap WhatsApp to send it to 5083082958.');
   });
 });

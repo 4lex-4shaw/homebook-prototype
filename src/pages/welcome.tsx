@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
-import { profileForPush } from '../lib/customerPhone';
+import { profileForPush, savedCustomerPhone } from '../lib/customerPhone';
+import { knownAccountPhone, persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import {
   acceptInvites,
@@ -50,6 +51,7 @@ export function AddHomePage() {
   const navigate = useNavigate();
   const [nickname, setNickname] = useState('');
   const [address, setAddress] = useState(emptyPostalAddress);
+  const [phone, setPhone] = useState(() => readSignupPhone());
   const [error, setError] = useState('');
   const create = () => {
     const problem = requiredPostalAddressError(address);
@@ -58,13 +60,19 @@ export function AddHomePage() {
       revealAddressNotice();
       return;
     }
+    const phoneIssue = signupPhoneProblem(phone);
+    if (phoneIssue) {
+      setError(phoneIssue);
+      return;
+    }
     if (mode !== 'home') {
       setError('Sign in before adding a home.');
       navigate('/');
       return;
     }
     const stored = formatPostalAddress(address);
-    startHome({ name: nickname.trim() || homeNameFromAddress(stored), address: stored });
+    void persistAccountPhone(phone).catch(() => undefined);
+    startHome({ name: nickname.trim() || homeNameFromAddress(stored), address: stored, phone });
     navigate('/');
   };
   return (
@@ -88,6 +96,19 @@ export function AddHomePage() {
           <input value={nickname} onChange={(event) => setNickname(event.target.value)} />
         </label>
         <PostalAddressFields value={address} onChange={setAddress} suggest />
+        <label className="field">
+          <span className="field-label">Your phone</span>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            maxLength={40}
+            placeholder="917-555-0100"
+            data-testid="signup-phone"
+            onChange={(event) => setPhone(event.target.value)}
+          />
+        </label>
         <div className="card stack">
           <strong className="starter-label">Nested Starter Categories</strong>
           <div className="cluster">
@@ -130,6 +151,9 @@ export function Onboarding() {
   const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
+  const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
+  const [accountPhone, setAccountPhone] = useState(() => readSignupPhone());
+  const [phoneReady, setPhoneReady] = useState(() => Boolean(readSignupPhone()));
   const [trade, setTrade] = useState('Cleaner');
   const [rate, setRate] = useState('');
   const [venmo, setVenmo] = useState('');
@@ -165,6 +189,17 @@ export function Onboarding() {
       const who = await sessionEmail();
       if (stop) return;
       setSession(who);
+      if (who) {
+        const pendingPhone = readSignupPhone();
+        if (pendingPhone) {
+          void persistAccountPhone(pendingPhone).catch(() => undefined);
+        }
+        const known = await sessionAccountPhone();
+        if (!stop && known) setAccountPhone(known);
+        if (!stop) setPhoneReady(true);
+      } else if (!stop) {
+        setPhoneReady(true);
+      }
       if (who) setHomesLoading(true);
       const storedRole = readSignupRole();
       if (storedRole) {
@@ -203,6 +238,8 @@ export function Onboarding() {
           setHomeNotice(readHomeNotice());
         }
         if (!stop) setHomes(rows);
+        const homePhone = rows.map((home) => home.phone ?? '').find((value) => savedCustomerPhone(value)) ?? '';
+        if (!stop && homePhone) setAccountPhone(homePhone);
         if (!stop) setMine(await myJoinRequests());
         if (!stop) setOffers(await myTransferOffers().catch(() => []));
         if (!stop && rows.length === 1 && !readPendingInvite()) {
@@ -235,15 +272,22 @@ export function Onboarding() {
       return;
     }
     const stored = formatPostalAddress(address);
+    const phone = knownAccountPhone({ homePhone: accountPhone || signupPhone });
+    const phoneIssue = signupPhoneProblem(phone);
+    if (phoneIssue) {
+      setError(phoneIssue);
+      return;
+    }
     setBusy(true);
     setError('');
     void (async () => {
+      const savedPhone = await persistAccountPhone(phone);
       const key = generateHouseholdKey();
       const label = homeNameFromAddress(stored);
       await homeCreate(key, label, stored);
-      await homePush(key, [], profileForPush({ name: label, address: stored, phone: '', updated_at: new Date().toISOString() }));
+      await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
-      await openKey(key);
+      await openKey(key, savedPhone);
       navigate('/');
     })()
       .catch((caught: unknown) => {
@@ -255,12 +299,13 @@ export function Onboarding() {
 
   const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
   const needsRoleChoice = signedIn && !homesLoading && homes.length === 0 && !readSignupRole() && !pickedRole;
-  const showProviderSetup = role === 'sp' && !providerReady && (
+  const needsAccountPhone = signedIn && phoneReady && !homesLoading && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
+  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && homes.length === 0)
   );
-  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && homes.length === 0 && role !== 'sp' && !needsRoleChoice;
+  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone) || (!signedIn && !splash && pickedRole && !accountReady);
+  const showOwnerHomeForm = signedIn && !homesLoading && homes.length === 0 && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
 
   return (
     <div className="onboard onboard-flow">
@@ -482,6 +527,20 @@ export function Onboarding() {
                 setError(SIGN_IN_EMAIL_COPY);
                 return;
               }
+              if (!signInMode) {
+                const phoneIssue = signupPhoneProblem(signupPhone);
+                if (phoneIssue) {
+                  setError(phoneIssue);
+                  return;
+                }
+                try {
+                  rememberSignupPhone(signupPhone);
+                  void persistAccountPhone(signupPhone).catch(() => undefined);
+                } catch (caught) {
+                  setError(caught instanceof Error ? caught.message : 'Add your phone number.');
+                  return;
+                }
+              }
               setBusy(true);
               const send = requestEmailOtp(contact, signupRedirect(role));
               void send
@@ -519,6 +578,21 @@ export function Onboarding() {
                 />
               </span>
             </label>
+            {!signInMode ? (
+              <label className="field">
+                <span className="field-label">Your phone</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={signupPhone}
+                  maxLength={40}
+                  placeholder="917-555-0100"
+                  data-testid="signup-phone"
+                  onChange={(event) => setSignupPhone(event.target.value)}
+                />
+              </label>
+            ) : null}
             {notice ? <p className="notice" data-testid={notice === MAGIC_LINK_COPY ? 'magic-link-copy' : 'sign-in-notice'}>{notice}</p> : null}
             {waitingForLink ? (
               <p className="notice" data-testid="open-email-link">Open the sign-in link in that email. It does not include a 6-digit code unless you request one.</p>
@@ -613,7 +687,49 @@ export function Onboarding() {
           </form>
         ) : null}
 
-        {signedIn ? (
+        {needsAccountPhone ? (
+          <form
+            className="card stack"
+            data-testid="signup-phone-step"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const phoneIssue = signupPhoneProblem(signupPhone);
+              if (phoneIssue) {
+                setError(phoneIssue);
+                return;
+              }
+              setBusy(true);
+              setError('');
+              void persistAccountPhone(signupPhone)
+                .then((phone) => {
+                  setAccountPhone(phone);
+                  setSignupPhone(phone);
+                })
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The phone number could not be saved.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Your phone</h2>
+            <p className="muted" style={{ margin: 0 }}>Homebook saves this number on your account so invites can be sent from you.</p>
+            <label className="field">
+              <span className="field-label">Your phone</span>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={signupPhone}
+                maxLength={40}
+                placeholder="917-555-0100"
+                data-testid="signup-phone"
+                onChange={(event) => setSignupPhone(event.target.value)}
+              />
+            </label>
+            {error ? <p className="notice">{error}</p> : null}
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save phone'}</button>
+          </form>
+        ) : null}
+
+        {signedIn && !needsAccountPhone ? (
           <section className="card stack">
             {homesLoading ? <p className="muted">Loading your homes…</p> : null}
             {homes.length > 1 ? <h2 style={{ margin: 0 }}>Your homes</h2> : null}
@@ -676,6 +792,22 @@ export function Onboarding() {
               }}
             >
               <PostalAddressFields value={address} onChange={setAddress} suggest />
+              <label className="field">
+                <span className="field-label">Your phone</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={signupPhone || accountPhone}
+                  maxLength={40}
+                  placeholder="917-555-0100"
+                  data-testid="signup-phone"
+                  onChange={(event) => {
+                    setSignupPhone(event.target.value);
+                    setAccountPhone(event.target.value);
+                  }}
+                />
+              </label>
               {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
               {/already manages this address/i.test(error) ? (
                 <button

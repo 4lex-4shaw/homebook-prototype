@@ -7,11 +7,13 @@ export function ShareActions({
   subject,
   text,
   url,
+  onWhatsApp,
 }: {
   contact: string;
   subject: string;
   text: string;
   url: string;
+  onWhatsApp?: () => void;
 }) {
   const [copied, setCopied] = useState('');
   const body = `${text}\n${url}`.trim();
@@ -33,7 +35,7 @@ export function ShareActions({
           </a>
         ) : phone ? (
           <>
-            <a className="btn" data-testid="share-whatsapp" href={whatsappHref(contact, body)}>WhatsApp</a>
+            <a className="btn" data-testid="share-whatsapp" href={whatsappHref(contact, body)} onClick={() => onWhatsApp?.()}>WhatsApp</a>
             <a className="btn btn-soft" data-testid="share-sms" href={smsHref(contact, body)}>Messages</a>
           </>
         ) : null}

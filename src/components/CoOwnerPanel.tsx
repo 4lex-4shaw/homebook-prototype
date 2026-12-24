@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
+import { SenderPhoneGate } from './SenderPhoneGate';
 import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
+import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
-import { whatsappInviteNotice } from '../lib/inviteSms';
+import { pendingInviteLabel, whatsappInviteNotice } from '../lib/inviteSms';
 import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl } from '../lib/magicInvite';
+import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 
 function watchForeground(onVisible: () => void): () => void {
   const onFocus = () => onVisible();
@@ -24,7 +27,8 @@ function watchForeground(onVisible: () => void): () => void {
 }
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
-  const { name: homeName, leaveHome } = useHousehold();
+  const { name: homeName, leaveHome, phone, savePhone } = useHousehold();
+  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoCoOwners() : []));
   const [name, setName] = useState('');
@@ -37,6 +41,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [cancelling, setCancelling] = useState('');
   const [removing, setRemoving] = useState('');
   const [selfId, setSelfId] = useState('');
+  const [whatsappOpened, setWhatsappOpened] = useState(false);
 
   const loadLive = async () => {
     const [invites, owners] = await Promise.all([listLiveCoOwnerInvites(), listLiveCoOwners()]);
@@ -133,7 +138,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-pending-row">
             <div>
               <strong>{row.name}</strong>
-              <div className="muted">{row.contact} · Invite sent</div>
+              <div className="muted">{row.contact} · {pendingInviteLabel(row.contact)}</div>
             </div>
             {!demo && row.status === 'pending' ? (
               <button
@@ -155,6 +160,15 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           </div>
         ))}
       </div>
+      {!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+        <SenderPhoneGate
+          onSaved={(saved) => {
+            savePhone(saved);
+            setSenderPhone(saved);
+            setError('');
+          }}
+        />
+      ) : (
       <form
         className="stack"
         noValidate
@@ -167,6 +181,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
               text: coOwnerInviteShareText(sender),
             });
             setNotice(line);
+            setWhatsappOpened(false);
             setName('');
             setContact('');
           };
@@ -190,6 +205,10 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           const problem = coOwnerInviteProblem({ name, contact, channel });
           if (problem) {
             setError(problem);
+            return;
+          }
+          if (!savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+            setError(INVITE_NEEDS_PHONE_COPY);
             return;
           }
           const inviteName = name.trim();
@@ -231,15 +250,22 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         {error ? <p className="notice">{error}</p> : null}
         <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Invite co-owner'}</button>
       </form>
+      )}
       {share ? (
         <div className="stack" data-testid="co-owner-share">
           {!demo && share.contact && !share.contact.includes('@') ? (
             <div data-testid="co-owner-notice">
-              <InviteSmsNotice phone={share.contact} />
+              <InviteSmsNotice phone={share.contact} opened={whatsappOpened} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
           <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
-          <ShareActions contact={share.contact} subject="Homebook co-owner invite" text={share.text} url={share.url} />
+          <ShareActions
+            contact={share.contact}
+            subject="Homebook co-owner invite"
+            text={share.text}
+            url={share.url}
+            onWhatsApp={() => setWhatsappOpened(true)}
+          />
         </div>
       ) : null}
     </section>

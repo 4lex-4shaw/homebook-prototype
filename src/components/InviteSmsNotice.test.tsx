@@ -8,8 +8,9 @@ describe('InviteSmsNotice', () => {
     const html = renderToStaticMarkup(createElement(InviteSmsNotice, {
       phone: '5083082958',
     }));
-    expect(html).toContain('Invite ready — tap WhatsApp below to send it to 5083082958.');
+    expect(html).toContain('The invite was not sent. Tap WhatsApp to send it to 5083082958.');
     expect(html).not.toContain("Couldn't text automatically");
     expect(html).not.toContain('Text sent to');
+    expect(html).not.toContain('Invite sent');
   });
 });
