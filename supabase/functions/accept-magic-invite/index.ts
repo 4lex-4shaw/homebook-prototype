@@ -96,7 +96,25 @@ Deno.serve(async (req) => {
     callerId,
     membership,
   });
-  if (accepted === 'already_signed_in') {
+  if (membership?.role === 'customer' && membership.is_owner) {
+    return json({ ok: false, error: 'This invite is for the person you invited. Send them the link.' }, 409);
+  }
+  if (accepted === 'already_signed_in' && callerId && membership?.role === 'co_owner') {
+    return json({
+      ok: true,
+      status: 'accepted',
+      home_id: row.home_id,
+      already_signed_in: true,
+    });
+  }
+  if (accepted === 'already_signed_in' && callerId) {
+    const restored = await admin.rpc('service_accept_co_owner_invite', {
+      p_invite_id: row.id,
+      p_user_id: callerId,
+    });
+    if (restored.error) {
+      return json({ ok: false, error: restored.error.message || 'The co-owner invite could not be accepted.' }, 400);
+    }
     return json({
       ok: true,
       status: 'accepted',
