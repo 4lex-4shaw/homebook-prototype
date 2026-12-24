@@ -62,6 +62,31 @@ export async function jpegFileFromBlob(blob: Blob, name = 'photo.jpg'): Promise<
   return new File([jpeg], name, { type: jpeg.type || 'image/jpeg' });
 }
 
+/** True when a stored household photo can actually be shown. */
+export function usableHouseholdPhoto(src?: string): string | undefined {
+  if (!src || src === 'saved') return undefined;
+  if (
+    src.startsWith('data:')
+    || src.startsWith('blob:')
+    || src.startsWith('http')
+    || src.startsWith('media:')
+    || src.startsWith('storage:')
+    || src.startsWith('/')
+    || src.startsWith('images/')
+    || src.startsWith('avatars/')
+    || src.includes('/avatars/')
+  ) {
+    return src;
+  }
+  return undefined;
+}
+
+/** Cache a household member photo and upload it when this home has a backup. */
+export async function storeMemberPhoto(file: File, memberId: string): Promise<string> {
+  const imageId = `member-${memberId}-${Date.now()}`;
+  return storeAndUploadPhoto(file, imageId, 'members');
+}
+
 export async function uploadCachedPhoto(imageId: string, folder = 'notes'): Promise<string | null> {
   const homeId = homeBackupId();
   if (!homeId) return null;
@@ -261,6 +286,12 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     emergency.push(stampIfChanged({ ...row, photo }, photo !== row.photo, now));
   }
 
+  const householdMembers = [];
+  for (const member of state.householdMembers ?? []) {
+    const photo = await publish(member.photo, 'members');
+    householdMembers.push(stampIfChanged({ ...member, photo }, photo !== member.photo, now));
+  }
+
   const messages = [];
   const myRole = state.persona === 'provider' ? 'provider' : 'customer';
   for (const message of state.messages) {
@@ -313,6 +344,7 @@ export async function publishHomePhotos(state: State, now = new Date().toISOStri
     messages,
     rooms: state.rooms ? rooms : state.rooms,
     emergency: state.emergency ? emergency : state.emergency,
+    householdMembers: state.householdMembers ? householdMembers : state.householdMembers,
     voiceNotes: state.voiceNotes ? voiceNotes : state.voiceNotes,
   };
   return { state: next, failed };

@@ -1628,6 +1628,8 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .household-row { border: 1.5px solid #165B33; }
 .section-kicker { margin: 0; font-size: 12px; font-weight: 800; color: #165B33; letter-spacing: 0.04em; }
 .member-line { align-items: center; }
+.member-line .person { min-width: 0; flex: 1; }
+.member-line .person > div { min-width: 0; }
 .member-line.lined { border-top: 1px solid #EFECE4; padding-top: 10px; }
 .tone-pink { background: #FCE7F3; color: #9D174D; }
 .tone-plain { background: #FFFFFF; color: #0E3B23; }
@@ -1640,7 +1642,20 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .photo-crop-circle {
   width: 110px; height: 110px; border-radius: 999px; background: #fff; border: 3px solid #165B33;
   display: grid; place-items: center; font-size: 52px; box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+  overflow: hidden;
 }
+.photo-crop-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.member-photo-pick {
+  display: flex; align-items: center; gap: 12px; cursor: pointer;
+}
+.member-photo-pick img, .member-photo-preview {
+  width: 64px; height: 64px; border-radius: 999px; object-fit: cover; border: 2px solid #165B33;
+}
+.member-photo-preview-fallback {
+  width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center;
+  background: #E6F3EC; color: #0E3B23; font-size: 24px; border: 2px solid #165B33;
+}
+.pet-member-actions { display: flex; align-items: center; gap: 6px; flex: none; min-width: auto; overflow-wrap: normal; }
 .crop-hint { position: absolute; bottom: 10px; }
 .photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .photo-actions .btn { width: 100%; }
