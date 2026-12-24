@@ -44,7 +44,7 @@ describe('phone bottom navbar pin', () => {
                   <a class="bn-link" href="#/">Today</a>
                   <a class="bn-link" href="#/house">Homebook</a>
                   <a class="bn-link" href="#/people">People</a>
-                  <a class="bn-link" href="#/messages">Inbox</a>
+                  <a class="bn-link" href="#/messages">Messages</a>
                   <a class="bn-link" href="#/wallet">Wallet</a>
                 </nav>
               </div>
