@@ -1,4 +1,5 @@
 export const PENDING_INVITE_KEY = 'homebook.pendingInvite.v1';
+export const JOINED_INVITE_KEY = 'homebook.joinedInvite.v1';
 
 export function rememberPendingInvite(
   token: string,
@@ -24,6 +25,42 @@ export function clearPendingInvite(storage: Pick<Storage, 'removeItem'> = localS
   } catch {
     /* Private mode can refuse storage. */
   }
+}
+
+/** Survives the home-open remount so a finished invite is not accepted again. */
+export function rememberJoinedInvite(
+  token: string,
+  storage: Pick<Storage, 'setItem'> = sessionStorage,
+): string {
+  const next = token.trim();
+  if (!next) return '';
+  try {
+    storage.setItem(JOINED_INVITE_KEY, next);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+  return next;
+}
+
+export function clearJoinedInvite(storage: Pick<Storage, 'removeItem'> = sessionStorage): void {
+  try {
+    storage.removeItem(JOINED_INVITE_KEY);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+}
+
+export function readJoinedInvite(storage: Pick<Storage, 'getItem'> = sessionStorage): string {
+  try {
+    return (storage.getItem(JOINED_INVITE_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function inviteAlreadyJoined(token: string, storage: Pick<Storage, 'getItem'> = sessionStorage): boolean {
+  const current = token.trim();
+  return Boolean(current) && readJoinedInvite(storage) === current;
 }
 
 export function pendingInvitePath(token = readPendingInvite()): string {

@@ -203,6 +203,16 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openAccountHome = useCallback(
     async (home: AccountHome) => {
+      const alreadyOpen = () => {
+        const meta = readMeta();
+        if (readMode() !== 'home' || !meta?.homeId || meta.homeId !== home.id) return false;
+        if (home.role === 'co_owner') return meta.role === 'co_owner' || meta.coOwner === true;
+        if (home.role === 'provider') return meta.role === 'provider';
+        return meta.role !== 'provider' && meta.role !== 'co_owner';
+      };
+      const finishOpen = () => {
+        if (!alreadyOpen()) bump('home');
+      };
       if (home.role === 'co_owner' || (home.role === 'customer' && home.is_owner === false && !home.recovery_key)) {
         const pulled = await memberPull(home.id);
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
@@ -227,7 +237,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setPhoneKnown(true);
         setSyncPhase('backed-up');
         setSyncWarning('');
-        bump('home');
+        finishOpen();
         return;
       }
       if (home.role === 'provider' || !home.recovery_key) {
@@ -270,7 +280,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setPhoneKnown(true);
         setSyncPhase('backed-up');
         setSyncWarning('');
-        bump('home');
+        finishOpen();
         return;
       }
       await openKey(home.recovery_key, home.phone ?? '');

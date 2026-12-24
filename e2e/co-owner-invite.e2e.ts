@@ -109,8 +109,12 @@ test('a live co-owner invite joins in one tap with no extra sign-in screen', asy
     },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
-  await expect(page.getByTestId('co-owner-joining')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Joining Chelsea apartment…' })).toBeVisible();
+  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You joined Chelsea apartment' })).toBeVisible();
+  await expect(page.getByTestId('co-owner-joining')).toHaveCount(0);
+  await expect(page.getByTestId('invite-loading')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Join as co-owner' })).toHaveCount(0);
   await expect(page.getByTestId('invite-email-input')).toHaveCount(0);
@@ -132,6 +136,46 @@ test('an already-used co-owner invite is rejected and offers sign-in', async ({ 
   await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-used.png`, fullPage: true });
 });
 
+test('WhatsApp co-owner invite works for a new number and for a number invited before', async ({ page }) => {
+  await openDemo(page);
+  const nav = page.locator(test.info().project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
+  await nav.getByRole('link', { name: 'People' }).click();
+  await page.getByRole('button', { name: /Co-owners/ }).click();
+  const panel = page.getByTestId('co-owner-panel');
+  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
+  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await expect(page.getByTestId('co-owner-share')).toBeVisible();
+  await expect(page.getByTestId('co-owner-notice')).toContainText(/WhatsApp opened|WhatsApp did not open|not sent/i);
+  await expect(panel).not.toContainText('isn’t on the home');
+  await expect(panel).not.toContainText("isn't on the home");
+  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
+  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await expect(page.getByTestId('co-owner-pending-row')).toHaveCount(2);
+  await expect(page.getByTestId('co-owner-pending-list')).toContainText('Ana Forshaw');
+  await expect(panel.locator('.notice')).toHaveCount(1);
+  await expect(panel.locator('.notice')).not.toContainText('on the home');
+});
+
+test('provider WhatsApp invite accepts a phone that is not already on the home', async ({ page }) => {
+  await openDemo(page);
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const sheet = page.getByTestId('magic-invite-sheet');
+  await sheet.getByLabel('Name').fill('Riley Chen');
+  await sheet.getByRole('textbox', { name: 'Phone number' }).fill('6465550199');
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
+  await expect(sheet).not.toContainText('on the home');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const again = page.getByTestId('magic-invite-sheet');
+  await again.getByLabel('Name').fill('Riley Chen');
+  await again.getByRole('textbox', { name: 'Phone number' }).fill('6465550199');
+  await again.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
+});
+
 test('QR invite sits between WhatsApp and Email and creates a scannable co-owner code', async ({ page }) => {
   await openDemo(page);
   const nav = page.locator(test.info().project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
@@ -145,6 +189,26 @@ test('QR invite sits between WhatsApp and Email and creates a scannable co-owner
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();
   await expect(page.getByTestId('invite-url-text')).toContainText('#/invite/');
+  const firstUrl = await page.getByTestId('invite-url-text').innerText();
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
+  await expect(page.getByTestId('invite-qr-image')).toBeVisible();
+  await expect(page.getByTestId('invite-url-text')).toHaveText(firstUrl);
+});
+
+test('provider QR invite stays on one code', async ({ page }) => {
+  await openDemo(page);
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const sheet = page.getByTestId('magic-invite-sheet');
+  await sheet.getByLabel('Name').fill('Riley Chen');
+  await sheet.getByTestId('invite-channel-qr').click();
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
+  await expect(page.getByTestId('invite-qr-image')).toBeVisible();
+  const firstUrl = await page.getByTestId('invite-url-text').innerText();
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('invite-qr-image')).toBeVisible();
+  await expect(page.getByTestId('invite-url-text')).toHaveText(firstUrl);
 });
 
 test('accepting a demo invite offers Home Screen install steps on a phone', async ({ page }, testInfo) => {

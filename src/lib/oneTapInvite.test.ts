@@ -153,6 +153,8 @@ describe('one-tap invite sources', () => {
 
   it('joins a live co-owner invite on page load with no extra sign-in step', () => {
     expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('inviteAlreadyJoined');
+    expect(page).toContain('rememberJoinedInvite');
     expect(page).toContain('co-owner-joining');
     expect(page).toContain('Joining {invite.homeName}');
     expect(page).toContain('invite-retry-co-owner');
