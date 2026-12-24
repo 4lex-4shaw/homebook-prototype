@@ -24,7 +24,7 @@ import { clearJoinedInvite, clearPendingInvite, inviteAlreadyJoined, inviteAuthR
 
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const homes = await listAccountHomes();
+    const homes = await listAccountHomes({ fresh: true });
     const home = homes.find((row) => row.id === homeId && row.role === role)
       ?? (role === 'co_owner' ? homes.find((row) => row.id === homeId) : undefined);
     if (home) return home;
@@ -169,7 +169,13 @@ export function HelperInvitePage() {
         setEndedStay(true);
         return;
       }
-      const homes = await listAccountHomes().catch(() => []);
+      let homes;
+      try {
+        homes = await listAccountHomes({ fresh: true });
+      } catch {
+        if (!stop) setEndedStay(true);
+        return;
+      }
       if (stop) return;
       const currentHomeId = readMeta()?.homeId ?? '';
       const home = homes.find((row) => row.id === invite?.homeId)
