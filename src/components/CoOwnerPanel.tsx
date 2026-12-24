@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { InviteContactField } from './InviteContactField';
+import { InviteQrReady } from './InviteQrReady';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { SenderPhoneGate } from './SenderPhoneGate';
 import { ShareActions } from './ShareActions';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
-import type { InviteChannel } from '../lib/inviteContact';
+import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
   emailSentNotice,
+  inviteContactLabel,
   pendingInviteLabel,
   whatsappInviteNotice,
   whatsappOpenedNotice,
@@ -45,7 +47,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [share, setShare] = useState<{ contact: string; url: string; text: string } | null>(null);
+  const [share, setShare] = useState<{ contact: string; url: string; text: string; name: string } | null>(null);
   const [cancelling, setCancelling] = useState('');
   const [removing, setRemoving] = useState('');
   const [selfId, setSelfId] = useState('');
@@ -89,12 +91,14 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   }, [demo]);
 
   const submitInvite = async (handoff: InviteHandoff) => {
-    const inviteContact = contact.trim();
+    const inviteContact = channel === 'qr' ? qrInviteContact() : contact.trim();
+    const inviteNameForShare = name.trim();
     const finish = (url: string, noticeContact: string, line: string, sender: string, opened: boolean) => {
       setShare({
         contact: noticeContact,
         url,
         text: coOwnerInviteShareText(sender),
+        name: inviteNameForShare,
       });
       setNotice(line);
       setShareOpened(opened);
@@ -102,6 +106,10 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       setContact('');
     };
     const shareAfterCreate = async (url: string, sender: string, emailed: boolean, emailError: string) => {
+      if (channel === 'qr') {
+        finish(url, inviteContact, `QR invite ready for ${name.trim()}. They can scan the code to open it.`, sender, true);
+        return;
+      }
       if (channel === 'email' && emailed) {
         cancelInviteHandoff(handoff);
         finish(url, inviteContact, emailSentNotice(inviteContact), sender, true);
@@ -124,7 +132,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     };
 
     if (demo) {
-      const local = inviteCoOwner({ name, contact, channel });
+      const local = inviteCoOwner({ name, contact: inviteContact, channel });
       if (typeof local === 'string') {
         cancelInviteHandoff(handoff);
         setError(local);
@@ -147,7 +155,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     setBusy(true);
     setError('');
     try {
-      const live = await inviteLiveCoOwner({ name: inviteName, contact: inviteContact, homeName });
+      const live = await inviteLiveCoOwner({ name: inviteName, contact: inviteContact, homeName, channel });
       await loadLive();
       const sender = await resolveInviteSender({ demo: false });
       await shareAfterCreate(live.url, sender, live.emailed, live.emailError);
@@ -222,7 +230,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-pending-row">
             <div>
               <strong>{row.name}</strong>
-              <div className="muted">{row.contact} · {pendingInviteLabel(row.contact)}</div>
+              <div className="muted">{inviteContactLabel(row.contact)} · {pendingInviteLabel(row.contact)}</div>
             </div>
             {!demo && row.status === 'pending' ? (
               <button
@@ -244,7 +252,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           </div>
         ))}
       </div>
-      {!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+      {!demo && channel !== 'qr' && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
         <SenderPhoneGate
           onSaved={(saved) => {
             savePhone(saved);
@@ -263,7 +271,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             setError(problem);
             return;
           }
-          if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+          if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
             setError(INVITE_NEEDS_PHONE_COPY);
             return;
           }
@@ -278,6 +286,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         <InviteContactField
           channel={channel}
           value={contact}
+          includeQr
           onChannel={(next) => {
             setChannel(next);
             setContact('');
@@ -291,21 +300,27 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       )}
       {share ? (
         <div className="stack" data-testid="co-owner-share">
-          {share.contact && !share.contact.includes('@') ? (
+          {share.contact.startsWith('qr-') ? (
+            <InviteQrReady url={share.url} name={share.name} />
+          ) : share.contact && !share.contact.includes('@') ? (
             <div data-testid="co-owner-notice">
               <InviteSmsNotice phone={share.contact} opened={shareOpened} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
           {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live co-owner link.</p> : null}
-          <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
-          <ShareActions
-            contact={share.contact}
-            subject="Homebook co-owner invite"
-            text={share.text}
-            url={share.url}
-            onWhatsApp={() => setShareOpened(true)}
-            onEmail={() => setShareOpened(true)}
-          />
+          {share.contact.startsWith('qr-') ? null : (
+            <>
+              <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
+              <ShareActions
+                contact={share.contact}
+                subject="Homebook co-owner invite"
+                text={share.text}
+                url={share.url}
+                onWhatsApp={() => setShareOpened(true)}
+                onEmail={() => setShareOpened(true)}
+              />
+            </>
+          )}
         </div>
       ) : null}
     </section>

@@ -67,8 +67,10 @@ export async function createLiveMagicInvite(input: {
   language: string;
   contact: string;
   spId?: string;
+  channel?: 'email' | 'whatsapp' | 'qr';
 }): Promise<LiveInviteResult> {
   const homeId = await signedInHomeId();
+  const channel = input.channel ?? (input.contact.startsWith('qr-') ? 'qr' : input.contact.includes('@') ? 'email' : 'whatsapp');
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
@@ -77,7 +79,7 @@ export async function createLiveMagicInvite(input: {
       role: input.role,
       language: input.language,
       contact: input.contact,
-      channel: input.contact.includes('@') ? 'email' : 'whatsapp',
+      channel,
       ...(input.spId ? { spId: input.spId } : {}),
     },
   });
@@ -251,9 +253,10 @@ export async function revokeLiveVendorPass(pass: { id?: string; token?: string }
   throw new Error('The pass could not be turned off.');
 }
 
-export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
+export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; channel?: 'email' | 'whatsapp' | 'qr' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
   const homeId = await signedInHomeId();
   const contact = input.contact.trim();
+  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
@@ -264,7 +267,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
       kind: 'co_owner',
       language: 'en',
       contact,
-      channel: contact.includes('@') ? 'email' : 'whatsapp',
+      channel,
     },
   });
   const payload = asRecord(result.data);

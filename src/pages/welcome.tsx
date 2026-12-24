@@ -32,6 +32,7 @@ import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress } from '../lib/onboar
 import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
+import { InviteHomeScreenClaim } from '../components/InviteHomeScreenPrompt';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
@@ -322,6 +323,7 @@ export function Onboarding() {
               <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Clock-in invoicing</strong> &<br />Venmo/Zelle pay</span></div>
               <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Smart access</strong> unlocked only<br />during visits</span></div>
             </div>
+            <InviteHomeScreenClaim />
             <div className="v3-bottom-cta">
               <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
               <Link className="btn btn-soft btn-block splash-scan" to="/scan"><span className="splash-grid" aria-hidden>⊞</span> Have an invite QR code? Scan it</Link>

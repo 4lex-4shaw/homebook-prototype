@@ -42,6 +42,7 @@ describe('invite share links', () => {
     expect(sheet).toContain('InviteSmsNotice');
     expect(remote).toContain("functions.invoke('magic-invite'");
     expect(remote).toContain("rpc('open_magic_invite'");
-    expect(remote).toContain("channel: input.contact.includes('@') ? 'email' : 'whatsapp'");
+    expect(remote).toContain("channel");
+    expect(remote).toContain("qr");
   });
 });

@@ -49,7 +49,9 @@ describe('CoOwnerPanel', () => {
     expect(html).toContain('data-testid="invite-channel-whatsapp"');
     expect(html).toContain('>WhatsApp<');
     expect(html).not.toContain('>SMS<');
-    expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
+    expect(html).toContain('data-testid="invite-channel-qr"');
+    expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-qr"'));
+    expect(html.indexOf('data-testid="invite-channel-qr"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
     expect(html).toContain('Phone number');
     expect(html).toContain('Invite co-owner');
     expect(html).toContain('data-testid="co-owner-accepted-list"');

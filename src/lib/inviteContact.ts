@@ -1,4 +1,4 @@
-export type InviteChannel = 'email' | 'whatsapp';
+export type InviteChannel = 'email' | 'whatsapp' | 'qr';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,9 +26,23 @@ export function invitePhoneProblem(value: string): string | null {
 }
 
 export function inviteContactProblem(channel: InviteChannel, value: string): string | null {
+  if (channel === 'qr') return null;
   return channel === 'email' ? inviteEmailProblem(value) : invitePhoneProblem(value);
 }
 
 export function inviteChannelFor(contact: string): InviteChannel {
+  if (contact.startsWith('qr-')) return 'qr';
+  return contact.includes('@') ? 'email' : 'whatsapp';
+}
+
+/** Unique contact for a QR invite that has no phone or email. The live co-owner RPC requires a non-empty contact. */
+export function qrInviteContact(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return `qr-${[...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export function inviteChannelBody(channel: InviteChannel, contact: string): 'email' | 'whatsapp' | 'qr' {
+  if (channel === 'qr' || contact.startsWith('qr-')) return 'qr';
   return contact.includes('@') ? 'email' : 'whatsapp';
 }

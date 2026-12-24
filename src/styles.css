@@ -281,7 +281,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .chip-button { cursor: pointer; background: var(--card); border-color: var(--line); }
 .channel-toggle { display: flex; gap: 8px; }
-.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; }
+.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; padding: 0 8px; font-size: 13px; }
 .share-actions-row { flex-wrap: nowrap; gap: 6px; }
 .share-actions-row .btn, .share-actions-row .btn-soft, .share-actions-row .btn-ghost {
   white-space: nowrap;

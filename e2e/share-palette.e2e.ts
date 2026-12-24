@@ -52,7 +52,7 @@ test('invite modal Email and WhatsApp toggle validates the matching contact', as
   await expect(sheet.getByTestId('invite-channel-whatsapp')).toHaveAttribute('aria-checked', 'true');
   await expect(sheet.getByRole('textbox', { name: 'Phone number' })).toBeVisible();
   const channelOrder = await sheet.getByTestId('invite-contact-field').locator('[role="radio"]').allTextContents();
-  expect(channelOrder).toEqual(['WhatsApp', 'Email']);
+  expect(channelOrder).toEqual(['WhatsApp', 'QR Code', 'Email']);
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByRole('textbox', { name: 'Phone number' }).fill('riley@example.com');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
@@ -92,6 +92,21 @@ test('email invite path offers mail and copy fallback', async ({ page }, testInf
     mkdirSync(shotDir, { recursive: true });
     await page.screenshot({ path: `${shotDir}/iphone-invite-email.png` });
   }
+});
+
+test('provider QR invite creates a scannable code', async ({ page }) => {
+  await openDemo(page);
+  await page.goto('/homebook-prototype/#/people?invite=1');
+  const sheet = page.getByTestId('magic-invite-sheet');
+  await sheet.getByLabel('Name').fill('Riley Chen');
+  await sheet.getByTestId('invite-channel-qr').click();
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
+  await expect(page.getByTestId('invite-qr-image')).toBeVisible();
+  const inviteUrl = await page.getByTestId('invite-url-text').innerText();
+  await page.goto(inviteUrl);
+  await expect(page.getByTestId('helper-invite')).toBeVisible();
+  await expect(page.getByText('This invite has ended')).toHaveCount(0);
 });
 
 test('WhatsApp invite path offers WhatsApp, Messages, and copy fallback', async ({ page }, testInfo) => {

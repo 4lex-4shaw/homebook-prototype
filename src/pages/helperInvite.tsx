@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, lookupMagicInvite } from '../lib/inviteRemote';
@@ -17,6 +18,7 @@ import {
 import { useHousehold } from '../lib/householdContext';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
+import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
 
 function isCoOwnerInvite(invite: MagicInvite | null): boolean {
@@ -30,7 +32,7 @@ export function HelperInvitePage() {
   const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') ? local : null);
   const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-'));
   const copy = packetCopy(invite?.language ?? 'en');
-  const { tryDemo, openAccountHome } = useHousehold();
+  const { tryDemo, openAccountHome, demo: inDemo } = useHousehold();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -43,6 +45,7 @@ export function HelperInvitePage() {
   const [busy, setBusy] = useState(false);
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
+  const [joinedHome, setJoinedHome] = useState(false);
   const autoAcceptStarted = useRef('');
 
   useEffect(() => {
@@ -90,7 +93,7 @@ export function HelperInvitePage() {
     if (!home) throw new Error('The home is not on this account yet. Open the invite again.');
     await openAccountHome(home);
     clearPendingInvite();
-    navigate('/', { replace: true });
+    setJoinedHome(true);
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
@@ -166,10 +169,11 @@ export function HelperInvitePage() {
     );
   }
 
+  const qr = invite.contact.startsWith('qr-');
   const phone = contactIsPhone(invite.contact);
-  const demo = invite.token.startsWith('demo-');
+  const demo = invite.token.startsWith('demo-') || inDemo;
   const coOwner = isCoOwnerInvite(invite);
-  const signInEmail = phone ? email : invite.contact;
+  const signInEmail = phone || qr ? email : invite.contact;
   const redirectTo = inviteAuthRedirect(invite.token);
 
   const enterHelperHome = async (destination: 'home' | 'chat') => {
@@ -198,6 +202,7 @@ export function HelperInvitePage() {
       }
       await openAccountHome(home);
       clearPendingInvite();
+      setJoinedHome(true);
       if (destination === 'chat' && home.sp_id) {
         navigate(inviteThreadPath(home.sp_id), { replace: true });
       } else {
@@ -287,6 +292,20 @@ export function HelperInvitePage() {
       .finally(() => setBusy(false));
   };
 
+  if (joinedHome) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card stack-lg" data-testid="invite-joined-homescreen">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">You joined {invite.homeName}</h1>
+          <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
+          <InviteHomeScreenPrompt demo={demo} />
+          <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
+        </div>
+      </div>
+    );
+  }
+
   if (opened && !coOwner) {
     return (
       <div className="onboard">
@@ -324,6 +343,7 @@ export function HelperInvitePage() {
               {copy.openChat}
             </button>
           </section>
+          <InviteHomeScreenPrompt demo={demo} />
         </div>
       </div>
     );
@@ -336,6 +356,7 @@ export function HelperInvitePage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">You are a co-owner</h1>
           <p className="lede">Demo invite stays on this phone. Sign in to join a live home.</p>
+          <InviteHomeScreenPrompt demo />
           <Link className="btn" to="/">Back</Link>
         </div>
       </div>
@@ -394,7 +415,7 @@ export function HelperInvitePage() {
         </div>
         <div className="card stack invite-facts">
           <div className="split"><span className="muted">Your Role</span><strong>{demo ? 'Cleaner (Provider)' : invite.role ? `${invite.role} (Provider)` : invite.helperName}</strong></div>
-          <div className="split"><span className="muted">Account</span><strong>{invite.contact}</strong></div>
+          <div className="split"><span className="muted">Account</span><strong>{inviteContactLabel(invite.contact)}</strong></div>
           <div className="split"><span className="muted">Homebook Packet</span><strong className="packet-count">{demo ? '9 notes · 4 photos' : 'Shared notes for this visit'}</strong></div>
           <div className="split"><span className="muted">Billing Rate</span><strong className="hb-mono">{demo && invite.role === 'Cleaner' ? '$45.00/hr' : 'Set by the home'}</strong></div>
         </div>
@@ -412,7 +433,7 @@ export function HelperInvitePage() {
         <h1 className="page-title" hidden>{invite.helperName}</h1>
         {demo ? null : (
         <p className="lede" data-testid={phone ? 'sms-invite-lede' : 'magic-link-copy'}>
-          {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : MAGIC_LINK_COPY}
+          {signedIn ? 'You are signed in. Open the home packet.' : phone ? SMS_INVITE_LEDE : qr ? 'Scan opened this invite. Add your email for a sign-in link, then open the packet.' : MAGIC_LINK_COPY}
         </p>
         )}
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
@@ -433,7 +454,7 @@ export function HelperInvitePage() {
             else sendEmailLink();
           }}
         >
-          {phone ? (
+          {phone || qr ? (
             <label className="field">
               <span className="field-label">Email for a sign-in link</span>
               <input
@@ -446,7 +467,7 @@ export function HelperInvitePage() {
               />
             </label>
           ) : null}
-          {linkSent && phone ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
+          {linkSent && (phone || qr) ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
           {demo ? <p className="muted">Demo invites open with 000000.</p> : null}
           {showCode ? (
             <label className="field">

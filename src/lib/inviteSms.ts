@@ -21,7 +21,12 @@ export function emailBlockedNotice(email: string, emailError = ''): string {
 }
 
 export function pendingInviteLabel(contact: string): string {
+  if (contact.startsWith('qr-')) return 'QR invite created';
   return contact.includes('@') ? 'Invite created' : 'Invite created · not sent';
+}
+
+export function inviteContactLabel(contact: string): string {
+  return contact.startsWith('qr-') ? 'QR Code' : contact;
 }
 
 export function smsInviteNotice(input: { texted?: boolean; smsError?: string; phone: string }): string {

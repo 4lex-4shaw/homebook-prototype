@@ -30,7 +30,7 @@ function writePlaceholder(popup: Window, channel: InviteChannel): void {
   try {
     popup.document.open();
     popup.document.write(
-      `<!doctype html><title>Homebook invite</title><p>${channel === 'email' ? 'Opening Mail…' : 'Opening WhatsApp…'}</p>`,
+      `<!doctype html><title>Homebook invite</title><p>${channel === 'email' ? 'Opening Mail…' : channel === 'qr' ? 'Preparing QR…' : 'Opening WhatsApp…'}</p>`,
     );
     popup.document.close();
   } catch {
@@ -41,7 +41,7 @@ function writePlaceholder(popup: Window, channel: InviteChannel): void {
 /** Call synchronously from the invite click so the browser still treats this as a user gesture. */
 export function beginInviteHandoff(channel: InviteChannel): InviteHandoff {
   const native = isNativePlatform();
-  if (native || typeof window === 'undefined' || typeof window.open !== 'function') {
+  if (channel === 'qr' || native || typeof window === 'undefined' || typeof window.open !== 'function') {
     return { reserved: null, native };
   }
   try {

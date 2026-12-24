@@ -22,6 +22,7 @@ describe('signup phone and honest invite confirmation', () => {
     expect(whatsappOpenedNotice('5083082958')).toContain('WhatsApp opened');
     expect(pendingInviteLabel('5083082958')).toBe('Invite created · not sent');
     expect(pendingInviteLabel('ana@example.com')).toBe('Invite created');
+    expect(pendingInviteLabel('qr-abc123')).toBe('QR invite created');
     const helper = readFileSync(new URL('../components/HelperInvitesPanel.tsx', import.meta.url), 'utf8');
     expect(helper).toContain('pendingInviteLabel');
     expect(helper).not.toContain('Invite sent');

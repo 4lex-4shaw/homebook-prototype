@@ -3,6 +3,7 @@ import { FormActions, onFormKeyDown } from './FormActions';
 import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { SenderPhoneGate } from './SenderPhoneGate';
+import { InviteQrReady } from './InviteQrReady';
 import { ShareActions } from './ShareActions';
 import { Modal } from './ui';
 import { HELPER_LANGUAGES } from '../lib/languages';
@@ -10,7 +11,7 @@ import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { ensureProviderOnServer } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
-import type { InviteChannel } from '../lib/inviteContact';
+import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
@@ -19,7 +20,7 @@ import {
   whatsappOpenedNotice,
 } from '../lib/inviteSms';
 import { helperInviteShareText, resolveInviteSender } from '../lib/inviteSender';
-import { inviteProblem, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { inviteProblem, inviteUrl, makeMagicInvite, randomToken, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { phoneDigits } from '../lib/providers';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
@@ -53,10 +54,10 @@ export function MagicInviteSheet({
   const [sender, setSender] = useState('I');
 
   const ensureProviderEntry = (): { ok: true; provider: Provider } | { ok: false; reason: string } => {
-    const trimmedContact = contact.trim();
+    const trimmedContact = channel === 'qr' ? '' : contact.trim();
     const isEmail = channel === 'email' || trimmedContact.includes('@');
     const email = isEmail ? trimmedContact : '';
-    const phoneNumber = isEmail ? '' : trimmedContact;
+    const phoneNumber = channel === 'qr' || isEmail ? '' : trimmedContact;
     const digits = phoneDigits(phoneNumber);
     const existing = state.providers.find((row) => {
       if (row.removedAt) return false;
@@ -103,8 +104,9 @@ export function MagicInviteSheet({
           helperName: name,
           role: roleLabel,
           language,
-          contact,
+          contact: channel === 'qr' ? (contact.trim() || ensured.provider.phone || ensured.provider.email || qrInviteContact()) : contact,
           spId: ensured.provider.id,
+          token: `demo-${randomToken()}`,
         }));
       } else {
         await ensureProviderOnServer(ensured.provider);
@@ -114,8 +116,9 @@ export function MagicInviteSheet({
           helperName: name,
           role: roleLabel,
           language,
-          contact,
+          contact: channel === 'qr' ? (contact.trim() || qrInviteContact()) : contact,
           spId: ensured.provider.id,
+          channel,
         });
         next = live.invite;
         emailed = live.emailed;
@@ -124,10 +127,13 @@ export function MagicInviteSheet({
       const senderName = await resolveInviteSender({ demo });
       const url = inviteUrl(next.token);
       const shareText = helperInviteShareText(senderName);
-      const inviteContact = contact.trim();
+      const inviteContact = next.contact.trim();
       let line: string;
       let opened = false;
-      if (channel === 'email' && emailed) {
+      if (channel === 'qr') {
+        line = `QR invite ready for ${name.trim()}. They can scan the code to open it.`;
+        opened = true;
+      } else if (channel === 'email' && emailed) {
         cancelInviteHandoff(handoff);
         line = emailSentNotice(inviteContact);
         opened = true;
@@ -166,7 +172,7 @@ export function MagicInviteSheet({
       <div data-testid="magic-invite-sheet">
         <h2>Invite a helper</h2>
         <p className="muted">They open one link, enter a code, and see the home packet. No password.</p>
-        {!invite && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+        {!invite && channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
           <SenderPhoneGate
             onSaved={(saved) => {
               savePhone(saved);
@@ -186,7 +192,7 @@ export function MagicInviteSheet({
                 setError(problem);
                 return;
               }
-              if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+              if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
                 setError(INVITE_NEEDS_PHONE_COPY);
                 return;
               }
@@ -217,6 +223,7 @@ export function MagicInviteSheet({
             <InviteContactField
               channel={channel}
               value={contact}
+              includeQr
               onChannel={(next) => {
                 setChannel(next);
                 setContact('');
@@ -228,20 +235,26 @@ export function MagicInviteSheet({
             <FormActions label={busy ? 'Sending…' : 'Send invite'} disabled={busy} />
           </form>
         ) : (
-          <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-whatsapp-ready'}>
-            {channel === 'whatsapp' ? (
+          <div className="stack" data-testid={channel === 'qr' ? 'invite-qr-ready-sheet' : channel === 'email' ? 'invite-email-ready' : 'invite-whatsapp-ready'}>
+            {channel === 'qr' ? (
+              <InviteQrReady url={inviteUrl(invite.token)} name={invite.helperName} />
+            ) : channel === 'whatsapp' ? (
               <InviteSmsNotice phone={invite.contact} opened={shareOpened} />
             ) : notice ? <p className="notice" data-testid="invite-share-notice">{notice}</p> : null}
             {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live link that opens on another device.</p> : null}
-            <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
-            <ShareActions
-              contact={invite.contact}
-              subject="Homebook invite"
-              text={helperInviteShareText(sender)}
-              url={inviteUrl(invite.token)}
-              onWhatsApp={() => setShareOpened(true)}
-              onEmail={() => setShareOpened(true)}
-            />
+            {channel === 'qr' ? null : (
+              <>
+                <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
+                <ShareActions
+                  contact={invite.contact}
+                  subject="Homebook invite"
+                  text={helperInviteShareText(sender)}
+                  url={inviteUrl(invite.token)}
+                  onWhatsApp={() => setShareOpened(true)}
+                  onEmail={() => setShareOpened(true)}
+                />
+              </>
+            )}
             <button type="button" className="btn btn-ghost" onClick={onClose}>Done</button>
           </div>
         )}
