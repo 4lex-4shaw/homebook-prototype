@@ -14,10 +14,10 @@ import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
-import { roomById, type RoomGuide } from '../lib/rooms';
+import { HOMEBOOK_ROOM_GROUPS, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
 import { useStore } from '../lib/store';
 import { clipFileProblem } from '../lib/videoClip';
-import { collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
+import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { kindLabel } from '../lib/types';
 import { instructionsFor } from '../lib/homeNotes';
@@ -50,11 +50,6 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
 }
 
 type BookTab = 'book' | 'access' | 'onetime' | 'pending';
-
-const ROOM_GROUPS: Array<{ id: string; label: string; roomIds: string[] }> = [
-  { id: 'rooms', label: '🏠 Rooms & Appliances', roomIds: ['kitchen', 'laundry', 'piano', 'plants', 'entry'] },
-  { id: 'pets', label: 'Pets', roomIds: ['pets'] },
-];
 
 export function HouseHome() {
   const { state, saveRooms } = useStore();
@@ -360,8 +355,8 @@ export function HouseHome() {
             ))}
           </div>
           <section className="stack" data-testid="room-guide">
-            {ROOM_GROUPS.map((group) => {
-              const groupRooms = rooms.filter((room) => group.roomIds.includes(room.id) || (group.id === 'rooms' && !['pets'].includes(room.id) && !ROOM_GROUPS[0].roomIds.includes(room.id) ? false : group.roomIds.includes(room.id)));
+            {HOMEBOOK_ROOM_GROUPS.map((group) => {
+              const groupRooms = roomsInBookGroup(rooms, group);
               const shownRooms = demo && group.id === 'rooms'
                 ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
                 : groupRooms;
@@ -421,8 +416,9 @@ export function HouseHome() {
               const next = rooms;
               const label = input?.value.trim() ?? '';
               if (!label) return;
-              const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-              persistRooms([...next, { id, label, category: 'general', photo: '', blurb: 'New room', hotspots: [] }]);
+              const named = addNamedRoom(next, label);
+              const addedId = named.length > next.length ? named[named.length - 1]?.id : '';
+              persistRooms(named.map((room) => room.id === addedId && !room.blurb ? { ...room, blurb: 'New room' } : room));
               if (input) input.value = '';
             }}>
               <input name="room" placeholder="Kitchen" aria-label="Room name" />

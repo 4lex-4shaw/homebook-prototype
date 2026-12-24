@@ -14,7 +14,7 @@ import {
   roomRecordId,
   roomsForPhoto,
 } from './myHome';
-import { demoRooms } from './rooms';
+import { demoRooms, HOMEBOOK_ROOM_GROUPS, roomsInBookGroup } from './rooms';
 import { primaryNav } from '../shells/nav';
 
 function walk(dir: string): string[] {
@@ -115,5 +115,17 @@ describe('unified home photo and information repository', () => {
     expect(prepared.room.label).toBe('My home');
     const named = addNamedRoom(prepared.rooms, 'Kitchen', '2026-04-02T00:00:00.000Z');
     expect(named.map((room) => room.label)).toEqual(['My home', 'Kitchen']);
+  });
+
+  it('lists a newly added custom room on the Homebook book tab', () => {
+    const rooms = addNamedRoom([], 'Office Nook', '2026-12-24T00:00:00.000Z');
+    const book = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms');
+    const pets = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'pets');
+    expect(book && roomsInBookGroup(rooms, book).map((room) => room.label)).toEqual(['Office Nook']);
+    expect(pets && roomsInBookGroup(rooms, pets)).toEqual([]);
+    const source = readFileSync(new URL('../pages/houseHome.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('roomsInBookGroup(rooms, group)');
+    expect(source).toContain('addNamedRoom(next, label)');
+    expect(source).not.toContain('? false : group.roomIds.includes(room.id)');
   });
 });
