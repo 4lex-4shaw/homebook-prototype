@@ -60,7 +60,7 @@ export function HomeTopBar() {
           const rows = await listAccountHomes();
           if (!stop) setHomes(rows);
         } catch {
-          if (!stop) setHomes([]);
+          /* Keep the last successful list. A failed lookup is not an empty account. */
         }
       });
     };
@@ -105,7 +105,7 @@ export function HomeTopBar() {
         setHomes(rows);
       } catch {
         rows = homes;
-        if (!rows.length) return;
+        if (!homes.length) return;
       }
       if (rows.length === 0) {
         if (meta?.homeId && !meta.unattached) return;

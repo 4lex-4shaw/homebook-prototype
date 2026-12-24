@@ -64,7 +64,7 @@ describe('ProfileHomes', () => {
 
     expect(await screen.findByText('130 Fulton St')).toBeTruthy();
     expect(screen.getByText('Home')).toBeTruthy();
-    await user.click(screen.getByTestId('profile-home-remove-home-old'));
+    await user.click(screen.getByTestId('profile-home-remove-home-old-customer'));
     expect(screen.getByTestId('profile-home-confirm-copy').textContent).toContain('permanently deletes Home');
     expect(screen.getByRole('button', { name: 'Keep Home' })).toBeTruthy();
     await user.click(screen.getByTestId('profile-home-keep'));
@@ -80,7 +80,7 @@ describe('ProfileHomes', () => {
     );
 
     await screen.findByText('Home');
-    await user.click(screen.getByTestId('profile-home-remove-home-old'));
+    await user.click(screen.getByTestId('profile-home-remove-home-old-customer'));
     await user.click(screen.getByTestId('profile-home-confirm'));
     await waitFor(() => {
       expect(removeHomeFromAccount).toHaveBeenCalledWith(homes[1]);
