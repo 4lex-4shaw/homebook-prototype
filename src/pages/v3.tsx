@@ -5,6 +5,7 @@ import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMode } from '../lib/v3State';
+import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { CATEGORIES, kindLabel } from '../lib/types';
@@ -331,12 +332,12 @@ export function ProfilePage() {
         </div>
         <span className="row-action strong">Open ›</span>
       </Link>
-      <Link to="/wallet" className="card card-link split profile-row">
+      <Link to="/wallet/handles" className="card card-link split profile-row">
         <div>
           <strong>Payment Methods</strong>
-          <div className="muted">{demo ? 'Venmo @alexchen · Zelle linked' : `Venmo ${profile?.venmo ? `@${profile.venmo}` : 'not set'} · Zelle ${profile?.zelle ? 'linked' : 'not set'}`}</div>
+          <div className="muted">{`Venmo ${ownerHandleSummary(profile).venmoLabel} · Zelle ${ownerHandleSummary(profile).zelleLabel}`}</div>
         </div>
-        <span className="row-action">Wallet ›</span>
+        <span className="row-action">Edit ›</span>
       </Link>
       {demo ? null : (
         <button type="button" className="btn btn-ghost" onClick={() => replaceState({ ...state, ownerProfile: { ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }), updatedAt: new Date().toISOString() } })}>
@@ -570,6 +571,7 @@ export function WalletPage() {
   const invoices = (state.invoices ?? []).filter((row) => row.status === 'sent' || row.status === 'draft');
   const spend = demo ? 1142.01 : (state.invoices ?? []).filter((row) => row.status === 'paid' || row.status === 'confirmed' || row.status === 'sent').reduce((sum, row) => sum + invoiceTotal(row), 0);
   const profile = state.ownerProfile;
+  const handles = ownerHandleSummary(profile);
   const dueCount = demo ? 2 : invoices.length;
   return (
     <div className="v3-flow wallet-hub">
@@ -580,7 +582,7 @@ export function WalletPage() {
           <span className="hb-pill" style={{ background: '#fff', color: '#0E3B23' }}>0% Fee</span>
         </div>
         <div className="wallet-amount hb-mono">{cash(spend)}</div>
-        <div className="wallet-methods">My Methods: Venmo {profile?.venmo ? `@${profile.venmo}` : '—'} · Zelle {profile?.zelle || '—'}</div>
+        <div className="wallet-methods">My Methods: Venmo {handles.venmoLabel} · Zelle {handles.zelleLabel}</div>
       </div>
       <p className="wallet-section">INVOICES TO PAY ({dueCount})</p>
       {invoices.map((invoice) => {
@@ -606,12 +608,12 @@ export function WalletPage() {
           <span className="hb-pill">Pay $45</span>
         </Link>
       ) : null}
-      <Link to="/profile" className="card card-link wallet-due">
+      <Link to="/wallet/handles" className="card card-link wallet-due" data-testid="wallet-handles-link">
         <div>
           <strong>Saved Payment Handles</strong>
-          <div className="muted">Venmo & Zelle preferences</div>
+          <div className="muted">Venmo {handles.venmoLabel} · Zelle {handles.zelleLabel}</div>
         </div>
-        <span className="wallet-edit">Edit ›</span>
+        <span className="wallet-edit">{handles.venmo || handles.zelle ? 'Edit ›' : 'Add ›'}</span>
       </Link>
     </div>
   );

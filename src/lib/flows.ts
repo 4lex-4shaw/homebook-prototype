@@ -39,6 +39,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/scan', flow: 'invites', step: 'scan', screen: 'ScanInvitePage' },
   { path: '/visibility', flow: 'knowledge', step: 'visibility', screen: 'VisibilityPage' },
   { path: '/wallet', flow: 'payments', step: 'wallet', screen: 'WalletPage' },
+  { path: '/wallet/handles', flow: 'payments', step: 'handles', screen: 'WalletHandlesPage' },
   { path: '/invoice/:id', flow: 'payments', step: 'invoice', screen: 'InvoicePage' },
   { path: '/invoice/:id/pay', flow: 'payments', step: 'pay', screen: 'PayInvoicePage' },
   { path: '/invoice/:id/paid', flow: 'payments', step: 'paid', screen: 'PaidInvoicePage' },

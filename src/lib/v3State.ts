@@ -1,4 +1,5 @@
 import type { CategoryId, SpKind, State } from './types';
+import { preferOwnerProfile } from './ownerHandles';
 
 export type HouseholdMemberKind = 'child' | 'family' | 'pet';
 
@@ -325,7 +326,7 @@ export function absorbV3Record(state: State, payload: Record<string, unknown>): 
     return { ...state, notifyPrefs: payload as unknown as NotifyPrefs };
   }
   if (type === 'owner_profile') {
-    return { ...state, ownerProfile: payload as unknown as OwnerProfile };
+    return { ...state, ownerProfile: preferOwnerProfile(state.ownerProfile, payload as unknown as OwnerProfile) };
   }
   if (type === 'referrals') {
     return { ...state, referrals: payload as unknown as ReferralState };
