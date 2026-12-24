@@ -8,6 +8,8 @@ import {
   currentRoleSide,
   headerRoleLabel,
   homesForSide,
+  accountHomeKey,
+  findAccountHome,
   pickHomeForSide,
   roleSwitchPlan,
   readLastRoleHome,
@@ -71,6 +73,17 @@ describe('role toggle memberships', () => {
     expect(canManageHomeProviders({ persona: 'provider' })).toBe(false);
     expect(canManageHomeProviders({ persona: 'customer', unattached: true })).toBe(false);
     expect(canManageHomeProviders({ demo: true, persona: 'provider' })).toBe(true);
+  });
+
+  it('keeps both memberships when the same home is listed twice', () => {
+    const dualCoOwner = home({ id: 'home-fulton', role: 'co_owner', is_owner: false, name: '130 Fulton St' });
+    const dualProvider = home({ id: 'home-fulton', role: 'provider', sp_id: 'sp-ana', name: '130 Fulton St' });
+    expect(accountHomeKey(dualCoOwner)).toBe('home-fulton:co_owner');
+    expect(accountHomeKey(dualProvider)).toBe('home-fulton:provider');
+    expect(findAccountHome([dualCoOwner, dualProvider], { id: 'home-fulton', role: 'provider' })).toEqual(dualProvider);
+    expect(findAccountHome([dualCoOwner, dualProvider], { id: 'home-fulton', role: 'co_owner' })).toEqual(dualCoOwner);
+    expect(homesForSide([dualCoOwner, dualProvider], 'owner')).toEqual([dualCoOwner]);
+    expect(homesForSide([dualCoOwner, dualProvider], 'provider')).toEqual([dualProvider]);
   });
 
   it('returns to the last home used on that side', () => {

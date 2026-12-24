@@ -40,6 +40,36 @@ export function homesForSide(homes: AccountHome[], side: RoleSide): AccountHome[
   return homes.filter((home) => accountHomeSide(home) === side);
 }
 
+export function accountHomeKey(home: Pick<AccountHome, 'id' | 'role'>): string {
+  return `${home.id}:${home.role}`;
+}
+
+/** Prefer the membership that matches both home and role. Dual-role accounts list the same home twice. */
+export function findAccountHome(
+  homes: AccountHome[],
+  match: { id?: string | null; role?: AccountHome['role'] | null },
+): AccountHome | undefined {
+  if (match.id && match.role) {
+    const exact = homes.find((home) => home.id === match.id && home.role === match.role);
+    if (exact) return exact;
+  }
+  if (match.id) {
+    const sameHome = homes.filter((home) => home.id === match.id);
+    if (match.role) return sameHome.find((home) => home.role === match.role) ?? sameHome[0];
+    return sameHome.find((home) => home.role !== 'provider') ?? sameHome[0];
+  }
+  if (match.role) return homes.find((home) => home.role === match.role);
+  return homes[0];
+}
+
+export function currentMembershipRole(meta: Pick<HomeMeta, 'role' | 'coOwner'> | null | undefined): AccountHome['role'] | null {
+  if (!meta) return null;
+  if (meta.role === 'provider') return 'provider';
+  if (meta.role === 'co_owner' || meta.coOwner) return 'co_owner';
+  if (meta.role === 'customer') return 'customer';
+  return null;
+}
+
 export function canToggleRoleSides(homes: AccountHome[]): boolean {
   return homesForSide(homes, 'owner').length > 0 && homesForSide(homes, 'provider').length > 0;
 }

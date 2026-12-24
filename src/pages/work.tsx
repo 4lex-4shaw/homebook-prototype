@@ -182,6 +182,7 @@ export function SpSchedule() {
   }
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
       {phone ? null : <CalendarPage providerId={provider.id} />}
       <div className="week" tabIndex={0} aria-label="Next seven days">
@@ -232,6 +233,7 @@ export function SpClients() {
     : [HOME_CLIENT_ID];
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <PageHeader kicker="Homes" title="Homes" lede={demo ? 'Alex has the full file. Other stops have an access note.' : 'Notes and visits for this home.'} />
       {ids.map((id) => {
         const client = clientById(id) ?? (!demo && id === HOME_CLIENT_ID ? householdClient({ id, name, address, phone }) : undefined);
@@ -269,6 +271,7 @@ export function SpClient() {
     .sort((a, b) => +new Date(a.start) - +new Date(b.start));
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <PageHeader
         kicker={client.neighborhood}
         title={client.name}
@@ -330,6 +333,7 @@ export function SpPayments() {
   const zelle = demo ? '' : (provider?.zelle || '');
   return (
     <div className="v3-flow provider-wallet">
+      <HomeTopBar />
       <ScreenHeader title="Provider Wallet" sub={provider ? `${provider.name} · ${provider.service || provider.kind}` : 'Provider'} right={<span className="hb-pill hb-pill-dark">Provider</span>} />
       <div className="hb-card-forest provider-handles">
         <div className="wallet-kicker">PAYOUT HANDLES ON INVOICES</div>

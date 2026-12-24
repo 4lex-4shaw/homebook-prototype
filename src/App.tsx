@@ -14,6 +14,7 @@ import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
+import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
@@ -162,11 +163,11 @@ function InviteArrival() {
             const homes = await listAccountHomes();
             if (cancel) return;
             const meta = readMeta();
-            const home = homes.find((row) => row.id === meta?.homeId)
+            const home = findAccountHome(homes, { id: meta?.homeId, role: currentMembershipRole(meta) })
               ?? homes.find((row) => row.role === 'co_owner')
               ?? homes[0];
             if (!home) return;
-            const alreadyOpen = mode === 'home' && meta?.homeId === home.id;
+            const alreadyOpen = mode === 'home' && meta?.homeId === home.id && currentMembershipRole(meta) === home.role;
             if (!alreadyOpen) await openAccountHome(home);
             if (cancel) return;
             if (location.pathname.startsWith('/invite/')) {

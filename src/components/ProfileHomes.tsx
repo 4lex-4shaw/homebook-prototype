@@ -4,7 +4,7 @@ import { listAccountHomes, sessionEmail, type AccountHome } from '../lib/account
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import { rememberAccountHomes } from '../lib/homeNotice';
-import { accountHomeLabel } from '../lib/roleView';
+import { accountHomeLabel, currentMembershipRole } from '../lib/roleView';
 import {
   homeRemovalConfirmLabel,
   homeRemovalCopy,
@@ -25,7 +25,9 @@ export function ProfileHomes() {
   const [error, setError] = useState('');
   const [pending, setPending] = useState<AccountHome | null>(null);
   const [busy, setBusy] = useState(false);
-  const openId = demo ? null : readMeta()?.homeId ?? null;
+  const openMeta = demo ? null : readMeta();
+  const openId = openMeta?.homeId ?? null;
+  const openRole = currentMembershipRole(openMeta);
 
   const load = async () => {
     const email = await sessionEmail();
@@ -58,7 +60,7 @@ export function ProfileHomes() {
     setBusy(true);
     setError('');
     const removing = pending;
-    const wasOpen = openId === removing.id;
+    const wasOpen = openId === removing.id && openRole === removing.role;
     try {
       await removeHomeFromAccount(removing);
       const remaining = await remainingAccountHomes();
@@ -91,13 +93,13 @@ export function ProfileHomes() {
             <span className="home-thumb" aria-hidden>🏠</span>
             <div>
               <strong>{home.name}</strong>
-              <div className="muted home-meta">{[home.address, accountHomeLabel(home), home.id === openId ? 'Open now' : ''].filter(Boolean).join(' · ')}</div>
+              <div className="muted home-meta">{[home.address, accountHomeLabel(home), home.id === openId && home.role === openRole ? 'Open now' : ''].filter(Boolean).join(' · ')}</div>
             </div>
           </div>
           <button
             type="button"
             className="btn btn-small btn-ghost profile-home-remove"
-            data-testid={`profile-home-remove-${home.id}`}
+            data-testid={`profile-home-remove-${home.id}-${home.role}`}
             onClick={() => {
               setError('');
               setPending(home);

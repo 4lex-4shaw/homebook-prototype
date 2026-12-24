@@ -34,7 +34,14 @@ export function HomeSwitch() {
   const invite = new URLSearchParams(location.search).get('next') === 'invite'
     || new URLSearchParams((location.hash.split('?')[1] ?? '')).get('next') === 'invite';
   if (state.persona === 'provider' && !invite) return <Navigate to="/sp" replace />;
-  if (state.persona === 'provider') return null;
+  if (state.persona === 'provider') {
+    return (
+      <div className="stack-lg" data-testid="invite-home-wait">
+        <HomeTopBar />
+        <p className="muted">Opening the invite…</p>
+      </div>
+    );
+  }
   return <CustomerHome />;
 }
 
