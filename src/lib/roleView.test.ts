@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { AccountHome } from './account';
 import {
   accountHomeLabel,
+  canManageHomeProviders,
+  canShowRoleToggle,
   canToggleRoleSides,
   currentRoleSide,
   headerRoleLabel,
   homesForSide,
   pickHomeForSide,
+  roleSwitchPlan,
   readLastRoleHome,
   rememberRoleHome,
 } from './roleView';
@@ -45,16 +48,29 @@ describe('role toggle memberships', () => {
   const coOwnerHome = home({ id: 'home-co', role: 'co_owner', is_owner: false });
   const providerHome = home({ id: 'home-sp', role: 'provider', sp_id: 'sp-1' });
 
-  it('offers a toggle only when the account has both an owner-side home and a provider home', () => {
+  it('still opens a real membership when the account already has both sides', () => {
     expect(canToggleRoleSides([ownerHome])).toBe(false);
     expect(canToggleRoleSides([providerHome])).toBe(false);
     expect(canToggleRoleSides([coOwnerHome, providerHome])).toBe(true);
     expect(canToggleRoleSides([ownerHome, providerHome])).toBe(true);
+    expect(roleSwitchPlan([ownerHome, providerHome], 'provider')).toEqual({ kind: 'open', homes: [providerHome] });
+    expect(roleSwitchPlan([ownerHome, providerHome], 'owner')).toEqual({ kind: 'open', homes: [ownerHome] });
   });
 
-  it('does not invent a provider home for an owner-only account', () => {
+  it('shows the header toggle for a single-role account and does not invent the missing home', () => {
+    expect(canShowRoleToggle()).toBe(true);
     expect(homesForSide([ownerHome, coOwnerHome], 'provider')).toEqual([]);
     expect(pickHomeForSide([ownerHome], 'provider')).toBeUndefined();
+    expect(roleSwitchPlan([ownerHome], 'provider')).toEqual({ kind: 'unattached', side: 'provider' });
+    expect(roleSwitchPlan([coOwnerHome], 'provider')).toEqual({ kind: 'unattached', side: 'provider' });
+    expect(roleSwitchPlan([providerHome], 'owner')).toEqual({ kind: 'unattached', side: 'owner' });
+  });
+
+  it('lets the owner side manage providers and blocks that on the provider side', () => {
+    expect(canManageHomeProviders({ persona: 'customer' })).toBe(true);
+    expect(canManageHomeProviders({ persona: 'provider' })).toBe(false);
+    expect(canManageHomeProviders({ persona: 'customer', unattached: true })).toBe(false);
+    expect(canManageHomeProviders({ demo: true, persona: 'provider' })).toBe(true);
   });
 
   it('returns to the last home used on that side', () => {

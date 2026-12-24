@@ -6,11 +6,11 @@ import { useHousehold } from '../lib/householdContext';
 import {
   accountHomeLabel,
   accountHomeSide,
-  canToggleRoleSides,
+  canShowRoleToggle,
   currentRoleSide,
   headerRoleLabel,
-  homesForSide,
   rememberRoleHome,
+  roleSwitchPlan,
   type RoleSide,
 } from '../lib/roleView';
 import { notificationsFor, useStore } from '../lib/store';
@@ -20,7 +20,7 @@ import { usableHouseholdPhoto } from '../lib/photoUpload';
 import { Modal } from './ui';
 
 export function HomeTopBar() {
-  const { demo, epoch, openAccountHome } = useHousehold();
+  const { demo, epoch, openAccountHome, enterUnattachedRole } = useHousehold();
   const { state, setPersona } = useStore();
   const navigate = useNavigate();
   const unread = notificationsFor(state).filter((note) => !note.read).length;
@@ -33,7 +33,7 @@ export function HomeTopBar() {
   const [chooser, setChooser] = useState<AccountHome[] | null>(null);
   const [busy, setBusy] = useState(false);
   const side = currentRoleSide({ persona: state.persona, meta });
-  const canToggle = demo || canToggleRoleSides(homes);
+  const canToggle = canShowRoleToggle();
 
   useEffect(() => {
     if (demo) {
@@ -82,13 +82,24 @@ export function HomeTopBar() {
       return;
     }
     const nextSide: RoleSide = side === 'provider' ? 'owner' : 'provider';
-    const targets = homesForSide(homes, nextSide);
-    if (targets.length === 0) return;
-    if (targets.length === 1) {
-      await openHome(targets[0]);
-      return;
+    setBusy(true);
+    try {
+      const rows = await listAccountHomes().catch(() => homes);
+      setHomes(rows);
+      const plan = roleSwitchPlan(rows, nextSide);
+      if (plan.kind === 'open' && plan.homes.length === 1) {
+        await openHome(plan.homes[0]);
+        return;
+      }
+      if (plan.kind === 'open') {
+        setChooser(plan.homes);
+        return;
+      }
+      enterUnattachedRole(plan.side);
+      navigate(plan.side === 'provider' ? '/sp' : '/');
+    } finally {
+      setBusy(false);
     }
-    setChooser(targets);
   };
 
   return (

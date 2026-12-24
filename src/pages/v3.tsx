@@ -127,6 +127,15 @@ export function ScanInvitePage() {
 export function InviteHubPage() {
   const { state } = useStore();
   const { name, demo } = useHousehold();
+  if (!demo && (state.persona === 'provider' || readMeta()?.unattached)) {
+    return (
+      <PageHeader
+        title={state.persona === 'provider' ? 'Only the homeowner can invite someone' : 'Start a home first'}
+        lede={state.persona === 'provider' ? 'A provider cannot change another owner\'s providers.' : 'Add your home before inviting providers for it.'}
+        back={{ to: state.persona === 'provider' ? '/sp' : '/', label: 'Today' }}
+      />
+    );
+  }
   const [params, setParams] = useSearchParams();
   const role = params.get('role') === 'coowner' ? 'coowner' : params.get('role') === 'pass' ? 'pass' : 'provider';
   const listed = state.providers.filter(isListedProvider);
@@ -1377,6 +1386,9 @@ export function RemoveProviderPage() {
   const navigate = useNavigate();
   const provider = state.providers.find((row) => row.id === spId);
   if (!provider) return <PageHeader title="Provider not found" />;
+  if (state.persona === 'provider') {
+    return <PageHeader title="Only the homeowner can remove someone" lede="A provider cannot change another owner's providers." back={{ to: '/sp', label: 'Today' }} />;
+  }
   return (
     <div className="stack-lg">
       <ScreenHeader title={`Remove ${provider.name}?`} sub="Security & continuity summary" backTo={`/providers/${provider.id}/edit`} />

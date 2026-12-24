@@ -4,6 +4,8 @@ import { onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { useHousehold } from '../lib/householdContext';
+import { readMeta } from '../lib/householdCache';
+import { canManageHomeProviders } from '../lib/roleView';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
@@ -50,10 +52,15 @@ export function ProviderFormPage() {
     photo: existing?.photo,
   }));
 
-  if (!demo && state.persona === 'provider') {
+  if (!canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached })) {
     return (
       <div className="stack-lg">
-        <PageHeader kicker="People" title="Only the homeowner can add someone" lede="You can read the notes and messages that were shared with you." back={{ to: '/providers', label: 'People' }} />
+        <PageHeader
+          kicker="People"
+          title={state.persona === 'provider' ? 'Only the homeowner can add someone' : 'Start a home first'}
+          lede={state.persona === 'provider' ? 'You can read the notes and messages that were shared with you.' : 'Add your home before inviting providers for it.'}
+          back={{ to: state.persona === 'provider' ? '/sp' : '/', label: state.persona === 'provider' ? 'Today' : 'Home' }}
+        />
       </div>
     );
   }

@@ -999,6 +999,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return { ok: true, id: provider.id, provider };
       },
       removeProvider: (spId) => {
+        if (ref.current.persona === 'provider') return;
         const removedAt = new Date().toISOString();
         update((current) => ({
           ...current,

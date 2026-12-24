@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { META_KEY, readMeta, writeMeta } from './householdCache';
+import { META_KEY, metaCanOpen, readMeta, writeMeta } from './householdCache';
 
 const memory = new Map<string, string>();
 
@@ -47,5 +47,42 @@ describe('home meta phone', () => {
       tombstones: [],
     });
     expect(readMeta()?.phone).toBe('917-555-0100');
+  });
+
+  it('opens an unattached provider or owner view without inventing a home membership', () => {
+    installStorage();
+    writeMeta({
+      key: '',
+      homeId: null,
+      role: 'provider',
+      isOwner: false,
+      unattached: true,
+      spId: null,
+      name: 'Provider',
+      address: '',
+      phone: '',
+      profileUpdatedAt: '2026-12-24T00:00:00.000Z',
+      tombstones: [],
+    });
+    expect(readMeta()?.unattached).toBe(true);
+    expect(readMeta()?.role).toBe('provider');
+    expect(metaCanOpen(readMeta()!)).toBe(true);
+
+    writeMeta({
+      key: '',
+      homeId: null,
+      role: 'customer',
+      isOwner: true,
+      unattached: true,
+      spId: null,
+      name: '',
+      address: '',
+      phone: '',
+      profileUpdatedAt: '2026-12-24T00:00:00.000Z',
+      tombstones: [],
+    });
+    expect(readMeta()?.unattached).toBe(true);
+    expect(readMeta()?.isOwner).toBe(true);
+    expect(metaCanOpen(readMeta()!)).toBe(true);
   });
 });

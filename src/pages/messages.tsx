@@ -124,7 +124,9 @@ export function MessagesPage() {
         })}
         {visible.length === 0 ? (
           <p className="empty">
-            Add a provider, then the texts you send them show up here. <Link to="/providers/new">Add a provider</Link>
+            {state.persona === 'provider'
+              ? 'Ask a homeowner to invite this account. Their home opens after you accept.'
+              : <>Add a provider, then the texts you send them show up here. <Link to="/providers/new">Add a provider</Link></>}
           </p>
         ) : null}
       </div>
