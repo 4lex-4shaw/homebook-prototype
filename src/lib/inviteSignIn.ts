@@ -8,7 +8,7 @@ export const SMS_INVITE_LEDE = 'This link already arrived by text. Open the home
 
 export function contactIsPhone(contact: string): boolean {
   const trimmed = contact.trim();
-  if (!trimmed || trimmed.includes('@')) return false;
+  if (!trimmed || trimmed.includes('@') || trimmed.startsWith('qr-')) return false;
   return contactKind(trimmed) === 'phone';
 }
 

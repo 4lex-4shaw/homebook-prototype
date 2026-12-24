@@ -281,7 +281,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .chip-button { cursor: pointer; background: var(--card); border-color: var(--line); }
 .channel-toggle { display: flex; gap: 8px; }
-.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; }
+.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; padding: 0 8px; font-size: 13px; }
 .share-actions-row { flex-wrap: nowrap; gap: 6px; }
 .share-actions-row .btn, .share-actions-row .btn-soft, .share-actions-row .btn-ghost {
   white-space: nowrap;
@@ -1770,6 +1770,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .visibility-row span:not(:first-child), .visibility-head span:not(:first-child) { text-align: center; }
 .visibility-head { font-size: 12px; font-weight: 800; color: #555C58; border-bottom: 1px solid #E2DFD6; padding-bottom: 6px; }
 .provider-form .btn, .people-directory .btn { width: 100%; }
+.people-directory .share-actions-row .btn,
+.people-directory .share-actions-row .btn-soft,
+.people-directory .share-actions-row .btn-ghost { width: auto; }
+[data-testid="co-owner-share"] { scroll-margin-bottom: 96px; scroll-margin-top: 16px; }
 @media (max-width: 390px) {
   .provider-identity { grid-template-columns: 52px 1fr 0.9fr; }
   .people-tabs { width: min(210px, 100%); }

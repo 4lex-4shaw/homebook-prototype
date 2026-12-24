@@ -35,7 +35,8 @@ export function inviteProblem(input: { name: string; role: string; language: str
   if (input.name.trim().length < 2) return 'Add their name.';
   if (!input.role.trim()) return 'Choose a role.';
   if (!isHelperLanguage(input.language)) return 'Choose a language.';
-  const channel = input.channel ?? (input.contact.includes('@') ? 'email' : 'whatsapp');
+  const channel = input.channel ?? (input.contact.startsWith('qr-') ? 'qr' : input.contact.includes('@') ? 'email' : 'whatsapp');
+  if (channel === 'qr') return null;
   return inviteContactProblem(channel, input.contact);
 }
 

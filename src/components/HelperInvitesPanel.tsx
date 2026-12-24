@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type HelperInviteRow } from '../lib/coOwner';
 import { listOpenHelperInvites } from '../lib/helperInviteStatus';
-import { pendingInviteLabel } from '../lib/inviteSms';
+import { inviteContactLabel, pendingInviteLabel } from '../lib/inviteSms';
 import { inviteIsOpen, readMagicInvites } from '../lib/magicInvite';
 
 function pendingDemoHelpers(): HelperInviteRow[] {
@@ -57,7 +57,7 @@ export function HelperInvitesPanel({ demo, refreshKey = 0 }: { demo: boolean; re
         <div key={row.id} className="split" data-testid="helper-invite-pending-row">
           <div>
             <strong>{row.name}</strong>
-            <div className="muted">{row.contact} · {row.role} · {pendingInviteLabel(row.contact)}</div>
+            <div className="muted">{inviteContactLabel(row.contact)} · {row.role} · {pendingInviteLabel(row.contact)}</div>
           </div>
         </div>
       ))}

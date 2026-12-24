@@ -65,7 +65,7 @@ describe('invite URL wrapping', () => {
     const pass = readFileSync(new URL('../pages/vendorPass.tsx', import.meta.url), 'utf8');
     expect(sheet).toContain('invite-url-text');
     expect(coOwner).toContain('invite-url-text');
-    expect(coOwner).toContain('Email sent to');
+    expect(coOwner).toContain('emailSentNotice');
     expect(pass).toContain('invite-url-text');
   });
 });

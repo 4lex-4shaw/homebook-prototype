@@ -25,4 +25,9 @@ describe('invite contact validators', () => {
     expect(inviteChannelFor('riley@example.com')).toBe('email');
     expect(inviteChannelFor('9175550199')).toBe('whatsapp');
   });
+
+  it('lets a QR invite skip phone and email', () => {
+    expect(inviteContactProblem('qr', '')).toBeNull();
+    expect(inviteChannelFor('qr-abc123')).toBe('qr');
+  });
 });

@@ -58,6 +58,6 @@ describe('ShareActions', () => {
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
     expect(css).toContain('.share-actions-row { flex-wrap: nowrap; gap: 6px; }');
     expect(css).toMatch(/\.share-actions-row \.btn[\s\S]*white-space: nowrap/);
-    expect(css).toContain('.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; }');
+    expect(css).toContain('.channel-toggle .chip-button { flex: 1 1 0; white-space: nowrap; padding: 0 8px; font-size: 13px; }');
   });
 });

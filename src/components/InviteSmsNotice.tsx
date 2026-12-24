@@ -7,5 +7,9 @@ export function InviteSmsNotice({
   phone: string;
   opened?: boolean;
 }) {
-  return <p className="notice">{opened ? whatsappOpenedNotice(phone) : whatsappInviteNotice(phone)}</p>;
+  return (
+    <p className="notice" data-testid="invite-share-notice">
+      {opened ? whatsappOpenedNotice(phone) : whatsappInviteNotice(phone)}
+    </p>
+  );
 }

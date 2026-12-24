@@ -18,12 +18,18 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await expect(page.getByTestId('co-owner-accepted-list')).toContainText('Jamie Chen');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Co-owner');
   await expect(page.getByTestId('co-owner-pending-list')).toContainText('Pending invites');
+  await expect(panel.getByTestId('invite-channel-whatsapp')).toHaveAttribute('aria-checked', 'true');
+  await expect(panel.getByRole('textbox', { name: 'Phone number' })).toBeVisible();
+  const channelOrder = await panel.getByTestId('invite-contact-field').locator('[role="radio"]').allTextContents();
+  expect(channelOrder).toEqual(['WhatsApp', 'QR Code', 'Email']);
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-email').click();
-  await panel.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
+  await panel.getByRole('textbox', { name: 'Email Address' }).fill('ana@example.com');
   await panel.getByRole('button', { name: 'Invite co-owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite created');
+  await expect(page.getByTestId('co-owner-notice')).toContainText(/Mail opened|Mail did not open|invite was not sent/i);
+  await expect(page.getByTestId('co-owner-notice')).not.toContainText('Invite sent');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Jamie Chen');
   const cancel = page.getByRole('button', { name: 'Cancel' });
   if (await cancel.count()) {
@@ -124,6 +130,32 @@ test('an already-used co-owner invite is rejected and offers sign-in', async ({ 
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   mkdirSync(artifacts, { recursive: true });
   await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-used.png`, fullPage: true });
+});
+
+test('QR invite sits between WhatsApp and Email and creates a scannable co-owner code', async ({ page }) => {
+  await openDemo(page);
+  const nav = page.locator(test.info().project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
+  await nav.getByRole('link', { name: 'People' }).click();
+  await page.getByRole('button', { name: /Co-owners/ }).click();
+  const panel = page.getByTestId('co-owner-panel');
+  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByTestId('invite-channel-qr').click();
+  await expect(panel.getByTestId('invite-qr-hint')).toBeVisible();
+  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
+  await expect(page.getByTestId('invite-qr-image')).toBeVisible();
+  await expect(page.getByTestId('invite-url-text')).toContainText('#/invite/');
+});
+
+test('accepting a demo invite offers Home Screen install steps on a phone', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.includes('iphone'), 'Home Screen prompt is for the phone browser');
+  await page.goto('/homebook-prototype/#/invite/demo-helper-maria');
+  await page.getByTestId('invite-open-packet').click();
+  await expect(page.getByTestId('helper-packet')).toBeVisible();
+  await expect(page.getByTestId('invite-homescreen-prompt')).toBeVisible();
+  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('Add Homebook to your Home Screen');
+  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('https://4lex-4shaw.github.io/homebook-prototype/');
+  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('separate sign-ins');
 });
 
 test('demo helper invite still opens the packet', async ({ page }) => {
