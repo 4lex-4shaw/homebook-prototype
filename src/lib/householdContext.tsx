@@ -20,7 +20,7 @@ import { isHomeAdminMeta } from './coOwner';
 import { customerPhoneKnownOnLoad, homeCanPullPhone, savedCustomerPhone } from './customerPhone';
 import { applyProviderView, generateHouseholdKey, keyOk, mergeHousehold, normalizeKey, resolvedHomePhone, setResidentLabel } from './household';
 import { threadIdFor } from './inbox';
-import { rememberHomeNotice } from './homeNotice';
+import { clearLostAccessNotice, rememberHomeNotice } from './homeNotice';
 import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 import { persistAccountPhone, readSignupPhone, rememberSignupPhone } from './signupPhone';
@@ -237,6 +237,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setPhoneKnown(true);
         setSyncPhase('backed-up');
         setSyncWarning('');
+        clearLostAccessNotice();
         finishOpen();
         return;
       }
@@ -280,10 +281,12 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setPhoneKnown(true);
         setSyncPhase('backed-up');
         setSyncWarning('');
+        clearLostAccessNotice();
         finishOpen();
         return;
       }
       await openKey(home.recovery_key, home.phone ?? '');
+      clearLostAccessNotice();
     },
     [bump, openKey],
   );

@@ -16,7 +16,7 @@ vi.mock('./householdCache', () => ({
   readMeta: () => ({ homeId: 'home-1', key: 'k', name: 'Chelsea apartment', address: '412 West 22nd Street', phone: '', profileUpdatedAt: '', tombstones: [] }),
 }));
 
-import { acceptLiveCoOwner, createLiveMagicInvite, inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, lookupMagicInvite, revokeLiveCoOwnerInvite } from './inviteRemote';
+import { acceptLiveCoOwner, createLiveMagicInvite, inviteLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, lookupMagicInvite, magicInviteHasEnded, revokeLiveCoOwnerInvite } from './inviteRemote';
 import { CO_OWNER_KEY, writeCoOwners, readCoOwners } from './coOwner';
 import { findMagicInvite } from './magicInvite';
 
@@ -122,6 +122,30 @@ describe('live magic invites', () => {
     expect(invite?.helperName).toBe('Maria Alvarez');
     expect(invite?.contact).toBe('maria@example.com');
     expect(findMagicInvite('cross-device-token')?.homeName).toBe('Chelsea apartment');
+  });
+
+  it('treats a revoked invite as ended and leaves a live invite alone', async () => {
+    rpc.mockImplementation(async (name: string, args: { p_token?: string }) => {
+      if (name === 'open_magic_invite' && args.p_token === 'revoked-token') return { data: { status: 'expired' }, error: null };
+      if (name === 'open_magic_invite') {
+        return {
+          data: {
+            status: 'accepted',
+            helper_name: 'Ana Forshaw',
+            role_label: 'co_owner',
+            language: 'en',
+            home_name: 'Chelsea apartment',
+            contact: 'qr-ana',
+            expires_at: '2027-01-07T00:00:00.000Z',
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: { message: 'missing' } };
+    });
+    await expect(magicInviteHasEnded('revoked-token')).resolves.toBe(true);
+    await expect(magicInviteHasEnded('accepted-qr-token')).resolves.toBe(false);
+    await expect(magicInviteHasEnded('demo-helper-maria')).resolves.toBe(false);
   });
 
   it('sends a co-owner email through magic-invite instead of the raw invite_co_owner RPC', async () => {
