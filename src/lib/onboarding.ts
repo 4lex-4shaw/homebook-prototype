@@ -1,3 +1,5 @@
+import { parsePostalAddress, requiredPostalAddressError } from './address';
+
 export type OnboardingStep = 'welcome' | 'code' | 'home' | 'today';
 
 export interface OnboardingState {
@@ -41,6 +43,6 @@ export function homeNameFromAddress(address: string): string {
 
 export function oneStepHomeProblem(address: string): string | null {
   const line = address.replace(/\s+/g, ' ').trim();
-  if (line.length < 6) return 'Add the home address.';
-  return null;
+  if (!line) return 'Add address line 1.';
+  return requiredPostalAddressError(parsePostalAddress(line));
 }

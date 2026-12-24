@@ -19,7 +19,9 @@ import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/sy
 import { readMeta } from '../lib/householdCache';
 import { generateHouseholdKey } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
-import { homeNameFromAddress, oneStepHomeProblem } from '../lib/onboarding';
+import { homeNameFromAddress } from '../lib/onboarding';
+import { emptyPostalAddress, formatPostalAddress, requiredPostalAddressError } from '../lib/address';
+import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
 import { RestockQueue } from '../components/RestockQueue';
@@ -45,22 +47,24 @@ export function CustomerHome() {
 function UnattachedOwnerHome() {
   const { openKey } = useHousehold();
   const navigate = useNavigate();
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(emptyPostalAddress);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const startHome = () => {
-    const problem = oneStepHomeProblem(address);
+    const problem = requiredPostalAddressError(address);
     if (problem) {
       setError(problem);
+      revealAddressNotice();
       return;
     }
+    const stored = formatPostalAddress(address);
     setBusy(true);
     setError('');
     void (async () => {
       const key = generateHouseholdKey();
-      const label = homeNameFromAddress(address);
-      await homeCreate(key, label, address.trim());
-      await homePush(key, [], profileForPush({ name: label, address: address.trim(), phone: '', updated_at: new Date().toISOString() }));
+      const label = homeNameFromAddress(stored);
+      await homeCreate(key, label, stored);
+      await homePush(key, [], profileForPush({ name: label, address: stored, phone: '', updated_at: new Date().toISOString() }));
       await claimHome(key);
       await openKey(key);
       navigate('/');
@@ -84,17 +88,8 @@ function UnattachedOwnerHome() {
             startHome();
           }}
         >
-          <label className="field">
-            <span className="field-label">Home address</span>
-            <input
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              placeholder="412 West 22nd Street"
-              autoComplete="street-address"
-              data-testid="home-address"
-            />
-          </label>
-          {error ? <p className="notice">{error}</p> : null}
+          <PostalAddressFields value={address} onChange={setAddress} suggest />
+          {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
           <FormActions label={busy ? 'Opening…' : 'Open Today'} />
         </form>
       </section>

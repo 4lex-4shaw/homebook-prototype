@@ -388,7 +388,7 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 .offer, .proposal { border: 1px dashed var(--line); background: var(--bg-deep); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
 .proposal.accepted { border-style: solid; background: var(--accent-soft); }
 
-.notice { padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); }
+.notice { padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); scroll-margin-bottom: calc(var(--nav-h) + 24px); }
 .notice-bad { background: var(--bad-soft); color: var(--bad); }
 .notice-warn { background: var(--warn-soft); color: var(--warn); }
 .leg { padding: 8px 12px; border-left: 3px solid var(--accent); margin: 4px 0 4px 18px; color: var(--muted); font-size: 14px; }
@@ -681,6 +681,23 @@ input, textarea, select, [contenteditable="true"] {
   white-space: normal;
 }
 .field-pair { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 8px; }
+.postal-address-fields { display: grid; gap: 12px; min-width: 0; max-width: 100%; }
+.postal-address-region { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 8px; }
+.postal-address-fields .field,
+.postal-address-region .field { min-width: 0; }
+.postal-address-fields input,
+.postal-address-fields select { width: 100%; min-width: 0; max-width: 100%; }
+.postal-address-suggestions { display: grid; gap: 8px; min-width: 0; max-width: 100%; }
+.postal-address-suggestions .btn {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 12px;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
 .install-steps { margin: 0 0 14px; padding-left: 1.2em; display: grid; gap: 8px; }
 .install-note { margin: 0 0 12px; }
 .safari-cue { margin: 0 0 14px; }

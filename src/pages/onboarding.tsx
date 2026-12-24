@@ -14,6 +14,8 @@ import { cancelHomeTransfer, myOutgoingTransfers, transferHome, transferProblem,
 import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
+import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
+import { formatPostalAddress, parsePostalAddress, requiredPostalAddressError } from '../lib/address';
 import { feedbackMuted, setFeedbackMuted } from '../lib/tap';
 
 function HomeSwitcher() {
@@ -166,7 +168,7 @@ export function BackupPage() {
   const [transferBusy, setTransferBusy] = useState(false);
   const [outgoing, setOutgoing] = useState<TransferOffer[]>([]);
   const [homeName, setHomeName] = useState(name);
-  const [homeAddress, setHomeAddress] = useState(address);
+  const [homeAddress, setHomeAddress] = useState(() => parsePostalAddress(address));
   const [homeMessage, setHomeMessage] = useState('');
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
@@ -180,7 +182,7 @@ export function BackupPage() {
 
   useEffect(() => {
     setHomeName(name);
-    setHomeAddress(address);
+    setHomeAddress(parsePostalAddress(address));
   }, [name, address]);
 
   useEffect(() => {
@@ -273,11 +275,13 @@ export function BackupPage() {
               return;
             }
             const nextName = homeName.trim();
-            const nextAddress = homeAddress.trim();
-            if (!nextAddress) {
-              setHomeMessage('Add the home address.');
+            const problem = requiredPostalAddressError(homeAddress);
+            if (problem) {
+              setHomeMessage(problem);
+              revealAddressNotice();
               return;
             }
+            const nextAddress = formatPostalAddress(homeAddress);
             const label = nextName || nextAddress;
             const now = new Date().toISOString();
             const nextProfile = profileForPush({ name: label, address: nextAddress, phone, updated_at: now });
@@ -302,11 +306,8 @@ export function BackupPage() {
             <span className="field-label">Home name</span>
             <input value={homeName} onChange={(event) => setHomeName(event.target.value)} />
           </label>
-          <label className="field">
-            <span className="field-label">Address</span>
-            <input value={homeAddress} onChange={(event) => setHomeAddress(event.target.value)} />
-          </label>
-          {homeMessage ? <p className="notice">{homeMessage}</p> : null}
+          <PostalAddressFields value={homeAddress} onChange={setHomeAddress} />
+          {homeMessage ? <p className="notice" data-testid="address-error">{homeMessage}</p> : null}
           <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save home'}</button>
         </form>
       ) : null}

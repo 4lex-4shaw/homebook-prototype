@@ -62,6 +62,8 @@ export interface PostalAddress {
 
 export const emptyPostalAddress = (): PostalAddress => ({ line1: '', line2: '', city: '', state: '', zip: '' });
 
+const STATE_CODES = new Set(US_STATES.map((row) => row.code));
+
 function clean(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
@@ -134,6 +136,20 @@ export function formatPostalAddress(address: PostalAddress): string {
   return [street, locality].filter(Boolean).join(', ');
 }
 
+const ZIP_PATTERN = /^\d{5}(-\d{4})?$/;
+
+function postalPartsProblem(address: PostalAddress): string | null {
+  const line1 = clean(address.line1);
+  const city = clean(address.city);
+  const state = address.state.trim().toUpperCase();
+  const zip = address.zip.trim();
+  if (!line1) return 'Add address line 1.';
+  if (!city) return 'Add a city.';
+  if (!state || !STATE_CODES.has(state)) return 'Choose a state.';
+  if (!ZIP_PATTERN.test(zip)) return 'Use a 5-digit ZIP code.';
+  return null;
+}
+
 /** Line 2 is optional. The other parts are required once any of them is filled. */
 export function postalAddressError(address: PostalAddress): string | null {
   const line1 = clean(address.line1);
@@ -142,9 +158,31 @@ export function postalAddressError(address: PostalAddress): string | null {
   const state = address.state.trim();
   const zip = address.zip.trim();
   if (!line1 && !line2 && !city && !state && !zip) return null;
-  if (!line1) return 'Add address line 1.';
-  if (!city) return 'Add a city.';
-  if (!state) return 'Choose a state.';
-  if (!/^\d{5}(-\d{4})?$/.test(zip)) return 'Use a 5-digit ZIP code.';
-  return null;
+  return postalPartsProblem(address);
+}
+
+/** Adding or editing a home always needs line 1, city, state, and ZIP. */
+export function requiredPostalAddressError(address: PostalAddress): string | null {
+  return postalPartsProblem(address);
+}
+
+/**
+ * Split a stored home address back into parts.
+ * Combined strings such as "130 Fulton St, 6A, New York, NY 10038" round-trip.
+ * Older freeform values stay in Address Line 1 so they still display and can be completed.
+ */
+export function parsePostalAddress(value: string): PostalAddress {
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (!text) return emptyPostalAddress();
+  const match = text.match(/^(.*?),\s*(?:(.*?),\s*)?([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
+  if (!match) return { ...emptyPostalAddress(), line1: text };
+  const state = match[4].trim().toUpperCase();
+  if (!STATE_CODES.has(state)) return { ...emptyPostalAddress(), line1: text };
+  return {
+    line1: match[1].trim(),
+    line2: (match[2] || '').trim(),
+    city: match[3].trim(),
+    state,
+    zip: match[5].trim(),
+  };
 }

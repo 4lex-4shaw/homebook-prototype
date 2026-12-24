@@ -26,9 +26,9 @@ import {
 } from '../lib/restoreAccount';
 import { supabase, takeAuthNotice, takeEmailConfirmedNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
-import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
-import { formatPostalAddress, type PostalAddress } from '../lib/address';
-import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress, oneStepHomeProblem } from '../lib/onboarding';
+import { emptyPostalAddress, formatPostalAddress, requiredPostalAddressError } from '../lib/address';
+import { contactKind, DEMO_LINK_LABEL, homeNameFromAddress } from '../lib/onboarding';
+import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
@@ -45,28 +45,17 @@ function wantsSignInScreen(): boolean {
   return params.get('signin') === '1' || new URLSearchParams(hashQuery).get('signin') === '1';
 }
 
-function postalFromFreeform(value: string): PostalAddress | null {
-  const text = value.replace(/\s+/g, ' ').trim();
-  const match = text.match(/^(.*?),\s*(?:(.*?),\s*)?([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
-  if (!match) return null;
-  return {
-    line1: match[1].trim(),
-    line2: (match[2] || '').trim(),
-    city: match[3].trim(),
-    state: match[4].trim().toUpperCase(),
-    zip: match[5].trim(),
-  };
-}
-
 export function AddHomePage() {
   const { startHome, mode } = useHousehold();
   const navigate = useNavigate();
   const [nickname, setNickname] = useState('');
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(emptyPostalAddress);
   const [error, setError] = useState('');
   const create = () => {
-    if (!address.trim() && !nickname.trim()) {
-      setError('Add a home name or address.');
+    const problem = requiredPostalAddressError(address);
+    if (problem) {
+      setError(problem);
+      revealAddressNotice();
       return;
     }
     if (mode !== 'home') {
@@ -74,7 +63,8 @@ export function AddHomePage() {
       navigate('/');
       return;
     }
-    startHome({ name: nickname.trim() || 'Home', address: address.trim() });
+    const stored = formatPostalAddress(address);
+    startHome({ name: nickname.trim() || homeNameFromAddress(stored), address: stored });
     navigate('/');
   };
   return (
@@ -94,16 +84,10 @@ export function AddHomePage() {
           <span>Add Home Photo (Optional)</span>
         </button>
         <label className="field">
-          <span className="field-label">Home Nickname & Address</span>
-          <span className="hb-input-row">
-            <input value={`${nickname} · ${address}`} onChange={(event) => {
-              const [nextName, ...rest] = event.target.value.split('·');
-              setNickname(nextName.trim());
-              setAddress(rest.join('·').trim());
-            }} />
-            <span className="hb-check" aria-hidden>✓</span>
-          </span>
+          <span className="field-label">Home Nickname</span>
+          <input value={nickname} onChange={(event) => setNickname(event.target.value)} />
         </label>
+        <PostalAddressFields value={address} onChange={setAddress} suggest />
         <div className="card stack">
           <strong className="starter-label">Nested Starter Categories</strong>
           <div className="cluster">
@@ -113,7 +97,7 @@ export function AddHomePage() {
             <span className="hb-pill hb-pill-muted">+ Tutoring / Study</span>
           </div>
         </div>
-        {error ? <p className="notice">{error}</p> : null}
+        {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
         <div className="v3-bottom-cta">
           <button type="button" className="btn btn-block" onClick={create}>Create {nickname || 'home'} →</button>
         </div>
@@ -131,8 +115,7 @@ export function Onboarding() {
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [homesLoading, setHomesLoading] = useState(true);
-  const [address, setAddress] = useState('');
-  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [address, setAddress] = useState(emptyPostalAddress);
   const [passwordMode, setPasswordMode] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -242,33 +225,23 @@ export function Onboarding() {
     };
   }, []);
 
-  useEffect(() => {
-    const local = localAddressSuggestions(address);
-    setSuggestions(local);
-    if (address.trim().length < 4) return;
-    const timer = window.setTimeout(() => {
-      void remoteAddressSuggestions(address).then((rows) => {
-        if (rows.length) setSuggestions(rows);
-      }).catch(() => undefined);
-    }, 280);
-    return () => window.clearTimeout(timer);
-  }, [address]);
-
   const signedIn = Boolean(session);
 
   const startHome = () => {
-    const problem = oneStepHomeProblem(address);
+    const problem = requiredPostalAddressError(address);
     if (problem) {
       setError(problem);
+      revealAddressNotice();
       return;
     }
+    const stored = formatPostalAddress(address);
     setBusy(true);
     setError('');
     void (async () => {
       const key = generateHouseholdKey();
-      const label = homeNameFromAddress(address);
-      await homeCreate(key, label, address.trim());
-      await homePush(key, [], profileForPush({ name: label, address: address.trim(), phone: '', updated_at: new Date().toISOString() }));
+      const label = homeNameFromAddress(stored);
+      await homeCreate(key, label, stored);
+      await homePush(key, [], profileForPush({ name: label, address: stored, phone: '', updated_at: new Date().toISOString() }));
       await claimHome(key);
       await openKey(key);
       navigate('/');
@@ -702,47 +675,22 @@ export function Onboarding() {
                 startHome();
               }}
             >
-              <label className="field">
-                <span className="field-label">Home address</span>
-                <input
-                  value={address}
-                  onChange={(event) => setAddress(event.target.value)}
-                  placeholder="412 West 22nd Street"
-                  autoComplete="street-address"
-                  data-testid="home-address"
-                />
-              </label>
-              {suggestions.length > 0 ? (
-                <div className="stack" data-testid="address-suggestions">
-                  {suggestions.map((row) => (
-                    <button
-                      key={row.label}
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => {
-                        setAddress(formatPostalAddress(row.address) || row.label);
-                        setSuggestions([]);
-                      }}
-                    >
-                      {row.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {error ? <p className="notice">{error}</p> : null}
+              <PostalAddressFields value={address} onChange={setAddress} suggest />
+              {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
               {/already manages this address/i.test(error) ? (
                 <button
                   className="btn btn-soft"
                   type="button"
                   disabled={joinBusy}
                   onClick={() => {
-                    const parsed = postalFromFreeform(address);
-                    if (!parsed) {
-                      setError('Use a full address with city, state, and ZIP to request access.');
+                    const problem = requiredPostalAddressError(address);
+                    if (problem) {
+                      setError(problem);
+                      revealAddressNotice();
                       return;
                     }
                     setJoinBusy(true);
-                    void requestJoinHome(parsed, 'Please add me to this home.')
+                    void requestJoinHome(address, 'Please add me to this home.')
                       .then((sentence) => {
                         setNotice(sentence);
                         setError('');
