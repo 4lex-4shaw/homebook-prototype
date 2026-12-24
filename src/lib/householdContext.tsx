@@ -210,10 +210,11 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         if (home.role === 'provider') return meta.role === 'provider';
         return meta.role !== 'provider' && meta.role !== 'co_owner';
       };
-      const finishOpen = () => {
-        if (!alreadyOpen()) bump('home');
+      const finishOpen = (wasOpen: boolean) => {
+        if (!wasOpen) bump('home');
       };
       if (home.role === 'co_owner' || (home.role === 'customer' && home.is_owner === false && !home.recovery_key)) {
+        const wasOpen = alreadyOpen();
         const pulled = await memberPull(home.id);
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
         const state = mergeHousehold({ ...previous, persona: 'customer' }, pulled.records, []);
@@ -238,10 +239,11 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setSyncPhase('backed-up');
         setSyncWarning('');
         clearLostAccessNotice();
-        finishOpen();
+        finishOpen(wasOpen);
         return;
       }
       if (home.role === 'provider' || !home.recovery_key) {
+        const wasOpen = alreadyOpen();
         const pulled = await providerPull(home.id);
         const spId = home.sp_id || '';
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
@@ -282,7 +284,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         setSyncPhase('backed-up');
         setSyncWarning('');
         clearLostAccessNotice();
-        finishOpen();
+        finishOpen(wasOpen);
         return;
       }
       await openKey(home.recovery_key, home.phone ?? '');

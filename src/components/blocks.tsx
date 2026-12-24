@@ -995,7 +995,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
             ? message.authorUserId === viewerUserId
             : message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
-          const status = deliveryWord(message, !demo, state.persona);
+          const status = message.sendError
+            ? message.sendError
+            : deliveryWord(message, !demo, state.persona);
           const author = message.id === 'msg-jordan-v3-sarah'
             ? 'Sarah (Co-owner)'
             : message.id === 'msg-jordan-v3-out'

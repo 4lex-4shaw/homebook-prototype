@@ -132,7 +132,7 @@ export function messageLengthProblem(body: string): string | null {
 export function explainDatabaseError(message: string): string {
   const text = message.toLowerCase();
   if (text.includes('provider not invited')) return 'This person has not been invited, so the message stayed on this device.';
-  if (text.includes('provider has no email')) return 'Add an email for this person. The message stayed on this device.';
+  if (text.includes('provider has no email')) return 'Add an email, or send a phone or QR invite, so this person can join. The message stayed on this device.';
   if (text.includes('provider not found')) return 'That provider is not on the server yet. The message stayed on this device.';
   if (text.includes('email does not match')) return 'That email does not match the one saved for this person.';
   if (text.includes('claim this home') || text.includes('not a member')) return 'Claim this home while you are signed in. The message stayed on this device.';
@@ -167,7 +167,7 @@ export function threadNotice(name: string, gate: ThreadGate): { text: string; ac
   if (gate.code === 'ok' && gate.member) return { text: '', action: 'none' };
   if (gate.code === 'ok') {
     return {
-      text: `${who} has not opened the invite yet. Messages stored on the server wait in this thread. They see them after they open the email and sign in.`,
+      text: `${who} has not opened the invite yet. Messages stored on the server wait in this thread. They see them after they open the invite and sign in.`,
       action: 'none',
     };
   }
@@ -185,7 +185,7 @@ export function threadNotice(name: string, gate: ThreadGate): { text: string; ac
   }
   if (gate.code === 'no_email') {
     return {
-      text: `These messages are only on this device. Add an email for ${who}. Homebook invites that address.`,
+      text: `These messages are only on this device. Add an email for ${who}, or send a phone or QR invite so they can join.`,
       action: 'edit-email',
     };
   }
@@ -290,6 +290,7 @@ export async function pullHomeMessages(): Promise<PulledMessages> {
   const result = await supabase.rpc('list_home_messages', {
     p_key: meta.key || null,
     p_home_id: meta.homeId,
+    p_as_provider: meta.role === 'provider',
   });
   if (result.error || !Array.isArray(result.data)) {
     return { ok: false, messages: [], error: result.error ? friendlyHomeError(result.error.message) : 'Could not load messages.' };

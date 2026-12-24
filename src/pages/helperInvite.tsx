@@ -25,7 +25,8 @@ import { clearJoinedInvite, clearPendingInvite, inviteAlreadyJoined, inviteAuthR
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const homes = await listAccountHomes();
-    const home = homes.find((row) => row.id === homeId) ?? homes.find((row) => row.role === role);
+    const home = homes.find((row) => row.id === homeId && row.role === role)
+      ?? (role === 'co_owner' ? homes.find((row) => row.id === homeId) : undefined);
     if (home) return home;
     await new Promise((resolve) => window.setTimeout(resolve, 250));
   }
@@ -214,13 +215,17 @@ export function HelperInvitePage() {
         }).catch(() => {
           if (!stop) setOtherHomes(null);
         });
-        openPacket();
+        // The QR or invite link already opened this page. A signed-in provider
+        // joins immediately instead of confirming the packet again.
+        if (autoAcceptStarted.current === invite.token) return;
+        autoAcceptStarted.current = invite.token;
+        void enterHelperHome('home');
       }
     });
     return () => {
       stop = true;
     };
-    // After the email link signs the helper in, open the packet instead of asking them to check email again.
+    // After the email link signs the helper in, join the home instead of asking them to open the packet again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, loading]);
 
@@ -310,7 +315,7 @@ export function HelperInvitePage() {
       const accepted = await acceptLiveHelperInvite(invite.token);
       const home = await homeOnAccount(accepted.homeId || invite.homeId || '', 'provider');
       if (!home) {
-        setAcceptError('This home is not on your account yet. Verify with the email on your invite and try again.');
+        setAcceptError('This provider invite did not join this account yet. Open the invite again.');
         return;
       }
       markInviteJoined(invite.token);
@@ -543,6 +548,7 @@ export function HelperInvitePage() {
         )}
         {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then open the packet.</p> : null}
         {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
+        {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
         <div className="v3-bottom-cta">
           <button type="button" className="btn btn-block" data-testid="invite-open-packet" onClick={openPacket}>
             Accept & Open Homebook

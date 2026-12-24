@@ -26,6 +26,7 @@ describe('household keys and sync', () => {
     expect(friendlyHomeError('invalid phone')).toMatch(/7 to 15/);
     expect(friendlyHomeError('address_owned')).toBe('Someone already manages this address.');
     expect(friendlyHomeError('home_claimed')).toBe('This home now belongs to an account. Sign in to that account or request to join.');
+    expect(friendlyHomeError('provider join failed')).toMatch(/could not join/);
   });
 
   it('generates a 128-bit recovery key', () => {
