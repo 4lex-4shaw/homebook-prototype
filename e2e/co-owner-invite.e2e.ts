@@ -4,8 +4,7 @@ import { mkdirSync } from 'node:fs';
 const artifacts = '/opt/cursor/artifacts';
 
 async function openDemo(page: import('@playwright/test').Page) {
-  await page.goto('/homebook-prototype/');
-  await page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' }).click();
+  await page.goto('/homebook-prototype/?demo=1');
   await expect(page.getByRole('heading', { name: /Alex/ })).toBeVisible();
 }
 
