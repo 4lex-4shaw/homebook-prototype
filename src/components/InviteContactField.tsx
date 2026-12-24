@@ -20,16 +20,6 @@ export function InviteContactField({
         <button
           type="button"
           role="radio"
-          aria-checked={email}
-          className={`chip-button${email ? ' chip-on' : ''}`}
-          data-testid="invite-channel-email"
-          onClick={() => onChannel('email')}
-        >
-          Email
-        </button>
-        <button
-          type="button"
-          role="radio"
           aria-checked={!email}
           className={`chip-button${!email ? ' chip-on' : ''}`}
           data-testid="invite-channel-whatsapp"
@@ -37,9 +27,19 @@ export function InviteContactField({
         >
           WhatsApp
         </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={email}
+          className={`chip-button${email ? ' chip-on' : ''}`}
+          data-testid="invite-channel-email"
+          onClick={() => onChannel('email')}
+        >
+          Email
+        </button>
       </div>
       <label className="field">
-        <span className="field-label">{email ? 'Email' : 'Phone'}{optional ? ' (optional)' : ''}</span>
+        <span className="field-label">{email ? 'Email Address' : 'Phone number'}{optional ? ' (optional)' : ''}</span>
         {email ? (
           <input
             type="email"
@@ -47,6 +47,7 @@ export function InviteContactField({
             autoComplete="email"
             placeholder="name@example.com"
             value={value}
+            required={!optional}
             onChange={(event) => onValue(event.target.value)}
           />
         ) : (
@@ -56,6 +57,7 @@ export function InviteContactField({
             autoComplete="tel"
             placeholder="(555) 123-4567"
             value={value}
+            required={!optional}
             onChange={(event) => onValue(event.target.value)}
           />
         )}

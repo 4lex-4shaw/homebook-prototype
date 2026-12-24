@@ -259,7 +259,7 @@ describe('SMS invite confirmation copy', () => {
 
 describe('WhatsApp invite confirmation copy', () => {
   it('asks the owner to tap WhatsApp instead of warning about an automatic text', () => {
-    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. Tap WhatsApp to send it to 5083082958.');
+    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. WhatsApp did not open. Tap WhatsApp below to send it to 5083082958.');
     const source = readFileSync(new URL('../../supabase/functions/magic-invite/index.ts', import.meta.url), 'utf8');
     expect(source).toContain("channel: 'whatsapp'");
     expect(source).toContain('isWhatsAppInvite');

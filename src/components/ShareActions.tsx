@@ -8,12 +8,14 @@ export function ShareActions({
   text,
   url,
   onWhatsApp,
+  onEmail,
 }: {
   contact: string;
   subject: string;
   text: string;
   url: string;
   onWhatsApp?: () => void;
+  onEmail?: () => void;
 }) {
   const [copied, setCopied] = useState('');
   const body = `${text}\n${url}`.trim();
@@ -30,7 +32,7 @@ export function ShareActions({
     <div className="stack" data-testid="share-actions">
       <div className="cluster share-actions-row">
         {email ? (
-          <a className="btn" data-testid="share-email" href={emailHref(contact, subject, body)}>
+          <a className="btn" data-testid="share-email" href={emailHref(contact, subject, body)} onClick={() => onEmail?.()}>
             Open in Mail
           </a>
         ) : phone ? (

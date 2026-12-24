@@ -11,9 +11,16 @@ import { savedCustomerPhone } from '../lib/customerPhone';
 import { ensureProviderOnServer } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
-import { whatsappInviteNotice } from '../lib/inviteSms';
-import { resolveInviteSender } from '../lib/inviteSender';
-import { inviteProblem, inviteShareText, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import {
+  emailBlockedNotice,
+  emailOpenedNotice,
+  emailSentNotice,
+  whatsappInviteNotice,
+  whatsappOpenedNotice,
+} from '../lib/inviteSms';
+import { helperInviteShareText, resolveInviteSender } from '../lib/inviteSender';
+import { inviteProblem, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { phoneDigits } from '../lib/providers';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 import { useStore } from '../lib/store';
@@ -33,11 +40,11 @@ export function MagicInviteSheet({
   const { demo, phone, savePhone } = useHousehold();
   const { state, saveProvider, markInvited } = useStore();
   const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
-  const [whatsappOpened, setWhatsappOpened] = useState(false);
+  const [shareOpened, setShareOpened] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState<TradeId>('cleaner');
   const [language, setLanguage] = useState('en');
-  const [channel, setChannel] = useState<InviteChannel>('email');
+  const [channel, setChannel] = useState<InviteChannel>('whatsapp');
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<MagicInvite | null>(null);
@@ -49,8 +56,8 @@ export function MagicInviteSheet({
     const trimmedContact = contact.trim();
     const isEmail = channel === 'email' || trimmedContact.includes('@');
     const email = isEmail ? trimmedContact : '';
-    const phone = isEmail ? '' : trimmedContact;
-    const digits = phoneDigits(phone);
+    const phoneNumber = isEmail ? '' : trimmedContact;
+    const digits = phoneDigits(phoneNumber);
     const existing = state.providers.find((row) => {
       if (row.removedAt) return false;
       if (email && (row.email ?? '').trim().toLowerCase() === email.toLowerCase()) return true;
@@ -62,7 +69,7 @@ export function MagicInviteSheet({
       name: name.trim(),
       company: existing?.company ?? '',
       trade: role,
-      phone: phone || existing?.phone || '',
+      phone: phoneNumber || existing?.phone || '',
       email: email || existing?.email || '',
       website: existing?.website ?? '',
       serviceArea: existing?.serviceArea ?? '',
@@ -75,18 +82,10 @@ export function MagicInviteSheet({
     return { ok: true, provider: saved.provider };
   };
 
-  const send = async () => {
-    const problem = inviteProblem({ name, role, language, contact, channel });
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
-      setError(INVITE_NEEDS_PHONE_COPY);
-      return;
-    }
+  const send = async (handoff: InviteHandoff) => {
     const ensured = ensureProviderEntry();
     if (!ensured.ok) {
+      cancelInviteHandoff(handoff);
       setError(ensured.reason);
       return;
     }
@@ -95,7 +94,8 @@ export function MagicInviteSheet({
     const roleLabel = TRADES.find((trade) => trade.id === role)?.label ?? role;
     try {
       let next: MagicInvite;
-      let line: string;
+      let emailed = false;
+      let emailError = '';
       if (demo) {
         next = saveMagicInvite(makeMagicInvite({
           homeName,
@@ -106,7 +106,6 @@ export function MagicInviteSheet({
           contact,
           spId: ensured.provider.id,
         }));
-        line = 'Demo invite stays on this phone. Sign in to send a live link that opens on another device.';
       } else {
         await ensureProviderOnServer(ensured.provider);
         const live = await createLiveMagicInvite({
@@ -119,23 +118,43 @@ export function MagicInviteSheet({
           spId: ensured.provider.id,
         });
         next = live.invite;
-        if (channel === 'email') {
-          line = live.emailed
-            ? `Email sent to ${contact.trim()}`
-            : live.emailError
-              ? `Invite saved. Email did not send: ${live.emailError}`
-              : 'Invite saved. Copy the link or open Mail to send it.';
-        } else {
-          line = whatsappInviteNotice(contact.trim());
-        }
+        emailed = live.emailed;
+        emailError = live.emailError;
       }
       const senderName = await resolveInviteSender({ demo });
+      const url = inviteUrl(next.token);
+      const shareText = helperInviteShareText(senderName);
+      const inviteContact = contact.trim();
+      let line: string;
+      let opened = false;
+      if (channel === 'email' && emailed) {
+        cancelInviteHandoff(handoff);
+        line = emailSentNotice(inviteContact);
+        opened = true;
+      } else {
+        const result = await finishInviteHandoff(handoff, inviteChannelHref({
+          channel,
+          contact: inviteContact,
+          subject: 'Homebook invite',
+          text: shareText,
+          url,
+        }));
+        opened = result === 'opened';
+        if (channel === 'whatsapp') {
+          line = opened ? whatsappOpenedNotice(inviteContact) : whatsappInviteNotice(inviteContact);
+        } else if (opened) {
+          line = emailOpenedNotice(inviteContact);
+        } else {
+          line = emailBlockedNotice(inviteContact, emailError);
+        }
+      }
       setInvite(next);
       setSender(senderName);
       setNotice(line);
-      setWhatsappOpened(false);
+      setShareOpened(opened);
       onSent(next, line);
     } catch (caught) {
+      cancelInviteHandoff(handoff);
       setError(caught instanceof Error ? caught.message : 'The invite could not be sent.');
     } finally {
       setBusy(false);
@@ -162,12 +181,22 @@ export function MagicInviteSheet({
             onKeyDown={onFormKeyDown}
             onSubmit={(event) => {
               event.preventDefault();
-              void send();
+              const problem = inviteProblem({ name, role, language, contact, channel });
+              if (problem) {
+                setError(problem);
+                return;
+              }
+              if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+                setError(INVITE_NEEDS_PHONE_COPY);
+                return;
+              }
+              const handoff = beginInviteHandoff(channel);
+              void send(handoff);
             }}
           >
             <label className="field">
               <span className="field-label">Name</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
+              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
             </label>
             <label className="field">
               <span className="field-label">Role</span>
@@ -200,16 +229,18 @@ export function MagicInviteSheet({
           </form>
         ) : (
           <div className="stack" data-testid={channel === 'email' ? 'invite-email-ready' : 'invite-whatsapp-ready'}>
-            {channel === 'whatsapp' && !demo ? (
-              <InviteSmsNotice phone={invite.contact} opened={whatsappOpened} />
-            ) : notice ? <p className="notice">{notice}</p> : null}
+            {channel === 'whatsapp' ? (
+              <InviteSmsNotice phone={invite.contact} opened={shareOpened} />
+            ) : notice ? <p className="notice" data-testid="invite-share-notice">{notice}</p> : null}
+            {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live link that opens on another device.</p> : null}
             <p className="muted invite-url-text" data-testid="invite-url-text">{inviteUrl(invite.token)}</p>
             <ShareActions
               contact={invite.contact}
               subject="Homebook invite"
-              text={inviteShareText(sender)}
+              text={helperInviteShareText(sender)}
               url={inviteUrl(invite.token)}
-              onWhatsApp={() => setWhatsappOpened(true)}
+              onWhatsApp={() => setShareOpened(true)}
+              onEmail={() => setShareOpened(true)}
             />
             <button type="button" className="btn btn-ghost" onClick={onClose}>Done</button>
           </div>

@@ -14,12 +14,15 @@ describe('signup phone and honest invite confirmation', () => {
   });
 
   it('does not claim a WhatsApp invite was sent before the share happens', () => {
-    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. Tap WhatsApp to send it to 5083082958.');
+    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. WhatsApp did not open. Tap WhatsApp below to send it to 5083082958.');
+    const sheet = readFileSync(new URL('../components/MagicInviteSheet.tsx', import.meta.url), 'utf8');
+    expect(sheet).toContain("useState<InviteChannel>('whatsapp')");
+    expect(sheet).toContain('beginInviteHandoff');
+    expect(sheet).toContain('finishInviteHandoff');
     expect(whatsappOpenedNotice('5083082958')).toContain('WhatsApp opened');
     expect(pendingInviteLabel('5083082958')).toBe('Invite created · not sent');
     expect(pendingInviteLabel('ana@example.com')).toBe('Invite created');
     const helper = readFileSync(new URL('../components/HelperInvitesPanel.tsx', import.meta.url), 'utf8');
-    const sheet = readFileSync(new URL('../components/MagicInviteSheet.tsx', import.meta.url), 'utf8');
     expect(helper).toContain('pendingInviteLabel');
     expect(helper).not.toContain('Invite sent');
     expect(sheet).toContain('SenderPhoneGate');

@@ -18,12 +18,18 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await expect(page.getByTestId('co-owner-accepted-list')).toContainText('Jamie Chen');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Co-owner');
   await expect(page.getByTestId('co-owner-pending-list')).toContainText('Pending invites');
+  await expect(panel.getByTestId('invite-channel-whatsapp')).toHaveAttribute('aria-checked', 'true');
+  await expect(panel.getByRole('textbox', { name: 'Phone number' })).toBeVisible();
+  const channelOrder = await panel.getByTestId('invite-contact-field').locator('[role="radio"]').allTextContents();
+  expect(channelOrder).toEqual(['WhatsApp', 'Email']);
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-email').click();
-  await panel.getByRole('textbox', { name: 'Email' }).fill('ana@example.com');
+  await panel.getByRole('textbox', { name: 'Email Address' }).fill('ana@example.com');
   await panel.getByRole('button', { name: 'Invite co-owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite created');
+  await expect(page.getByTestId('co-owner-notice')).toContainText(/Mail opened|Mail did not open|invite was not sent/i);
+  await expect(page.getByTestId('co-owner-notice')).not.toContainText('Invite sent');
   await expect(page.getByTestId('co-owner-accepted-row')).toContainText('Jamie Chen');
   const cancel = page.getByRole('button', { name: 'Cancel' });
   if (await cancel.count()) {

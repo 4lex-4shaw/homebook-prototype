@@ -8,9 +8,17 @@ import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import type { InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
-import { pendingInviteLabel, whatsappInviteNotice } from '../lib/inviteSms';
+import {
+  emailBlockedNotice,
+  emailOpenedNotice,
+  emailSentNotice,
+  pendingInviteLabel,
+  whatsappInviteNotice,
+  whatsappOpenedNotice,
+} from '../lib/inviteSms';
 import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl } from '../lib/magicInvite';
+import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 
 function watchForeground(onVisible: () => void): () => void {
@@ -41,7 +49,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [cancelling, setCancelling] = useState('');
   const [removing, setRemoving] = useState('');
   const [selfId, setSelfId] = useState('');
-  const [whatsappOpened, setWhatsappOpened] = useState(false);
+  const [shareOpened, setShareOpened] = useState(false);
 
   const loadLive = async () => {
     const [invites, owners] = await Promise.all([listLiveCoOwnerInvites(), listLiveCoOwners()]);
@@ -49,6 +57,11 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     setAccepted(owners);
     return { invites, owners };
   };
+
+  useEffect(() => {
+    if (!share) return;
+    document.querySelector('[data-testid="co-owner-share"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [share]);
 
   useEffect(() => {
     if (demo) return;
@@ -74,6 +87,77 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       stop();
     };
   }, [demo]);
+
+  const submitInvite = async (handoff: InviteHandoff) => {
+    const inviteContact = contact.trim();
+    const finish = (url: string, noticeContact: string, line: string, sender: string, opened: boolean) => {
+      setShare({
+        contact: noticeContact,
+        url,
+        text: coOwnerInviteShareText(sender),
+      });
+      setNotice(line);
+      setShareOpened(opened);
+      setName('');
+      setContact('');
+    };
+    const shareAfterCreate = async (url: string, sender: string, emailed: boolean, emailError: string) => {
+      if (channel === 'email' && emailed) {
+        cancelInviteHandoff(handoff);
+        finish(url, inviteContact, emailSentNotice(inviteContact), sender, true);
+        return;
+      }
+      const result = await finishInviteHandoff(handoff, inviteChannelHref({
+        channel,
+        contact: inviteContact,
+        subject: 'Homebook co-owner invite',
+        text: coOwnerInviteShareText(sender),
+        url,
+      }));
+      const opened = result === 'opened';
+      const line = channel === 'whatsapp'
+        ? (opened ? whatsappOpenedNotice(inviteContact) : whatsappInviteNotice(inviteContact))
+        : opened
+          ? emailOpenedNotice(inviteContact)
+          : emailBlockedNotice(inviteContact, emailError);
+      finish(url, inviteContact, line, sender, opened);
+    };
+
+    if (demo) {
+      const local = inviteCoOwner({ name, contact, channel });
+      if (typeof local === 'string') {
+        cancelInviteHandoff(handoff);
+        setError(local);
+        return;
+      }
+      setBusy(true);
+      setError('');
+      setPending(readCoOwners());
+      setAccepted(demoCoOwners());
+      try {
+        const sender = await resolveInviteSender({ demo: true });
+        await shareAfterCreate(inviteUrl(`demo-co-${local.id}`), sender, false, '');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const inviteName = name.trim();
+    setBusy(true);
+    setError('');
+    try {
+      const live = await inviteLiveCoOwner({ name: inviteName, contact: inviteContact, homeName });
+      await loadLive();
+      const sender = await resolveInviteSender({ demo: false });
+      await shareAfterCreate(live.url, sender, live.emailed, live.emailError);
+    } catch (caught: unknown) {
+      cancelInviteHandoff(handoff);
+      setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <section className="card stack" data-testid="co-owner-panel">
@@ -174,68 +258,22 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          const finish = (url: string, noticeContact: string, line: string, sender: string) => {
-            setShare({
-              contact: noticeContact,
-              url,
-              text: coOwnerInviteShareText(sender),
-            });
-            setNotice(line);
-            setWhatsappOpened(false);
-            setName('');
-            setContact('');
-          };
-          if (demo) {
-            const local = inviteCoOwner({ name, contact, channel });
-            if (typeof local === 'string') {
-              setError(local);
-              return;
-            }
-            setBusy(true);
-            setError('');
-            setPending(readCoOwners());
-            setAccepted(demoCoOwners());
-            void resolveInviteSender({ demo: true })
-              .then((sender) => {
-                finish(inviteUrl(`demo-co-${local.id}`), local.contact, 'Demo invite stays on this phone. Sign in to send a live co-owner link.', sender);
-              })
-              .finally(() => setBusy(false));
-            return;
-          }
           const problem = coOwnerInviteProblem({ name, contact, channel });
           if (problem) {
             setError(problem);
             return;
           }
-          if (!savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+          if (!demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
             setError(INVITE_NEEDS_PHONE_COPY);
             return;
           }
-          const inviteName = name.trim();
-          const inviteContact = contact.trim();
-          setBusy(true);
-          setError('');
-          void inviteLiveCoOwner({ name: inviteName, contact: inviteContact, homeName })
-            .then(async (live) => {
-              const email = channel === 'email' || inviteContact.includes('@');
-              const line = !email
-                ? whatsappInviteNotice(inviteContact)
-                : live.emailed
-                  ? `Email sent to ${inviteContact}`
-                  : live.emailError
-                    ? `Invite saved. Email did not send: ${live.emailError}`
-                    : 'Invite saved. Copy the link or open Mail to send it.';
-              await loadLive();
-              const sender = await resolveInviteSender({ demo: false });
-              finish(live.url, inviteContact, line, sender);
-            })
-            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.'))
-            .finally(() => setBusy(false));
+          const handoff = beginInviteHandoff(channel);
+          void submitInvite(handoff);
         }}
       >
         <label className="field">
           <span className="field-label">Co-owner name</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
+          <input value={name} onChange={(event) => setName(event.target.value)} required />
         </label>
         <InviteContactField
           channel={channel}
@@ -253,18 +291,20 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       )}
       {share ? (
         <div className="stack" data-testid="co-owner-share">
-          {!demo && share.contact && !share.contact.includes('@') ? (
+          {share.contact && !share.contact.includes('@') ? (
             <div data-testid="co-owner-notice">
-              <InviteSmsNotice phone={share.contact} opened={whatsappOpened} />
+              <InviteSmsNotice phone={share.contact} opened={shareOpened} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
+          {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live co-owner link.</p> : null}
           <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
           <ShareActions
             contact={share.contact}
             subject="Homebook co-owner invite"
             text={share.text}
             url={share.url}
-            onWhatsApp={() => setWhatsappOpened(true)}
+            onWhatsApp={() => setShareOpened(true)}
+            onEmail={() => setShareOpened(true)}
           />
         </div>
       ) : null}

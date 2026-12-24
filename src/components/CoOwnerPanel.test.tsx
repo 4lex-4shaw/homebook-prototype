@@ -49,6 +49,8 @@ describe('CoOwnerPanel', () => {
     expect(html).toContain('data-testid="invite-channel-whatsapp"');
     expect(html).toContain('>WhatsApp<');
     expect(html).not.toContain('>SMS<');
+    expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
+    expect(html).toContain('Phone number');
     expect(html).toContain('Invite co-owner');
     expect(html).toContain('data-testid="co-owner-accepted-list"');
     expect(html).toContain('data-testid="co-owner-pending-list"');
@@ -69,12 +71,14 @@ describe('CoOwnerPanel', () => {
     const panel = readFileSync(new URL('./CoOwnerPanel.tsx', import.meta.url), 'utf8');
     expect(panel).toContain('whatsappInviteNotice');
     expect(panel).toContain('InviteSmsNotice');
+    expect(panel).toContain('beginInviteHandoff');
+    expect(panel).toContain('finishInviteHandoff');
     expect(panel).not.toContain('smsInviteNotice');
     expect(panel).not.toContain("Couldn't text automatically");
     expect(panel).not.toContain('live.texted');
     expect(panel).toContain('pendingInviteLabel');
     expect(panel).toContain('SenderPhoneGate');
     expect(panel).not.toContain('Invite sent');
-    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. Tap WhatsApp to send it to 5083082958.');
+    expect(whatsappInviteNotice('5083082958')).toBe('The invite was not sent. WhatsApp did not open. Tap WhatsApp below to send it to 5083082958.');
   });
 });
