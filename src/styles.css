@@ -1736,7 +1736,9 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   padding: 8px 4px;
   white-space: nowrap;
 }
-.provider-identity { display: grid; grid-template-columns: 56px 1.15fr 1fr; gap: 8px; align-items: end; }
+.provider-identity { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: end; }
+.provider-types { width: 100%; }
+.provider-types .muted { margin: 0 0 8px; }
 .provider-photo-pick {
   width: 52px; height: 52px; border-radius: 999px; border: 1.5px dashed #165B33;
   background: #E6F3EC; display: grid; place-items: center; font-size: 20px; padding: 0;
@@ -1775,7 +1777,7 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .people-directory .share-actions-row .btn-ghost { width: auto; }
 [data-testid="co-owner-share"] { scroll-margin-bottom: 96px; scroll-margin-top: 16px; }
 @media (max-width: 390px) {
-  .provider-identity { grid-template-columns: 52px 1fr 0.9fr; }
+  .provider-identity { grid-template-columns: 52px 1fr; }
   .people-tabs { width: min(210px, 100%); }
 }
 

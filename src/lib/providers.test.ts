@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, tradeFromKind, validateProvider, websiteHref } from './providers';
 
@@ -84,6 +85,19 @@ describe('provider contacts', () => {
     expect(built.provider.kind).toBe('dog_walker');
     expect(built.provider.kinds).toEqual(['dog_walker', 'babysitter']);
     expect(built.provider.service).toBe('Dog walker · Babysitter');
+  });
+
+  it('keeps Provider types full width under the add-provider heading', () => {
+    const form = readFileSync(new URL('../pages/providerForm.tsx', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    const identityStart = form.indexOf('provider-identity');
+    const identity = form.slice(identityStart, form.indexOf('</div>', identityStart));
+    expect(identity).toContain('Name');
+    expect(identity).not.toContain('provider-types');
+    expect(form.indexOf('data-testid="provider-types"')).toBeGreaterThan(form.indexOf('</div>', identityStart));
+    expect(form).toContain('Gates your Notes by relevant Provider type.');
+    expect(css).toContain('.provider-identity { display: grid; grid-template-columns: 56px 1fr;');
+    expect(css).not.toContain('grid-template-columns: 56px 1.15fr 1fr');
   });
 
   it('refuses a second active provider with the same email', () => {
