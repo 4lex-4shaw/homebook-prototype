@@ -172,6 +172,9 @@ export function stampState(prev: State, next: State, now = new Date().toISOStrin
     appointments: stampList(prev.appointments, next.appointments, now),
     rooms: stampList(prev.rooms ?? [], next.rooms ?? [], now),
     emergency: stampList(prev.emergency ?? [], next.emergency ?? [], now),
+    householdMembers: stampList(prev.householdMembers ?? [], next.householdMembers ?? [], now),
+    oneTimeNotes: stampList(prev.oneTimeNotes ?? [], next.oneTimeNotes ?? [], now),
+    voiceNotes: stampList(prev.voiceNotes ?? [], next.voiceNotes ?? [], now),
   };
 }
 
@@ -187,6 +190,9 @@ export function collectTombstones(prev: State, next: State, now: string): Tombst
   take('note', prev.items, next.items);
   take('note', (prev.rooms ?? []).map((room) => ({ id: roomRecordId(room.id) })), (next.rooms ?? []).map((room) => ({ id: roomRecordId(room.id) })));
   take('note', prev.emergency ?? [], next.emergency ?? []);
+  take('note', prev.householdMembers ?? [], next.householdMembers ?? []);
+  take('note', prev.oneTimeNotes ?? [], next.oneTimeNotes ?? []);
+  take('note', prev.voiceNotes ?? [], next.voiceNotes ?? []);
   take('visit', prev.visits, next.visits);
   take('appointment', prev.appointments, next.appointments);
   return out;
@@ -453,9 +459,11 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
   }
   const deletedRoomIds = new Map<string, number>();
   const deletedEmergencyIds = new Map<string, number>();
+  const deletedNoteIds = new Map<string, number>();
   for (const row of rows) {
     if (row.kind !== 'note' || !row.deleted_at) continue;
     const at = timeOf(row.deleted_at);
+    deletedNoteIds.set(row.id, at);
     if (row.id.startsWith('room-')) deletedRoomIds.set(row.id.slice('room-'.length), at);
     deletedEmergencyIds.set(row.id, at);
   }
@@ -463,15 +471,15 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     ...local,
     providers: mergeKind(local.providers, rows, 'provider', (_prev, incoming) => incoming),
     items: split.items,
-    householdMembers: v3.householdMembers ?? local.householdMembers,
-    oneTimeNotes: v3.oneTimeNotes ?? local.oneTimeNotes,
+    householdMembers: mergeRepoRows(v3.householdMembers ?? local.householdMembers ?? [], [], deletedNoteIds),
+    oneTimeNotes: mergeRepoRows(v3.oneTimeNotes ?? local.oneTimeNotes ?? [], [], deletedNoteIds),
     invoices: v3.invoices ?? local.invoices,
     notifyPrefs: v3.notifyPrefs ?? local.notifyPrefs,
     ownerProfile: v3.ownerProfile ?? local.ownerProfile,
     referrals: v3.referrals ?? local.referrals,
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
-    voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? []),
+    voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? [], deletedNoteIds),
     visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => ({
       ...incoming,
       confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
@@ -605,13 +613,13 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
   return false;
 }
 
-export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments' | 'rooms' | 'emergency' | 'invoices' | 'ownerProfile'>): string {
+export function homeSignature(state: Pick<State, 'providers' | 'items' | 'visits' | 'appointments' | 'rooms' | 'emergency' | 'invoices' | 'ownerProfile' | 'householdMembers' | 'oneTimeNotes' | 'voiceNotes'>): string {
   const ids = (rows: Stampable[]) => rows.map((row) => `${row.id}:${row.updatedAt ?? ''}`).sort().join('|');
   const invoices = (state.invoices ?? []).map((row) => `${row.id}:${row.updatedAt ?? ''}:${row.status}`).sort().join('|');
   const profile = state.ownerProfile
     ? `${state.ownerProfile.updatedAt ?? ''}:${state.ownerProfile.venmo}:${state.ownerProfile.zelle}`
     : '';
-  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments), ids(state.rooms ?? []), ids(state.emergency ?? []), invoices, profile].join('~');
+  return [ids(state.providers), ids(state.items), ids(state.visits), ids(state.appointments), ids(state.rooms ?? []), ids(state.emergency ?? []), ids(state.householdMembers ?? []), ids(state.oneTimeNotes ?? []), ids(state.voiceNotes ?? []), invoices, profile].join('~');
 }
 
 export type SyncedRow = Provider | KbItem | Visit | Appointment;

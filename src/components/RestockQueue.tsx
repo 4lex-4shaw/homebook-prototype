@@ -1,12 +1,17 @@
+import { useState } from 'react';
+import { canRemoveHomeEntries, restockRemovalSummary } from '../lib/homeRemoval';
 import { openIssues } from '../lib/restock';
 import { useStore } from '../lib/store';
-import { useToast } from './ui';
+import { Modal, useToast } from './ui';
 
 export function RestockQueue() {
-  const { state, setHouseIssueStatus } = useStore();
+  const { state, setHouseIssueStatus, removeHouseIssue } = useStore();
   const toast = useToast();
+  const [confirmId, setConfirmId] = useState('');
   if (state.persona !== 'customer') return null;
   const rows = openIssues(state.issues);
+  const canRemove = canRemoveHomeEntries(state.persona);
+  const confirming = rows.find((row) => row.id === confirmId);
   return (
     <section className="card stack" data-testid="restock-queue">
       <h2 style={{ margin: 0 }}>Restock & Fix Queue</h2>
@@ -68,9 +73,37 @@ export function RestockQueue() {
                 Resolved
               </button>
             )}
+            {canRemove ? (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmId(issue.id)}>
+                Remove
+              </button>
+            ) : null}
           </div>
         </article>
       ))}
+      {confirming ? (
+        <Modal title="Remove queue item" onClose={() => setConfirmId('')}>
+          <h2>Remove this item?</h2>
+          <p className="muted">{restockRemovalSummary(confirming.title)}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                if (!removeHouseIssue(confirming.id)) {
+                  toast('Could not save on this device.');
+                  return;
+                }
+                setConfirmId('');
+                toast(`Removed "${confirming.title}"`);
+              }}
+            >
+              Remove item
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmId('')}>Keep it</button>
+          </div>
+        </Modal>
+      ) : null}
     </section>
   );
 }

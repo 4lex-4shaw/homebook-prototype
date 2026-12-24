@@ -27,6 +27,7 @@ export function EmergencySheet({
   const [location, setLocation] = useState('');
   const [detail, setDetail] = useState('');
   const [phone, setPhone] = useState('');
+  const [confirmId, setConfirmId] = useState('');
 
   const persist = (next: EmergencyRecord[]) => {
     if (!store) return;
@@ -126,10 +127,7 @@ export function EmergencySheet({
                 <button
                   type="button"
                   className="btn btn-small btn-ghost"
-                  onClick={() => {
-                    persist(rows.filter((entry) => entry.id !== row.id));
-                    toast('Removed.');
-                  }}
+                  onClick={() => setConfirmId(row.id)}
                 >
                   Remove
                 </button>
@@ -138,6 +136,26 @@ export function EmergencySheet({
           </article>
         ))}
         <button type="button" className="btn" onClick={onClose}>Close</button>
+        {confirmId ? (
+          <div className="card stack" data-testid="emergency-remove-confirm">
+            <strong>Remove this emergency entry?</strong>
+            <p className="muted" style={{ margin: 0 }}>It leaves this home on every phone.</p>
+            <div className="cluster">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  persist(rows.filter((entry) => entry.id !== confirmId));
+                  setConfirmId('');
+                  toast('Removed.');
+                }}
+              >
+                Remove
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmId('')}>Keep it</button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </Modal>
   );

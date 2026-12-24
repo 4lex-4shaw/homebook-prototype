@@ -23,6 +23,7 @@ import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
+import { voiceRemovalSummary } from '../lib/homeRemoval';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 
 export function VisitsPage() {
@@ -134,7 +135,7 @@ export function VisitsPage() {
 
 export function VisitPage() {
   const { id = '' } = useParams();
-  const { state, requestReschedule, cancelVisit, markCompleted } = useStore();
+  const { state, requestReschedule, cancelVisit, markCompleted, removeVoiceNote } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
@@ -143,6 +144,7 @@ export function VisitPage() {
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmVoiceId, setConfirmVoiceId] = useState('');
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
   const listedProvider = state.providers.find((row) => row.id === visit.spId);
@@ -281,7 +283,10 @@ export function VisitPage() {
         ) : (
           <FeedbackEditor visit={visit} />
         )}
-        <VoiceNoteList notes={state.voiceNotes.filter((note) => note.visitId === visit.id)} />
+        <VoiceNoteList
+          notes={state.voiceNotes.filter((note) => note.visitId === visit.id)}
+          onRemove={state.persona === 'customer' ? (noteId) => setConfirmVoiceId(noteId) : undefined}
+        />
       </section>
       )}
       {state.persona === 'customer' && canLeaveFeedback ? (
@@ -378,6 +383,29 @@ export function VisitPage() {
           {provider.name} can see the {kindLabel(provider.kind).toLowerCase()} packet for {alex.neighborhood}.{' '}
           <Link to={`/packet/${provider.kind}`}>Preview it</Link>.
         </p>
+      ) : null}
+      {confirmVoiceId ? (
+        <Modal title="Remove voice note" onClose={() => setConfirmVoiceId('')}>
+          <h2>Remove this voice note?</h2>
+          <p className="muted">{voiceRemovalSummary()}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                if (!removeVoiceNote(confirmVoiceId)) {
+                  toast('Could not save on this device.');
+                  return;
+                }
+                setConfirmVoiceId('');
+                toast('Voice note removed');
+              }}
+            >
+              Remove voice note
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmVoiceId('')}>Keep it</button>
+          </div>
+        </Modal>
       ) : null}
     </div>
   );

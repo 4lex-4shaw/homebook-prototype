@@ -24,7 +24,7 @@ import type {
 import { isDurablePhotoSrc, persistableSrc } from '../lib/media';
 import { migrateAppointments } from '../lib/visit';
 import { normalizeProvider } from '../lib/providers';
-import { emptyPhase4, ensurePhase4State } from '../lib/phase4State';
+import { demoIssues, emptyPhase4, ensurePhase4State } from '../lib/phase4State';
 import { ensureHomeRepo } from '../lib/myHome';
 import { demoRooms } from '../lib/rooms';
 import { noteDetailForItem, noteGroupForCategory } from '../lib/noteCategories';
@@ -287,6 +287,7 @@ export function freshState(): State {
     rooms: demoRooms(),
     emergency: demoEmergency(),
     ...emptyPhase4(),
+    issues: demoIssues(),
   }, true), true);
 }
 

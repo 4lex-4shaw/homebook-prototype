@@ -383,9 +383,12 @@ export function ensureHomeRepo(
   storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage,
 ): State {
   const split = splitHomeRepoItems(state.items as Array<KbItem & { recordType?: string }>);
-  let rooms = Array.isArray(state.rooms) && state.rooms.length ? state.rooms : split.rooms;
-  let emergency = Array.isArray(state.emergency) && state.emergency.length ? state.emergency : split.emergency;
-  if (!rooms.length && storage) {
+  const roomsWereStored = Array.isArray(state.rooms);
+  const emergencyWereStored = Array.isArray(state.emergency);
+  const voiceWereStored = Array.isArray(state.voiceNotes);
+  let rooms = roomsWereStored ? state.rooms ?? [] : split.rooms;
+  let emergency = emergencyWereStored ? state.emergency ?? [] : split.emergency;
+  if (!roomsWereStored && !rooms.length && storage) {
     rooms = readRooms(storage, demo);
     if (rooms.length && !demo) {
       try {
@@ -395,9 +398,9 @@ export function ensureHomeRepo(
       }
     }
   }
-  if (!rooms.length && demo) rooms = demoRooms();
-  if (!emergency.length && demo) emergency = demoEmergency();
-  const voiceNotes = Array.isArray(state.voiceNotes) && state.voiceNotes.length ? state.voiceNotes : split.voiceNotes;
+  if (!roomsWereStored && !rooms.length && demo) rooms = demoRooms();
+  if (!emergencyWereStored && !emergency.length && demo) emergency = demoEmergency();
+  const voiceNotes = voiceWereStored ? state.voiceNotes ?? [] : split.voiceNotes;
   const withRepo = {
     ...state,
     items: split.items,
