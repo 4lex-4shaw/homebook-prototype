@@ -5,6 +5,8 @@ import { profileForPush } from '../lib/customerPhone';
 import { isHomeAdminMeta } from '../lib/coOwner';
 import { homePush, memberPush } from '../lib/householdRemote';
 import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
+import { APP_PASSWORD_HANDOFF_COPY, shouldOfferAppHandoff } from '../lib/restoreAccount';
+import { takeAuthNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { readMeta, writeMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
@@ -570,6 +572,8 @@ export function ResetPasswordPage() {
   const [message, setMessage] = useState('');
   const [done, setDone] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [handoff] = useState(() => takeAuthNotice());
+  const phoneBrowser = shouldOfferAppHandoff();
   useEffect(() => {
     void sessionEmail().then((email) => setSignedIn(Boolean(email)));
   }, []);
@@ -579,7 +583,7 @@ export function ResetPasswordPage() {
         <div className="onboard-card card stack">
           <p className="kicker">Homebook</p>
           <h1 className="page-title">Reset link did not finish</h1>
-          <p className="muted">Request a new password reset from Sign in, then open that email link in this same browser. Check Spam or Junk if the message is not in your inbox.</p>
+          <p className="muted">Open the Homebook app, request a new password reset, and enter the 6-digit code from that email in the app. Tapping the link opens the browser, which does not sign in the home-screen app. Check Spam or Junk if the message is not in your inbox.</p>
           <Link className="btn" to="/">Back to sign in</Link>
         </div>
       </div>
@@ -599,14 +603,16 @@ export function ResetPasswordPage() {
           void updatePassword(password)
             .then(() => {
               setDone(true);
-              setMessage('Password updated. Sign in with the new one.');
+              setMessage(phoneBrowser ? APP_PASSWORD_HANDOFF_COPY : 'Password updated. Sign in with the new one.');
             })
             .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'Could not update the password.'));
         }}
       >
         <p className="kicker">Homebook</p>
         <h1 className="page-title">Choose a new password</h1>
-        <p className="muted">Use the link from the reset email. This page sets the password for the account that link signed in.</p>
+        <p className="muted">This page sets the password for the restored account. If you opened the email on a phone, finish here, then open the Homebook app and sign in with the new password.</p>
+        {handoff ? <p className="notice" data-testid="app-session-handoff">{handoff}</p> : null}
+        {phoneBrowser && !handoff && !done ? <p className="notice" data-testid="app-session-handoff">This browser is signed in. After you save the new password, open the Homebook app and sign in there with it.</p> : null}
         <PasswordField label="New password" value={password} onChange={setPassword} required {...passwordEntry('setup')} />
         {message ? <p className="notice">{message}</p> : null}
         {done ? <Link className="btn" to="/">Continue</Link> : <button className="btn" type="submit">Update password</button>}

@@ -13,6 +13,7 @@ import {
   resendCooldownRemaining,
   signInAccount,
   signUpAccount,
+  verifyRecoveryOtp,
 } from './account';
 import { authRedirectBase, emailConfirmedAfterExchange, supabase } from './supabaseClient';
 
@@ -170,6 +171,24 @@ describe('resend cooldown', () => {
     expect(resendCooldownRemaining(sentAt, sentAt + 59_999)).toBe(1);
     expect(resendCooldownRemaining(sentAt, sentAt + 60_000)).toBe(0);
     expect(resendCooldownRemaining(sentAt, sentAt + 90_000)).toBe(0);
+  });
+});
+
+describe('restore code inside the app', () => {
+  it('accepts a recovery code, then a sign-in code, without using a browser session', async () => {
+    const verify = vi.spyOn(supabase.auth, 'verifyOtp');
+    verify.mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: { message: 'Token has expired or is invalid', status: 403, code: 'otp_expired' },
+    } as never);
+    verify.mockResolvedValueOnce({
+      data: { user: { id: 'user' }, session: { access_token: 'token' } },
+      error: null,
+    } as never);
+
+    await expect(verifyRecoveryOtp('  ada@example.com ', '123 456')).resolves.toBeUndefined();
+    expect(verify).toHaveBeenNthCalledWith(1, { email: 'ada@example.com', token: '123456', type: 'recovery' });
+    expect(verify).toHaveBeenNthCalledWith(2, { email: 'ada@example.com', token: '123456', type: 'email' });
   });
 });
 

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { authReturnUrl } from './honest';
 import { inviteTokenFromHash, readPendingInvite } from './pendingInvite';
 import { settlePkceCode } from './pkceExchange';
+import { APP_SESSION_HANDOFF_COPY, shouldOfferAppHandoff } from './restoreAccount';
 
 function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
   const value = import.meta.env[name];
@@ -49,7 +50,7 @@ let cachedEmailConfirmed: boolean | null = null;
 export const AUTH_LINK_BROWSER_COPY =
   'That email link could not finish signing you in on this browser. Request a new link from this page and open it here. Check Spam or Junk if the message is not in your inbox.';
 export const RESET_LINK_FAILED_COPY =
-  'That reset link could not finish in this browser. Request a new password reset from Sign in and open the new link in this same browser. Check Spam or Junk if the message is not in your inbox.';
+  'That reset link could not finish in this browser. Open the Homebook app, request a new password reset, and enter the 6-digit code there. Check Spam or Junk if the message is not in your inbox.';
 export const AUTH_LINK_EXPIRED_COPY = 'That link has expired. Request a new one.';
 
 /** The confirmation link can succeed in a browser that does not hold the PKCE verifier. */
@@ -287,6 +288,7 @@ export async function completeAuthRedirect(): Promise<void> {
         }
       }
     }
+    if (shouldOfferAppHandoff()) rememberAuthNotice(APP_SESSION_HANDOFF_COPY);
     const path = urlAfterAuthCode({
       pathname: window.location.pathname,
       search: window.location.search,

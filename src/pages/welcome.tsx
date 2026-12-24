@@ -15,11 +15,18 @@ import {
   verifyEmailOtp,
   verifyPhoneOtp,
   requestPasswordReset,
+  verifyRecoveryOtp,
   EMAIL_CONFIRMED_COPY,
-  RESET_EMAIL_COPY,
   SIGN_IN_EMAIL_COPY,
   type AccountHome,
 } from '../lib/account';
+import {
+  RESTORE_CODE_COPY,
+  RESTORE_EMAIL_COPY,
+  clearPendingRestore,
+  readPendingRestore,
+  rememberPendingRestore,
+} from '../lib/restoreAccount';
 import { supabase, takeAuthNotice, takeEmailConfirmedNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
 import { localAddressSuggestions, remoteAddressSuggestions, type AddressSuggestion } from '../lib/addressSuggest';
@@ -121,10 +128,10 @@ export function AddHomePage() {
 export function Onboarding() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
-  const [contact, setContact] = useState('');
+  const [contact, setContact] = useState(() => readPendingRestore()?.email ?? '');
   const [code, setCode] = useState('');
-  const [step, setStep] = useState<'welcome' | 'code' | 'home'>('welcome');
-  const [showCode, setShowCode] = useState(false);
+  const [step, setStep] = useState<'welcome' | 'code' | 'home'>(() => (readPendingRestore()?.kind === 'signin' ? 'code' : 'welcome'));
+  const [showCode, setShowCode] = useState(() => Boolean(readPendingRestore()));
   const [session, setSession] = useState<string | null>(null);
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [homesLoading, setHomesLoading] = useState(true);
@@ -139,9 +146,9 @@ export function Onboarding() {
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
   const [authNotice] = useState(() => takeAuthNotice() || (takeEmailConfirmedNotice() ? EMAIL_CONFIRMED_COPY : ''));
-  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen());
+  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen() && !readPendingRestore());
   const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
-  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen());
+  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [trade, setTrade] = useState('Cleaner');
@@ -151,9 +158,10 @@ export function Onboarding() {
   const [keepCalendar, setKeepCalendar] = useState(true);
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [joinBusy, setJoinBusy] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
+  const [resetSent, setResetSent] = useState(() => readPendingRestore()?.kind === 'recovery');
+  const [restoreCode, setRestoreCode] = useState('');
   const [accountReady, setAccountReady] = useState(false);
-  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen());
+  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
   const location = useLocation();
 
   useEffect(() => {
@@ -191,6 +199,12 @@ export function Onboarding() {
         navigate(pendingInvitePath(pending), { replace: true });
         return;
       }
+      if (who && readPendingRestore()?.kind === 'recovery') {
+        clearPendingRestore();
+        navigate('/reset-password', { replace: true });
+        return;
+      }
+      if (who) clearPendingRestore();
       if (!who) {
         setHomes([]);
         setOffers([]);
@@ -416,11 +430,13 @@ export function Onboarding() {
         {showAccount ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
+          <h1 className="v3-title">{signedIn ? (homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
-              : passwordMode
+              : resetSent
+                ? 'Enter the restore code here so this app is signed in.'
+                : passwordMode
                 ? 'Use the email and password for this account.'
                 : signInMode
                   ? 'Open the sign-in link, or use a password.'
@@ -445,7 +461,67 @@ export function Onboarding() {
         </header>
         ) : null}
 
-        {!signedIn && !passwordMode && showAccount && !accountReady ? (
+        {!signedIn && resetSent && !splash && pickedRole ? (
+          <form
+            className="card stack"
+            data-testid="restore-email-code"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const problem = otpProblem(restoreCode);
+              if (problem) {
+                setError(problem);
+                return;
+              }
+              setBusy(true);
+              setError('');
+              void verifyRecoveryOtp(contact, restoreCode)
+                .then(() => {
+                  clearPendingRestore();
+                  navigate('/reset-password');
+                })
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <p className="notice">{RESTORE_EMAIL_COPY}</p>
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input type="email" value={contact} onChange={(event) => setContact(event.target.value)} autoComplete="username" required />
+            </label>
+            <label className="field">
+              <span className="field-label">6-digit restore code</span>
+              <input
+                value={restoreCode}
+                onChange={(event) => setRestoreCode(event.target.value)}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                data-testid="restore-code-input"
+              />
+            </label>
+            {error ? <p className="notice">{error}</p> : null}
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Restore in this app'}</button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setError('');
+                void requestPasswordReset(contact)
+                  .then(() => setNotice(RESTORE_EMAIL_COPY))
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Send a new restore email
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={() => { setResetSent(false); setRestoreCode(''); setError(''); clearPendingRestore(); }}>
+              Back to sign in
+            </button>
+          </form>
+        ) : null}
+
+        {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady ? (
           <form
             className="stack account-form v3-flow-page"
             onKeyDown={onFormKeyDown}
@@ -458,7 +534,10 @@ export function Onboarding() {
               if (step === 'code' && kind === 'email' && !showCode) {
                 setBusy(true);
                 void requestEmailOtp(contact, signupRedirect(role))
-                  .then(() => setNotice(MAGIC_LINK_COPY))
+                  .then(() => {
+                    rememberPendingRestore({ email: contact, kind: 'signin' });
+                    setNotice(RESTORE_EMAIL_COPY);
+                  })
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a sign-in link.'))
                   .finally(() => setBusy(false));
                 return;
@@ -488,9 +567,10 @@ export function Onboarding() {
               const send = requestEmailOtp(contact, signupRedirect(role));
               void send
                 .then(() => {
+                  rememberPendingRestore({ email: contact, kind: 'signin' });
                   setStep('code');
-                  setShowCode(false);
-                  setNotice(MAGIC_LINK_COPY);
+                  setShowCode(true);
+                  setNotice(RESTORE_EMAIL_COPY);
                 })
                 .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a code.'))
                 .finally(() => setBusy(false));
@@ -546,6 +626,9 @@ export function Onboarding() {
             {waitingForLink ? (
               <p className="notice" data-testid="open-email-link">Open the sign-in link in that email. It does not include a 6-digit code unless you request one.</p>
             ) : null}
+            {step === 'code' && contactKind(contact) === 'email' && showCode ? (
+              <p className="muted" data-testid="restore-in-app-copy">{RESTORE_CODE_COPY}</p>
+            ) : null}
             {(step === 'code' || current === 'code') && (contactKind(contact) !== 'email' || showCode) ? (
               <label className="field">
                 <span className="field-label">6-digit code</span>
@@ -578,8 +661,9 @@ export function Onboarding() {
                       setError('');
                       void requestPasswordReset(contact)
                         .then(() => {
+                          rememberPendingRestore({ email: contact, kind: 'recovery' });
                           setResetSent(true);
-                          setNotice(RESET_EMAIL_COPY);
+                          setNotice(RESTORE_EMAIL_COPY);
                         })
                         .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
                         .finally(() => setBusy(false));
@@ -587,7 +671,45 @@ export function Onboarding() {
                   >
                     Forgot password
                   </button>
-                  {resetSent ? <p className="notice">{RESET_EMAIL_COPY}</p> : null}
+                  {resetSent ? (
+                    <div className="stack" data-testid="restore-email-code">
+                      <p className="notice">{RESTORE_EMAIL_COPY}</p>
+                      <p className="muted">{RESTORE_CODE_COPY}</p>
+                      <label className="field">
+                        <span className="field-label">6-digit restore code</span>
+                        <input
+                          value={restoreCode}
+                          onChange={(event) => setRestoreCode(event.target.value)}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          data-testid="restore-code-input"
+                        />
+                      </label>
+                      <button
+                        className="btn btn-block"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          const problem = otpProblem(restoreCode);
+                          if (problem) {
+                            setError(problem);
+                            return;
+                          }
+                          setBusy(true);
+                          setError('');
+                          void verifyRecoveryOtp(contact, restoreCode)
+                            .then(() => {
+                              clearPendingRestore();
+                              navigate('/reset-password');
+                            })
+                            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
+                            .finally(() => setBusy(false));
+                        }}
+                      >
+                        Restore in this app
+                      </button>
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <span hidden>Use a password</span>
@@ -596,7 +718,7 @@ export function Onboarding() {
           </form>
         ) : null}
 
-        {!signedIn && passwordMode && !splash && pickedRole ? (
+        {!signedIn && !resetSent && passwordMode && !splash && pickedRole ? (
           <form
             className="card stack"
             onSubmit={(event) => {
@@ -627,8 +749,9 @@ export function Onboarding() {
                 setBusy(true);
                 void requestPasswordReset(contact)
                   .then(() => {
+                    rememberPendingRestore({ email: contact, kind: 'recovery' });
                     setResetSent(true);
-                    setNotice(RESET_EMAIL_COPY);
+                    setNotice(RESTORE_EMAIL_COPY);
                   })
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not send a reset email.'))
                   .finally(() => setBusy(false));
@@ -636,7 +759,45 @@ export function Onboarding() {
             >
               Forgot password
             </button>
-            {resetSent ? <p className="notice">{RESET_EMAIL_COPY}</p> : null}
+            {resetSent ? (
+              <div className="stack" data-testid="restore-email-code">
+                <p className="notice">{RESTORE_EMAIL_COPY}</p>
+                <p className="muted">{RESTORE_CODE_COPY}</p>
+                <label className="field">
+                  <span className="field-label">6-digit restore code</span>
+                  <input
+                    value={restoreCode}
+                    onChange={(event) => setRestoreCode(event.target.value)}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    data-testid="restore-code-input"
+                  />
+                </label>
+                <button
+                  className="btn btn-block"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const problem = otpProblem(restoreCode);
+                    if (problem) {
+                      setError(problem);
+                      return;
+                    }
+                    setBusy(true);
+                    setError('');
+                    void verifyRecoveryOtp(contact, restoreCode)
+                      .then(() => {
+                        clearPendingRestore();
+                        navigate('/reset-password');
+                      })
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That restore code did not work.'))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Restore in this app
+                </button>
+              </div>
+            ) : null}
           </form>
         ) : null}
 

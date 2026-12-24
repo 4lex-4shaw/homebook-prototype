@@ -6,6 +6,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then sign in. If it is not in your inbox, check Spam or Junk.';
 export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password, or request a new sign-in link.';
 export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
+export const RECOVERY_CODE_FAILED_COPY = 'That restore code did not work. Request a new email and enter the new code in this app.';
 export const SIGN_IN_EMAIL_COPY = 'Use an email address. Text codes are turned off for this project.';
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
@@ -170,6 +171,16 @@ export async function requestEmailOtp(email: string, redirectTo = authRedirectBa
 export async function verifyEmailOtp(email: string, token: string): Promise<void> {
   const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
   if (error) throw authFailure(error);
+}
+
+/** Finish a restore email inside this app. The 6-digit token does not need the browser that opened a link. */
+export async function verifyRecoveryOtp(email: string, token: string): Promise<void> {
+  const digits = token.replace(/\s+/g, '');
+  const recovery = await supabase.auth.verifyOtp({ email: email.trim(), token: digits, type: 'recovery' });
+  if (!recovery.error && recovery.data.session) return;
+  const signIn = await supabase.auth.verifyOtp({ email: email.trim(), token: digits, type: 'email' });
+  if (!signIn.error && signIn.data.session) return;
+  throw authFailure(recovery.error ?? signIn.error ?? { message: RECOVERY_CODE_FAILED_COPY });
 }
 
 export async function requestPhoneOtp(phone: string): Promise<void> {
