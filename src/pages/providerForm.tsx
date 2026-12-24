@@ -139,27 +139,27 @@ export function ProviderFormPage() {
                 <span className="field-label">Name</span>
                 <input value={draft.name} onChange={(event) => set({ name: event.target.value })} required />
               </label>
-              <fieldset className="field" data-testid="provider-types">
-                <legend className="field-label">Provider types</legend>
-                <p className="muted" style={{ margin: 0 }}>Choose every type this person does. One person can be a dog walker and a babysitter.</p>
-                <div className="cluster">
-                  {TRADES.map((trade) => {
-                    const on = selectedTrades.includes(trade.id);
-                    return (
-                      <button
-                        key={trade.id}
-                        type="button"
-                        className={`hb-pill${on ? ' hb-pill-dark' : ''}`}
-                        aria-pressed={on}
-                        onClick={() => toggleTrade(trade.id)}
-                      >
-                        {trade.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
             </div>
+            <fieldset className="field provider-types" data-testid="provider-types">
+              <legend className="field-label">Provider types</legend>
+              <p className="muted">Gates your Notes by relevant Provider type.</p>
+              <div className="cluster">
+                {TRADES.map((trade) => {
+                  const on = selectedTrades.includes(trade.id);
+                  return (
+                    <button
+                      key={trade.id}
+                      type="button"
+                      className={`hb-pill${on ? ' hb-pill-dark' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => toggleTrade(trade.id)}
+                    >
+                      {trade.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
             <label className="field">
               <span className="field-label">Phone or Email</span>
               <input
@@ -204,9 +204,9 @@ export function ProviderFormPage() {
         ) : (
           <>
             <div className="card stack">
-              <fieldset className="field" data-testid="provider-types">
+              <fieldset className="field provider-types" data-testid="provider-types">
                 <legend className="field-label">Provider types</legend>
-                <p className="muted" style={{ margin: 0 }}>An owner or co-owner can tag more than one type.</p>
+                <p className="muted">Gates your Notes by relevant Provider type.</p>
                 <div className="cluster">
                   {TRADES.map((trade) => {
                     const on = selectedTrades.includes(trade.id);
