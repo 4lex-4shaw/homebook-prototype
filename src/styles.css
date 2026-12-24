@@ -2082,6 +2082,42 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .v3-request-topic { font-size: 12px; font-weight: 700; color: #0E3B23; padding-top: 4px; }
 .v3-request-sent { font-size: 12px; color: #0E3B23; font-weight: 700; }
 .v3-composer { margin-top: auto; gap: 8px; }
+@media (max-width: 959px) {
+  .app .main:has(.v3-thread-page) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 8px;
+  }
+  .v3-thread-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+  }
+  .v3-thread {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .v3-thread-scroll, .thread-scroll.v3-thread-scroll {
+    overflow: auto;
+    min-height: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .v3-composer {
+    flex: none;
+    margin-top: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg);
+    padding-top: 4px;
+  }
+  [data-testid="rich-thread"] {
+    padding-bottom: 0;
+  }
+}
 .v3-homebook-toggle {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 8px 10px; border-radius: 14px; border: 1px solid #E2DFD6; background: #F7F6F1;
@@ -2092,7 +2128,7 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .v3-composer-row { display: flex; gap: 6px; align-items: center; }
 .v3-composer-row input {
   flex: 1; min-width: 0; background: #FFFFFF; border: 1px solid #D8D4C9;
-  border-radius: 10px; padding: 9px 10px; font-size: 14px;
+  border-radius: 10px; padding: 9px 10px; font-size: 16px;
 }
 .v3-mic, .v3-send {
   width: 36px; height: 36px; border-radius: 999px; border: 0; padding: 0;
@@ -2126,6 +2162,9 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 }
 .v3-voice-actions .btn { width: 100%; font-size: 14px; padding: 0 10px; }
 [data-testid="rich-thread"] { padding-bottom: 8px; }
+@media (max-width: 959px) {
+  [data-testid="rich-thread"] { padding-bottom: 0; }
+}
 
 
 /* Flow 08 — scheduling */
