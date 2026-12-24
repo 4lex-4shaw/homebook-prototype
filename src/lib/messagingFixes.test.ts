@@ -34,6 +34,9 @@ describe('in-app messaging fixes', () => {
     const voice = readFileSync(new URL('../pages/day1.tsx', import.meta.url), 'utf8');
     expect(thread).toContain('data-testid="chat-photo"');
     expect(thread).toContain("kind: 'photo'");
+    expect(thread).toContain('data-testid="reaction-row"');
+    expect(thread).not.toContain('data-testid="reaction-row" hidden');
+    expect(thread).toContain('reactToMessage(message.id, emoji)');
     expect(nav).toContain('<nav className="bottom-nav" aria-label="Primary">');
     expect(shell).toContain('<BottomNav persona={state.persona} badgeFor={badgeFor} />');
     expect(shell).not.toContain('phoneTabs ?');

@@ -1,3 +1,5 @@
+import { applyVisualViewportVars } from './visualViewport';
+
 /** Keep the phone tab bar on the bottom edge of the visible screen. */
 export function navBottomOffset(input: {
   innerHeight: number;
@@ -19,6 +21,14 @@ function phoneNav(): HTMLElement | null {
 export function syncBottomNavPin(): void {
   const root = document.documentElement;
   const nav = phoneNav();
+  if (window.innerWidth <= 959) applyVisualViewportVars(root);
+  else {
+    root.style.removeProperty('--app-height');
+    root.style.removeProperty('--vv-top');
+    root.style.removeProperty('--vv-height');
+    root.style.removeProperty('--keyboard');
+    root.classList.remove('keyboard-open');
+  }
   if (!nav) {
     root.style.removeProperty('--bottom-nav-space');
     root.style.removeProperty('--nav-bottom-offset');

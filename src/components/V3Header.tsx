@@ -16,6 +16,7 @@ import {
 import { notificationsFor, useStore } from '../lib/store';
 import { providerById } from '../data/load';
 import { PhotoImg } from './PhotoImg';
+import { usableHouseholdPhoto } from '../lib/photoUpload';
 import { Modal } from './ui';
 
 export function HomeTopBar() {
@@ -178,10 +179,11 @@ export function PhotoAvatar({
 }) {
   const initial = name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
   const style = size ? { width: size, height: size, fontSize: Math.round(size * 0.46) } : undefined;
-  const localPhoto = Boolean(src && (src.startsWith('/') || src.includes('/avatars/')));
-  const face = src ? (
+  const photoSrc = usableHouseholdPhoto(src);
+  const localPhoto = Boolean(photoSrc && (photoSrc.startsWith('/') || photoSrc.includes('/avatars/')));
+  const face = photoSrc ? (
     <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>
-      {localPhoto ? <img src={src} alt="" /> : <PhotoImg src={src} alt="" />}
+      {localPhoto ? <img src={photoSrc} alt="" /> : <PhotoImg src={photoSrc} alt="" />}
     </span>
   ) : (
     <span className={`v3-photo-avatar tone-${tone}`} style={style} aria-hidden>{emoji || initial}</span>

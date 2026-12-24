@@ -13,7 +13,7 @@ const CUSTOMER: NavItem[] = [
   { to: '/', label: 'Today', icon: 'today', end: true },
   { to: '/house', label: 'Homebook', icon: 'house' },
   { to: '/people', label: 'People', icon: 'people' },
-  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/messages', label: 'Messages', icon: 'inbox' },
   { to: '/wallet', label: 'Wallet', icon: 'pay' },
 ];
 
@@ -21,7 +21,7 @@ const PROVIDER: NavItem[] = [
   { to: '/sp', label: 'Today', icon: 'today', end: true },
   { to: '/sp/homes', label: 'Homes', icon: 'homes' },
   { to: '/sp/schedule', label: 'Schedule', icon: 'schedule' },
-  { to: '/messages', label: 'Inbox', icon: 'inbox' },
+  { to: '/messages', label: 'Messages', icon: 'inbox' },
   { to: '/sp/payments', label: 'Wallet', icon: 'pay' },
 ];
 

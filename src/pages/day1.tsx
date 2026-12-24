@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import { buildTicketInsert } from '../lib/feedbackSync';
 import { rememberFeedback } from '../lib/feedbackThanks';
 import { submitToSupabase } from '../lib/feedbackRemote';
+import { FEEDBACK_SUBMITTED_NOTICE } from '../lib/feedbackOpen';
 import { speechRecognitionCtor } from '../lib/speech';
 import type { FeedbackType } from '../lib/tickets';
 import { capturePhoto } from '../lib/native';
@@ -421,7 +422,7 @@ export function FeedbackPage() {
     }
     const result = await submitToSupabase(built.row);
     rememberFeedback(built.row.id);
-    setNotice(result.status === 'sent' ? 'Sent to the review queue.' : 'Queued, will send');
+    setNotice(result.status === 'sent' ? FEEDBACK_SUBMITTED_NOTICE : 'Queued, will send');
   };
   return (
     <div className="v3-flow feedback-compose" data-testid="feedback-page">

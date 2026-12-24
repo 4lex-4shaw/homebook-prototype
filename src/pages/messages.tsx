@@ -9,7 +9,7 @@ import { conversationFor } from '../lib/inbox';
 import { richPreview } from '../lib/inboxRich';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { markMessagesSeen } from '../lib/homeMessages';
+import { markMessagesSeen, markThreadReadRemote } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
@@ -144,6 +144,7 @@ export function ThreadPage() {
   useEffect(() => {
     markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));
     markThreadSeen(threadId);
+    void markThreadReadRemote(threadId).catch(() => undefined);
     const id = params.get('message');
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });

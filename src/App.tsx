@@ -44,6 +44,7 @@ import {
   WalletPage,
   ProposeTimePage,
 } from './pages/v3';
+import { WalletHandlesPage } from './pages/walletHandles';
 import { AnnotatePhotoPage, CancelAppointmentPage, ConfirmAppointmentPage, FeedbackPage, RequestReschedulePage, VideoWalkthroughPage, VoiceMessagePage } from './pages/day1';
 import { HelperInvitePage } from './pages/helperInvite';
 import { VendorPassOwnerPage, VendorPassPublicPage } from './pages/vendorPass';
@@ -258,6 +259,7 @@ function AppRoutes() {
             <Route path="/invite-qr" element={<InviteQrPage />} />
             <Route path="/visibility" element={<VisibilityPage />} />
             <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/wallet/handles" element={<WalletHandlesPage />} />
             <Route path="/invoice/:id/pay" element={<PayInvoicePage />} />
             <Route path="/invoice/:id/paid" element={<PaidInvoicePage />} />
             <Route path="/invoice/:id" element={<InvoicePage />} />
