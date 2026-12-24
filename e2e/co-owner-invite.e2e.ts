@@ -154,6 +154,34 @@ test('joining in this browser accepts the invite once', async ({ page }) => {
   expect(await acceptCalls(page)).toBe(1);
 });
 
+test('joining a second home does not carry the first home over', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('homebook.mode', 'home');
+    localStorage.setItem('homebook.home.meta.v1', JSON.stringify({
+      key: '', homeId: 'home-first', name: 'First home', address: '1 First St', phone: '9175550148',
+      profileUpdatedAt: '2026-12-24T12:00:00.000Z', tombstones: [], role: 'co_owner', isOwner: false, coOwner: true,
+    }));
+    localStorage.setItem('homebook.home.v1', JSON.stringify({
+      version: 1, persona: 'customer', activeSpId: '', items: [], threads: [], messages: [], visits: [],
+      notifications: [], sentPackets: [], dismissedOffers: [], voiceNotes: [], kbProposals: [],
+      providers: [{ id: 'sp-first', name: 'First Home Cleaner', kind: 'cleaner', trade: 'cleaner', phone: '5085550111', email: '', active: true, bookable: true, rate: 0 }],
+      appointments: [], rooms: [], emergency: [],
+    }));
+  });
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  if (isIphone()) {
+    await page.getByTestId('invite-use-browser').click();
+    await page.getByRole('button', { name: 'Continue in this browser' }).click();
+  }
+  await expect(page).toHaveURL(/#\/$/);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('homebook.home.meta.v1') ?? '{}').homeId)).toBe('home-1');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => localStorage.getItem('homebook.home.v1'))).not.toContain('First Home Cleaner');
+});
+
 test('a new invite link is not replaced by an older saved invite', async ({ page }) => {
   await stubLiveCoOwnerInvite(page, { status: 500, body: { ok: false, error: 'Try again.' } });
   await page.addInitScript(() => {
