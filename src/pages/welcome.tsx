@@ -435,7 +435,7 @@ export function Onboarding() {
             {signedIn
               ? (homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
               : resetSent
-                ? 'Enter the restore code here so this app is signed in.'
+                ? 'Tap the email link, then paste the restore ticket here.'
                 : passwordMode
                 ? 'Use the email and password for this account.'
                 : signInMode
@@ -484,22 +484,8 @@ export function Onboarding() {
             }}
           >
             <p className="notice">{RESTORE_EMAIL_COPY}</p>
-            <label className="field">
-              <span className="field-label">Email</span>
-              <input type="email" value={contact} onChange={(event) => setContact(event.target.value)} autoComplete="username" required />
-            </label>
-            <label className="field">
-              <span className="field-label">6-digit restore code</span>
-              <input
-                value={restoreCode}
-                onChange={(event) => setRestoreCode(event.target.value)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                data-testid="restore-code-input"
-              />
-            </label>
+            <Link className="btn" to="/restore-handoff">Paste restore ticket</Link>
             {error ? <p className="notice">{error}</p> : null}
-            <button className="btn" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Restore in this app'}</button>
             <button
               className="btn btn-ghost"
               type="button"
@@ -649,6 +635,7 @@ export function Onboarding() {
               {signInMode ? (
                 <>
                   <button className="btn btn-ghost btn-block" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(true); }}>Use a password</button>
+                  <Link className="btn btn-ghost btn-block" to="/restore-handoff">Paste restore ticket</Link>
                   <button
                     className="btn btn-ghost btn-block"
                     type="button"

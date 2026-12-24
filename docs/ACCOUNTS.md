@@ -21,11 +21,13 @@ The recovery key is stored in `household.home_keys` so the same account can open
 
 ## Restore email and the installed app
 
-Homebook can be added to the iPhone home screen, and it also has Capacitor projects. A restore or sign-in email opens in the phone browser. That browser does not share storage with the home-screen app, so a session created by tapping the link stays in the browser.
+The live restore email still contains a link only. Tapping that link opens the phone browser. Homebook holds the sign-in code when that browser did not start the restore, then shows a restore ticket. The installed app claims the ticket and finishes the session there. No email-template change is required for this handoff.
 
-The app now asks for the 6-digit code from the same email and verifies it with `verifyOtp`. That creates the session inside the app. If the link is opened in the phone browser anyway, the reset screen tells the person to open the home-screen app and sign in with the new password.
+The native apps need a rebuild after the `homebook://restore` URL scheme is added. The home-screen web app cannot be opened by that scheme, so the person returns to it and pastes the ticket.
 
-The live email templates still need a dashboard change before the code is visible. Do not apply this from the app. After custom SMTP is on, Alex can paste these templates.
+## Restore email templates
+
+A template change is optional. The handoff above works with the templates as they are sent today. If Alex later wants the email itself to show a code, the templates can include `{{ .Token }}`.
 
 Reset password:
 

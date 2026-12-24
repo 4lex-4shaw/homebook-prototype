@@ -2,7 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 import { authReturnUrl } from './honest';
 import { inviteTokenFromHash, readPendingInvite } from './pendingInvite';
 import { settlePkceCode } from './pkceExchange';
-import { APP_SESSION_HANDOFF_COPY, shouldOfferAppHandoff } from './restoreAccount';
+import { shouldOfferAppHandoff } from './restoreAccount';
+import { holdAuthCodeWithoutVerifier, readHeldAuthCode } from './restoreHold';
 
 function requiredEnv(name: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY'): string {
   const value = import.meta.env[name];
@@ -29,6 +30,16 @@ export function authRedirectBase(
 }
 
 export const AUTH_REDIRECT = authRedirectBase();
+
+if (typeof window !== 'undefined') {
+  holdAuthCodeWithoutVerifier({
+    href: window.location.href,
+    supabaseUrl: url,
+    storage: window.localStorage,
+    session: window.sessionStorage,
+    replaceUrl: (next) => window.history.replaceState({}, '', next),
+  });
+}
 
 /** The client exchanges ?code= once during startup. Do not exchange it again. */
 export const DETECT_SESSION_IN_URL = true;
@@ -238,6 +249,10 @@ export async function completeAuthRedirect(): Promise<void> {
     errorDescription: params.get('error_description'),
   });
   if (!code && !tokenHash && !(accessToken && refreshToken)) {
+    if (readHeldAuthCode()) {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#/restore-handoff`);
+      return;
+    }
     if (redirectError) {
       rememberAuthNotice(redirectError);
       clearAuthCode();
@@ -288,7 +303,13 @@ export async function completeAuthRedirect(): Promise<void> {
         }
       }
     }
-    if (shouldOfferAppHandoff()) rememberAuthNotice(APP_SESSION_HANDOFF_COPY);
+    if (shouldOfferAppHandoff()) {
+      const params = new URLSearchParams(window.location.search);
+      if (next) params.set('next', next);
+      const query = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}#/restore-handoff`);
+      return;
+    }
     const path = urlAfterAuthCode({
       pathname: window.location.pathname,
       search: window.location.search,

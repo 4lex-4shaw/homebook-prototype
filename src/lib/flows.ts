@@ -62,6 +62,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/join-requests', flow: 'account', step: 'join-requests', screen: 'JoinRequestsPage' },
   { path: '/recover/:code', flow: 'account', step: 'recover', screen: 'RecoverPage' },
   { path: '/reset-password', flow: 'account', step: 'reset-password', screen: 'ResetPasswordPage' },
+  { path: '/restore-handoff', flow: 'account', step: 'restore-handoff', screen: 'RestoreHandoffPage' },
   { path: '/set-password', flow: 'account', step: 'set-password', screen: 'SetPasswordPage' },
   { path: '/house', flow: 'knowledge', step: 'house', screen: 'HouseHome' },
   { path: '/home', flow: 'knowledge', step: 'home-alias', screen: 'MyHomeRedirect' },

@@ -56,7 +56,7 @@ describe('restore the installed app after the email link', () => {
     expect(welcome).toContain('data-testid="restore-email-code"');
     expect(reset).toContain('APP_PASSWORD_HANDOFF_COPY');
     expect(reset).toContain('shouldOfferAppHandoff');
-    expect(RESTORE_EMAIL_COPY).toContain('Stay in this app');
+    expect(RESTORE_EMAIL_COPY).toContain('restore ticket');
     expect(RESTORE_EMAIL_COPY).toContain('Spam or Junk');
     expect(RESTORE_CODE_COPY).toContain('6-digit code');
     expect(APP_SESSION_HANDOFF_COPY).toContain('home screen');

@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import {
+  authStorageKey,
+  decodeRestoreTicket,
+  encodeRestoreTicket,
+  holdAuthCodeWithoutVerifier,
+  nativeRestoreUrl,
+  ticketFromNativeUrl,
+} from './restoreHold';
+
+describe('restore handoff from the browser to the app', () => {
+  it('holds a PKCE code when this browser has no verifier', () => {
+    const store = new Map<string, string>();
+    let replaced = '';
+    const held = holdAuthCodeWithoutVerifier({
+      href: 'https://4lex-4shaw.github.io/homebook-prototype/?code=restore-code&next=reset',
+      supabaseUrl: 'https://ffhmsxgqzmljpyyidfrz.supabase.co',
+      storage: { getItem: () => null },
+      session: {
+        setItem: (key, value) => {
+          store.set(key, value);
+        },
+      },
+      replaceUrl: (next) => {
+        replaced = next;
+      },
+    });
+    expect(held).toEqual({ code: 'restore-code', next: 'reset' });
+    expect(store.get('homebook.heldAuthCode')).toContain('restore-code');
+    expect(replaced).toBe('/homebook-prototype/?next=reset');
+  });
+
+  it('leaves the code alone when this browser started the restore', () => {
+    const held = holdAuthCodeWithoutVerifier({
+      href: 'https://4lex-4shaw.github.io/homebook-prototype/?code=restore-code&next=reset',
+      supabaseUrl: 'https://ffhmsxgqzmljpyyidfrz.supabase.co',
+      storage: {
+        getItem: (key) => (key === `${authStorageKey('https://ffhmsxgqzmljpyyidfrz.supabase.co')}-code-verifier` ? 'verifier' : null),
+      },
+      session: { setItem: () => undefined },
+      replaceUrl: () => undefined,
+    });
+    expect(held).toBeNull();
+  });
+
+  it('round-trips a restore ticket and a native app URL', () => {
+    const ticket = encodeRestoreTicket({ kind: 'pkce', code: 'restore-code', next: 'reset' });
+    expect(decodeRestoreTicket(ticket)).toEqual({ kind: 'pkce', code: 'restore-code', next: 'reset' });
+    const url = nativeRestoreUrl(ticket, 'reset');
+    expect(url.startsWith('homebook://restore?')).toBe(true);
+    expect(ticketFromNativeUrl(url)).toEqual({ ticket, next: 'reset' });
+  });
+});

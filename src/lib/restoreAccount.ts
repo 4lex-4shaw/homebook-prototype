@@ -2,7 +2,7 @@ import { isNativePlatform } from './native/platform';
 import { isIosDevice, isStandaloneApp } from './install';
 
 export const RESTORE_EMAIL_COPY =
-  'Check your email. Stay in this app and enter the 6-digit code if the message shows one. Tapping the link signs in the browser, not this app. Check Spam or Junk if needed.';
+  'Check your email and tap the restore link. It opens in the browser. Then come back to this app and paste the restore ticket from that browser page. Check Spam or Junk if needed.';
 
 export const RESTORE_CODE_COPY =
   'Enter the 6-digit code from the restore email in this app. The home-screen app and the browser keep separate sign-ins.';
