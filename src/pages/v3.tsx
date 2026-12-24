@@ -219,6 +219,7 @@ export function InviteQrPage() {
   const inviteLanguage = invited?.language || 'en';
   const inviteSpId = invited?.id || '';
   const [joined, setJoined] = useState(false);
+  const qrReadyKey = useRef('');
   useEffect(() => {
     let stop = false;
     void (async () => {
@@ -241,6 +242,8 @@ export function InviteQrPage() {
           }
           return;
         }
+        const startedKey = `${inviteSpId}:${inviteContact}`;
+        if (qrReadyKey.current === startedKey) return;
         const existing = reusableOpenInvite(provider);
         if (existing) {
           const remote = await lookupMagicInvite(existing.token).catch(() => existing);
@@ -256,7 +259,10 @@ export function InviteQrPage() {
           setCode(existing.token);
           const QRCode = await import('qrcode');
           const image = await QRCode.toDataURL(inviteUrl(existing.token), { width: 180, margin: 1 });
-          if (!stop) setQr(image);
+          if (!stop) {
+            qrReadyKey.current = startedKey;
+            setQr(image);
+          }
           return;
         }
         const created = await createLiveMagicInvite({
@@ -273,7 +279,10 @@ export function InviteQrPage() {
         setCode(created.invite.token);
         const QRCode = await import('qrcode');
         const image = await QRCode.toDataURL(created.url || inviteUrl(created.invite.token), { width: 180, margin: 1 });
-        if (!stop) setQr(image);
+        if (!stop) {
+          qrReadyKey.current = startedKey;
+          setQr(image);
+        }
       } catch (caught) {
         if (!stop) setError(caught instanceof Error ? caught.message : 'Could not create the invite QR.');
       }

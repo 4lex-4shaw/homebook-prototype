@@ -153,6 +153,8 @@ describe('one-tap invite sources', () => {
 
   it('joins a live co-owner invite on page load with no extra sign-in step', () => {
     expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('inviteAlreadyJoined');
+    expect(page).toContain('rememberJoinedInvite');
     expect(page).toContain('co-owner-joining');
     expect(page).toContain('Joining {invite.homeName}');
     expect(page).toContain('invite-retry-co-owner');
@@ -169,7 +171,11 @@ describe('one-tap invite sources', () => {
     expect(fn).toContain("generateLink({ type: 'magiclink'");
     expect(readFileSync(new URL('./oneTapInvite.ts', import.meta.url), 'utf8')).toContain('/functions/v1/accept-magic-invite');
     expect(fn).toContain('service_accept_co_owner_invite');
+    expect(fn).toContain('membership?.role === \'co_owner\'');
     expect(sql).toContain('grant execute on function public.service_accept_co_owner_invite(uuid, uuid) to service_role');
+    const restore = readFileSync(new URL('../../supabase/migrations/20261224190000_restore_co_owner_invite_membership.sql', import.meta.url), 'utf8');
+    expect(restore).toContain('insert into household.memberships');
+    expect(restore).toContain('invite used');
     expect(sql).toContain('revoke all on function public.auth_user_id_by_email(text) from public, anon, authenticated');
     expect(sql).toContain("%@invite.homebook.local");
   });

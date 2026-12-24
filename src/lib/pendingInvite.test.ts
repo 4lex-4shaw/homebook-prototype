@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PENDING_INVITE_KEY,
   clearPendingInvite,
+  inviteAlreadyJoined,
   inviteAuthRedirect,
   inviteTokenFromHash,
   pendingInvitePath,
   readPendingInvite,
+  rememberJoinedInvite,
   rememberPendingInvite,
 } from './pendingInvite';
 
@@ -42,6 +44,13 @@ describe('pending invite token persistence', () => {
     clearPendingInvite();
     expect(readPendingInvite()).toBe('');
     expect(pendingInvitePath()).toBe('/invite');
+  });
+
+  it('remembers a finished invite so opening the home does not accept it again', () => {
+    const session = memoryStorage();
+    expect(rememberJoinedInvite('  qr-token  ', session)).toBe('qr-token');
+    expect(inviteAlreadyJoined('qr-token', session)).toBe(true);
+    expect(inviteAlreadyJoined('other-token', session)).toBe(false);
   });
 
   it('reads a token from invite and short invite hashes', () => {

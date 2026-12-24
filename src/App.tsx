@@ -12,7 +12,7 @@ import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
-import { pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
+import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
@@ -151,8 +151,12 @@ function InviteArrival() {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
         if (pending) {
+          if (inviteAlreadyJoined(pending)) {
+            clearPendingInvite();
+            return;
+          }
           if (wantsInvite()) clearInviteFlag();
-          navigate(pendingInvitePath(pending), { replace: true });
+          if (!location.pathname.startsWith('/invite/')) navigate(pendingInvitePath(pending), { replace: true });
           return;
         }
         if (!wantsInvite()) return;

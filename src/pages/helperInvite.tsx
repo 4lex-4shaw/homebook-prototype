@@ -19,7 +19,22 @@ import { useHousehold } from '../lib/householdContext';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
 import { inviteContactLabel } from '../lib/inviteSms';
-import { clearPendingInvite, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberPendingInvite } from '../lib/pendingInvite';
+import { clearJoinedInvite, clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
+
+async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const homes = await listAccountHomes();
+    const home = homes.find((row) => row.id === homeId) ?? homes.find((row) => row.role === role);
+    if (home) return home;
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+  }
+  return undefined;
+}
+
+function markInviteJoined(token: string) {
+  rememberJoinedInvite(token);
+  clearPendingInvite();
+}
 
 function isCoOwnerInvite(invite: MagicInvite | null): boolean {
   return invite?.role === 'co_owner';
@@ -87,12 +102,17 @@ export function HelperInvitePage() {
     };
   }, [token]);
 
-  const enterAcceptedHome = async (homeId: string) => {
-    const homes = await listAccountHomes();
-    const home = homes.find((row) => row.id === homeId) ?? homes.find((row) => row.role === 'co_owner');
+  const enterAcceptedHome = async (homeId: string, inviteToken: string) => {
+    const home = await homeOnAccount(homeId, 'co_owner');
     if (!home) throw new Error('The home is not on this account yet. Open the invite again.');
-    await openAccountHome(home);
-    clearPendingInvite();
+    markInviteJoined(inviteToken);
+    try {
+      await openAccountHome(home);
+    } catch (caught) {
+      clearJoinedInvite();
+      rememberPendingInvite(inviteToken);
+      throw caught;
+    }
     setJoinedHome(true);
   };
 
@@ -103,7 +123,7 @@ export function HelperInvitePage() {
     try {
       const homeId = await completeOneTapCoOwnerJoin(current.token);
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
-      await enterAcceptedHome(homeId);
+      await enterAcceptedHome(homeId, current.token);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.';
       setAcceptError(message);
@@ -114,7 +134,14 @@ export function HelperInvitePage() {
   };
 
   useEffect(() => {
+    if (!token || !inviteAlreadyJoined(token)) return;
+    setJoinedHome(true);
+    setLoading(false);
+  }, [token]);
+
+  useEffect(() => {
     if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
+    if (inviteAlreadyJoined(invite.token) || joinedHome) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
@@ -124,6 +151,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
+    if (inviteAlreadyJoined(invite.token) || joinedHome) return;
     let stop = false;
     void sessionEmail().then((email) => {
       if (stop) return;
@@ -143,6 +171,20 @@ export function HelperInvitePage() {
     // After the email link signs the helper in, open the packet instead of asking them to check email again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, loading]);
+
+  if (joinedHome) {
+    return (
+      <div className="onboard">
+        <div className="onboard-card stack-lg" data-testid="invite-joined-homescreen">
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">You joined {invite?.homeName || 'this home'}</h1>
+          <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
+          <InviteHomeScreenPrompt demo={invite?.token.startsWith('demo-') || inDemo} />
+          <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -193,15 +235,19 @@ export function HelperInvitePage() {
         return;
       }
       const accepted = await acceptLiveHelperInvite(invite.token);
-      const homes = await listAccountHomes();
-      const home = homes.find((row) => row.id === (accepted.homeId || invite.homeId))
-        ?? homes.find((row) => row.role === 'provider');
+      const home = await homeOnAccount(accepted.homeId || invite.homeId || '', 'provider');
       if (!home) {
         setAcceptError('This home is not on your account yet. Verify with the email on your invite and try again.');
         return;
       }
-      await openAccountHome(home);
-      clearPendingInvite();
+      markInviteJoined(invite.token);
+      try {
+        await openAccountHome(home);
+      } catch (caught) {
+        clearJoinedInvite();
+        rememberPendingInvite(invite.token);
+        throw caught;
+      }
       setJoinedHome(true);
       if (destination === 'chat' && home.sp_id) {
         navigate(inviteThreadPath(home.sp_id), { replace: true });
@@ -291,20 +337,6 @@ export function HelperInvitePage() {
       })
       .finally(() => setBusy(false));
   };
-
-  if (joinedHome) {
-    return (
-      <div className="onboard">
-        <div className="onboard-card stack-lg" data-testid="invite-joined-homescreen">
-          <p className="kicker">Homebook</p>
-          <h1 className="page-title">You joined {invite.homeName}</h1>
-          <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
-          <InviteHomeScreenPrompt demo={demo} />
-          <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
-        </div>
-      </div>
-    );
-  }
 
   if (opened && !coOwner) {
     return (
