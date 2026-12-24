@@ -925,6 +925,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
   const photoInput = useRef<HTMLInputElement>(null);
+  const threadScroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void sessionUserId().then(setViewerUserId).catch(() => setViewerUserId(''));
   }, []);
@@ -941,6 +942,24 @@ export function ThreadView({ threadId }: { threadId: string }) {
       : message.id !== 'msg-jordan-v3-sarah' && (message.id.startsWith('msg-jordan-v3') || !message.id.startsWith('msg-jordan')))
     : [...(state.persona === 'provider' ? demoJordanProviderMessages() : demoJordanOwnerMessages()), ...extras];
   const messages = demoJordan ? designMessages : liveMessages;
+  useEffect(() => {
+    const node = threadScroll.current;
+    if (!node) return;
+    const stickToLatest = (force = false) => {
+      const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 96;
+      if (force || nearBottom) node.scrollTop = node.scrollHeight;
+    };
+    stickToLatest(true);
+    const onResize = () => stickToLatest(false);
+    const onViewport = () => stickToLatest(true);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    observer?.observe(node);
+    window.visualViewport?.addEventListener('resize', onViewport);
+    return () => {
+      observer?.disconnect();
+      window.visualViewport?.removeEventListener('resize', onViewport);
+    };
+  }, [threadId, messages.length, state.persona]);
   if (!provider) return <p>{REMOVED_THREAD_COPY}</p>;
   if (state.persona === 'provider' && spId !== state.activeSpId) {
     return (
@@ -970,7 +989,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
     <div className="v3-thread" data-testid="rich-thread">
       <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
       {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
-      <div className="stack thread-scroll v3-thread-scroll">
+      <div className="stack thread-scroll v3-thread-scroll" ref={threadScroll}>
         {messages.map((message) => {
           const mine = message.authorUserId && viewerUserId
             ? message.authorUserId === viewerUserId
