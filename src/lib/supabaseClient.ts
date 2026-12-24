@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { authReturnUrl } from './honest';
-import { inviteTokenFromHash, readPendingInvite } from './pendingInvite';
+import { inviteTokenFromHash, isInvitePath, readPendingInvite } from './pendingInvite';
 import { settlePkceCode } from './pkceExchange';
 import { shouldOfferAppHandoff } from './restoreAccount';
 import { authStorageKey, clearHeldAuthCode, holdAuthCodeWithoutVerifier, readHeldAuthCode } from './restoreHold';
@@ -184,7 +184,9 @@ function landAfterAuthFailure(next: string | null): void {
 
 /** Keep a hash route such as #/invite/<token>. Reset links still go to the reset screen. */
 export function urlAfterAuthCode(input: { pathname: string; search: string; hash: string; next: string | null }): string {
-  const hash = input.hash.split('?')[0] || '';
+  // An admin invite email appends its session as a second fragment. It must not stay in an address people save or share.
+  const route = input.hash.replace(/^#/, '').split(/[?#]/)[0] ?? '';
+  const hash = route ? `#${route}` : '';
   if (hash.startsWith('#/') && hash.length > 2 && input.next !== 'reset') {
     const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
     params.delete('code');
@@ -227,6 +229,11 @@ async function sessionFromClientInit(): Promise<{ session: boolean; error: AuthE
   };
 }
 
+/** An invite email opens its invite, which has its own Home Screen steps. */
+function landsOnInvite(): boolean {
+  return isInvitePath(window.location.hash.replace(/^#/, ''));
+}
+
 /** Pull a confirmation link's session in before the hash router rewrites the URL. */
 export async function completeAuthRedirect(): Promise<void> {
   const params = authRedirectParams(window.location.search, window.location.hash);
@@ -256,7 +263,7 @@ export async function completeAuthRedirect(): Promise<void> {
         const exchanged = await supabase.auth.exchangeCodeForSession(held.code);
         if (!exchanged.error && exchanged.data.session) {
           clearHeldAuthCode();
-          if (shouldOfferAppHandoff()) {
+          if (shouldOfferAppHandoff() && !landsOnInvite()) {
             const nextParams = new URLSearchParams(window.location.search);
             if (held.next) nextParams.set('next', held.next);
             const query = nextParams.toString();
@@ -326,7 +333,7 @@ export async function completeAuthRedirect(): Promise<void> {
         }
       }
     }
-    if (shouldOfferAppHandoff()) {
+    if (shouldOfferAppHandoff() && !landsOnInvite()) {
       const params = new URLSearchParams(window.location.search);
       if (next) params.set('next', next);
       const query = params.toString();

@@ -119,7 +119,15 @@ export function visibleCoOwnerEmail(email: string | null | undefined): string {
 }
 
 export function coOwnerDisplayContact(row: { email?: string; contact?: string }): string {
-  return visibleCoOwnerEmail(row.email) || (row.contact ?? '').trim();
+  const contact = (row.contact ?? '').trim();
+  return visibleCoOwnerEmail(row.email) || (isSyntheticInviteEmail(contact) ? '' : contact);
+}
+
+/** A co-owner made this link for their own Home Screen icon. Nobody new is waiting on it. */
+export function isOwnHomeScreenInvite(row: { contact: string }, coOwners: { email?: string }[]): boolean {
+  const contact = row.contact.trim().toLowerCase();
+  return isSyntheticInviteEmail(contact)
+    || (contact.includes('@') && coOwners.some((owner) => (owner.email ?? '').toLowerCase() === contact));
 }
 
 export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {

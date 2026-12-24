@@ -55,6 +55,8 @@ async function stubLiveCoOwnerInvite(page: import('@playwright/test').Page, acce
     const original = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const calls = window as unknown as { inviteCalls?: string[] };
+      calls.inviteCalls = [...(calls.inviteCalls ?? []), url];
       if (url.includes('open_magic_invite') || url.includes('peek_magic_invite')) {
         return new Response(JSON.stringify({
           status: 'open',
@@ -95,26 +97,148 @@ async function stubLiveCoOwnerInvite(page: import('@playwright/test').Page, acce
   }, accept);
 }
 
-test('a live co-owner invite joins in one tap with no extra sign-in screen', async ({ page }) => {
-  await stubLiveCoOwnerInvite(page, {
-    status: 200,
-    body: {
-      ok: true,
-      status: 'accepted',
-      home_id: 'home-1',
-      role: 'co_owner',
-      email: 'coowner-inv-1@invite.homebook.local',
-      token_hash: null,
-      already_signed_in: true,
-    },
+const accepted = {
+  status: 200,
+  body: {
+    ok: true,
+    status: 'accepted',
+    home_id: 'home-1',
+    role: 'co_owner',
+    email: 'coowner-inv-1@invite.homebook.local',
+    token_hash: null,
+    already_signed_in: true,
+  },
+};
+
+const isIphone = () => test.info().project.name.includes('iphone');
+
+function acceptCalls(page: import('@playwright/test').Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { inviteCalls?: string[] }).inviteCalls?.filter((url) => url.includes('accept-magic-invite')).length ?? 0);
+}
+
+async function standalone(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+}
+
+test('an iPhone browser shows the Home Screen steps first and keeps the invite unused', async ({ page }) => {
+  test.skip(!isIphone(), 'Home Screen steps are for the iPhone browser');
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page.getByTestId('invite-homescreen-first')).toContainText('Put Chelsea apartment on your Home Screen');
+  await expect(page.getByTestId('invite-homescreen-steps')).toContainText('Add to Home Screen');
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+  expect(await acceptCalls(page)).toBe(0);
+});
+
+test('an invite opened from the Home Screen icon joins once and lands on the home', async ({ page }) => {
+  test.skip(!isIphone(), 'The icon is an iPhone app');
+  await standalone(page);
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByText('Chelsea apartment').first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await acceptCalls(page)).toBe(1);
+});
+
+test('joining in this browser accepts the invite once', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  if (isIphone()) {
+    await page.getByTestId('invite-use-browser').click();
+    await expect(page.getByTestId('invite-joined-homescreen')).toContainText('You joined Chelsea apartment');
+  } else {
+    await expect(page).toHaveURL(/#\/$/);
+  }
+  await page.waitForTimeout(1500);
+  expect(await acceptCalls(page)).toBe(1);
+});
+
+test('joining a second home does not carry the first home over', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('homebook.mode', 'home');
+    localStorage.setItem('homebook.home.meta.v1', JSON.stringify({
+      key: '', homeId: 'home-first', name: 'First home', address: '1 First St', phone: '9175550148',
+      profileUpdatedAt: '2026-12-24T12:00:00.000Z', tombstones: [], role: 'co_owner', isOwner: false, coOwner: true,
+    }));
+    localStorage.setItem('homebook.home.v1', JSON.stringify({
+      version: 1, persona: 'customer', activeSpId: '', items: [], threads: [], messages: [], visits: [],
+      notifications: [], sentPackets: [], dismissedOffers: [], voiceNotes: [], kbProposals: [],
+      providers: [{ id: 'sp-first', name: 'First Home Cleaner', kind: 'cleaner', trade: 'cleaner', phone: '5085550111', email: '', active: true, bookable: true, rate: 0 }],
+      appointments: [], rooms: [], emergency: [],
+    }));
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
-  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'You joined Chelsea apartment' })).toBeVisible();
-  await expect(page.getByTestId('co-owner-joining')).toHaveCount(0);
-  await expect(page.getByTestId('invite-loading')).toHaveCount(0);
+  if (isIphone()) {
+    await page.getByTestId('invite-use-browser').click();
+    await page.getByRole('button', { name: 'Continue in this browser' }).click();
+  }
+  await expect(page).toHaveURL(/#\/$/);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('homebook.home.meta.v1') ?? '{}').homeId)).toBe('home-1');
   await page.waitForTimeout(1500);
-  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('homebook.home.v1'))).not.toContain('First Home Cleaner');
+});
+
+test('a removed co-owner does not rejoin by opening the icon again', async ({ page }) => {
+  test.skip(!isIphone(), 'The icon is an iPhone app');
+  await standalone(page);
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.addInitScript(() => {
+    localStorage.setItem('homebook.claimedInvites.v1', JSON.stringify([{ token: 'live-co-owner-token', homeId: 'home-removed' }]));
+    const session = JSON.stringify({
+      access_token: 'test-access-token', refresh_token: 'refresh', token_type: 'bearer', expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: 'user-ana', email: 'ana@example.com', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-12-22T00:00:00.000Z' },
+    });
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function read(key: string) {
+      return /^sb-.*-auth-token$/.test(key) ? session : getItem.call(this, key);
+    };
+  });
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await expect(page.getByRole('heading', { name: 'This invite no longer works' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await acceptCalls(page)).toBe(0);
+});
+
+test('a new invite link is not replaced by an older saved invite', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, { status: 500, body: { ok: false, error: 'Try again.' } });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('homebook.pendingInvite.v1', 'older-invite-token');
+    const now = Math.floor(Date.now() / 1000);
+    const part = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, '');
+    const session = JSON.stringify({
+      access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: 'user-ana', exp: now + 3600 })}.sig`,
+      refresh_token: 'refresh',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: now + 3600,
+      user: { id: 'user-ana', email: 'ana@example.com', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-12-22T00:00:00.000Z' },
+    });
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function read(key: string) {
+      return /^sb-.*-auth-token$/.test(key) ? session : getItem.call(this, key);
+    };
+  });
+  const visited: string[] = [];
+  page.on('framenavigated', (frame) => visited.push(frame.url()));
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await page.waitForTimeout(2000);
+  await expect(page).toHaveURL(/live-co-owner-token$/);
+  expect(visited.filter((url) => url.includes('older-invite-token'))).toEqual([]);
+});
+
+test('a live co-owner invite joins in one tap with no extra sign-in screen', async ({ page }) => {
+  await stubLiveCoOwnerInvite(page, accepted);
+  await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  if (isIphone()) await page.getByTestId('invite-use-browser').click();
+  await expect(page.getByTestId('co-owner-joining')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Joining Chelsea apartment…' })).toBeVisible();
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Join as co-owner' })).toHaveCount(0);
   await expect(page.getByTestId('invite-email-input')).toHaveCount(0);
@@ -128,8 +252,9 @@ test('an already-used co-owner invite is rejected and offers sign-in', async ({ 
     body: { ok: false, error: 'This invite has already been used.' },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  if (isIphone()) await page.getByTestId('invite-use-browser').click();
   await expect(page.getByTestId('invite-accept-error')).toHaveText('This invite has already been used.');
-  await expect(page.getByTestId('invite-retry-co-owner')).toBeVisible();
+  await expect(page.getByTestId('invite-retry-co-owner')).toHaveCount(0);
   await expect(page.getByTestId('invite-used-sign-in')).toBeVisible();
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   mkdirSync(artifacts, { recursive: true });
@@ -312,8 +437,8 @@ test('accepting a demo invite offers Home Screen install steps on a phone', asyn
   await expect(page.getByTestId('helper-packet')).toBeVisible();
   await expect(page.getByTestId('invite-homescreen-prompt')).toBeVisible();
   await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('Add Homebook to your Home Screen');
-  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('https://4lex-4shaw.github.io/homebook-prototype/');
-  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('separate sign-ins');
+  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('Open the new Homebook icon');
+  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('separate sign-in for icons');
 });
 
 test('demo helper invite still opens the packet', async ({ page }) => {

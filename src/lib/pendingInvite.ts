@@ -1,5 +1,4 @@
 export const PENDING_INVITE_KEY = 'homebook.pendingInvite.v1';
-export const JOINED_INVITE_KEY = 'homebook.joinedInvite.v1';
 
 export function rememberPendingInvite(
   token: string,
@@ -27,42 +26,6 @@ export function clearPendingInvite(storage: Pick<Storage, 'removeItem'> = localS
   }
 }
 
-/** Survives the home-open remount so a finished invite is not accepted again. */
-export function rememberJoinedInvite(
-  token: string,
-  storage: Pick<Storage, 'setItem'> = sessionStorage,
-): string {
-  const next = token.trim();
-  if (!next) return '';
-  try {
-    storage.setItem(JOINED_INVITE_KEY, next);
-  } catch {
-    /* Private mode can refuse storage. */
-  }
-  return next;
-}
-
-export function clearJoinedInvite(storage: Pick<Storage, 'removeItem'> = sessionStorage): void {
-  try {
-    storage.removeItem(JOINED_INVITE_KEY);
-  } catch {
-    /* Private mode can refuse storage. */
-  }
-}
-
-export function readJoinedInvite(storage: Pick<Storage, 'getItem'> = sessionStorage): string {
-  try {
-    return (storage.getItem(JOINED_INVITE_KEY) ?? '').trim();
-  } catch {
-    return '';
-  }
-}
-
-export function inviteAlreadyJoined(token: string, storage: Pick<Storage, 'getItem'> = sessionStorage): boolean {
-  const current = token.trim();
-  return Boolean(current) && readJoinedInvite(storage) === current;
-}
-
 export function pendingInvitePath(token = readPendingInvite()): string {
   return token ? `/invite/${token}` : '/invite';
 }
@@ -77,4 +40,14 @@ export function inviteTokenFromHash(hash: string): string {
   const path = hash.replace(/^#/, '').split('?')[0] ?? '';
   const match = path.match(/^\/(?:invite|i)\/([^/]+)$/);
   return match?.[1] ? decodeURIComponent(match[1]) : '';
+}
+
+/** The invite in the address always wins over an older one saved on this phone. */
+export function isInvitePath(pathname: string): boolean {
+  return /^\/(?:invite|i)(?:\/|$)/.test(pathname);
+}
+
+/** The token in a pasted invite link, or an empty string when the text is not an invite link. */
+export function inviteTokenFromText(raw: string): string {
+  return raw.match(/\/(?:invite|i)\/([A-Za-z0-9_-]{8,})/)?.[1] ?? '';
 }

@@ -40,6 +40,15 @@ describe('single-flight PKCE exchange', () => {
     })).toBe('/homebook-prototype/#/invite/abc');
   });
 
+  it('strips the session an invite email adds after the invite', () => {
+    expect(urlAfterAuthCode({
+      pathname: '/homebook-prototype/',
+      search: '',
+      hash: '#/invite/abc#access_token=secret&refresh_token=secret&type=invite',
+      next: null,
+    })).toBe('/homebook-prototype/#/invite/abc');
+  });
+
   it('does not post grant_type=pkce a second time from the auth bootstrap', async () => {
     expect(DETECT_SESSION_IN_URL).toBe(true);
     const exchange = vi.spyOn(supabase.auth, 'exchangeCodeForSession');

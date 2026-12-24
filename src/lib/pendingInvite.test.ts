@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PENDING_INVITE_KEY,
   clearPendingInvite,
-  inviteAlreadyJoined,
   inviteAuthRedirect,
   inviteTokenFromHash,
+  inviteTokenFromText,
+  isInvitePath,
   pendingInvitePath,
   readPendingInvite,
-  rememberJoinedInvite,
   rememberPendingInvite,
 } from './pendingInvite';
 
@@ -46,16 +46,23 @@ describe('pending invite token persistence', () => {
     expect(pendingInvitePath()).toBe('/invite');
   });
 
-  it('remembers a finished invite so opening the home does not accept it again', () => {
-    const session = memoryStorage();
-    expect(rememberJoinedInvite('  qr-token  ', session)).toBe('qr-token');
-    expect(inviteAlreadyJoined('qr-token', session)).toBe(true);
-    expect(inviteAlreadyJoined('other-token', session)).toBe(false);
-  });
-
   it('reads a token from invite and short invite hashes', () => {
     expect(inviteTokenFromHash('#/invite/abc12345')).toBe('abc12345');
     expect(inviteTokenFromHash('#/i/abc12345')).toBe('abc12345');
     expect(inviteTokenFromHash('#/')).toBe('');
+  });
+
+  it('knows when the address already names an invite', () => {
+    expect(isInvitePath('/invite/new-token')).toBe(true);
+    expect(isInvitePath('/i/new-token')).toBe(true);
+    expect(isInvitePath('/invite')).toBe(true);
+    expect(isInvitePath('/')).toBe(false);
+    expect(isInvitePath('/invite-hub')).toBe(false);
+    expect(isInvitePath('/invite-qr')).toBe(false);
+  });
+
+  it('reads the token from a pasted invite message', () => {
+    expect(inviteTokenFromText('Alex invited you.\nhttps://4lex-4shaw.github.io/homebook-prototype/#/invite/abc12345')).toBe('abc12345');
+    expect(inviteTokenFromText('hello')).toBe('');
   });
 });

@@ -2,6 +2,12 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from './supabaseClie
 
 export const INVITE_USED_COPY = 'This invite has already been used.';
 export const INVITE_ENDED_COPY = 'This invite has ended.';
+export const INVITE_SPENT_COPY = 'This invite was already used, and the home is no longer on that account. Ask the home for a new invite.';
+
+/** Retrying cannot help with these. Only a new invite can. */
+export function inviteIsSpent(message: string): boolean {
+  return message === INVITE_USED_COPY || message === INVITE_ENDED_COPY || message === INVITE_SPENT_COPY;
+}
 
 export interface OneTapAcceptResult {
   homeId: string;

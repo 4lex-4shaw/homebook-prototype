@@ -16,6 +16,7 @@ import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
 import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
+import { qrInviteContact } from '../lib/inviteContact';
 import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStatus';
 import { inviteUrl } from '../lib/magicInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
@@ -194,7 +195,7 @@ export function InviteHubPage() {
             <div className="split muted"><span>Delete / transfer home (Owner only)</span><span className="hb-toggle off" /></div>
           </div>
           <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to="/invite-qr?role=coowner">⊞ Generate Co-owner QR & Link</Link>
+            <Link className="btn btn-block" to="/people?tab=coowners">⊞ Generate Co-owner QR & Link</Link>
           </div>
         </>
       ) : null}
@@ -228,8 +229,8 @@ export function InviteQrPage() {
           setError('Open a real home to create an invite QR.');
           return;
         }
-        if (!inviteSpId || !inviteContact) {
-          setError('Add an email or phone for this provider, then show the QR.');
+        if (!inviteSpId) {
+          setError('Add a provider first, then show the QR.');
           return;
         }
         const provider = { id: inviteSpId, email: invited?.email, phone: invited?.phone };
@@ -271,8 +272,9 @@ export function InviteQrPage() {
           helperName: inviteName,
           role: inviteTrade,
           language: inviteLanguage,
-          contact: inviteContact,
+          contact: inviteContact || qrInviteContact(),
           spId: inviteSpId,
+          channel: 'qr',
         });
         if (stop) return;
         setJoined(false);
