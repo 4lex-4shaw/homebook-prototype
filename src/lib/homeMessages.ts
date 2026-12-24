@@ -255,6 +255,34 @@ async function publishOne(input: {
   return { stored: false, block: blockFromDatabaseError(error.message), detail: explainDatabaseError(error.message) };
 }
 
+let threadReadRpcMissing = false;
+let threadReadProbe: Promise<void> | null = null;
+
+export async function markThreadReadRemote(threadId: string): Promise<void> {
+  if (threadReadRpcMissing || readMode() !== 'home' || !threadId) return;
+  const meta = readMeta();
+  if (!meta?.homeId) return;
+  if (threadReadProbe) await threadReadProbe;
+  if (threadReadRpcMissing) return;
+  const run = (async () => {
+    const { error } = await supabase.rpc('mark_thread_read', {
+      p_home_id: meta.homeId,
+      p_thread_id: threadId,
+    });
+    if (!error) return;
+    if (/could not find|schema cache|does not exist/i.test(error.message)) {
+      threadReadRpcMissing = true;
+      return;
+    }
+    throw new Error(error.message);
+  })();
+  const pending = run.finally(() => {
+    if (threadReadProbe === pending) threadReadProbe = null;
+  });
+  threadReadProbe = pending;
+  await pending;
+}
+
 export async function pullHomeMessages(): Promise<PulledMessages> {
   const { data } = await supabase.auth.getSession();
   const meta = readMeta();

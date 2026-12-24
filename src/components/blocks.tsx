@@ -47,7 +47,7 @@ import { CONFIRM_ON_PHONE, emptyThreadCopy, replyFieldLabel } from '../lib/hones
 import { Avatar, Field, Paragraphs, Stars, copyText, useToast } from './ui';
 import { TranslatedText } from './TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
-import { cardLabel } from '../lib/inboxRich';
+import { cardLabel, REACTION_CHOICES } from '../lib/inboxRich';
 import { Waveform } from './Waveform';
 import { PayHandoff } from './PayHandoff';
 
@@ -916,7 +916,7 @@ function walkerToggleLabel(kind: string, demo: boolean): string {
 }
 
 export function ThreadView({ threadId }: { threadId: string }) {
-  const { state, sendMessage, markDelivery, saveAsHouseRule } = useStore();
+  const { state, sendMessage, markDelivery, saveAsHouseRule, reactToMessage } = useStore();
   const { demo, name } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
@@ -1045,7 +1045,18 @@ export function ThreadView({ threadId }: { threadId: string }) {
               </div>
               {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
               {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
-              <div className="cluster reaction-row" data-testid="reaction-row" hidden>
+              <div className="cluster reaction-row" data-testid="reaction-row">
+                {REACTION_CHOICES.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={`chip-button${message.reactions?.some((row) => row.emoji === emoji) ? ' chip-on' : ''}`}
+                    aria-label={`React ${emoji}`}
+                    onClick={() => reactToMessage(message.id, emoji)}
+                  >
+                    {emoji}{message.reactions?.filter((row) => row.emoji === emoji).length ? ` ${message.reactions.filter((row) => row.emoji === emoji).length}` : ''}
+                  </button>
+                ))}
                 {saved ? (
                   <Link to={`/knowledge/${saved.id}`} className="chip">
                     House · {saved.title}
