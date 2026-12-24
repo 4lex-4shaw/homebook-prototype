@@ -28,6 +28,19 @@ function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+/** supabase-js hides a non-2xx function body on result.data. Read it from the response when present. */
+async function inviteFunctionPayload(error: unknown): Promise<Record<string, unknown> | null> {
+  const context = error && typeof error === 'object' && 'context' in error
+    ? (error as { context?: { json?: () => Promise<unknown> } }).context
+    : null;
+  if (!context || typeof context.json !== 'function') return null;
+  try {
+    return asRecord(await context.json());
+  } catch {
+    return null;
+  }
+}
+
 export function inviteFromRemote(token: string, row: Record<string, unknown>): MagicInvite | null {
   const status = text(row.status);
   if (status !== 'open' && status !== 'accepted') return null;
@@ -83,7 +96,7 @@ export async function createLiveMagicInvite(input: {
       ...(input.spId ? { spId: input.spId } : {}),
     },
   });
-  const payload = asRecord(result.data);
+  const payload = asRecord(result.data) ?? await inviteFunctionPayload(result.error);
   if (!payload || payload.ok !== true || typeof payload.token !== 'string' || !payload.token) {
     const message = text(payload?.error) || result.error?.message || 'The invite could not be created.';
     throw new Error(message);
@@ -270,7 +283,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
       channel,
     },
   });
-  const payload = asRecord(result.data);
+  const payload = asRecord(result.data) ?? await inviteFunctionPayload(result.error);
   const token = text(payload?.token);
   if (!payload || payload.ok !== true || !token) {
     const message = text(payload?.error) || result.error?.message || 'The co-owner invite could not be saved.';
