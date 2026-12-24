@@ -22,8 +22,11 @@ import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote'
 import { providerHourlyRate } from '../lib/acceptedVisits';
 import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
+import { storeMemberPhoto, usableHouseholdPhoto } from '../lib/photoUpload';
+import { previewObjectUrl, revokePreviewUrl } from '../lib/photoConfirm';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
+import { PhotoImg } from '../components/PhotoImg';
 import { VendorPassManager } from './vendorPass';
 
 function cash(amount: number): string {
@@ -348,16 +351,49 @@ export function ProfilePage() {
   );
 }
 
+function memberAvatarSrc(row: HouseholdMember, demoFallback?: string): string | undefined {
+  return usableHouseholdPhoto(row.photo) || demoFallback;
+}
+
 export function HouseholdPage() {
   const { state, replaceState } = useStore();
+  const toast = useToast();
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const previewRef = useRef('');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [detail, setDetail] = useState('');
   const [kind, setKind] = useState<HouseholdMember['kind']>('child');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const members = state.householdMembers ?? [];
   const kids = members.filter((row) => row.kind !== 'pet');
   const pets = members.filter((row) => row.kind === 'pet');
   const kidEmoji = (row: HouseholdMember) => row.id === 'mem-maya' || row.name.startsWith('Maya') ? '👧🏻' : '👦🏻';
+  useEffect(() => () => revokePreviewUrl(previewRef.current), []);
+  const resetAddForm = () => {
+    revokePreviewUrl(previewRef.current);
+    previewRef.current = '';
+    setName('');
+    setDetail('');
+    setPhotoFile(null);
+    setPhotoPreview('');
+    setError('');
+    setSaving(false);
+    setAdding(false);
+  };
+  const choosePhoto = (file: File | undefined) => {
+    if (!file) return;
+    revokePreviewUrl(previewRef.current);
+    const preview = previewObjectUrl(file);
+    previewRef.current = preview;
+    setPhotoFile(file);
+    setPhotoPreview(preview);
+    setError('');
+  };
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" right={<button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button>} />
@@ -366,7 +402,7 @@ export function HouseholdPage() {
         {kids.map((row, index) => (
           <div key={row.id} className={`split member-line${index ? ' lined' : ''}`}>
             <div className="person">
-              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={row.photo || (row.name.startsWith('Maya') ? `${import.meta.env.BASE_URL}avatars/maya.svg` : row.name.startsWith('Leo') ? `${import.meta.env.BASE_URL}avatars/leo.svg` : undefined)} emoji={kidEmoji(row)} size={40} />
+              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={memberAvatarSrc(row, row.name.startsWith('Maya') ? `${import.meta.env.BASE_URL}avatars/maya.svg` : row.name.startsWith('Leo') ? `${import.meta.env.BASE_URL}avatars/leo.svg` : undefined)} emoji={kidEmoji(row)} size={40} />
               <div>
                 <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
                 <div className="muted">{row.detail}</div>
@@ -380,24 +416,63 @@ export function HouseholdPage() {
       {pets.map((row) => (
         <div key={row.id} className="hb-card-sage split member-line">
           <div className="person">
-            <PhotoAvatar name={row.name} tone="plain" src={row.photo || `${import.meta.env.BASE_URL}avatars/miso.svg`} emoji="🐕" size={40} />
+            <PhotoAvatar name={row.name} tone="plain" src={memberAvatarSrc(row, row.id === 'mem-miso' || row.name === 'Miso' ? `${import.meta.env.BASE_URL}avatars/miso.svg` : undefined)} emoji="🐕" size={40} />
             <div>
               <strong>{row.name}</strong>
               <div>{row.detail || 'Pet'}</div>
             </div>
           </div>
-          <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
+          <div className="pet-member-actions">
+            <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
+            <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
+          </div>
         </div>
       ))}
       {adding ? (
         <form className="card stack" onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim()) return;
-          replaceState({ ...state, householdMembers: [...members, { id: `mem-${Date.now()}`, kind, name: name.trim(), detail: detail.trim(), updatedAt: new Date().toISOString() }] });
-          setName('');
-          setDetail('');
-          setAdding(false);
+          if (!name.trim() || saving) return;
+          const trimmedName = name.trim();
+          const trimmedDetail = detail.trim();
+          const memberKind = kind;
+          const file = photoFile;
+          setSaving(true);
+          setError('');
+          void (async () => {
+            try {
+              const id = `mem-${Date.now()}`;
+              const photo = file ? await storeMemberPhoto(file, id) : undefined;
+              const current = stateRef.current;
+              const nextMembers = [...(current.householdMembers ?? []), { id, kind: memberKind, name: trimmedName, detail: trimmedDetail, photo, updatedAt: new Date().toISOString() }];
+              const next = { ...current, householdMembers: nextMembers };
+              replaceState(next);
+              void pushSharedHomeNow(next).catch(() => undefined);
+              toast(photo ? 'Member saved with photo' : 'Member saved');
+              resetAddForm();
+            } catch (caught) {
+              setSaving(false);
+              setError(caught instanceof Error ? caught.message : 'Could not save that photo.');
+            }
+          })();
         }}>
+          <label className="member-photo-pick">
+            {photoPreview ? <img className="member-photo-preview" src={photoPreview} alt="Member photo preview" data-testid="member-photo-preview" /> : <span className="member-photo-preview-fallback" aria-hidden>📷</span>}
+            <span>
+              <strong>{photoPreview ? 'Photo ready' : 'Take a photo'}</strong>
+              <div className="muted">Optional. Saved with this person.</div>
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              data-testid="member-add-photo"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                choosePhoto(file);
+              }}
+            />
+          </label>
           <label className="field"><span className="field-label">Name</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="field"><span className="field-label">Details</span><input value={detail} onChange={(event) => setDetail(event.target.value)} placeholder={kind === 'pet' ? 'Breed, age, care notes' : 'Age or care notes'} /></label>
           <label className="field"><span className="field-label">Type</span>
@@ -407,7 +482,8 @@ export function HouseholdPage() {
               <option value="pet">Pet</option>
             </select>
           </label>
-          <button className="btn" type="submit">Save member</button>
+          {error ? <p className="notice">{error}</p> : null}
+          <button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save member'}</button>
         </form>
       ) : null}
       <div className="v3-bottom-cta">
@@ -482,15 +558,69 @@ export function HomeProfilePage() {
 
 export function PhotoPickerPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const toast = useToast();
   const memberId = params.get('member') ?? '';
   const { state, replaceState } = useStore();
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const previewRef = useRef('');
   const member = (state.householdMembers ?? []).find((row) => row.id === memberId);
+  const existingPhoto = usableHouseholdPhoto(member?.photo);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => () => revokePreviewUrl(previewRef.current), []);
+  const choosePhoto = (file: File | undefined) => {
+    if (!file) return;
+    revokePreviewUrl(previewRef.current);
+    const preview = previewObjectUrl(file);
+    previewRef.current = preview;
+    setPhotoFile(file);
+    setPhotoPreview(preview);
+    setError('');
+  };
+  const savePhoto = () => {
+    if (!member) {
+      setError('Choose a household member first.');
+      return;
+    }
+    if (!photoFile) {
+      setError('Take a photo first.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    void storeMemberPhoto(photoFile, member.id).then((photo) => {
+      const current = stateRef.current;
+      const next = {
+        ...current,
+        householdMembers: (current.householdMembers ?? []).map((row) => row.id === member.id ? { ...row, photo, updatedAt: new Date().toISOString() } : row),
+      };
+      replaceState(next);
+      void pushSharedHomeNow(next).catch(() => undefined);
+      toast('Photo saved');
+      navigate('/household');
+    }).catch((caught: unknown) => {
+      setSaving(false);
+      setError(caught instanceof Error ? caught.message : 'Could not save that photo.');
+    });
+  };
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader title="Update Photo" sub={member ? `${member.name} · Household` : 'Household photo'} backTo="/household" />
       <div className="photo-crop-stage">
-        <div className="photo-crop-circle" aria-label={member?.name || 'Household photo'}>{member?.name?.slice(0, 1) || 'H'}</div>
-        <span className="hb-pill hb-pill-dark crop-hint">Pinch to crop circle</span>
+        <div className="photo-crop-circle" aria-label={member?.name || 'Household photo'}>
+          {photoPreview ? (
+            <img src={photoPreview} alt="" data-testid="member-photo-picker-preview" />
+          ) : existingPhoto ? (
+            <PhotoImg src={existingPhoto} alt="" />
+          ) : (
+            member?.name?.slice(0, 1) || 'H'
+          )}
+        </div>
+        <span className="hb-pill hb-pill-dark crop-hint">{photoPreview ? 'Photo ready to save' : 'Pinch to crop circle'}</span>
       </div>
       <div className="card">
         <strong>Photos supported for:</strong>
@@ -502,23 +632,29 @@ export function PhotoPickerPage() {
           <span className="hb-pill">🐕 Pets</span>
         </div>
       </div>
+      {error ? <p className="notice">{error}</p> : null}
       <div className="v3-bottom-cta photo-actions">
         <label className="btn btn-ghost">
           📷 Camera
-          <input type="file" accept="image/*" hidden />
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            data-testid="member-photo-picker"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              choosePhoto(file);
+            }}
+          />
         </label>
         <button
           className="btn"
           type="button"
-          onClick={() => {
-            if (!member) return;
-            replaceState({
-              ...state,
-              householdMembers: (state.householdMembers ?? []).map((row) => row.id === member.id ? { ...row, photo: 'saved', updatedAt: new Date().toISOString() } : row),
-            });
-          }}
+          disabled={saving}
+          onClick={savePhoto}
         >
-          Save Photo ✓
+          {saving ? 'Saving…' : 'Save Photo ✓'}
         </button>
       </div>
     </div>

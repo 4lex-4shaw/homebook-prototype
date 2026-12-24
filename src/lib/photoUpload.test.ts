@@ -229,6 +229,23 @@ describe('home photo upload and sync', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('uploads a household member photo that is still only on this phone', async () => {
+    cache.set('member-mem-pepper', new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
+    const { publishHomePhotos } = await import('./photoUpload');
+    const local = emptyHomeState();
+    local.householdMembers = [{
+      id: 'mem-pepper',
+      kind: 'pet',
+      name: 'Pepper',
+      detail: 'Beagle',
+      photo: 'media:member-mem-pepper',
+      updatedAt: '2026-12-24T12:00:00.000Z',
+    }];
+    const published = await publishHomePhotos(local, '2026-12-24T12:01:00.000Z');
+    expect(published.failed).toBe(false);
+    expect(published.state.householdMembers?.[0]?.photo).toBe('storage:ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/members/member-mem-pepper.jpg');
+  });
+
   it('uploads a room clip that still has a device-only media id', async () => {
     cache.set('clip-kitchen', new Blob(['clip-bytes'], { type: 'video/mp4' }));
     const { publishHomePhotos } = await import('./photoUpload');
