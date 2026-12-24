@@ -322,7 +322,7 @@ export function HouseHome() {
   return (
     <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
       <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
-      <HomeTopBar role={helper ? 'Provider' : 'Owner'} />
+      <HomeTopBar />
       <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }} data-testid="homebook-tabs">
         {([
           ['book', 'Book'],

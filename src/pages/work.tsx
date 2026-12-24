@@ -20,7 +20,7 @@ import { RestockSheet } from '../components/RestockSheet';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
-import { ScreenHeader } from '../components/V3Header';
+import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -69,6 +69,7 @@ export function SpToday() {
   const route = googleMapsDirUrl(points);
   return (
     <div className="stack-lg">
+      <HomeTopBar />
       <PageHeader
         kicker={kindLabel(provider.kind)}
         title={dayLabel(day)}

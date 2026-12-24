@@ -82,7 +82,7 @@ export function MessagesPage() {
   }, [demo, people, query]);
   return (
     <div className="stack-lg v3-inbox">
-      <HomeTopBar role={state.persona === 'customer' ? (demo ? 'Owner + Sarah (Co-owner)' : 'Owner + co-owner') : 'Provider'} />
+      <HomeTopBar />
       <label className="v3-inbox-search">
         <span aria-hidden>🔍</span>
         <input
