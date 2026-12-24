@@ -47,6 +47,7 @@ import type {
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
 import { ensureHomeRepo } from './myHome';
+import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
 import { readMeta, readMode } from './householdCache';
@@ -66,6 +67,11 @@ export interface StoreApi {
   saveRooms: (rooms: RoomGuide[]) => boolean;
   saveEmergency: (rows: EmergencyRecord[]) => boolean;
   deleteItem: (id: string) => void;
+  removeRoom: (id: string) => boolean;
+  removeHouseholdMember: (id: string) => boolean;
+  removeOneTimeNote: (id: string) => boolean;
+  removeHouseIssue: (id: string) => boolean;
+  removeVoiceNote: (id: string) => boolean;
   setAudience: (id: string, audience: Audience[]) => void;
   useAutoAudience: (id: string) => void;
   addImage: (id: string, image: KbImage) => 'added' | 'limit' | 'full';
@@ -289,7 +295,48 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveRooms: (rooms) => update((current) => ({ ...current, rooms })),
       saveEmergency: (rows) => update((current) => ({ ...current, emergency: rows })),
       deleteItem: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return;
         update((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }));
+      },
+      removeRoom: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return false;
+        return update((current) => ({
+          ...current,
+          rooms: (current.rooms ?? []).filter((room) => room.id !== id),
+        }));
+      },
+      removeHouseholdMember: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return false;
+        return update((current) => ({
+          ...current,
+          householdMembers: (current.householdMembers ?? []).filter((member) => member.id !== id),
+        }));
+      },
+      removeOneTimeNote: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return false;
+        return update((current) => ({
+          ...current,
+          oneTimeNotes: (current.oneTimeNotes ?? []).filter((note) => note.id !== id),
+        }));
+      },
+      removeHouseIssue: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return false;
+        const currentIssue = (ref.current.issues ?? []).find((row) => row.id === id);
+        if (!currentIssue) return false;
+        const status = currentIssue.kind === 'restock' ? 'restocked' : 'resolved';
+        const stored = update((current) => ({
+          ...current,
+          issues: (current.issues ?? []).filter((row) => row.id !== id),
+        }));
+        if (stored) void saveHouseIssue({ ...currentIssue, status, updatedAt: new Date().toISOString() }).catch(() => undefined);
+        return stored;
+      },
+      removeVoiceNote: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return false;
+        return update((current) => ({
+          ...current,
+          voiceNotes: (current.voiceNotes ?? []).filter((note) => note.id !== id),
+        }));
       },
       setAudience: (id, audience) => {
         update((current) => ({
@@ -1049,6 +1096,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return { ok: true, id };
       },
       deleteAppointment: (id) => {
+        if (!canRemoveHomeEntries(ref.current.persona)) return;
         update((current) => ({
           ...current,
           visits: current.visits.filter((row) => row.id !== id),

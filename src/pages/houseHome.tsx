@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookVisitModal } from '../components/BookVisitModal';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
@@ -25,6 +25,8 @@ import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { clipFileProblem } from '../lib/videoClip';
 import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
+import { canRemoveHomeEntries, oneTimeRemovalSummary, roomPhotos, roomRemovalSummary, roomWithoutClip, roomWithoutPhoto } from '../lib/homeRemoval';
+import { Modal, useToast } from '../components/ui';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { kindLabel, type SpKind } from '../lib/types';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
@@ -59,14 +61,17 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
 type BookTab = 'book' | 'access' | 'onetime' | 'packets' | 'pending';
 
 export function HouseHome({ embedded = false }: { embedded?: boolean }) {
-  const { state, saveRooms } = useStore();
+  const { state, saveRooms, removeRoom, removeOneTimeNote } = useStore();
   const { demo, name, address } = useHousehold();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const roomId = params.get('room') ?? '';
   const categoryParam = params.get('category') ?? '';
   const rawTab = params.get('tab') as BookTab | null;
   const tab: BookTab = rawTab && ['book', 'access', 'onetime', 'packets', 'pending'].includes(rawTab) ? rawTab : 'book';
   const helper = state.persona === 'provider';
+  const canRemove = canRemoveHomeEntries(state.persona);
   const clientId = demo ? ALEX_ID : HOME_CLIENT_ID;
   const [visitWindowLock, setVisitWindowLock] = useState(() => currentVisitLock());
   const windowOpen = !helper || helperSeesVault({
@@ -80,6 +85,10 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const [todayOpen, setTodayOpen] = useState(true);
   const [packetKind, setPacketKind] = useState<SpKind>('cleaner');
   const [editing, setEditing] = useState(false);
+  const [confirmRoom, setConfirmRoom] = useState(false);
+  const [confirmOneTimeId, setConfirmOneTimeId] = useState('');
+  const [confirmPhotoId, setConfirmPhotoId] = useState('');
+  const [confirmClip, setConfirmClip] = useState(false);
   const [query, setQuery] = useState('');
   const [trade, setTrade] = useState('all');
   const [unlocked, setUnlocked] = useState(!demo);
@@ -117,9 +126,25 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
     void ensureDemoVault(DEMO_VAULT_PIN);
   }, [demo]);
 
-  const persistRooms = (next: RoomGuide[]) => saveRooms(next);
+  const persistRooms = (next: RoomGuide[]) => {
+    if (!saveRooms(next)) {
+      toast('Could not save on this device.');
+      return false;
+    }
+    return true;
+  };
   const keepHomePhoto = (saved: { rooms: RoomGuide[]; src: string; roomId: string }) => {
     persistRooms(saved.rooms);
+  };
+  const confirmRemoveRoom = () => {
+    if (!selected || !canRemove) return;
+    if (!removeRoom(selected.id)) {
+      toast('Could not save on this device.');
+      return;
+    }
+    setConfirmRoom(false);
+    toast(`${selected.label} removed`);
+    navigate('/house');
   };
 
   const setTab = (nextTab: BookTab) => {
@@ -250,6 +275,28 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               }} />
             </label>
           ) : null}
+          {canRemove && roomPhotos(selected).length ? (
+            <div className="stack" data-testid="room-photo-list">
+              {roomPhotos(selected).map((photo) => (
+                <div key={photo.id} className="split">
+                  <span className="muted">{photo.caption || selected.label}</span>
+                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmPhotoId(photo.id)}>
+                    Remove photo
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {canRemove && selected.clip ? (
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmClip(true)}>
+              Remove clip
+            </button>
+          ) : null}
+          {canRemove ? (
+            <button type="button" className="btn btn-danger" data-testid="remove-room" onClick={() => setConfirmRoom(true)}>
+              Remove room
+            </button>
+          ) : null}
         </article>
         {(demo && selected.id === 'kitchen' ? [
           { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Co-owner) · Permanent' },
@@ -275,6 +322,56 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
         </section>
         <div data-testid="my-home-notes" hidden>{state.items.length}</div>
         <div data-testid="access-vault" hidden />
+        {confirmRoom ? (
+          <Modal title="Remove room" onClose={() => setConfirmRoom(false)}>
+            <h2>Remove this room?</h2>
+            <p className="muted">{roomRemovalSummary(selected)}</p>
+            <div className="cluster">
+              <button type="button" className="btn btn-danger" onClick={confirmRemoveRoom}>Remove room</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmRoom(false)}>Keep it</button>
+            </div>
+          </Modal>
+        ) : null}
+        {confirmPhotoId ? (
+          <Modal title="Remove photo" onClose={() => setConfirmPhotoId('')}>
+            <h2>Remove this photo?</h2>
+            <p className="muted">The photo leaves this room. Other rooms and notes stay as they are.</p>
+            <div className="cluster">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  persistRooms(rooms.map((room) => room.id === selected.id ? roomWithoutPhoto(room, confirmPhotoId) : room));
+                  setConfirmPhotoId('');
+                  toast('Photo removed');
+                }}
+              >
+                Remove photo
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmPhotoId('')}>Keep it</button>
+            </div>
+          </Modal>
+        ) : null}
+        {confirmClip ? (
+          <Modal title="Remove clip" onClose={() => setConfirmClip(false)}>
+            <h2>Remove this video clip?</h2>
+            <p className="muted">The walkthrough clip leaves this room. The room itself stays.</p>
+            <div className="cluster">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  persistRooms(rooms.map((room) => room.id === selected.id ? roomWithoutClip(room) : room));
+                  setConfirmClip(false);
+                  toast('Clip removed');
+                }}
+              >
+                Remove clip
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmClip(false)}>Keep it</button>
+            </div>
+          </Modal>
+        ) : null}
       </div>
     );
   }
@@ -609,6 +706,11 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
             <article key={note.id} className="card" style={{ borderColor: '#F59E0B', background: '#FFFBEB' }}>
               <div className="split"><strong style={{ color: '#92400E' }}>Today only</strong><span className="hb-pill hb-pill-warn">Expires after visit</span></div>
               <p>{note.body}</p>
+              {canRemove ? (
+                <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmOneTimeId(note.id)}>
+                  Remove
+                </button>
+              ) : null}
             </article>
           ))}
           {!helper ? <Link className="btn" to="/knowledge/new?once=1">New 1-time note</Link> : null}
@@ -676,6 +778,29 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
 
       {emergency ? <EmergencySheet rows={sheet} onClose={() => setEmergency(false)} /> : null}
       {bookingOpen ? <BookVisitModal onClose={() => setBookingOpen(false)} /> : null}
+      {confirmOneTimeId ? (
+        <Modal title="Remove 1-time note" onClose={() => setConfirmOneTimeId('')}>
+          <h2>Remove this 1-time note?</h2>
+          <p className="muted">{oneTimeRemovalSummary()}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                if (!removeOneTimeNote(confirmOneTimeId)) {
+                  toast('Could not save on this device.');
+                  return;
+                }
+                setConfirmOneTimeId('');
+                toast('1-time note removed');
+              }}
+            >
+              Remove note
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmOneTimeId('')}>Keep it</button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

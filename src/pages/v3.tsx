@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { PageHeader, useToast } from '../components/ui';
+import { Modal, PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { ProfileHomes } from '../components/ProfileHomes';
 import { useHousehold } from '../lib/householdContext';
@@ -24,6 +24,7 @@ import { providerHourlyRate } from '../lib/acceptedVisits';
 import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
 import { storeMemberPhoto, usableHouseholdPhoto } from '../lib/photoUpload';
+import { canRemoveHomeEntries, memberRemovalSummary } from '../lib/homeRemoval';
 import { previewObjectUrl, revokePreviewUrl } from '../lib/photoConfirm';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
@@ -416,11 +417,13 @@ function memberAvatarSrc(row: HouseholdMember, demoFallback?: string): string | 
 }
 
 export function HouseholdPage() {
-  const { state, replaceState } = useStore();
+  const { state, replaceState, removeHouseholdMember } = useStore();
   const toast = useToast();
   const stateRef = useRef(state);
   stateRef.current = state;
   const previewRef = useRef('');
+  const canRemove = canRemoveHomeEntries(state.persona);
+  const [confirmMemberId, setConfirmMemberId] = useState('');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [detail, setDetail] = useState('');
@@ -456,7 +459,7 @@ export function HouseholdPage() {
   };
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" useHistoryBack right={<button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button>} />
+      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" useHistoryBack right={canRemove ? <button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button> : null} />
       <p className="section-kicker">CHILDREN & FAMILY</p>
       <div className="card stack member-card">
         {kids.map((row, index) => (
@@ -468,7 +471,14 @@ export function HouseholdPage() {
                 <div className="muted">{row.detail}</div>
               </div>
             </div>
-            <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
+            <div className="cluster">
+              <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
+              {canRemove ? (
+                <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmMemberId(row.id)}>
+                  Remove
+                </button>
+              ) : null}
+            </div>
           </div>
         ))}
       </div>
@@ -485,6 +495,11 @@ export function HouseholdPage() {
           <div className="pet-member-actions">
             <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
             <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
+            {canRemove ? (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmMemberId(row.id)}>
+                Remove
+              </button>
+            ) : null}
           </div>
         </div>
       ))}
@@ -546,9 +561,39 @@ export function HouseholdPage() {
           <button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save member'}</button>
         </form>
       ) : null}
-      <div className="v3-bottom-cta">
-        <button className="btn btn-soft btn-block" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
-      </div>
+      {canRemove ? (
+        <div className="v3-bottom-cta">
+          <button className="btn btn-soft btn-block" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
+        </div>
+      ) : null}
+      {confirmMemberId ? (
+        <Modal title="Remove member" onClose={() => setConfirmMemberId('')}>
+          <h2>Remove this household member?</h2>
+          <p className="muted">{memberRemovalSummary(members.find((row) => row.id === confirmMemberId)?.name || 'this person')}</p>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                const name = members.find((row) => row.id === confirmMemberId)?.name || 'Member';
+                if (!removeHouseholdMember(confirmMemberId)) {
+                  toast('Could not save on this device.');
+                  return;
+                }
+                void pushSharedHomeNow({
+                  ...stateRef.current,
+                  householdMembers: (stateRef.current.householdMembers ?? []).filter((row) => row.id !== confirmMemberId),
+                }).catch(() => undefined);
+                setConfirmMemberId('');
+                toast(`${name} removed`);
+              }}
+            >
+              Remove member
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmMemberId('')}>Keep them</button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

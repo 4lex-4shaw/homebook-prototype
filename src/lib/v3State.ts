@@ -153,7 +153,7 @@ export function invoiceTotal(invoice: HomeInvoice): number {
 
 export function ensureV3State(state: State, demo: boolean): State {
   const seededMembers = demo ? demoHouseholdMembers() : [];
-  const members = Array.isArray(state.householdMembers) && state.householdMembers.length
+  const members = Array.isArray(state.householdMembers)
     ? state.householdMembers.map((row) => row.photo ? row : { ...row, photo: seededMembers.find((seed) => seed.id === row.id)?.photo })
     : seededMembers;
   const visits = demo && !(state.visits ?? []).some((visit) => visit.id === 'visit-maria-alex-confirm')
@@ -170,7 +170,7 @@ export function ensureV3State(state: State, demo: boolean): State {
     : state.visits;
   const upcoming = (visits ?? []).find((visit) => visit.id === 'visit-maria-alex-today')
     ?? (state.visits ?? []).find((visit) => visit.status === 'scheduled');
-  const oneTimeNotes = Array.isArray(state.oneTimeNotes) && state.oneTimeNotes.length
+  const oneTimeNotes = Array.isArray(state.oneTimeNotes)
     ? state.oneTimeNotes
     : demo && upcoming
       ? demoOneTimeNotes(upcoming.id, upcoming.end)

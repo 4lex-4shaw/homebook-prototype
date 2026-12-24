@@ -156,7 +156,7 @@ export function VoicePlayer({ audioId, mediaPath }: { audioId: string; mediaPath
   );
 }
 
-export function VoiceNoteList({ notes }: { notes: VoiceFeedback[] }) {
+export function VoiceNoteList({ notes, onRemove }: { notes: VoiceFeedback[]; onRemove?: (id: string) => void }) {
   const ordered = [...notes].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
   if (!ordered.length) {
     return <p className="muted">No voice notes yet.</p>;
@@ -176,6 +176,11 @@ export function VoiceNoteList({ notes }: { notes: VoiceFeedback[] }) {
             <span className="faint">{note.source === 'upload' ? 'Uploaded memo' : 'Recorded in the app'}</span>
           </div>
           {note.audioId ? <VoicePlayer audioId={note.audioId} /> : <p className="faint">No audio was stored. The written note is saved.</p>}
+          {onRemove ? (
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => onRemove(note.id)}>
+              Remove voice note
+            </button>
+          ) : null}
         </article>
       ))}
     </div>

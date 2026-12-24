@@ -83,7 +83,7 @@ function demoMessages(existing: Message[]): Message[] {
   return [...existing, ...extra];
 }
 
-function demoIssues(): HouseIssue[] {
+export function demoIssues(): HouseIssue[] {
   return [
     {
       id: 'iss-soap',
@@ -187,7 +187,7 @@ export function ensurePhase4State(state: State, demo: boolean): State {
     ...next,
     messages: demoMessages(next.messages),
     visits: withTodayVisit(next.visits),
-    issues: next.issues.length ? next.issues : demoIssues(),
+    issues: Array.isArray(state.issues) ? next.issues : demoIssues(),
     reimbursements: next.reimbursements.length ? next.reimbursements : demoReimbursements(),
     payRecords: next.payRecords.length ? next.payRecords : demoPayRecords(),
   };

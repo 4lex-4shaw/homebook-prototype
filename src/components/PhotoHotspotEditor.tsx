@@ -46,9 +46,23 @@ export function PhotoHotspotEditor({
         <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Wipe with a dry cloth." />
       </Field>
       {pins.length ? (
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => onChange(pins.slice(0, -1))}>
-          Undo pin
-        </button>
+        <div className="stack">
+          {pins.map((pin) => (
+            <div key={pin.id} className="split">
+              <span>{pin.n}. {pin.label}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                onClick={() => onChange(pins.filter((row) => row.id !== pin.id).map((row, index) => ({ ...row, n: index + 1 })))}
+              >
+                Remove pin
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => onChange(pins.slice(0, -1))}>
+            Undo pin
+          </button>
+        </div>
       ) : null}
     </div>
   );
