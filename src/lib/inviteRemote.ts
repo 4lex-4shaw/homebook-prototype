@@ -1,6 +1,7 @@
 import { clearCoOwners, coOwnersFromRemote, helperInvitesFromRemote, pendingCoOwnersFromRemote, type CoOwnerInvite, type HelperInviteRow } from './coOwner';
 import { isHelperLanguage } from './languages';
 import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
+import { friendlyHomeError } from './household';
 import { readMeta } from './householdCache';
 import { supabase } from './supabaseClient';
 import { makeVendorPass, readVendorPasses, saveVendorPass, type VendorPass, type VendorPassNote } from './vendorPass';
@@ -331,7 +332,10 @@ export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string
 export async function acceptLiveHelperInvite(token: string): Promise<{ homeId: string; spId: string }> {
   if (!token || token.startsWith('demo-')) return { homeId: '', spId: '' };
   const accepted = await supabase.rpc('accept_magic_invite', { p_token: token });
-  if (accepted.error) throw new Error(accepted.error.message);
+  if (accepted.error) {
+    const raw = accepted.error.message;
+    throw new Error(/provider join failed/i.test(raw) ? friendlyHomeError(raw) : raw);
+  }
   const row = asRecord(accepted.data);
   return { homeId: text(row?.home_id), spId: text(row?.sp_id) };
 }

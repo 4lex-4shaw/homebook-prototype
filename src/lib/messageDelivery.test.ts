@@ -63,7 +63,7 @@ describe('delivery status', () => {
     expect(threadNotice('Ana', gate('no_email')).action).toBe('edit-email');
     expect(threadNotice('Ana', gate('invite', { emailError: 'smtp down' })).text).toMatch(/smtp down/);
     expect(threadNotice('Ana', gate('ok', { member: true })).text).toBe('');
-    expect(threadNotice('Ana', gate('ok', { emailSent: true })).text).toMatch(/open the email/);
+    expect(threadNotice('Ana', gate('ok', { emailSent: true })).text).toMatch(/open the invite/);
     expect(shouldEmail(gate('invite'), false)).toBe(true);
     expect(shouldEmail(gate('invite', { emailError: 'smtp down' }), false)).toBe(false);
     expect(shouldEmail(gate('invite', { emailError: 'smtp down' }), true)).toBe(true);

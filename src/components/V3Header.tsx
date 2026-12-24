@@ -137,7 +137,7 @@ export function HomeTopBar() {
           <h2>Open a {side === 'provider' ? 'home you manage' : 'provider home'}</h2>
           <div className="stack">
             {chooser.map((home) => (
-              <button key={home.id} type="button" className="btn btn-ghost" disabled={busy} onClick={() => void openHome(home)}>
+              <button key={`${home.id}:${home.role}`} type="button" className="btn btn-ghost" disabled={busy} onClick={() => void openHome(home)}>
                 {home.name} · {accountHomeLabel(home)}
               </button>
             ))}
