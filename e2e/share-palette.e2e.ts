@@ -15,6 +15,7 @@ async function fillInvite(page: import('@playwright/test').Page, channel: 'email
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByTestId(channel === 'email' ? 'invite-channel-email' : 'invite-channel-whatsapp').click();
   await sheet.getByRole('textbox', { name: channel === 'email' ? 'Email Address' : 'Phone number' }).fill(contact);
+  if (channel === 'email') await sheet.getByTestId('invite-provider-phone').fill('9175550199');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
 }
 
@@ -62,9 +63,13 @@ test('invite modal Email and WhatsApp toggle validates the matching contact', as
   await expect(sheet.getByText('That phone number looks short. Use 10 to 15 digits.')).toBeVisible();
   await sheet.getByTestId('invite-channel-email').click();
   await expect(sheet.getByRole('textbox', { name: 'Email Address' })).toBeVisible();
+  await expect(sheet.getByTestId('invite-provider-phone')).toBeVisible();
   await sheet.getByRole('textbox', { name: 'Email Address' }).fill('9175550199');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(sheet.getByText('Enter an email address, not a phone number.')).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Email Address' }).fill('riley@example.com');
+  await sheet.getByRole('button', { name: 'Send invite' }).click();
+  await expect(sheet.getByText('Add their phone number.')).toBeVisible();
 });
 
 test('email invite path offers mail and copy fallback', async ({ page }, testInfo) => {
@@ -100,6 +105,7 @@ test('provider QR invite creates a scannable code', async ({ page }) => {
   const sheet = page.getByTestId('magic-invite-sheet');
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByTestId('invite-channel-qr').click();
+  await sheet.getByTestId('invite-provider-phone').fill('9175550199');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();

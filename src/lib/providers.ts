@@ -39,6 +39,15 @@ export function phoneProblem(value: string): string | null {
   return null;
 }
 
+export const PROVIDER_PHONE_REQUIRED_COPY = 'Add their phone number.';
+
+/** Adding a provider needs a phone. Uses the same digit rules as `phoneProblem`. */
+export function requiredProviderPhoneProblem(value: string): string | null {
+  const phone = cleanPhone(value);
+  if (!phone) return PROVIDER_PHONE_REQUIRED_COPY;
+  return phoneProblem(phone);
+}
+
 export function emailOk(value: string): boolean {
   if (!value.trim()) return true;
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -142,12 +151,17 @@ export function duplicateProviderEmail(
   return found ? { id: found.id, name: found.name } : null;
 }
 
-export function validateProvider(draft: ProviderDraft, now = new Date()): { ok: true; provider: Provider } | { ok: false; reason: string } {
+export function validateProvider(
+  draft: ProviderDraft,
+  now = new Date(),
+  options?: { requirePhone?: boolean },
+): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };
   const trades = [...new Set((draft.trades?.length ? draft.trades : draft.trade ? [draft.trade] : []).filter(Boolean))] as TradeId[];
   if (!trades.length) return { ok: false, reason: 'Choose a service.' };
-  if (!phoneOk(draft.phone)) return { ok: false, reason: 'That phone number looks short. Use at least 7 digits.' };
+  const phoneIssue = options?.requirePhone ? requiredProviderPhoneProblem(draft.phone) : phoneProblem(draft.phone);
+  if (phoneIssue) return { ok: false, reason: phoneIssue };
   if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
   const trade = trades[0];
   const kinds = trades.map((row) => kindForTrade(row));
