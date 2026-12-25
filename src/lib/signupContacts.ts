@@ -1,6 +1,7 @@
 import { contactKind } from './onboarding';
 import { cleanPhone } from './providers';
 import { persistAccountPhone, signupPhoneProblem } from './signupPhone';
+import { clearStaleDeletedUserSession, deletedAuthUserError } from './staleSession';
 import { supabase } from './supabaseClient';
 
 export const SIGNUP_EMAIL_COPY = 'Add your email address.';
@@ -47,7 +48,13 @@ export async function persistAccountContacts(input: { email: string; phone: stri
   const { data } = await supabase.auth.getSession();
   if (!data.session) return { email, phone };
   const { error } = await supabase.auth.updateUser({ data: { email, phone } });
-  if (error) throw new Error(error.message || 'The email and phone number could not be saved.');
+  if (error) {
+    if (deletedAuthUserError(error)) {
+      await clearStaleDeletedUserSession();
+      return { email, phone };
+    }
+    throw new Error(error.message || 'The email and phone number could not be saved.');
+  }
   return { email, phone };
 }
 

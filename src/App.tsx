@@ -9,6 +9,7 @@ import { FlowProvider } from './lib/useFlowStep';
 import { ALEX_ID, HOME_CLIENT_ID, STORAGE_KEY, emptyHomeState, freshState, loadState } from './data/load';
 import { HomeSync } from './lib/homeSync';
 import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/account';
+import { clearStaleDeletedUserSession } from './lib/staleSession';
 import { magicInviteHasEnded } from './lib/inviteRemote';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
@@ -153,6 +154,7 @@ function InviteArrival() {
     let cancel = false;
     const timer = window.setTimeout(() => {
       void (async () => {
+        await clearStaleDeletedUserSession();
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
         if (pendingProvider && !location.pathname.startsWith('/provider-invite/')) {
@@ -162,6 +164,9 @@ function InviteArrival() {
         if (pending) {
           if (inviteAlreadyJoined(pending)) {
             clearPendingInvite();
+            return;
+          }
+          if (location.pathname.startsWith('/invite/')) {
             return;
           }
           if (await magicInviteHasEnded(pending)) {

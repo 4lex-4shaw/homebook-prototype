@@ -1,5 +1,6 @@
 import { savedCustomerPhone } from './customerPhone';
 import { cleanPhone, phoneProblem } from './providers';
+import { clearStaleDeletedUserSession, deletedAuthUserError } from './staleSession';
 import { supabase } from './supabaseClient';
 
 const PHONE_KEY = 'homebook.signupPhone';
@@ -65,7 +66,13 @@ export async function persistAccountPhone(value: string): Promise<string> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return phone;
   const { error } = await supabase.auth.updateUser({ data: { phone } });
-  if (error) throw new Error(error.message || 'The phone number could not be saved.');
+  if (error) {
+    if (deletedAuthUserError(error)) {
+      await clearStaleDeletedUserSession();
+      return phone;
+    }
+    throw new Error(error.message || 'The phone number could not be saved.');
+  }
   return phone;
 }
 

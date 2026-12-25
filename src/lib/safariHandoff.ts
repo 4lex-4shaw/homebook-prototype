@@ -14,11 +14,46 @@ export const POST_ACCEPT_SAFARI_STEPS = [
   'Tap the Share button at the bottom of Safari, then Add to Home Screen, then Add.',
 ];
 
+function inviteTokenFromHref(href: string): { kind: 'invite' | 'provider-invite'; token: string } | null {
+  try {
+    const url = new URL(href, HOME_SCREEN_APP_URL);
+    const hashPath = (url.hash.replace(/^#/, '').split('?')[0] ?? '').trim();
+    const hashMatch = hashPath.match(/^\/(invite|i|provider-invite)\/([^/]+)$/);
+    if (hashMatch?.[2]) {
+      return {
+        kind: hashMatch[1] === 'provider-invite' ? 'provider-invite' : 'invite',
+        token: decodeURIComponent(hashMatch[2]),
+      };
+    }
+    const pathMatch = url.pathname.match(/\/(invite|i|provider-invite)\/([^/]+)\/?$/);
+    if (pathMatch?.[2]) {
+      return {
+        kind: pathMatch[1] === 'provider-invite' ? 'provider-invite' : 'invite',
+        token: decodeURIComponent(pathMatch[2]),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /** Current invite URL, including the unused token, for pasting into Safari before join. */
 export function inviteLinkForSafari(
   href = typeof window === 'undefined' ? '' : window.location.href,
 ): string {
-  return href.trim();
+  const trimmed = href.trim();
+  if (!trimmed) return trimmed;
+  const found = inviteTokenFromHref(trimmed);
+  if (!found?.token) return trimmed;
+  try {
+    const url = new URL(trimmed, HOME_SCREEN_APP_URL);
+    url.search = '';
+    url.hash = `#/${found.kind}/${found.token}`;
+    return url.toString();
+  } catch {
+    return trimmed;
+  }
 }
 
 /**

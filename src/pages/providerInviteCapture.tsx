@@ -19,6 +19,8 @@ import type { Provider, State } from '../lib/types';
 import type { ProviderAccountProfile } from '../lib/providerIdentity';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
+import { clearStaleDeletedUserSession } from '../lib/staleSession';
+import { providerInviteAlreadyCaptured, rememberCapturedProviderInvite } from '../lib/pendingProviderInvite';
 
 function localProviderProfile(): ProviderAccountProfile | null {
   try {
@@ -68,6 +70,13 @@ export function ProviderInviteCapturePage() {
     let stop = false;
     void (async () => {
       try {
+        await clearStaleDeletedUserSession();
+        if (stop) return;
+        if (providerInviteAlreadyCaptured(token)) {
+          setDone(true);
+          setStatus('Profile shared. The homeowner will set the hourly rate for this home.');
+          return;
+        }
         const session = await peekProviderInviteSession(token);
         if (stop) return;
         setHomeName(session.homeName || 'this home');
@@ -125,6 +134,7 @@ export function ProviderInviteCapturePage() {
     try {
       await persistAccountContacts({ email: profile.email ?? '', phone: profile.phone ?? '' }).catch(() => undefined);
       await captureProviderInviteSession(token, profile);
+      rememberCapturedProviderInvite(token);
       clearPendingProviderInvite();
       setDone(true);
       setStatus('Profile shared. The homeowner will set the hourly rate for this home.');

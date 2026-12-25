@@ -83,7 +83,7 @@ describe('co-owner accept migration', () => {
 
   it('joins a live co-owner invite after both email and phone are provided', () => {
     expect(page).toContain('rememberPendingInvite');
-    expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('acceptOneTapCoOwner');
     expect(page).toContain('co-owner-joining');
     expect(page).toContain('invite-retry-co-owner');
     expect(page).toContain('invite-email-input');
