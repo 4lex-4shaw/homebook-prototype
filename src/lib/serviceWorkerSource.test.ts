@@ -15,5 +15,7 @@ describe('service worker updates', () => {
     expect(source).toContain('self.clients.claim()');
     expect(source).toContain('keys.filter((key) => key !== CACHE)');
     expect(source).not.toContain('caches.match(event.request).then((cached) => cached || fetch');
+    expect(source).toContain("new Response('', { status: 504, statusText: 'Offline' })");
+    expect(source).toContain('response.status === 404');
   });
 });

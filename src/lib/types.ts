@@ -498,7 +498,7 @@ export function audienceLabel(audience: Audience[]): string {
 }
 
 export function categoryMeta(id: CategoryId) {
-  return CATEGORIES.find((c) => c.id === id)!;
+  return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES.find((c) => c.id === 'general') ?? CATEGORIES[0];
 }
 
 export function joinKinds(audience: Audience[]): string {

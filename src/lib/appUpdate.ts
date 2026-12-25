@@ -183,9 +183,19 @@ export function startAppFreshness(options: {
   stripCacheBustParam();
 
   // Auto-recover if a lazy-loaded JS chunk fails after a new deployment replaces asset hashes.
+  const recoverFromChunkFailure = () => {
+    void forceRefreshApp({ buildId: `chunk-${Date.now()}`, unregisterSw: true });
+  };
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
-    void forceRefreshApp({ buildId: `chunk-${Date.now()}`, unregisterSw: false });
+    recoverFromChunkFailure();
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason instanceof Error ? event.reason.message : String(event.reason ?? '');
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk/i.test(reason)) {
+      event.preventDefault();
+      recoverFromChunkFailure();
+    }
   });
 
   // Notify HomeSync whenever the browser/WebClip returns to foreground.

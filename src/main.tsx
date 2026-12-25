@@ -7,6 +7,7 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/newsreader/500.css';
 import '@fontsource/manrope/400.css';
 import App from './App';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
 import { pinBottomNav } from './lib/pinBottomNav';
@@ -46,11 +47,21 @@ if (!root) {
   pre.style.padding = '24px';
   root.append(pre);
 } else {
-  void completeAuthRedirect().finally(() => {
+  let mounted = false;
+  const mount = () => {
+    if (mounted) return;
+    mounted = true;
     createRoot(root).render(
       <StrictMode>
-        <App />
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
       </StrictMode>,
     );
+  };
+  const bootTimeout = window.setTimeout(mount, 8000);
+  void completeAuthRedirect().finally(() => {
+    window.clearTimeout(bootTimeout);
+    mount();
   });
 }
