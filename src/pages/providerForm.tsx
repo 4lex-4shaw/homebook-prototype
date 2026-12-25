@@ -33,7 +33,6 @@ export function ProviderFormPage() {
     return existing?.rate ? existing.rate.toFixed(2) : '';
   });
   const [language, setLanguage] = useState(existing?.language === 'es' || (demo && existing?.id === 'sp-maria') ? 'es' : existing?.language || 'en');
-  const [unlockDoor, setUnlockDoor] = useState(true);
   const [receiptCap, setReceiptCap] = useState(true);
   const [draftInvoices, setDraftInvoices] = useState(true);
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
@@ -242,10 +241,6 @@ export function ProviderFormPage() {
             </div>
             <div className="card stack">
               <strong>Access & Billing Guardrails</strong>
-              <div className="split">
-                <span>Unlock door code 30m before visit</span>
-                <button type="button" role="switch" aria-checked={unlockDoor} aria-label="Unlock door code 30m before visit" className={`hb-toggle${unlockDoor ? '' : ' off'}`} onClick={() => setUnlockDoor((value) => !value)} />
-              </div>
               <div className="split">
                 <span>Allow receipt ingestion up to $50</span>
                 <button type="button" role="switch" aria-checked={receiptCap} aria-label="Allow receipt ingestion up to $50" className={`hb-toggle${receiptCap ? '' : ' off'}`} onClick={() => setReceiptCap((value) => !value)} />

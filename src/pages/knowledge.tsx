@@ -26,9 +26,6 @@ import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVE
 import { NOTE_CONFLICT_COPY, NOTE_REMOTE_WHILE_TYPING_COPY, noteDraftIsDirty, noteFromRemotePayload, noteRemoteIsNewer, noteStamp } from '../lib/noteConflict';
 import { pullLatestHomeRecords } from '../lib/homePull';
 import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow } from '../lib/sharedPhoto';
-import { helperSeesVault } from '../lib/permissions';
-import { ALEX_ID, HOME_CLIENT_ID } from '../data/load';
-import { currentVisitLock } from '../components/VaultPanel';
 import { ScreenHeader } from '../components/V3Header';
 import { clearNoteDraft, peekNoteDraft, peekNoteMedia, rememberNoteDraft } from './day1';
 
@@ -36,12 +33,6 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const { state } = useStore();
   const { demo } = useHousehold();
   const helper = state.persona === 'provider';
-  const windowOpen = !helper || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
-    visitWindowLock: currentVisitLock(),
-  });
   const [params, setParams] = useSearchParams();
   const category = params.get('category') ?? '';
   const kind = params.get('kind') ?? '';
@@ -166,14 +157,7 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
       />
       <div className="stack">
         {items.map((item) => (
-          helper && !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
-            <article key={item.id} className="card">
-              <strong>{item.title}</strong>
-              <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
-            </article>
-          ) : (
-            <KbCard key={item.id} item={item} />
-          )
+          <KbCard key={item.id} item={item} />
         ))}
         {items.length === 0 ? <p className="empty">{demo ? 'No notes match.' : 'No notes yet.'}</p> : null}
       </div>
@@ -249,13 +233,6 @@ export function KnowledgeItem() {
   const [visitId, setVisitId] = useState(() => upcomingVisits[0]?.id ?? '');
   useOverlayStep(confirmDelete ? 'delete-note' : null);
   const readOnly = state.persona === 'provider';
-  const windowOpen = !readOnly || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
-    visitWindowLock: currentVisitLock(),
-  });
-  const codesLocked = readOnly && !windowOpen && (draft.category === 'apartment_access' || draft.category === 'wifi');
   const unsavedPhoto = !readOnly && (pendingPhoto || noteHasUnsavedPhotos(isNew, draft.images) || (!isNew && pendingPhoto));
   const unsavedText = !readOnly && (
     (isNew && Boolean(draft.title.trim() || draft.body.trim()))
@@ -492,11 +469,7 @@ export function KnowledgeItem() {
           {state.persona === 'provider' ? (
             <>
               <TranslatedText text={draft.title} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} as="h2" />
-              {codesLocked ? (
-                <p className="muted" style={{ margin: 0 }}>Codes open 30 minutes before a visit.</p>
-              ) : (
-                <TranslatedText text={draft.body} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} />
-              )}
+              <TranslatedText text={draft.body} to={helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language)} />
             </>
           ) : itemBody(draft)}
           <div className="cluster">

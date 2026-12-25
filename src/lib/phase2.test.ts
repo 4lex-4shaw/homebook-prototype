@@ -6,7 +6,7 @@ import { contactKind, homeNameFromAddress, nextOnboardingStep, oneStepHomeProble
 import { roleHelperScope, roleManagesHome, roleSeesPrivateNotes, roleSeesVault } from './permissions';
 import { dismissQuickSetup, emptyQuickSetup, hideQuickSetupForJoinedHome, quickSetupComplete, quickSetupItems, readQuickSetup, writeQuickSetup } from './quickSetup';
 import { leakedHomeFields, publicPassView, demoPass, makeVendorPass, passWindowProblem } from './vendorPass';
-import type { KbItem, Provider, Visit } from './types';
+import type { KbItem, Provider } from './types';
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -121,16 +121,6 @@ describe('co-owner and helper permission boundaries', () => {
     images: [],
     createdAt: '2026-01-01T00:00:00.000Z',
   };
-  const visit: Visit = {
-    id: 'visit-1',
-    spId: 'sp-maria',
-    clientId: 'self',
-    start: '2026-12-21T14:00:00.000Z',
-    end: '2026-12-21T16:00:00.000Z',
-    status: 'scheduled',
-    paymentStatus: 'unpaid',
-    amount: 80,
-  };
 
   it('gives co-owners household control and keeps helpers scoped', () => {
     expect(householdRole({ role: 'co_owner' })).toBe('co_owner');
@@ -143,8 +133,8 @@ describe('co-owner and helper permission boundaries', () => {
     expect(roleManagesHome('co_owner')).toBe(true);
     expect(roleSeesPrivateNotes('co_owner', privateNote)).toBe(true);
     expect(roleSeesPrivateNotes('helper', privateNote, maria)).toBe(false);
-    expect(roleSeesVault('co_owner', 'sp-maria', [visit])).toBe(true);
-    expect(roleSeesVault('helper', 'sp-maria', [visit], Date.parse('2026-12-21T10:00:00.000Z'))).toBe(false);
+    expect(roleSeesVault('co_owner')).toBe(true);
+    expect(roleSeesVault('helper')).toBe(true);
     expect(roleHelperScope('helper')).toBe('own-visits');
   });
 });

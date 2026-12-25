@@ -12,9 +12,6 @@ import {
   openEncryptedVault,
   persistEncryptedVault,
   readStoredVault,
-  readVaultSettings,
-  vaultLockCopy,
-  writeVaultSettings,
   type VaultSecret,
 } from '../lib/vault';
 import {
@@ -29,15 +26,9 @@ import type { CategoryId, KbItem } from '../lib/types';
 export function VaultPanel({
   demo,
   helper,
-  windowOpen,
-  visitWindowLock,
-  onToggleLock,
 }: {
   demo: boolean;
   helper: boolean;
-  windowOpen: boolean;
-  visitWindowLock: boolean;
-  onToggleLock?: (next: boolean) => void;
 }) {
   const { state, saveItem } = useStore();
   const toast = useToast();
@@ -49,23 +40,11 @@ export function VaultPanel({
   const [newCategory, setNewCategory] = useState<'apartment_access' | 'wifi'>('apartment_access');
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
-  const role = helper ? 'helper' : 'owner';
-  const canUnlock = !helper || windowOpen;
-  const lockCopy = vaultLockCopy({ role, open: windowOpen, visitWindowLock });
 
   useEffect(() => {
     if (!demo) return;
     void ensureDemoVault(DEMO_VAULT_PIN);
   }, [demo]);
-
-  useEffect(() => {
-    if (!unlocked) return;
-    const timer = window.setTimeout(() => {
-      setUnlocked(false);
-      setSecrets([]);
-    }, 90_000);
-    return () => window.clearTimeout(timer);
-  }, [unlocked]);
 
   const wifi = useMemo(() => secrets.find((row) => row.kind === 'wifi'), [secrets]);
   const accessNotes = useMemo(
@@ -141,27 +120,14 @@ export function VaultPanel({
           <p className="kicker">Access vault</p>
           <h2 style={{ margin: 0 }}>Door, Wi-Fi, alarm</h2>
         </div>
-        <span className={`chip ${canUnlock ? 'chip-ok' : 'chip-warn'}`} data-testid="vault-status">
-          {canUnlock ? (demo ? (unlocked ? 'Open' : 'Locked') : 'Open') : 'Visit lock'}
+        <span className="chip chip-ok" data-testid="vault-status">
+          {demo ? (unlocked ? 'Open' : 'Locked') : 'Open'}
         </span>
       </div>
-      <p className="muted" style={{ margin: 0 }}>{lockCopy}</p>
-      {!helper ? (
-        <label className="split vault-lock-toggle">
-          <span>Visit lock</span>
-          <input
-            type="checkbox"
-            checked={visitWindowLock}
-            onChange={(event) => {
-              writeVaultSettings({ visitWindowLock: event.target.checked });
-              onToggleLock?.(event.target.checked);
-            }}
-          />
-        </label>
-      ) : null}
-      {!canUnlock ? (
-        <p className="notice" data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
-      ) : !demo ? (
+      <p className="muted" style={{ margin: 0 }}>
+        {helper ? 'Door codes and Wi-Fi shared with you.' : 'Helpers you invite can see these codes while signed in.'}
+      </p>
+      {!demo ? (
         <div className="stack" data-testid="vault-live-access">
           {accessNotes.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
@@ -255,7 +221,7 @@ export function VaultPanel({
         </div>
       ) : (
         <div className="stack" data-testid="vault-unlock">
-          <p className="muted" style={{ margin: 0 }}>Door codes stay locked until Face ID, or until a helper is inside the visit window.</p>
+          <p className="muted" style={{ margin: 0 }}>Door codes stay locked until Face ID.</p>
           <button
             type="button"
             className="btn"
@@ -284,8 +250,4 @@ export function VaultPanel({
       )}
     </section>
   );
-}
-
-export function currentVisitLock(): boolean {
-  return readVaultSettings().visitWindowLock;
 }

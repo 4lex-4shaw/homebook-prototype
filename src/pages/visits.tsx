@@ -21,8 +21,6 @@ import { kindLabel } from '../lib/types';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
-import { currentVisitLock } from '../components/VaultPanel';
-import { helperSeesVault } from '../lib/permissions';
 import { voiceRemovalSummary } from '../lib/homeRemoval';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 
@@ -171,12 +169,6 @@ export function VisitPage() {
     (message) => message.proposal?.visitId === visit.id && message.proposal.status !== 'declined',
   );
   const packet = client.fullKnowledgeBase ? splitPacketForProvider(state.items, provider) : null;
-  const windowOpen = state.persona !== 'provider' || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId: visit.clientId,
-    visitWindowLock: currentVisitLock(),
-  });
   const calendar = googleCalendarUrl({
     title: `${provider.service} · ${client.shortName}`,
     start: visit.start,
@@ -312,14 +304,7 @@ export function VisitPage() {
                 {packet.specific.length} notes for {kindLabel(provider.kind).toLowerCase()}s and {packet.universal.length} for every provider.
               </p>
               {[...packet.specific, ...packet.universal].map((item) => (
-                !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
-                  <article key={item.id} className="card">
-                    <strong>{item.title}</strong>
-                    <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
-                  </article>
-                ) : (
-                  <KbCard key={item.id} item={item} />
-                )
+                <KbCard key={item.id} item={item} />
               ))}
             </>
           ) : (

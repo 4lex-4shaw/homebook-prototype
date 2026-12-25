@@ -535,15 +535,6 @@ export function stripPrivateVisitFields<T extends { confirmProfile?: { notes?: s
   return rest as T;
 }
 
-export function redactLockedAccessNotes(items: KbItem[], canSeeCodes: boolean): KbItem[] {
-  if (canSeeCodes) return items;
-  return items.map((item) => (
-    item.category === 'apartment_access' || item.category === 'wifi'
-      ? { ...item, body: '' }
-      : item
-  ));
-}
-
 function uniqueVisibleNotes(items: KbItem[]): KbItem[] {
   return uniqueNotes(items, true);
 }
@@ -562,7 +553,7 @@ export function ownProviderView(provider: Provider, localOwn?: Provider): Provid
 }
 
 /** A provider view replaces the household lists with the rows the server allows. */
-export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider, canSeeCodes = false): State {
+export function applyProviderView(local: State, remote: RemoteRecord[], helper?: Provider): State {
   const localOwn = local.providers.find((provider) => provider.id === (helper?.id || local.activeSpId));
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
   const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId) ?? localOwn;
@@ -579,7 +570,7 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
       const rated = merged.visits.find((visit) => visit.spId === visibleProvider.id && Number(visit.amount) > 0);
       return rated ? { ...visibleProvider, rate: Number(rated.amount) } : visibleProvider;
     }),
-    items: redactLockedAccessNotes(uniqueVisibleNotes(visible), canSeeCodes),
+    items: uniqueVisibleNotes(visible),
     visits: merged.visits.map(stripPrivateVisitFields),
     appointments: merged.appointments.map(stripPrivateVisitFields),
   };

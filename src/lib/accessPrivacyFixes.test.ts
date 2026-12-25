@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyProviderView, redactLockedAccessNotes, stripPrivateVisitFields } from './household';
+import { applyProviderView, stripPrivateVisitFields } from './household';
 import { cleanerInvite } from './inviteProfile';
 import { classifySyncFailure, LOST_ACCESS_COPY } from './syncFailure';
 import { emptyHomeState } from '../data/load';
@@ -25,9 +25,7 @@ const door: KbItem = {
 };
 
 describe('access and privacy fixes', () => {
-  it('hides door codes from a helper outside the visit window', () => {
-    expect(redactLockedAccessNotes([door], false)[0]?.body).toBe('');
-    expect(redactLockedAccessNotes([door], true)[0]?.body).toBe('Code 2468');
+  it('keeps assigned door codes visible to a helper without a visit-window auto-lock', () => {
     const view = applyProviderView(emptyHomeState(), [{
       kind: 'note',
       id: door.id,
@@ -40,8 +38,8 @@ describe('access and privacy fixes', () => {
       payload: { ...helper },
       updated_at: door.createdAt,
       deleted_at: null,
-    }], helper, false);
-    expect(view.items.find((item) => item.id === door.id)?.body).toBe('');
+    }], helper);
+    expect(view.items.find((item) => item.id === door.id)?.body).toBe('Code 2468');
   });
 
   it('keeps owner-private provider notes out of invite profiles and visit payloads', () => {

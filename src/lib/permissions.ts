@@ -1,6 +1,5 @@
 import { canManageHousehold, coOwnerSeesPrivateNotes, coOwnerSeesVault, helperScope, type HouseholdRole } from './coOwner';
 import { noteAppliesTo } from './homeNotes';
-import { vaultVisibleAt } from './vault';
 import type { KbItem, Provider, Visit } from './types';
 
 export function helperSeesNote(item: KbItem, helper: Provider): boolean {
@@ -12,21 +11,8 @@ export function helperSeesPay(viewerId: string, visit: Pick<Visit, 'spId'>): boo
   return visit.spId === viewerId;
 }
 
-export function helperSeesVault(input: {
-  helperId: string;
-  visits: Visit[];
-  now?: number;
-  clientId?: string;
-  visitWindowLock?: boolean;
-}): boolean {
-  return vaultVisibleAt({
-    role: 'helper',
-    helperId: input.helperId,
-    visits: input.visits,
-    now: input.now,
-    clientId: input.clientId,
-    visitWindowLock: input.visitWindowLock,
-  });
+export function helperSeesVault(): boolean {
+  return true;
 }
 
 export function ownerPrivateNotes(items: KbItem[]): KbItem[] {
@@ -39,17 +25,9 @@ export function roleSeesPrivateNotes(role: HouseholdRole, item: KbItem, helper?:
   return false;
 }
 
-export function roleSeesVault(
-  role: HouseholdRole,
-  helperId: string,
-  visits: Visit[],
-  now?: number,
-  clientId?: string,
-  visitWindowLock?: boolean,
-): boolean {
+export function roleSeesVault(role: HouseholdRole): boolean {
   if (coOwnerSeesVault(role)) return true;
-  if (role === 'helper') return helperSeesVault({ helperId, visits, now, clientId, visitWindowLock });
-  return false;
+  return role === 'helper';
 }
 
 export function roleManagesHome(role: HouseholdRole): boolean {
