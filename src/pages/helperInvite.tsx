@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { AddToHomeScreenGuide } from '../components/AddToHomeScreenGuide';
+import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
+import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
@@ -69,6 +72,7 @@ export function HelperInvitePage() {
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
   const [joinedHome, setJoinedHome] = useState(false);
+  const [joinedNext, setJoinedNext] = useState('/');
   const [endedStay, setEndedStay] = useState(false);
   const autoAcceptStarted = useRef('');
 
@@ -122,7 +126,8 @@ export function HelperInvitePage() {
       rememberPendingInvite(inviteToken);
       throw caught;
     }
-    navigate('/', { replace: true });
+    setJoinedNext('/');
+    setJoinedHome(true);
   };
 
   const currentContacts = () => ({
@@ -164,6 +169,7 @@ export function HelperInvitePage() {
   useEffect(() => {
     if (!token || !inviteAlreadyJoined(token) || loading) return;
     if (invite && !isCoOwnerInvite(invite)) {
+      setJoinedNext(MY_HOME_PATH);
       setJoinedHome(true);
       return;
     }
@@ -176,7 +182,10 @@ export function HelperInvitePage() {
           ?? homes.find((row) => row.role === 'co_owner');
         if (home) {
           await openAccountHome(home);
-          if (!stop) navigate('/', { replace: true });
+          if (!stop) {
+            setJoinedNext('/');
+            setJoinedHome(true);
+          }
           return;
         }
       } catch {
@@ -318,16 +327,17 @@ export function HelperInvitePage() {
   }, [invite?.token, loading]);
 
   if (joinedHome) {
+    const ownerJoin = isCoOwnerInvite(invite);
     return (
-      <div className="onboard">
-        <div className="onboard-card stack-lg" data-testid="invite-joined-homescreen">
-          <p className="kicker">Homebook</p>
-          <h1 className="page-title">You joined {invite?.homeName || 'this home'}</h1>
-          <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
-          <InviteHomeScreenPrompt demo={invite?.token.startsWith('demo-') || inDemo} />
-          <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
-        </div>
-      </div>
+      <InviteJoinedSuccess
+        title={ownerJoin ? `You joined ${invite?.homeName || 'this home'} as an Owner` : `You joined ${invite?.homeName || 'this home'}`}
+        lede="This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon."
+        demo={invite?.token.startsWith('demo-') || inDemo}
+        onContinue={() => {
+          if (invite?.token.startsWith('demo-') || inDemo) tryDemo();
+          navigate(joinedNext, { replace: true });
+        }}
+      />
     );
   }
 
@@ -335,6 +345,7 @@ export function HelperInvitePage() {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="invite-loading">
+          <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
           <h1 className="page-title">Opening invite</h1>
           <p className="lede">Checking this link with the home.</p>
@@ -386,8 +397,9 @@ export function HelperInvitePage() {
   const enterHelperHome = async (destination: 'home' | 'chat') => {
     if (!invite) return;
     if (invite.token.startsWith('demo-')) {
-      tryDemo();
-      navigate(destination === 'chat' ? '/messages' : MY_HOME_PATH);
+      markInviteJoined(invite.token);
+      setJoinedNext(destination === 'chat' ? '/messages' : MY_HOME_PATH);
+      setJoinedHome(true);
       return;
     }
     setBusy(true);
@@ -419,12 +431,8 @@ export function HelperInvitePage() {
         rememberPendingInvite(invite.token);
         throw caught;
       }
+      setJoinedNext(destination === 'chat' && home.sp_id ? inviteThreadPath(home.sp_id) : destination === 'chat' ? '/messages' : MY_HOME_PATH);
       setJoinedHome(true);
-      if (destination === 'chat' && home.sp_id) {
-        navigate(inviteThreadPath(home.sp_id), { replace: true });
-      } else {
-        navigate(destination === 'chat' ? '/messages' : MY_HOME_PATH, { replace: true });
-      }
     } catch (caught) {
       setAcceptError(caught instanceof Error ? caught.message : 'Could not open this home yet.');
     } finally {
@@ -554,6 +562,7 @@ export function HelperInvitePage() {
               {copy.openChat}
             </button>
           </section>
+          <AddToHomeScreenGuide />
           <InviteHomeScreenPrompt demo={demo} />
         </div>
       </div>
@@ -562,15 +571,14 @@ export function HelperInvitePage() {
 
   if (opened && coOwner && demo) {
     return (
-      <div className="onboard">
-        <div className="onboard-card card stack" data-testid="co-owner-accepted">
-          <p className="kicker">Homebook</p>
-          <h1 className="page-title">You are an owner</h1>
-          <p className="lede">Demo invite stays on this phone. Sign in to join a live home.</p>
-          <InviteHomeScreenPrompt demo />
-          <Link className="btn" to="/">Back</Link>
-        </div>
-      </div>
+      <InviteJoinedSuccess
+        testId="co-owner-accepted"
+        title="You are an Owner"
+        lede="Demo invite stays on this phone. Add Homebook to your Home Screen, then sign in to join a live home."
+        demo
+        continueLabel="Continue to Homebook"
+        onContinue={() => navigate('/', { replace: true })}
+      />
     );
   }
 
@@ -578,6 +586,7 @@ export function HelperInvitePage() {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="co-owner-joining">
+          <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
           <h1 className="page-title">Joining {invite.homeName}…</h1>
           <p className="lede">Opening this home for {invite.helperName}.</p>
@@ -599,6 +608,7 @@ export function HelperInvitePage() {
             setContactsReady(true);
           }}
         >
+          <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
           <h1 className="page-title">{invite.helperName}</h1>
           <p className="lede">Add both your email address and phone number to join {invite.homeName} as an Owner.</p>
@@ -616,6 +626,7 @@ export function HelperInvitePage() {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="helper-invite">
+          <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
           <h1 className="page-title">{invite.helperName}</h1>
           <p className="lede">This invite could not join {invite.homeName} yet.</p>
@@ -645,6 +656,7 @@ export function HelperInvitePage() {
   return (
     <div className="onboard onboard-flow">
       <div className="onboard-card v3-flow-page" data-testid="helper-invite">
+        <SafariHomeScreenHandoff phase="pre-accept" />
         <div className="hb-card-forest invite-accept-hero">
           <div className="invite-home-mark" aria-hidden>🏠</div>
           <div className="invite-home-name">{demo ? 'Chelsea Apt 4B' : invite.homeName}</div>

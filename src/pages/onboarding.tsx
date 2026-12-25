@@ -12,6 +12,8 @@ import { readMeta, writeMeta } from '../lib/householdCache';
 import { inviteThreadPath } from '../lib/inbox';
 import { cancelHomeTransfer, myOutgoingTransfers, transferHome, transferProblem, type TransferOffer } from '../lib/joinHome';
 import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
+import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
+import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
@@ -495,6 +497,7 @@ export function SetPasswordPage() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [joinedNext, setJoinedNext] = useState('');
   const openHome = async () => {
     const accepted = await acceptInvites();
     const homes = await listAccountHomes();
@@ -504,7 +507,7 @@ export function SetPasswordPage() {
       return;
     }
     await openAccountHome(home);
-    navigate(inviteThreadPath(home.sp_id), { replace: true });
+    setJoinedNext(inviteThreadPath(home.sp_id));
   };
   useEffect(() => {
     void sessionEmail().then((email) => setSignedIn(Boolean(email)));
@@ -527,6 +530,15 @@ export function SetPasswordPage() {
           <Link className="btn" to="/">Back</Link>
         </div>
       </div>
+    );
+  }
+  if (joinedNext) {
+    return (
+      <InviteJoinedSuccess
+        title="You joined this home"
+        lede="This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon."
+        onContinue={() => navigate(joinedNext, { replace: true })}
+      />
     );
   }
   return (
@@ -552,6 +564,7 @@ export function SetPasswordPage() {
             });
         }}
       >
+        <SafariHomeScreenHandoff phase="pre-accept" />
         <p className="kicker">Homebook</p>
         <h1 className="page-title">Choose a password</h1>
         <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. If you already chose a password, keep it and open the home.</p>

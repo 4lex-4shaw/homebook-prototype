@@ -19,9 +19,15 @@ export function installMode(input: { standalone: boolean; ios: boolean; canPromp
   return 'manual';
 }
 
-export function isIosDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function isIosDevice(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+  if (typeof navigator === 'undefined' && !userAgent) return false;
+  const platform = typeof navigator === 'undefined' ? '' : navigator.platform;
+  const maxTouchPoints = typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints;
+  return /iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
+}
+
+export function isAndroidDevice(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+  return /Android/i.test(userAgent);
 }
 
 export function isStandaloneApp(): boolean {
@@ -61,7 +67,7 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
   return choice.outcome;
 }
 
-export type IosBrowser = 'safari' | 'chrome' | 'firefox' | 'edge' | 'in-app';
+export type IosBrowser = 'safari' | 'chrome' | 'firefox' | 'edge' | 'opera' | 'duckduckgo' | 'in-app';
 
 export interface IosInstallGuide {
   note: string;
@@ -69,15 +75,47 @@ export interface IosInstallGuide {
   showSafariBar: boolean;
 }
 
-const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Line\/|MicroMessenger|Snapchat|GSA\/|Twitter|LinkedInApp|Pinterest/i;
+const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|Messenger|WhatsApp|TikTok|musical_ly|Line\/|MicroMessenger|Snapchat|GSA\/|Twitter|LinkedInApp|Pinterest|WebView/i;
 
-/** Which iPhone browser is showing the page. Add to Home Screen is only in that browser's own menu. */
+/** Which iPhone browser is showing the page. Add to Home Screen is only reliable from Safari. */
 export function iosBrowser(userAgent: string): IosBrowser {
   if (/CriOS/i.test(userAgent)) return 'chrome';
   if (/FxiOS/i.test(userAgent)) return 'firefox';
   if (/EdgiOS/i.test(userAgent)) return 'edge';
+  if (/OPiOS|OPT\//i.test(userAgent)) return 'opera';
+  if (/DuckDuckGo|Ddg\//i.test(userAgent)) return 'duckduckgo';
   if (IN_APP_BROWSER.test(userAgent)) return 'in-app';
+  if (/iPad|iPhone|iPod/.test(userAgent) && !/Safari/i.test(userAgent)) return 'in-app';
   return 'safari';
+}
+
+export function isSafariIosBrowser(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+  return isIosDevice(userAgent) && iosBrowser(userAgent) === 'safari';
+}
+
+/** iOS QR and invite links open in the default browser, which may not be Safari. */
+export function needsSafariHomeScreenHandoff(input?: {
+  userAgent?: string;
+  ios?: boolean;
+  standalone?: boolean;
+  native?: boolean;
+}): boolean {
+  const userAgent = input?.userAgent ?? (typeof navigator === 'undefined' ? '' : navigator.userAgent);
+  const ios = input?.ios ?? isIosDevice(userAgent);
+  if (!ios) return false;
+  if (input?.standalone ?? (typeof window !== 'undefined' && isStandaloneApp())) return false;
+  if (input?.native) return false;
+  return iosBrowser(userAgent) !== 'safari';
+}
+
+export function iosBrowserLabel(browser: IosBrowser): string {
+  if (browser === 'chrome') return 'Chrome';
+  if (browser === 'firefox') return 'Firefox';
+  if (browser === 'edge') return 'Edge';
+  if (browser === 'opera') return 'Opera';
+  if (browser === 'duckduckgo') return 'DuckDuckGo';
+  if (browser === 'in-app') return 'this app';
+  return 'Safari';
 }
 
 export function currentIosBrowser(): IosBrowser {
@@ -104,12 +142,16 @@ export function iosInstallGuide(browser: IosBrowser): IosInstallGuide {
       ],
     };
   }
-  if (browser === 'chrome' || browser === 'firefox' || browser === 'edge') {
-    const name = browser === 'chrome' ? 'Chrome' : browser === 'firefox' ? 'Firefox' : 'Edge';
+  if (browser === 'chrome' || browser === 'firefox' || browser === 'edge' || browser === 'opera' || browser === 'duckduckgo') {
+    const name = iosBrowserLabel(browser);
     return {
-      note: `Add to Home Screen is only in ${name}'s Share menu.`,
-      showSafariBar: false,
-      steps: [`Tap Share in ${name}'s toolbar.`, ADD_TO_HOME],
+      note: `On iPhone, add Homebook to the Home Screen from Safari. ${name} cannot complete that step reliably.`,
+      showSafariBar: true,
+      steps: [
+        `Copy the Homebook link, open Safari, and paste it.`,
+        'Tap the Share button at the bottom of Safari. If Share is beside the address bar, tap that instead.',
+        ADD_TO_HOME,
+      ],
     };
   }
   return {

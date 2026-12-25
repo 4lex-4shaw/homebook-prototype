@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AddToHomeScreenGuide } from '../components/AddToHomeScreenGuide';
+import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
+import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { PageHeader } from '../components/ui';
 import { sessionEmail } from '../lib/account';
 import { STORAGE_KEY } from '../data/load';
@@ -140,6 +143,7 @@ export function ProviderInviteCapturePage() {
         lede={status}
         back={{ to: '/', label: 'Home' }}
       />
+      {!done ? <SafariHomeScreenHandoff phase="pre-accept" /> : null}
       {expired ? <p className="notice notice-bad">Ask the homeowner to generate a new QR code.</p> : null}
       {error ? <p className="notice notice-bad">{error}</p> : null}
       {!signedIn && !done && !expired ? (
@@ -215,7 +219,13 @@ export function ProviderInviteCapturePage() {
           <button className="btn" type="submit" disabled={busy || !signupContactsReady({ email: profile.email ?? '', phone: profile.phone ?? '' })}>{busy ? 'Sharing…' : 'Share profile'}</button>
         </form>
       ) : null}
-      {done ? <Link className="btn" to="/">Done</Link> : null}
+      {done ? (
+        <div className="stack" data-testid="provider-invite-joined">
+          <AddToHomeScreenGuide />
+          <InviteHomeScreenPrompt demo={readMode() === 'demo'} />
+          <Link className="btn" to="/" data-testid="invite-joined-continue">Continue to Homebook</Link>
+        </div>
+      ) : null}
     </div>
   );
 }

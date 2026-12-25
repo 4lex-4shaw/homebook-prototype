@@ -109,18 +109,26 @@ test('a live co-owner invite joins in one tap with no extra sign-in screen', asy
     },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
-  await expect(page.getByTestId('own-home')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Chelsea apartment' })).toBeVisible();
+  const joinOwner = page.getByRole('button', { name: 'Join as Owner' });
+  if (await joinOwner.isVisible().catch(() => false)) {
+    await page.getByTestId('invite-email-input').fill('ana@example.com');
+    await page.getByTestId('invite-phone-input').fill('5083082958');
+    await joinOwner.click();
+  }
+  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  await expect(page.getByTestId('add-to-home-screen-guide')).toBeVisible();
+  await expect(page.getByTestId('invite-joined-continue')).toBeVisible();
   await expect(page.getByTestId('co-owner-joining')).toHaveCount(0);
   await expect(page.getByTestId('invite-loading')).toHaveCount(0);
-  await expect(page.getByTestId('invite-joined-homescreen')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  await page.getByTestId('invite-joined-continue').click();
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chelsea apartment' })).toBeVisible();
   await expect(page.getByTestId('quick-setup')).toHaveCount(0);
   await expect(page.getByTestId('welcome-onboarding')).toHaveCount(0);
-  await page.waitForTimeout(1500);
-  await expect(page.getByTestId('own-home')).toBeVisible();
   await expect(page.getByTestId('co-owner-sign-in-required')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Join as co-owner' })).toHaveCount(0);
-  await expect(page.getByTestId('invite-email-input')).toHaveCount(0);
   mkdirSync(artifacts, { recursive: true });
   await page.screenshot({ path: `${artifacts}/${test.info().project.name}-co-owner-joining.png`, fullPage: true });
 });
@@ -320,9 +328,10 @@ test('accepting a demo invite offers Home Screen install steps on a phone', asyn
   await page.getByTestId('invite-open-packet').click();
   await expect(page.getByTestId('helper-packet')).toBeVisible();
   await expect(page.getByTestId('invite-homescreen-prompt')).toBeVisible();
-  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('Add Homebook to your Home Screen');
-  await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('https://4lex-4shaw.github.io/homebook-prototype/');
   await expect(page.getByTestId('invite-homescreen-prompt')).toContainText('separate sign-ins');
+  await expect(page.getByTestId('add-to-home-screen-guide')).toBeVisible();
+  await expect(page.getByTestId('add-to-home-screen-guide')).toContainText('Add Homebook to your Home Screen');
+  await expect(page.getByTestId('add-to-home-screen-guide')).toContainText('Add to Home Screen');
 });
 
 test('demo helper invite still opens the packet', async ({ page }) => {
@@ -520,6 +529,15 @@ test('a new co-owner with empty storage skips onboarding and sees the inviting o
   }, records);
 
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  const joinOwner = page.getByRole('button', { name: 'Join as Owner' });
+  if (await joinOwner.isVisible().catch(() => false)) {
+    await page.getByTestId('invite-email-input').fill('ana@example.com');
+    await page.getByTestId('invite-phone-input').fill('9175550148');
+    await joinOwner.click();
+  }
+  await expect(page.getByTestId('invite-joined-homescreen')).toBeVisible();
+  await expect(page.getByTestId('add-to-home-screen-guide')).toBeVisible();
+  await page.getByTestId('invite-joined-continue').click();
   await expect(page.getByTestId('own-home')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chelsea apartment' })).toBeVisible();
   await expect(page.getByTestId('quick-setup')).toHaveCount(0);

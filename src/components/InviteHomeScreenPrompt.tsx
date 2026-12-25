@@ -1,22 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   canInstallPrompt,
-  currentIosBrowser,
   installMode,
-  iosInstallGuide,
   isIosDevice,
   isStandaloneApp,
-  promptInstall,
   subscribeInstall,
   type InstallMode,
 } from '../lib/install';
 import { buildRestoreTicket } from '../lib/restoreHandoff';
 import {
   HOME_SCREEN_ANDROID_COPY,
-  HOME_SCREEN_APP_URL,
   HOME_SCREEN_STORAGE_COPY,
   shouldOfferInviteHomeScreenPrompt,
 } from '../lib/inviteHomeScreen';
+import { cleanHomebookAppUrl } from '../lib/safariHandoff';
 
 export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
   const [mode, setMode] = useState<InstallMode>('manual');
@@ -41,48 +38,21 @@ export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
 
   useEffect(() => {
     if (!offer || mode === 'installed') return;
-    document.querySelector('[data-testid="invite-homescreen-prompt"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const prompt = document.querySelector('[data-testid="invite-homescreen-prompt"]');
+    if (prompt && typeof prompt.scrollIntoView === 'function') {
+      prompt.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
   }, [mode, offer]);
 
   if (!offer || mode === 'installed') return null;
 
-  const ios = mode === 'ios' ? iosInstallGuide(currentIosBrowser()) : null;
-
   return (
     <section className="card stack" data-testid="invite-homescreen-prompt">
       <p className="kicker">Home Screen</p>
-      <h2 style={{ margin: 0 }}>Add Homebook to your Home Screen</h2>
+      <h2 style={{ margin: 0 }}>Keep this invite on the Home Screen app</h2>
       <p className="muted" style={{ margin: 0 }}>
-        The Homebook app is the Home Screen link to {HOME_SCREEN_APP_URL}. Add it so this invite opens from the icon, not only in this browser tab.
+        After Homebook is on the Home Screen, open {cleanHomebookAppUrl()} from that icon.
       </p>
-      {ios ? (
-        <>
-          <p className="install-note">{ios.note}</p>
-          <ol className="install-steps">
-            {ios.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        <ol className="install-steps">
-          <li>Open the browser menu and choose Install app, or Add to Home Screen.</li>
-          <li>Open Homebook from the new icon, not this browser tab.</li>
-        </ol>
-      )}
-      {mode === 'prompt' ? (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            void promptInstall().then((outcome) => {
-              if (outcome === 'accepted') setMessage('Homebook is on your Home Screen. Open it from the icon.');
-            });
-          }}
-        >
-          Add to Home Screen
-        </button>
-      ) : null}
       <p className="muted" style={{ margin: 0 }}>{isIosDevice() ? HOME_SCREEN_STORAGE_COPY : HOME_SCREEN_ANDROID_COPY}</p>
       {demo ? (
         <p className="muted" style={{ margin: 0 }}>This demo invite stays in this browser. A live invite shows a ticket you can paste in the Home Screen app.</p>

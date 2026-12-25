@@ -128,11 +128,13 @@ describe('co-owner join skips owner onboarding', () => {
     expect(homeRemovalConfirmLabel(CO_OWNER_HOME)).toBe('Delete this home');
   });
 
-  it('opens the joined co-owner home instead of parking on the invite Home Screen step', () => {
+  it('keeps the joined co-owner on the invite success screen until they continue', () => {
     const invite = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
     const setup = readFileSync(new URL('../components/QuickSetup.tsx', import.meta.url), 'utf8');
-    expect(invite).toContain("navigate('/', { replace: true })");
+    expect(invite).toContain('InviteJoinedSuccess');
+    expect(invite).toContain('setJoinedHome(true)');
+    expect(readFileSync(new URL('../components/InviteJoinedSuccess.tsx', import.meta.url), 'utf8')).toContain('invite-joined-continue');
     expect(welcome).toContain('homes.length === 0 && !savedCustomerPhone(accountPhone)');
     expect(setup).toContain('joinedExistingHome(readMeta())');
     expect(setup).toContain('hideQuickSetupForJoinedHome');
