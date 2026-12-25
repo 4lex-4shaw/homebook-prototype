@@ -46,6 +46,15 @@ describe('iOS Safari handoff', () => {
     expect(inviteLinkForSafari(`${origin}?code=stale-pkce#/invite/live-token`)).not.toContain('stale-pkce');
   });
 
+  it('strips path-based invite tokens so Safari opens the hash route at the app root', () => {
+    const origin = 'https://4lex-4shaw.github.io/homebook-prototype/';
+    expect(inviteLinkForSafari('https://4lex-4shaw.github.io/homebook-prototype/i/live-token')).toBe(`${origin}#/invite/live-token`);
+    expect(inviteLinkForSafari('https://4lex-4shaw.github.io/homebook-prototype/invite/live-token')).toBe(`${origin}#/invite/live-token`);
+    expect(inviteLinkForSafari('https://4lex-4shaw.github.io/homebook-prototype/provider-invite/handshake01')).toBe(`${origin}#/provider-invite/handshake01`);
+    expect(new URL(inviteLinkForSafari('https://4lex-4shaw.github.io/homebook-prototype/i/live-token')).pathname).toBe('/homebook-prototype/');
+    expect(new URL(inviteLinkForSafari('https://4lex-4shaw.github.io/homebook-prototype/invite/live-token')).pathname).toBe('/homebook-prototype/');
+  });
+
   it('tells a signed-up Chrome user to paste the clean link, sign in, then add to Home Screen', () => {
     expect(POST_ACCEPT_SAFARI_STEPS[0]).toContain('Copy Homebook link');
     expect(POST_ACCEPT_SAFARI_STEPS[1]).toContain('Open Safari');

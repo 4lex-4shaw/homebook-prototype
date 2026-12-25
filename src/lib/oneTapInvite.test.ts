@@ -160,6 +160,8 @@ describe('one-tap invite sources', () => {
     expect(page).toContain('Joining {invite.homeName}');
     expect(page).toContain('invite-retry-co-owner');
     expect(page).toContain('invite-used-sign-in');
+    expect(page).toContain('Join as Owner');
+    expect(page).not.toContain('Join a live co-owner invite after both email and phone are present');
     expect(page).toContain('invite-phone-input');
     expect(page).not.toContain('co-owner-sign-in-required');
     expect(page).not.toContain('Sign in first, then accept this co-owner invite.');

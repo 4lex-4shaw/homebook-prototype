@@ -1,6 +1,6 @@
 export type InviteChannel = 'email' | 'whatsapp' | 'qr';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
 
 export function inviteEmailProblem(value: string): string | null {
   const trimmed = value.trim();

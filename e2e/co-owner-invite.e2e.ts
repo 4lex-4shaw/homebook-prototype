@@ -139,6 +139,9 @@ test('an already-used co-owner invite is rejected and offers sign-in', async ({ 
     body: { ok: false, error: 'This invite has already been used.' },
   });
   await page.goto('/homebook-prototype/#/invite/live-co-owner-token');
+  await page.getByTestId('invite-email-input').fill('ana@example.com');
+  await page.getByTestId('invite-phone-input').fill('5083082958');
+  await page.getByRole('button', { name: 'Join as Owner' }).click();
   await expect(page.getByTestId('invite-accept-error')).toHaveText('This invite has already been used.');
   await expect(page.getByTestId('invite-retry-co-owner')).toBeVisible();
   await expect(page.getByTestId('invite-used-sign-in')).toBeVisible();

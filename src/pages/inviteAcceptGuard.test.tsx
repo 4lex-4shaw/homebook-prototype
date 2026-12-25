@@ -130,8 +130,8 @@ describe('invite accept guards', () => {
     expect(await screen.findByTestId('helper-invite')).toBeTruthy();
     await user.type(screen.getByTestId('invite-email-input'), 'ana@example.com');
     await user.type(screen.getByTestId('invite-phone-input'), '9175550148');
-    const join = screen.queryByRole('button', { name: 'Join as Owner' });
-    if (join) await user.click(join);
+    expect(acceptOneTapCoOwner).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Join as Owner' }));
     expect(await screen.findByTestId('invite-joined-homescreen')).toBeTruthy();
     expect(screen.getByTestId('add-to-home-screen-guide')).toBeTruthy();
     expect(screen.queryByTestId('invite-expired')).toBeNull();
@@ -169,5 +169,20 @@ describe('invite accept guards', () => {
     });
     expect(await screen.findByTestId('helper-invite')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Join as Owner' })).toBeTruthy();
+  });
+
+  it('does not accept a live co-owner invite while email and phone are still being typed', async () => {
+    const user = userEvent.setup();
+    renderInvite(liveInvite.token);
+    expect(await screen.findByTestId('helper-invite')).toBeTruthy();
+    await user.type(screen.getByTestId('invite-email-input'), 'ana@example.com');
+    await user.type(screen.getByTestId('invite-phone-input'), '9175550148');
+    expect(screen.getByRole('button', { name: 'Join as Owner' })).toHaveProperty('disabled', false);
+    expect(acceptOneTapCoOwner).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Join as Owner' }));
+    await waitFor(() => {
+      expect(acceptOneTapCoOwner).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByTestId('invite-joined-homescreen')).toBeTruthy();
   });
 });

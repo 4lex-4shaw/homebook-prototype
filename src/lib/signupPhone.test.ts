@@ -49,7 +49,8 @@ describe('signup phone', () => {
 
   it('requires a real phone number at signup', () => {
     expect(signupPhoneProblem('')).toBe('Add your phone number.');
-    expect(signupPhoneProblem('555')).toBe('That phone number looks short. Use at least 7 digits.');
+    expect(signupPhoneProblem('555')).toBe('That phone number looks short. Use at least 10 digits.');
+    expect(signupPhoneProblem('50830829')).toBe('That phone number looks short. Use at least 10 digits.');
     expect(signupPhoneProblem('9174992203')).toBeNull();
   });
 
@@ -65,6 +66,14 @@ describe('signup phone', () => {
     await expect(persistAccountPhone('9174992203')).resolves.toBe('9174992203');
     expect(updateUser).toHaveBeenCalledWith({ data: { phone: '9174992203' } });
     expect(readSignupPhone()).toBe('9174992203');
+  });
+
+  it('does not call updateUser again when the account already has the same phone', async () => {
+    getSession.mockResolvedValue({
+      data: { session: { user: { user_metadata: { phone: '9174992203' } } } },
+    });
+    await expect(persistAccountPhone('917-499-2203')).resolves.toBe('917-499-2203');
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   it('prefers a saved home phone, then the signup phone, then account metadata', () => {

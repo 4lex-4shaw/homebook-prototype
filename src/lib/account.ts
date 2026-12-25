@@ -350,12 +350,40 @@ export function pickInvitedProviderHome<T extends { id: string; role: string; sp
   return providers.find((home) => wanted.has(home.id)) ?? providers[0];
 }
 
+let acceptInvitesInflight: Promise<AcceptedInvite[]> | null = null;
+let lastAcceptInvitesAt = 0;
+let lastAcceptInvitesResult: AcceptedInvite[] = [];
+const ACCEPT_INVITES_MIN_INTERVAL_MS = 1000;
+
 export async function acceptInvites(): Promise<AcceptedInvite[]> {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return [];
-  const result = await supabase.rpc('accept_invites');
-  if (result.error || !Array.isArray(result.data)) return [];
-  return result.data as AcceptedInvite[];
+  if (acceptInvitesInflight) return acceptInvitesInflight;
+  if (lastAcceptInvitesAt && Date.now() - lastAcceptInvitesAt < ACCEPT_INVITES_MIN_INTERVAL_MS) {
+    return lastAcceptInvitesResult;
+  }
+  acceptInvitesInflight = (async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return { rows: [] as AcceptedInvite[], recorded: false };
+    const result = await supabase.rpc('accept_invites');
+    if (result.error || !Array.isArray(result.data)) return { rows: [] as AcceptedInvite[], recorded: false };
+    return { rows: result.data as AcceptedInvite[], recorded: true };
+  })()
+    .then(({ rows, recorded }) => {
+      if (recorded) {
+        lastAcceptInvitesResult = rows;
+        lastAcceptInvitesAt = Date.now();
+      }
+      return rows;
+    })
+    .finally(() => {
+      acceptInvitesInflight = null;
+    });
+  return acceptInvitesInflight;
+}
+
+export function resetAcceptInvitesGuard(): void {
+  acceptInvitesInflight = null;
+  lastAcceptInvitesAt = 0;
+  lastAcceptInvitesResult = [];
 }
 
 export async function claimHome(key: string): Promise<void> {

@@ -21,6 +21,7 @@ const memory = () => {
 describe('passwordless onboarding state', () => {
   it('moves from welcome to a code, then a home, then Today', () => {
     expect(contactKind('alex@example.com')).toBe('email');
+    expect(contactKind('anapforshaw@gmail.c')).toBeNull();
     expect(contactKind('917-555-0100')).toBe('phone');
     expect(otpProblem('12')).toBe('Enter the 6-digit code.');
     expect(otpProblem('123456')).toBeNull();
