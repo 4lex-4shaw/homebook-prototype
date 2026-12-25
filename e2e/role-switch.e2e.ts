@@ -35,6 +35,7 @@ async function stubSignedIn(
     homes: Record<string, unknown>[];
     persona?: 'customer' | 'provider';
     pendingInvite?: string;
+    signedOut?: boolean;
   },
 ) {
   await page.addInitScript(({ seed, AUTH_KEY, FULTON, OTHER, provider }) => {
@@ -54,7 +55,7 @@ async function stubSignedIn(
       token_type: 'bearer',
       user,
     };
-    localStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    if (!seed.signedOut) localStorage.setItem(AUTH_KEY, JSON.stringify(session));
     if (!localStorage.getItem('homebook.home.meta.v1')) {
       localStorage.setItem('homebook.mode', 'home');
       localStorage.setItem('homebook.home.meta.v1', JSON.stringify({
@@ -89,7 +90,13 @@ async function stubSignedIn(
       const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.includes('/auth/v1/user')) return json(user);
       if (url.includes('/auth/v1/token')) return json(session);
+      if (seed.signedOut && url.includes('/rpc/')) return json({ message: 'permission denied for function' }, 401);
       if (url.includes('/rpc/my_homes')) return json(seed.homes);
+      if (url.includes('/rpc/my_provider_account')) return json({ id: 'acct-1', share_code: 'sharecode12345', email: '', phone: '', profile: {} });
+      if (url.includes('/rpc/ensure_provider_account')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        return json({ id: 'acct-1', share_code: 'sharecode12345', email: body.p_email, phone: body.p_phone, profile: body.p_profile });
+      }
       if (url.includes('/rpc/home_pull') || url.includes('/rpc/member_pull') || url.includes('/rpc/provider_pull')) {
         let homeId = FULTON;
         let name = '130 Fulton St';
@@ -233,4 +240,71 @@ test('a leftover ended invite does not trap Provider to Co-owner cycling', async
   await page.getByTestId('role-toggle').click();
   await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
   await expect(page.getByTestId('own-home')).toBeVisible();
+});
+
+const ownerOnly = {
+  userId: '13cb45ff-7a19-4087-97d8-81acde664c06',
+  email: 'ana@example.com',
+  name: 'Ana Forshaw',
+  meta: { key: '', homeId: FULTON, role: 'co_owner', isOwner: false, coOwner: true, name: '130 Fulton St', address: '130 Fulton St' },
+  homes: [
+    { id: FULTON, name: '130 Fulton St', address: '130 Fulton St', role: 'co_owner', is_owner: false, sp_id: null, recovery_key: null },
+  ],
+};
+
+test('an invited owner with no provider homes can set up a provider profile and return', async ({ page }) => {
+  await stubSignedIn(page, ownerOnly);
+  await page.goto('/homebook-prototype/#/');
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
+  const target = await page.getByTestId('role-toggle').boundingBox();
+  expect(target?.height).toBeGreaterThanOrEqual(44);
+  expect(target?.width).toBeGreaterThanOrEqual(44);
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('unattached-provider')).toBeVisible();
+  await expect(page.getByTestId('signed-out-notice')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Your provider profile and QR' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Ana Forshaw');
+  await page.getByRole('button', { name: 'Cleaner', exact: true }).click();
+  await page.getByTestId('signup-phone').fill('5083082958');
+  await page.getByRole('button', { name: 'Save provider profile' }).click();
+  await expect(page.getByTestId('provider-qr-image')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('own-home')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '130 Fulton St' })).toBeVisible();
+});
+
+test('the Owner pill on the profile page switches roles', async ({ page }) => {
+  await stubSignedIn(page, ownerOnly);
+  await page.goto('/homebook-prototype/#/profile');
+  await page.getByTestId('profile-role-toggle').click();
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
+  await expect(page).toHaveURL(/#\/sp/);
+});
+
+test('a phone that lost its session still switches roles and asks for sign-in', async ({ page }) => {
+  await stubSignedIn(page, { ...ownerOnly, signedOut: true });
+  await page.goto('/homebook-prototype/#/');
+  await expect(page.getByTestId('signed-out-notice')).toBeVisible();
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
+  await expect(page.getByTestId('own-home')).toBeVisible();
+});
+
+test('a provider with no owner homes reaches the add-home view and returns to the client home', async ({ page }) => {
+  await stubSignedIn(page, {
+    ...ownerOnly,
+    persona: 'provider',
+    meta: { key: '', homeId: FULTON, role: 'provider', isOwner: false, spId: ANA_SP, name: '130 Fulton St', address: '130 Fulton St' },
+    homes: [{ id: FULTON, name: '130 Fulton St', address: '130 Fulton St', role: 'provider', is_owner: false, sp_id: ANA_SP, recovery_key: null }],
+  });
+  await page.goto('/homebook-prototype/#/sp');
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('unattached-owner')).toBeVisible();
+  await page.getByTestId('role-toggle').click();
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
+  await expect(page.getByText('Ana Banana')).toBeVisible();
 });

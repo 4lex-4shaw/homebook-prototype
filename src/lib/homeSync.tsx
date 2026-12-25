@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
+import { forgetSideMeta, forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
 import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
@@ -408,6 +408,7 @@ export function HomeSync() {
         if (remaining) {
           try {
             await openAccountHome(remaining);
+            forgetSideMeta(homeId);
             halted.current = false;
             return;
           } catch {

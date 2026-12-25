@@ -19,6 +19,7 @@ import { kindLabel } from '../lib/types';
 import { IssueSheet } from '../components/IssueSheet';
 import { liveVisitLabel } from '../lib/visitLive';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
+import { RoleHomes } from '../components/RoleHomes';
 import { readMeta } from '../lib/householdCache';
 import { useProviderSchedule } from '../lib/useProviderSchedule';
 import { listAccountHomes } from '../lib/account';
@@ -39,7 +40,9 @@ function UnattachedProviderToday() {
       <section className="card stack">
         <h1 className="page-title">Today</h1>
         <p className="lede">Ask a homeowner to invite this account. Their home opens after you accept.</p>
+        <Link className="btn" to="/sp/profile">Your provider profile and QR</Link>
       </section>
+      <RoleHomes side="provider" />
     </div>
   );
 }
@@ -265,7 +268,8 @@ export function SpClients() {
       <div className="stack-lg">
         <HomeTopBar />
         <PageHeader kicker="Homes" title="Homes" lede="Ask a homeowner to invite this account. Their home opens after you accept." />
-        <p className="empty">No client homes yet.</p>
+        <p className="empty">No client home is open.</p>
+        <RoleHomes side="provider" />
       </div>
     );
   }

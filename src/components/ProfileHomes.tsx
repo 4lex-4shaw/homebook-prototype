@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listAccountHomes, sessionSignedIn, type AccountHome } from '../lib/account';
-import { readMeta } from '../lib/householdCache';
+import { forgetSideMeta, readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import { rememberAccountHomes } from '../lib/homeNotice';
-import { accountHomeLabel, currentMembershipRole } from '../lib/roleView';
+import { accountHomeSide, accountHomeLabel, currentMembershipRole } from '../lib/roleView';
 import {
   homeRemovalConfirmLabel,
   homeRemovalCopy,
@@ -70,6 +70,7 @@ export function ProfileHomes() {
       const next = nextHomeAfterRemoval(remaining, roleSideForOpenHome());
       if (next) {
         await openAccountHome(next);
+        forgetSideMeta(removing.id, [accountHomeSide(removing)]);
         navigate(next.role === 'provider' ? '/sp' : '/', { replace: true });
         return;
       }

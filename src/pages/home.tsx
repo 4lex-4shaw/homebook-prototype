@@ -9,15 +9,16 @@ import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { HomeTopBar } from '../components/V3Header';
+import { RoleHomes } from '../components/RoleHomes';
 import { useStore } from '../lib/store';
 import { greeting } from '../lib/time';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
-import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
+import { claimHome, forgetAccountHomesCache, listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
 import { clearLostAccessIfRestored, droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
-import { readMeta } from '../lib/householdCache';
+import { forgetSideMeta, readMeta } from '../lib/householdCache';
 import { generateHouseholdKey } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { homeNameFromAddress } from '../lib/onboarding';
@@ -90,6 +91,7 @@ function UnattachedOwnerHome() {
       await homeCreate(key, label, stored);
       await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
+      forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
     })()
@@ -101,6 +103,7 @@ function UnattachedOwnerHome() {
   return (
     <div className="stack-lg" data-testid="unattached-owner">
       <HomeTopBar />
+      <RoleHomes side="owner" />
       <section className="card stack">
         <h1 className="page-title">Add your home</h1>
         <p className="lede">Start a home on this account to use the Owner view. Your provider homes stay on this account.</p>
@@ -161,6 +164,7 @@ function OwnHome() {
           if (remaining) {
             try {
               await openAccountHome(remaining);
+              forgetSideMeta(cachedHomeId);
               navigate(remaining.role === 'provider' ? '/sp' : '/');
             } catch {
               /* Keep the current screen if the remaining home cannot be opened yet. */
