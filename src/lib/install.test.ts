@@ -33,12 +33,16 @@ describe('iPhone install guide', () => {
     expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1')).toBe('chrome');
     expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/120.0 Mobile/15E148 Safari/605.1.15')).toBe('firefox');
     expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/120.0 Mobile/15E148 Safari/605.1.15')).toBe('edge');
+    expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 OPiOS/24.0.0')).toBe('opera');
+    expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15')).toBe('duckduckgo');
     expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 312.0.0.0.0')).toBe('in-app');
+    expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WhatsApp/24.1.1')).toBe('in-app');
+    expect(iosBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Messenger/24.0.0')).toBe('in-app');
   });
 
   it('sends an in-app page to Safari before the home screen steps', () => {
     const guide = iosInstallGuide('in-app');
     expect(guide.steps[0]).toContain('Open in Safari');
-    expect(iosInstallGuide('chrome').steps[0]).toContain("Chrome's toolbar");
+    expect(iosInstallGuide('chrome').steps[0]).toContain('Safari');
   });
 });
