@@ -63,7 +63,6 @@ export function HelperInvitePage() {
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
   const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
-  const [contactsReady, setContactsReady] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -79,6 +78,14 @@ export function HelperInvitePage() {
   const [sessionReady, setSessionReady] = useState(false);
   const autoAcceptStarted = useRef('');
   const acceptLocked = useRef(Boolean(token) && inviteAlreadyJoined(token));
+  const pageMounted = useRef(true);
+
+  useEffect(() => {
+    pageMounted.current = true;
+    return () => {
+      pageMounted.current = false;
+    };
+  }, []);
 
   const inviteLocked = (inviteToken = token) => acceptLocked.current || inviteAlreadyJoined(inviteToken);
 
@@ -146,10 +153,12 @@ export function HelperInvitePage() {
   const enterAcceptedHome = async (homeId: string, inviteToken: string) => {
     markInviteJoined(inviteToken);
     acceptLocked.current = true;
-    setJoinedNext('/');
-    setJoinedHome(true);
+    if (pageMounted.current) {
+      setJoinedNext('/');
+      setJoinedHome(true);
+    }
     const home = await homeOnAccount(homeId, 'co_owner');
-    if (!home) return;
+    if (!home || !pageMounted.current) return;
     try {
       await openAccountHome(home);
     } catch {
@@ -186,19 +195,21 @@ export function HelperInvitePage() {
       markInviteJoined(current.token);
       acceptLocked.current = true;
       saveMagicInvite({ ...current, acceptedAt });
-      setInvite({ ...current, acceptedAt });
-      setJoinedNext('/');
-      setJoinedHome(true);
+      if (pageMounted.current) {
+        setInvite({ ...current, acceptedAt });
+        setJoinedNext('/');
+        setJoinedHome(true);
+      }
       if (accepted.tokenHash) await verifyInviteSession(accepted.tokenHash);
       if (!accepted.homeId) throw new Error('The home is not on this account yet.');
       await enterAcceptedHome(accepted.homeId, current.token);
     } catch (caught) {
-      if (inviteLocked(current.token)) return;
+      if (inviteLocked(current.token) || !pageMounted.current) return;
       const message = caught instanceof Error ? caught.message : 'The owner invite could not be accepted.';
       setAcceptError(message);
       setUsedInvite(message === INVITE_USED_COPY || message.toLowerCase().includes('already been used'));
     } finally {
-      setBusy(false);
+      if (pageMounted.current) setBusy(false);
     }
   };
 
@@ -302,32 +313,10 @@ export function HelperInvitePage() {
       const sessionPhone = await sessionAccountPhone().catch(() => '');
       if (sessionMail && !email && !prefilled.email) setEmail(sessionMail);
       if (sessionPhone && !signupPhone && !prefilled.phone) setSignupPhone(sessionPhone);
-      const next = {
-        email: email || prefilled.email || sessionMail,
-        phone: signupPhone || prefilled.phone || sessionPhone,
-      };
-      setContactsReady(signupContactsReady(next));
     })();
     // Prefill invite contacts once the invite is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, invite?.contact, sessionReady]);
-
-  useEffect(() => {
-    setContactsReady(signupContactsReady({ email: email || (invite && !contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : ''), phone: signupPhone }));
-  }, [email, signupPhone, invite]);
-
-  useEffect(() => {
-    if (!sessionReady) return;
-    if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
-    if (inviteLocked(invite.token) || joinedHome) return;
-    if (!inviteCanBeAccepted(invite)) return;
-    if (!contactsReady) return;
-    if (autoAcceptStarted.current === invite.token) return;
-    autoAcceptStarted.current = invite.token;
-    void acceptCoOwner(invite);
-    // Join a live co-owner invite after both email and phone are present.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading, contactsReady, sessionReady]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -625,7 +614,7 @@ export function HelperInvitePage() {
     );
   }
 
-  if (coOwner && !demo && !acceptError && contactsReady && busy) {
+  if (coOwner && !demo && busy) {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="co-owner-joining">
@@ -638,7 +627,7 @@ export function HelperInvitePage() {
     );
   }
 
-  if (coOwner && !demo && !contactsReady) {
+  if (coOwner && !demo) {
     return (
       <div className="onboard">
         <form
@@ -646,9 +635,7 @@ export function HelperInvitePage() {
           data-testid="helper-invite"
           onSubmit={(event) => {
             event.preventDefault();
-            const contacts = requireSignupContacts();
-            if (!contacts) return;
-            setContactsReady(true);
+            void acceptCoOwner(invite);
           }}
         >
           <SafariHomeScreenHandoff phase="pre-accept" />
@@ -657,41 +644,21 @@ export function HelperInvitePage() {
           <p className="lede">Add both your email address and phone number to join {invite.homeName} as an Owner.</p>
           <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
-          <button className="btn" type="submit" disabled={!signupContactsReady({ email, phone: signupPhone })}>
-            Join as Owner
-          </button>
-        </form>
-      </div>
-    );
-  }
-
-  if (coOwner && !demo) {
-    return (
-      <div className="onboard">
-        <div className="onboard-card card stack" data-testid="helper-invite">
-          <SafariHomeScreenHandoff phase="pre-accept" />
-          <p className="kicker">Homebook</p>
-          <h1 className="page-title">{invite.helperName}</h1>
-          <p className="lede">This invite could not join {invite.homeName} yet.</p>
           {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
           <button
-            type="button"
             className="btn"
-            data-testid="invite-retry-co-owner"
-            disabled={busy}
-            onClick={() => {
-              autoAcceptStarted.current = '';
-              void acceptCoOwner(invite);
-            }}
+            type="submit"
+            data-testid={acceptError ? 'invite-retry-co-owner' : undefined}
+            disabled={busy || !signupContactsReady({ email, phone: signupPhone })}
           >
-            Retry
+            {acceptError ? 'Retry' : 'Join as Owner'}
           </button>
           {usedInvite ? (
             <Link className="btn btn-ghost" to="/" data-testid="invite-used-sign-in">
               Sign in if you already joined
             </Link>
           ) : null}
-        </div>
+        </form>
       </div>
     );
   }

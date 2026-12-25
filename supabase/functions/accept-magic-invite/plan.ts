@@ -27,7 +27,7 @@ export function contactLooksLikeEmail(contact: string): boolean {
   return contact.trim().includes('@');
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
 
 export function signupEmailProblem(value: string): string | null {
   const trimmed = value.trim();
@@ -40,7 +40,7 @@ export function signupPhoneProblem(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return 'Add your phone number.';
   const digits = trimmed.replace(/\D/g, '');
-  if (digits.length < 7) return 'That phone number looks short. Use at least 7 digits.';
+  if (digits.length < 10) return 'That phone number looks short. Use at least 10 digits.';
   if (digits.length > 15 || trimmed.length > 40) return 'That phone number looks too long.';
   return null;
 }

@@ -49,6 +49,8 @@ export function inviteLinkForSafari(
   try {
     const url = new URL(trimmed, HOME_SCREEN_APP_URL);
     url.search = '';
+    url.pathname = url.pathname.replace(/\/(invite|i|provider-invite)\/[^/]+\/?$/, '/');
+    if (!url.pathname.endsWith('/')) url.pathname = `${url.pathname}/`;
     url.hash = `#/${found.kind}/${found.token}`;
     return url.toString();
   } catch {

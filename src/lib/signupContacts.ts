@@ -1,5 +1,5 @@
 import { contactKind } from './onboarding';
-import { cleanPhone } from './providers';
+import { cleanPhone, phoneDigits } from './providers';
 import { persistAccountPhone, signupPhoneProblem } from './signupPhone';
 import { clearStaleDeletedUserSession, deletedAuthUserError } from './staleSession';
 import { supabase } from './supabaseClient';
@@ -8,7 +8,7 @@ export const SIGNUP_EMAIL_COPY = 'Add your email address.';
 export const SIGNUP_EMAIL_INVALID_COPY = 'That email doesn’t look right.';
 export const SIGNUP_BOTH_COPY = 'Add both your email address and phone number.';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
 
 export function signupEmailProblem(value: string): string | null {
   const trimmed = value.trim();
@@ -47,6 +47,12 @@ export async function persistAccountContacts(input: { email: string; phone: stri
   const phone = await persistAccountPhone(input.phone);
   const { data } = await supabase.auth.getSession();
   if (!data.session) return { email, phone };
+  const metadata = data.session.user?.user_metadata ?? {};
+  const currentEmail = typeof metadata.email === 'string' ? metadata.email.trim() : '';
+  const currentPhone = typeof metadata.phone === 'string' ? metadata.phone : '';
+  if (currentEmail.toLowerCase() === email.toLowerCase() && phoneDigits(currentPhone) === phoneDigits(phone)) {
+    return { email, phone };
+  }
   const { error } = await supabase.auth.updateUser({ data: { email, phone } });
   if (error) {
     if (deletedAuthUserError(error)) {

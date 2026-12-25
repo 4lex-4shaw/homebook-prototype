@@ -1,5 +1,5 @@
 import { savedCustomerPhone } from './customerPhone';
-import { cleanPhone, phoneProblem } from './providers';
+import { cleanPhone, phoneDigits, phoneProblem } from './providers';
 import { clearStaleDeletedUserSession, deletedAuthUserError } from './staleSession';
 import { supabase } from './supabaseClient';
 
@@ -11,6 +11,9 @@ export const INVITE_NEEDS_PHONE_COPY = 'Add your phone number to send this invit
 export function signupPhoneProblem(value: string): string | null {
   const phone = cleanPhone(value);
   if (!phone) return SIGNUP_PHONE_COPY;
+  const digits = phoneDigits(phone);
+  if (phone.length > 40 || digits.length > 15) return 'That phone number looks too long.';
+  if (digits.length < 10) return 'That phone number looks short. Use at least 10 digits.';
   return phoneProblem(phone);
 }
 
@@ -65,6 +68,8 @@ export async function persistAccountPhone(value: string): Promise<string> {
   const phone = rememberSignupPhone(value);
   const { data } = await supabase.auth.getSession();
   if (!data.session) return phone;
+  const current = data.session.user?.user_metadata?.phone;
+  if (typeof current === 'string' && phoneDigits(current) === phoneDigits(phone)) return phone;
   const { error } = await supabase.auth.updateUser({ data: { phone } });
   if (error) {
     if (deletedAuthUserError(error)) {

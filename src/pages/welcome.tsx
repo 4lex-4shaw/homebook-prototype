@@ -291,7 +291,10 @@ export function Onboarding() {
       }
     };
     void load();
-    const { data } = supabase.auth.onAuthStateChange(() => void load());
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'USER_UPDATED') return;
+      void load();
+    });
     return () => {
       stop = true;
       data.subscription.unsubscribe();

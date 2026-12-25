@@ -15,7 +15,7 @@ export const DEMO_LINK_LABEL = 'Explore Interactive Demo (Alex\'s Chelsea Apt)';
 export function contactKind(value: string): 'email' | 'phone' | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  if (trimmed.includes('@')) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? 'email' : null;
+  if (trimmed.includes('@')) return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(trimmed) ? 'email' : null;
   const digits = trimmed.replace(/\D/g, '');
   if (digits.length >= 7 && digits.length <= 15) return 'phone';
   return null;
