@@ -62,7 +62,7 @@ describe('cross-home provider identity', () => {
     expect(draft.trades).toEqual(['cleaner', 'dog_walker']);
     expect(draft.phone).toBe('9175550148');
     expect(draft.email).toBe('gail@example.com');
-    expect(draft.rate).toBe(48);
+    expect(draft.rate).toBeUndefined();
     expect(draft.durationMin).toBe(90);
     expect(draft.bio).toBe('Chelsea and Fulton homes.');
     expect(draft.slotTemplates).toEqual([{ days: [1, 3, 5], start: '10:00', end: '13:00' }]);

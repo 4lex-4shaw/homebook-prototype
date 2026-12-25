@@ -22,6 +22,7 @@ import { telHref } from '../lib/providers';
 import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
 import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStatus';
 import { inviteUrl } from '../lib/magicInvite';
+import { providerInviteTokenFromScan } from '../lib/pendingProviderInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
 import { ProviderQrShare } from '../components/ProviderQrShare';
 import { ensureProviderAccount } from '../lib/providerIdentityRemote';
@@ -84,8 +85,11 @@ export function ScanInvitePage() {
       const tick = () => {
         if (stop || !videoRef.current) return;
         void detector.detect(videoRef.current).then((rows) => {
-          const token = inviteTokenFromScan(rows[0]?.rawValue ?? '');
-          if (token) navigate(`/invite/${token}`);
+          const raw = rows[0]?.rawValue ?? '';
+          const providerToken = providerInviteTokenFromScan(raw);
+          const token = inviteTokenFromScan(raw);
+          if (providerToken) navigate(`/provider-invite/${providerToken}`);
+          else if (token) navigate(`/invite/${token}`);
           else window.setTimeout(tick, 400);
         }).catch(() => window.setTimeout(tick, 800));
       };
@@ -119,8 +123,9 @@ export function ScanInvitePage() {
             className="scan-code"
             type="button"
             onClick={() => {
+              const providerToken = providerInviteTokenFromScan(code);
               const token = inviteTokenFromScan(code);
-              navigate(token ? `/invite/${token}` : '/invite');
+              navigate(providerToken ? `/provider-invite/${providerToken}` : token ? `/invite/${token}` : '/invite');
             }}
           >
             Open invite
@@ -325,7 +330,7 @@ export function InviteQrPage() {
         <Link className="btn btn-ghost" to="/people?invite=1">⧉ Copy</Link>
       </div>
       <div className="card reverse-qr">
-        <strong>SP Reverse-QR:</strong> Service Providers can also show their own <em>Provider QR</em> from Provider Profile so a homeowner scans it on Add Provider.
+        <strong>Add Provider QR:</strong> On Add Service Provider, turn on Use QR code and tap Show Invite QR. The provider scans that 15-minute code to share their profile.
       </div>
     </div>
   );
@@ -1354,7 +1359,6 @@ export function ProviderProfileSelfPage() {
               trade: provider.trade,
               service: provider.service,
               bio: provider.bio,
-              rate: provider.rate,
               durationMin: provider.durationMin,
               phone,
               email,

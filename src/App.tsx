@@ -14,6 +14,7 @@ import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
+import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider } from './lib/store';
@@ -49,6 +50,7 @@ import {
 import { WalletHandlesPage } from './pages/walletHandles';
 import { AnnotatePhotoPage, CancelAppointmentPage, ConfirmAppointmentPage, FeedbackPage, RequestReschedulePage, VideoWalkthroughPage, VoiceMessagePage } from './pages/day1';
 import { HelperInvitePage } from './pages/helperInvite';
+import { ProviderInviteCapturePage } from './pages/providerInviteCapture';
 import { VendorPassOwnerPage, VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
 import { devReviewEnabled } from './lib/devReview';
@@ -146,12 +148,17 @@ function InviteArrival() {
   const location = useLocation();
   useEffect(() => {
     const pending = readPendingInvite();
-    if (!wantsInvite() && !pending) return;
+    const pendingProvider = readPendingProviderInvite();
+    if (!wantsInvite() && !pending && !pendingProvider) return;
     let cancel = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
+        if (pendingProvider && !location.pathname.startsWith('/provider-invite/')) {
+          navigate(pendingProviderInvitePath(pendingProvider), { replace: true });
+          return;
+        }
         if (pending) {
           if (inviteAlreadyJoined(pending)) {
             clearPendingInvite();
@@ -222,6 +229,7 @@ function AppRoutes() {
             <Route path="/invite/:token" element={<HelperInvitePage />} />
             <Route path="/i/:token" element={<ShortInviteRedirect />} />
             <Route path="/invite" element={<PendingInviteRedirect />} />
+            <Route path="/provider-invite/:token" element={<ProviderInviteCapturePage />} />
             <Route path="/scan" element={<ScanInvitePage />} />
             <Route path="/add-home" element={<AddHomePage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
@@ -270,6 +278,7 @@ function AppRoutes() {
             <Route path="/invite/:token" element={<HelperInvitePage />} />
             <Route path="/i/:token" element={<ShortInviteRedirect />} />
             <Route path="/invite" element={<PendingInviteRedirect />} />
+            <Route path="/provider-invite/:token" element={<ProviderInviteCapturePage />} />
             <Route path="/scan" element={<ScanInvitePage />} />
             <Route path="/receipt-scan" element={<ReceiptScanPage />} />
             <Route path="/" element={<HomeSwitch />} />

@@ -1019,7 +1019,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return { ok: true };
       },
       saveProvider: (draft) => {
-        const built = validateProvider(draft, new Date(), { requireContact: !draft.id });
+        const built = validateProvider(draft, new Date(), { requireContact: !draft.id, requireRate: !draft.id });
         if (!built.ok) return built;
         const revivedId = providerIdForSave(ref.current.providers, built.provider.email ?? '', draft.id, built.provider.phone ?? '');
         const existing = revivedId ? ref.current.providers.find((provider) => provider.id === revivedId) : undefined;

@@ -22,7 +22,7 @@ import {
 import { helperInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteProblem, inviteUrl, makeMagicInvite, randomToken, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
-import { phoneDigits, requiredProviderContactProblem, requiredProviderPhoneProblem } from '../lib/providers';
+import { parseProviderRate, phoneDigits, requiredProviderAddProblem, requiredProviderContactProblem, requiredProviderPhoneProblem } from '../lib/providers';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 import { useStore } from '../lib/store';
 import { TRADES, type Provider, type TradeId } from '../lib/types';
@@ -49,6 +49,7 @@ export function MagicInviteSheet({
   const [contact, setContact] = useState('');
   const [providerPhone, setProviderPhone] = useState('');
   const [providerEmail, setProviderEmail] = useState('');
+  const [rateText, setRateText] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<MagicInvite | null>(null);
@@ -80,6 +81,7 @@ export function MagicInviteSheet({
       preferredContact: isEmail ? 'email' : 'text',
       notes: existing?.notes ?? '',
       language,
+      rate: parseProviderRate(rateText) || existing?.rate,
     });
     if (!saved.ok) return saved;
     markInvited(saved.id);
@@ -206,6 +208,18 @@ export function MagicInviteSheet({
                 setError('');
                 return;
               }
+              const addIssue = requiredProviderAddProblem({
+                phone: channel === 'whatsapp' ? contact : providerPhone,
+                email: channel === 'email' ? contact : providerEmail,
+                trade: role,
+                trades: [role],
+                rate: rateText,
+              });
+              if (addIssue) {
+                setPhoneError(addIssue);
+                setError('');
+                return;
+              }
               setPhoneError('');
               if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
                 setError(INVITE_NEEDS_PHONE_COPY);
@@ -291,7 +305,18 @@ export function MagicInviteSheet({
                 ) : null}
                 {phoneError ? <p className="notice notice-bad" id="invite-provider-phone-error">{phoneError}</p> : null}
               </>
-            ) : null}
+            ) : phoneError ? <p className="notice notice-bad" id="invite-provider-phone-error">{phoneError}</p> : null}
+            <label className="field">
+              <span className="field-label">Hourly Rate</span>
+              <input
+                value={rateText}
+                onChange={(event) => setRateText(event.target.value)}
+                placeholder="45.00"
+                aria-label="Hourly Rate"
+                inputMode="decimal"
+                data-testid="invite-provider-rate"
+              />
+            </label>
             {error ? <p className="notice">{error}</p> : null}
             <FormActions label={busy ? 'Sending…' : 'Send invite'} disabled={busy} />
           </form>

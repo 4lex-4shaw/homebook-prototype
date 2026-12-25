@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AddProviderQrPanel } from '../components/AddProviderQrPanel';
+import { OwnerInviteQrPanel } from '../components/OwnerInviteQrPanel';
 import { onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
@@ -9,28 +9,37 @@ import { useHousehold } from '../lib/householdContext';
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { ensureProviderOnServer, inviteProviderNow } from '../lib/homeMessages';
+import { createLiveMagicInvite } from '../lib/inviteRemote';
 import { linkProviderAccount } from '../lib/providerIdentityRemote';
+import { draftFromInviteProfile } from '../lib/providerInviteSession';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
-import { TRADES, providerTrades, requiredProviderContactProblem, tradeFromKind, type ProviderDraft } from '../lib/providers';
+import {
+  TRADES,
+  parseProviderRate,
+  providerTrades,
+  requiredProviderAddProblem,
+  requiredProviderContactProblem,
+  tradeFromKind,
+  tradeLabel,
+  type ProviderDraft,
+} from '../lib/providers';
 import type { TradeId } from '../lib/types';
-
-function parseRate(value: string): number {
-  const amount = Number(value.replace(/[^0-9.]/g, ''));
-  return Number.isFinite(amount) ? amount : 0;
-}
 
 export function ProviderFormPage() {
   const { spId = '' } = useParams();
   const isNew = !spId || spId === 'new';
-  const { state, saveProvider } = useStore();
-  const { demo, name } = useHousehold();
+  const { state, saveProvider, markInvited } = useStore();
+  const { demo, name, address } = useHousehold();
   const homeName = activeHomeName({ demo, name, metaName: demo ? undefined : readMeta()?.name });
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
   const photoInput = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<'form' | 'qr'>('form');
+  const rateInput = useRef<HTMLInputElement>(null);
+  const [useQr, setUseQr] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const [sent, setSent] = useState(false);
   const [billing, setBilling] = useState<'hourly' | 'flat'>('hourly');
   const [rateText, setRateText] = useState(() => {
     if (isNew) return '';
@@ -93,6 +102,28 @@ export function ProviderFormPage() {
       : draft.trade === 'dog_walker'
         ? 'Gets 5 Universal + 3 Walker notes'
         : 'Gets notes gated to this trade';
+  const addProblem = isNew
+    ? requiredProviderAddProblem({
+      name: draft.name,
+      phone: draft.phone,
+      email: draft.email,
+      trades: selectedTrades,
+      trade: draft.trade,
+      rate: rateText,
+    })
+    : null;
+  const submitLabel = !isNew ? 'Save Changes' : useQr && !showQr ? 'Show Invite QR' : 'Send Invite';
+  const submitDisabled = Boolean(isNew && !(useQr && !showQr) && addProblem);
+
+  if (sent) {
+    return (
+      <div className="stack-lg provider-form" data-testid="invite-sent">
+        <ScreenHeader title="Add Service Provider" sub="Creates profile & gates Homebook" backTo="/people" />
+        <p className="notice" data-testid="invite-sent-copy" style={{ fontSize: 22, fontWeight: 700 }}>Invite sent!</p>
+        <Link className="btn" to="/people">Back to People</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="stack-lg provider-form">
@@ -105,31 +136,40 @@ export function ProviderFormPage() {
         <div className="hb-seg" data-testid="add-provider-mode" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <button
             type="button"
-            className={`hb-seg-item${mode === 'form' ? ' on' : ''}`}
-            aria-pressed={mode === 'form'}
-            onClick={() => setMode('form')}
+            className={`hb-seg-item${!useQr ? ' on' : ''}`}
+            aria-pressed={!useQr}
+            onClick={() => {
+              setUseQr(false);
+              setShowQr(false);
+            }}
           >
             Enter details
           </button>
           <button
             type="button"
-            className={`hb-seg-item${mode === 'qr' ? ' on' : ''}`}
-            aria-pressed={mode === 'qr'}
+            className={`hb-seg-item${useQr ? ' on' : ''}`}
+            aria-pressed={useQr}
             data-testid="add-provider-qr-toggle"
-            onClick={() => setMode('qr')}
+            onClick={() => {
+              setUseQr(true);
+              setShowQr(false);
+            }}
           >
             Use QR code
           </button>
         </div>
       ) : null}
-      {isNew && mode === 'qr' ? (
-        <AddProviderQrPanel
-          onFilled={(filled) => {
-            setDraft((current) => ({ ...current, ...filled, notes: current.notes }));
-            if (filled.rate) setRateText(Number(filled.rate).toFixed(2));
-            if (filled.language) setLanguage(filled.language);
-            setMode('form');
+      {isNew && showQr ? (
+        <OwnerInviteQrPanel
+          homeName={homeName}
+          onCaptured={(profile) => {
+            const filled = draftFromInviteProfile(profile, draft);
+            setDraft((current) => ({ ...current, ...filled, notes: current.notes, rate: undefined }));
+            setRateText('');
+            setUseQr(false);
+            setShowQr(false);
             setContactError('');
+            window.setTimeout(() => rateInput.current?.focus(), 0);
           }}
         />
       ) : (
@@ -139,41 +179,71 @@ export function ProviderFormPage() {
         onKeyDown={onFormKeyDown}
         onSubmit={(event) => {
           event.preventDefault();
+          if (isNew && useQr && !showQr) {
+            setShowQr(true);
+            return;
+          }
           if (isNew) {
-            const contactIssue = requiredProviderContactProblem(draft.phone, draft.email);
-            if (contactIssue) {
-              setContactError(contactIssue);
+            const problem = requiredProviderAddProblem({
+              name: draft.name,
+              phone: draft.phone,
+              email: draft.email,
+              trades: selectedTrades,
+              trade: draft.trade,
+              rate: rateText,
+            }) || requiredProviderContactProblem(draft.phone, draft.email);
+            if (problem) {
+              setContactError(problem);
               markSubmit(event, 'error');
-              toast(contactIssue);
+              toast(problem);
               return;
             }
             setContactError('');
           }
-          const result = saveProvider({ ...draft, rate: parseRate(rateText), language, photo: draft.photo });
+          const result = saveProvider({ ...draft, rate: parseProviderRate(rateText), language, photo: draft.photo });
           if (!result.ok) {
             markSubmit(event, 'error');
-            if (isNew && /phone number|email/i.test(result.reason)) setContactError(result.reason);
+            if (isNew) setContactError(result.reason);
             toast(result.reason);
             return;
           }
           markSubmit(event, 'success');
           const previousEmail = existing?.email ?? '';
           const emailChanged = (result.provider.email ?? '') !== previousEmail;
-          const finish = (sentence: string) => {
-            toast(sentence);
-            navigate(isNew ? `/invite-qr?sp=${encodeURIComponent(result.id)}` : `/providers/${result.id}`);
-          };
           const afterSave = async () => {
             if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
               if (!existing?.removedAt) await linkProviderAccount(result.id).catch(() => undefined);
             }
-            if (!demo && result.provider.email && (isNew || emailChanged)) {
-              const sentence = await inviteProviderNow(result.provider, false);
-              finish(sentence);
+            if (isNew) {
+              markInvited(result.id);
+              if (!demo) {
+                if (result.provider.email) {
+                  await inviteProviderNow(result.provider, false).catch(() => undefined);
+                } else {
+                  await createLiveMagicInvite({
+                    homeName: name || homeName || 'Home',
+                    address: address || '',
+                    helperName: result.provider.name,
+                    role: tradeLabel(result.provider.trade ?? tradeFromKind(result.provider.kind)),
+                    language: result.provider.language || 'en',
+                    contact: result.provider.phone || result.provider.email || '',
+                    spId: result.provider.id,
+                    channel: 'qr',
+                  }).catch(() => undefined);
+                }
+              }
+              toast('Invite sent!');
+              setSent(true);
               return;
             }
-            finish(isNew ? 'Provider added' : 'Provider updated');
+            if (!demo && result.provider.email && emailChanged) {
+              const sentence = await inviteProviderNow(result.provider, false);
+              toast(sentence);
+            } else {
+              toast('Provider updated');
+            }
+            navigate(`/providers/${result.id}`);
           };
           void afterSave();
         }}
@@ -242,7 +312,7 @@ export function ProviderFormPage() {
               />
             </label>
             <label className="field">
-              <span className="field-label">Email</span>
+              <span className="field-label">Email Address</span>
               <input
                 type="email"
                 inputMode="email"
@@ -267,10 +337,18 @@ export function ProviderFormPage() {
                 </select>
               </label>
               <label className="field">
-                <span className="field-label">Rate</span>
+                <span className="field-label">Hourly Rate</span>
                 <span className="rate-field">
                   <span>$</span>
-                  <input value={rateText} onChange={(event) => setRateText(event.target.value)} placeholder="45.00" aria-label="Rate" inputMode="decimal" />
+                  <input
+                    ref={rateInput}
+                    value={rateText}
+                    onChange={(event) => setRateText(event.target.value)}
+                    placeholder="45.00"
+                    aria-label="Hourly Rate"
+                    inputMode="decimal"
+                    data-testid="provider-rate"
+                  />
                   <span>{billing === 'hourly' ? '/hr' : ''}</span>
                 </span>
               </label>
@@ -339,7 +417,7 @@ export function ProviderFormPage() {
             </div>
           </>
         )}
-        <button className="btn" type="submit">{isNew ? 'Save & Show Invite QR' : 'Save Changes'}</button>
+        <button className="btn" type="submit" disabled={submitDisabled} aria-disabled={submitDisabled}>{submitLabel}</button>
       </form>
       )}
       {!isNew && existing ? (

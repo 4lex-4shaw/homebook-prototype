@@ -160,7 +160,7 @@ export function profileFromUnknown(raw: unknown): ProviderAccountProfile {
     trade: typeof row.trade === 'string' ? row.trade : undefined,
     service: typeof row.service === 'string' ? row.service : undefined,
     bio: typeof row.bio === 'string' ? row.bio : undefined,
-    rate: typeof row.rate === 'number' ? row.rate : Number(row.rate) || undefined,
+    rate: undefined,
     durationMin: typeof row.durationMin === 'number' ? row.durationMin : Number(row.durationMin) || undefined,
     phone: typeof row.phone === 'string' ? row.phone : undefined,
     email: typeof row.email === 'string' ? row.email : undefined,
@@ -176,7 +176,11 @@ export function profileFromUnknown(raw: unknown): ProviderAccountProfile {
   };
 }
 
-export function draftFromProviderAccount(account: ProviderAccountLookup, current?: Partial<ProviderDraft>): ProviderDraft {
+export function draftFromProviderAccount(
+  account: ProviderAccountLookup,
+  current?: Partial<ProviderDraft>,
+  options?: { includeRate?: boolean },
+): ProviderDraft {
   const profile = account.profile;
   const trades = [...new Set(
     (profile.kinds?.length ? profile.kinds : profile.trade || profile.kind ? [profile.trade || profile.kind || ''] : [])
@@ -199,7 +203,7 @@ export function draftFromProviderAccount(account: ProviderAccountLookup, current
       : current?.preferredContact || 'text',
     notes: current?.notes || '',
     language: profile.language || current?.language,
-    rate: profile.rate ?? current?.rate,
+    rate: options?.includeRate ? (profile.rate ?? current?.rate) : current?.rate,
     photo: current?.photo,
     bio: profile.bio || current?.bio,
     durationMin: profile.durationMin ?? current?.durationMin,

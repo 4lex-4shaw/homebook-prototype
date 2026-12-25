@@ -41,12 +41,42 @@ export function phoneProblem(value: string): string | null {
 
 export const PROVIDER_PHONE_REQUIRED_COPY = 'Add their phone number.';
 export const PROVIDER_CONTACT_REQUIRED_COPY = 'Add a phone number or an email.';
+export const PROVIDER_TYPE_REQUIRED_COPY = 'Choose a service.';
+export const PROVIDER_RATE_REQUIRED_COPY = 'Add the hourly rate for this home.';
 
 /** Adding a provider needs a phone. Uses the same digit rules as `phoneProblem`. */
 export function requiredProviderPhoneProblem(value: string): string | null {
   const phone = cleanPhone(value);
   if (!phone) return PROVIDER_PHONE_REQUIRED_COPY;
   return phoneProblem(phone);
+}
+
+export function parseProviderRate(value: string | number | undefined): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const amount = Number(String(value ?? '').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+export function requiredProviderRateProblem(rate: string | number | undefined): string | null {
+  return parseProviderRate(rate) > 0 ? null : PROVIDER_RATE_REQUIRED_COPY;
+}
+
+export function requiredProviderAddProblem(input: {
+  name?: string;
+  phone: string;
+  email: string;
+  trades?: string[];
+  trade?: string;
+  rate?: string | number;
+}): string | null {
+  if (input.name !== undefined && input.name.replace(/\s+/g, ' ').trim().length < 2) {
+    return 'Add the provider’s name.';
+  }
+  const contactIssue = requiredProviderContactProblem(input.phone, input.email);
+  if (contactIssue) return contactIssue;
+  const trades = [...new Set((input.trades?.length ? input.trades : input.trade ? [input.trade] : []).filter(Boolean))];
+  if (!trades.length) return PROVIDER_TYPE_REQUIRED_COPY;
+  return requiredProviderRateProblem(input.rate);
 }
 
 /** Adding a provider needs a valid phone, a valid email, or both. */
@@ -180,12 +210,12 @@ export function duplicateProviderEmail(
 export function validateProvider(
   draft: ProviderDraft,
   now = new Date(),
-  options?: { requirePhone?: boolean; requireContact?: boolean },
+  options?: { requirePhone?: boolean; requireContact?: boolean; requireRate?: boolean },
 ): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };
   const trades = [...new Set((draft.trades?.length ? draft.trades : draft.trade ? [draft.trade] : []).filter(Boolean))] as TradeId[];
-  if (!trades.length) return { ok: false, reason: 'Choose a service.' };
+  if (!trades.length) return { ok: false, reason: PROVIDER_TYPE_REQUIRED_COPY };
   if (options?.requireContact) {
     const contactIssue = requiredProviderContactProblem(draft.phone, draft.email);
     if (contactIssue) return { ok: false, reason: contactIssue };
@@ -193,6 +223,10 @@ export function validateProvider(
     const phoneIssue = options?.requirePhone ? requiredProviderPhoneProblem(draft.phone) : phoneProblem(draft.phone);
     if (phoneIssue) return { ok: false, reason: phoneIssue };
     if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
+  }
+  if (options?.requireRate) {
+    const rateIssue = requiredProviderRateProblem(draft.rate);
+    if (rateIssue) return { ok: false, reason: rateIssue };
   }
   const trade = trades[0];
   const kinds = trades.map((row) => kindForTrade(row));
