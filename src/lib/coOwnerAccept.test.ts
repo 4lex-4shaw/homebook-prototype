@@ -91,9 +91,13 @@ describe('co-owner accept migration', () => {
   });
 
   it('shows accepted co-owners apart from pending invites and refreshes on return', () => {
-    expect(panel).toContain('listLiveCoOwners');
+    const owners = readFileSync(new URL('./homeOwners.ts', import.meta.url), 'utf8');
+    expect(panel).toContain('loadLiveHomeOwners');
+    expect(owners).toContain('listLiveCoOwners');
     expect(panel).toContain('listLiveCoOwnerInvites');
-    expect(panel).toContain('visibilitychange');
+    expect(panel).toContain('watchForeground');
+    expect(owners).toContain('visibilitychange');
+    expect(panel).toContain('watchHomeOwnerMemberships');
     expect(panel).toContain('co-owner-accepted-list');
     expect(panel).toContain('co-owner-pending-list');
     expect(panel).toContain('Pending invites');

@@ -23,9 +23,9 @@ import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { readMagicInvites } from '../lib/magicInvite';
 import { inviteContactKey, listOpenHelperInvites, providerHasAcceptedInvite, acceptedHelperKeys } from '../lib/helperInviteStatus';
 import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
-import { demoOwners } from '../lib/coOwner';
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
+import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -75,7 +75,7 @@ export function ProvidersPage() {
     return order.indexOf(a.id) - order.indexOf(b.id);
   });
   const familyAndPetsCount = (state.householdMembers ?? []).length;
-  const ownerCount = demo ? demoOwners().length : 0;
+  const ownerCount = useHomeOwnerCount(demo);
   const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   if (!demo && state.persona === 'provider') return <Navigate to="/sp" replace />;
   return (
@@ -91,7 +91,7 @@ export function ProvidersPage() {
             Family & Pets ({familyAndPetsCount})
           </button>
           <button type="button" className={`hb-seg-item${tab === 'owners' ? ' on' : ''}`} onClick={() => setParams({ tab: 'owners' })}>
-            Owners{demo ? ` (${ownerCount})` : ''}
+            Owners{ownerCount == null ? '' : ` (${ownerCount})`}
           </button>
         </div>
         {canManage && tab === 'providers' ? (

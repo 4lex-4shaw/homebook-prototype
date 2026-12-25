@@ -7,10 +7,10 @@ import { ShareActions } from './ShareActions';
 import { PhotoAvatar } from './V3Header';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
-import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
+import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
-import { coOwnerDisplayContact, coOwnerInviteProblem, demoOwners, formatJoinedDate, inviteCoOwner, mergeAllOwners, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
-import { listHomeMembers } from '../lib/joinHome';
+import { coOwnerDisplayContact, coOwnerInviteProblem, demoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { loadLiveHomeOwners, notifyHomeOwnersChanged, watchForeground, watchHomeOwnerMemberships } from '../lib/homeOwners';
 import { readMeta } from '../lib/householdCache';
 import {
   emailBlockedNotice,
@@ -26,21 +26,9 @@ import { inviteUrl } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 
-function watchForeground(onVisible: () => void): () => void {
-  const onFocus = () => onVisible();
-  const onVisibility = () => {
-    if (document.visibilityState === 'visible') onVisible();
-  };
-  window.addEventListener('focus', onFocus);
-  document.addEventListener('visibilitychange', onVisibility);
-  return () => {
-    window.removeEventListener('focus', onFocus);
-    document.removeEventListener('visibilitychange', onVisibility);
-  };
-}
-
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
-  const { name: homeName, leaveHome, phone, savePhone } = useHousehold();
+  const { name: homeName, leaveHome, phone, savePhone, epoch } = useHousehold();
+  const homeId = demo ? '' : (readMeta()?.homeId ?? '');
   const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoOwners() : []));
@@ -57,17 +45,17 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [shareOpened, setShareOpened] = useState(false);
 
   const loadLive = async () => {
-    const homeId = readMeta()?.homeId ?? '';
-    const [invites, coOwners, members, userId] = await Promise.all([
+    const startedHomeId = readMeta()?.homeId ?? '';
+    const [invites, owners, userId] = await Promise.all([
       listLiveCoOwnerInvites(),
-      listLiveCoOwners(),
-      homeId ? listHomeMembers(homeId).catch(() => []) : Promise.resolve([]),
+      loadLiveHomeOwners({ phone: senderPhone || phone }),
       sessionUserId().catch(() => ''),
     ]);
-    const owners = mergeAllOwners(coOwners, members, { userId, phone: senderPhone || phone });
+    if ((readMeta()?.homeId ?? '') !== startedHomeId) return { invites, owners };
     setPending(invites);
     setAccepted(owners);
     if (userId) setSelfId(userId);
+    notifyHomeOwnersChanged();
     return { invites, owners };
   };
 
@@ -77,8 +65,14 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   }, [share]);
 
   useEffect(() => {
-    if (demo) return;
+    if (demo) {
+      setPending(readCoOwners());
+      setAccepted(demoOwners());
+      return;
+    }
     let cancelled = false;
+    setPending([]);
+    setAccepted([]);
     const refresh = () => {
       void Promise.all([loadLive(), sessionUserId()])
         .then(([, userId]) => {
@@ -95,11 +89,15 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     const stop = watchForeground(() => {
       if (!cancelled) refresh();
     });
+    const stopMemberships = watchHomeOwnerMemberships(homeId, () => {
+      if (!cancelled) refresh();
+    });
     return () => {
       cancelled = true;
       stop();
+      stopMemberships();
     };
-  }, [demo]);
+  }, [demo, epoch, homeId]);
 
   const submitInvite = async (handoff: InviteHandoff) => {
     const inviteContact = channel === 'qr' ? qrInviteContact() : contact.trim();

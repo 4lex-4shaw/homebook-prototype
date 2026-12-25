@@ -150,9 +150,9 @@ describe('co-owner invite sync migration', () => {
     expect(panel).toContain('revokeLiveCoOwnerInvite');
     expect(panel).toContain('Cancel');
     expect(panel).toContain('co-owner-cancel');
-    expect(panel).toContain('demo ? demoCoOwners() : []');
-    expect(panel).toContain('listLiveCoOwners');
-    expect(panel).toContain('visibilitychange');
-    expect(panel).not.toContain(': readCoOwners()');
+    expect(panel).toContain('demo ? readCoOwners() : []');
+    expect(panel).toContain('loadLiveHomeOwners');
+    expect(panel).toContain('watchForeground');
+    expect(panel).toContain('notifyHomeOwnersChanged');
   });
 });
