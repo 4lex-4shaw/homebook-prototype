@@ -7,6 +7,8 @@ import {
   nativeRestoreUrl,
   ticketFromNativeUrl,
 } from './restoreHold';
+import { claimRestoreTicket, looksLikeInviteLink } from './restoreHandoff';
+import { HOME_SCREEN_INVITE_LINK_PASTE_COPY } from './restoreHoldCopy';
 
 describe('restore handoff from the browser to the app', () => {
   it('holds a PKCE code when this browser has no verifier', () => {
@@ -58,5 +60,13 @@ describe('restore handoff from the browser to the app', () => {
     const url = nativeRestoreUrl(ticket, 'reset');
     expect(url.startsWith('homebook://restore?')).toBe(true);
     expect(ticketFromNativeUrl(url)).toEqual({ ticket, next: 'reset' });
+  });
+
+  it('rejects a pasted invite URL with a Home Screen sign-in code hint', async () => {
+    const inviteUrl = 'https://4lex-4shaw.github.io/homebook-prototype/#/invite/abc123';
+    expect(looksLikeInviteLink(inviteUrl)).toBe(true);
+    await expect(claimRestoreTicket(inviteUrl)).rejects.toThrow(HOME_SCREEN_INVITE_LINK_PASTE_COPY);
+    await expect(claimRestoreTicket(inviteUrl)).rejects.toThrow('invite link');
+    await expect(claimRestoreTicket(inviteUrl)).rejects.toThrow('Sign in with your email');
   });
 });

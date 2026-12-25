@@ -13,9 +13,30 @@ import {
   HOME_SCREEN_STORAGE_COPY,
   shouldOfferInviteHomeScreenPrompt,
 } from '../lib/inviteHomeScreen';
+import {
+  HOME_SCREEN_SIGN_IN_CLAIM_COPY,
+  HOME_SCREEN_SIGN_IN_CLAIM_TITLE,
+  HOME_SCREEN_SIGN_IN_CODE_FAILED,
+  HOME_SCREEN_SIGN_IN_CODE_LABEL,
+  HOME_SCREEN_SIGN_IN_COPIED,
+  HOME_SCREEN_SIGN_IN_COPY_BUTTON,
+  HOME_SCREEN_SIGN_IN_PASTE_BUTTON,
+  HOME_SCREEN_SIGN_IN_PREPARING,
+  HOME_SCREEN_SIGN_IN_PROMPT_COPY,
+  HOME_SCREEN_SIGN_IN_PROMPT_TITLE,
+} from '../lib/restoreHoldCopy';
 import { cleanHomebookAppUrl } from '../lib/safariHandoff';
+import { supabase } from '../lib/supabaseClient';
 
-export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
+const AUTH_REFRESH_EVENTS = new Set(['SIGNED_IN', 'TOKEN_REFRESHED', 'INITIAL_SESSION']);
+
+export function InviteHomeScreenPrompt({
+  demo = false,
+  sessionEpoch = 0,
+}: {
+  demo?: boolean;
+  sessionEpoch?: number;
+}) {
   const [mode, setMode] = useState<InstallMode>('manual');
   const [ticket, setTicket] = useState('');
   const [message, setMessage] = useState('');
@@ -31,10 +52,21 @@ export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
 
   useEffect(() => {
     if (!offer || demo) return;
-    void buildRestoreTicket('/').then((value) => {
-      if (value) setTicket(value);
+    let stop = false;
+    const refresh = () => {
+      void buildRestoreTicket('/').then((value) => {
+        if (!stop && value) setTicket(value);
+      });
+    };
+    refresh();
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (AUTH_REFRESH_EVENTS.has(event) || session) refresh();
     });
-  }, [demo, offer]);
+    return () => {
+      stop = true;
+      data.subscription.unsubscribe();
+    };
+  }, [demo, offer, sessionEpoch]);
 
   useEffect(() => {
     if (!offer || mode === 'installed') return;
@@ -49,32 +81,34 @@ export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
   return (
     <section className="card stack" data-testid="invite-homescreen-prompt">
       <p className="kicker">Home Screen</p>
-      <h2 style={{ margin: 0 }}>Keep this invite on the Home Screen app</h2>
+      <h2 style={{ margin: 0 }}>{HOME_SCREEN_SIGN_IN_PROMPT_TITLE}</h2>
+      <p className="muted" style={{ margin: 0 }}>{HOME_SCREEN_SIGN_IN_PROMPT_COPY}</p>
       <p className="muted" style={{ margin: 0 }}>
         After Homebook is on the Home Screen, open {cleanHomebookAppUrl()} from that icon.
       </p>
       <p className="muted" style={{ margin: 0 }}>{isIosDevice() ? HOME_SCREEN_STORAGE_COPY : HOME_SCREEN_ANDROID_COPY}</p>
       {demo ? (
-        <p className="muted" style={{ margin: 0 }}>This demo invite stays in this browser. A live invite shows a ticket you can paste in the Home Screen app.</p>
+        <p className="muted" style={{ margin: 0 }}>This demo invite stays in this browser. A live invite shows a sign-in code you can paste in the Home Screen app.</p>
       ) : ticket ? (
         <>
           <label className="field">
-            <span className="field-label">Home Screen ticket</span>
+            <span className="field-label">{HOME_SCREEN_SIGN_IN_CODE_LABEL}</span>
             <textarea readOnly value={ticket} rows={4} data-testid="invite-homescreen-ticket" />
           </label>
           <button
             type="button"
             className="btn"
+            data-testid="invite-homescreen-copy"
             onClick={() => {
               void navigator.clipboard?.writeText(ticket).catch(() => undefined);
-              setMessage('Ticket copied. Open Homebook from the Home Screen and paste it.');
+              setMessage(HOME_SCREEN_SIGN_IN_COPIED);
             }}
           >
-            Copy ticket
+            {HOME_SCREEN_SIGN_IN_COPY_BUTTON}
           </button>
         </>
       ) : (
-        <p className="muted">Preparing the Home Screen ticket.</p>
+        <p className="muted">{HOME_SCREEN_SIGN_IN_PREPARING}</p>
       )}
       {message ? <p className="notice">{message}</p> : null}
     </section>
@@ -91,12 +125,10 @@ export function InviteHomeScreenClaim() {
   return (
     <section className="card stack" data-testid="invite-homescreen-claim">
       <p className="kicker">Home Screen</p>
-      <h2 style={{ margin: 0 }}>Paste the invite ticket</h2>
-      <p className="muted" style={{ margin: 0 }}>
-        If you accepted an invite in the phone browser, paste the Home Screen ticket here. This app does not automatically share that browser sign-in.
-      </p>
+      <h2 style={{ margin: 0 }}>{HOME_SCREEN_SIGN_IN_CLAIM_TITLE}</h2>
+      <p className="muted" style={{ margin: 0 }}>{HOME_SCREEN_SIGN_IN_CLAIM_COPY}</p>
       <label className="field">
-        <span className="field-label">Home Screen ticket</span>
+        <span className="field-label">{HOME_SCREEN_SIGN_IN_CODE_LABEL}</span>
         <textarea value={paste} onChange={(event) => setPaste(event.target.value)} rows={3} data-testid="invite-homescreen-paste" />
       </label>
       <button
@@ -112,11 +144,14 @@ export function InviteHomeScreenClaim() {
               window.location.hash = '#/';
               window.location.reload();
             })
-            .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : 'That ticket did not work.'))
+            .catch((caught: unknown) => {
+              const raw = caught instanceof Error ? caught.message : '';
+              setMessage(!raw || /restore ticket/i.test(raw) ? HOME_SCREEN_SIGN_IN_CODE_FAILED : raw);
+            })
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? 'Opening…' : 'Use ticket'}
+        {busy ? 'Opening…' : HOME_SCREEN_SIGN_IN_PASTE_BUTTON}
       </button>
       {message ? <p className="notice">{message}</p> : null}
     </section>

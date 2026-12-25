@@ -28,6 +28,7 @@ import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
 import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
+import { HOME_SCREEN_DEMO_JOINED_LEDE, HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SignupContactFields } from '../components/SignupContactFields';
 
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
@@ -76,6 +77,7 @@ export function HelperInvitePage() {
   const [joinedNext, setJoinedNext] = useState('/');
   const [endedStay, setEndedStay] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
+  const [handoffEpoch, setHandoffEpoch] = useState(0);
   const autoAcceptStarted = useRef('');
   const acceptLocked = useRef(Boolean(token) && inviteAlreadyJoined(token));
   const pageMounted = useRef(true);
@@ -201,6 +203,7 @@ export function HelperInvitePage() {
         setJoinedHome(true);
       }
       if (accepted.tokenHash) await verifyInviteSession(accepted.tokenHash);
+      if (pageMounted.current) setHandoffEpoch((value) => value + 1);
       if (!accepted.homeId) throw new Error('The home is not on this account yet.');
       await enterAcceptedHome(accepted.homeId, current.token);
     } catch (caught) {
@@ -360,8 +363,9 @@ export function HelperInvitePage() {
     return (
       <InviteJoinedSuccess
         title={ownerJoin ? `You joined ${invite?.homeName || 'this home'} as an Owner` : `You joined ${invite?.homeName || 'this home'}`}
-        lede="This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon."
+        lede={invite?.token.startsWith('demo-') || inDemo ? HOME_SCREEN_DEMO_JOINED_LEDE : HOME_SCREEN_JOINED_LEDE}
         demo={invite?.token.startsWith('demo-') || inDemo}
+        sessionEpoch={handoffEpoch}
         onContinue={() => {
           if (invite?.token.startsWith('demo-') || inDemo) tryDemo();
           navigate(joinedNext, { replace: true });
@@ -458,6 +462,7 @@ export function HelperInvitePage() {
         }
       }
       setJoinedNext(destination === 'chat' && home?.sp_id ? inviteThreadPath(home.sp_id) : destination === 'chat' ? '/messages' : MY_HOME_PATH);
+      setHandoffEpoch((value) => value + 1);
       setJoinedHome(true);
     } catch (caught) {
       if (inviteLocked(invite.token)) {
@@ -595,7 +600,7 @@ export function HelperInvitePage() {
             </button>
           </section>
           <AddToHomeScreenGuide />
-          <InviteHomeScreenPrompt demo={demo} />
+          <InviteHomeScreenPrompt demo={demo} sessionEpoch={handoffEpoch} />
         </div>
       </div>
     );

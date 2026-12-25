@@ -6,6 +6,7 @@ export function InviteJoinedSuccess({
   title,
   lede,
   demo = false,
+  sessionEpoch = 0,
   continueLabel = 'Continue to Homebook',
   onContinue,
   extra,
@@ -14,6 +15,7 @@ export function InviteJoinedSuccess({
   title: string;
   lede: string;
   demo?: boolean;
+  sessionEpoch?: number;
   continueLabel?: string;
   onContinue: () => void;
   extra?: ReactNode;
@@ -26,7 +28,7 @@ export function InviteJoinedSuccess({
         <h1 className="page-title">{title}</h1>
         <p className="lede">{lede}</p>
         <AddToHomeScreenGuide />
-        <InviteHomeScreenPrompt demo={demo} />
+        <InviteHomeScreenPrompt demo={demo} sessionEpoch={sessionEpoch} />
         {extra}
         <button type="button" className="btn" data-testid="invite-joined-continue" onClick={onContinue}>
           {continueLabel}

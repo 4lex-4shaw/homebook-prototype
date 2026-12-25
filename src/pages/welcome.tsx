@@ -39,6 +39,7 @@ import { PostalAddressFields, revealAddressNotice } from '../components/PostalAd
 import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { InviteHomeScreenClaim } from '../components/InviteHomeScreenPrompt';
+import { isStandaloneApp } from '../lib/install';
 import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
@@ -52,6 +53,10 @@ function wantsSignInScreen(): boolean {
   const params = new URLSearchParams(window.location.search);
   const hashQuery = window.location.hash.split('?')[1] ?? '';
   return params.get('signin') === '1' || new URLSearchParams(hashQuery).get('signin') === '1';
+}
+
+function standaloneHomeScreenStart(): boolean {
+  return typeof window !== 'undefined' && isStandaloneApp();
 }
 
 export function AddHomePage() {
@@ -150,9 +155,9 @@ export function Onboarding() {
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
   const [authNotice] = useState(() => takeAuthNotice() || (takeEmailConfirmedNotice() ? EMAIL_CONFIRMED_COPY : ''));
-  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen() && !readPendingRestore());
+  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen() && !readPendingRestore() && !standaloneHomeScreenStart());
   const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
-  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
+  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [signupEmail, setSignupEmail] = useState(() => readPendingRestore()?.email ?? '');
@@ -167,7 +172,7 @@ export function Onboarding() {
   const [joinBusy, setJoinBusy] = useState(false);
   const [resetSent, setResetSent] = useState(() => readPendingRestore()?.kind === 'recovery');
   const [accountReady, setAccountReady] = useState(false);
-  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()));
+  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
   const location = useLocation();
 
   useEffect(() => {
@@ -485,8 +490,8 @@ export function Onboarding() {
 
         {showAccount ? (
         <header className="v3-screenhead">
-          {signedIn ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? 'Sign in' : 'Create your account')}</h1>
+          {signedIn ? <p className="kicker">Homebook</p> : isStandaloneApp() && signInMode ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
+          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homesError ? homesError : homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
@@ -551,8 +556,11 @@ export function Onboarding() {
         ) : null}
 
         {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady ? (
+          <>
+          {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
           <form
             className="stack account-form v3-flow-page"
+            data-testid="welcome-email-signin"
             onKeyDown={onFormKeyDown}
             onSubmit={(event) => {
               event.preventDefault();
@@ -692,8 +700,23 @@ export function Onboarding() {
               ) : (
                 <span hidden>Use a password</span>
               )}
+              {isStandaloneApp() && signInMode ? (
+                <button
+                  className="btn btn-ghost btn-block"
+                  type="button"
+                  onClick={() => {
+                    setSignInMode(false);
+                    setPickedRole(false);
+                    setAccountReady(false);
+                    setSplash(false);
+                  }}
+                >
+                  Create new account
+                </button>
+              ) : null}
             </div>
           </form>
+          </>
         ) : null}
 
         {!signedIn && !resetSent && passwordMode && !splash && pickedRole ? (
