@@ -25,7 +25,7 @@ export function oneTapInviteError(message: string, status?: number): Error & { s
   return error;
 }
 
-export async function acceptOneTapCoOwner(token: string): Promise<OneTapAcceptResult> {
+export async function acceptOneTapCoOwner(token: string, contacts?: { email: string; phone: string }): Promise<OneTapAcceptResult> {
   const { data } = await supabase.auth.getSession();
   const access = data.session?.access_token || SUPABASE_PUBLISHABLE_KEY;
   const response = await fetch(`${SUPABASE_URL}/functions/v1/accept-magic-invite`, {
@@ -35,7 +35,10 @@ export async function acceptOneTapCoOwner(token: string): Promise<OneTapAcceptRe
       apikey: SUPABASE_PUBLISHABLE_KEY,
       Authorization: `Bearer ${access}`,
     },
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({
+      token,
+      ...(contacts ? { email: contacts.email.trim(), phone: contacts.phone.trim() } : {}),
+    }),
   });
   const payload = asRecord(await response.json().catch(() => null));
   if (!response.ok || !payload || payload.ok !== true) {
@@ -57,8 +60,8 @@ export async function verifyInviteSession(tokenHash: string): Promise<void> {
   if (second.error) throw new Error(second.error.message || first.error.message || 'The sign-in session could not be opened.');
 }
 
-export async function completeOneTapCoOwnerJoin(token: string): Promise<string> {
-  const accepted = await acceptOneTapCoOwner(token);
+export async function completeOneTapCoOwnerJoin(token: string, contacts?: { email: string; phone: string }): Promise<string> {
+  const accepted = await acceptOneTapCoOwner(token, contacts);
   if (accepted.tokenHash) await verifyInviteSession(accepted.tokenHash);
   if (!accepted.homeId) throw new Error('The home is not on this account yet. Open the invite again.');
   return accepted.homeId;

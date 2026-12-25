@@ -316,6 +316,7 @@ test('provider QR invite stays on one code', async ({ page }) => {
 test('accepting a demo invite offers Home Screen install steps on a phone', async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.includes('iphone'), 'Home Screen prompt is for the phone browser');
   await page.goto('/homebook-prototype/#/invite/demo-helper-maria');
+  await page.getByTestId('invite-phone-input').fill('9175550148');
   await page.getByTestId('invite-open-packet').click();
   await expect(page.getByTestId('helper-packet')).toBeVisible();
   await expect(page.getByTestId('invite-homescreen-prompt')).toBeVisible();
@@ -326,6 +327,7 @@ test('accepting a demo invite offers Home Screen install steps on a phone', asyn
 
 test('demo helper invite still opens the packet', async ({ page }) => {
   await page.goto('/homebook-prototype/#/invite/demo-helper-maria');
+  await page.getByTestId('invite-phone-input').fill('9175550148');
   await page.getByTestId('invite-open-packet').click();
   await expect(page.getByTestId('helper-packet')).toBeVisible();
 });

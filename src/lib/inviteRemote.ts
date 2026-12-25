@@ -329,9 +329,12 @@ export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string
   return { homeId: text(row?.home_id) };
 }
 
-export async function acceptLiveHelperInvite(token: string): Promise<{ homeId: string; spId: string }> {
+export async function acceptLiveHelperInvite(token: string, contacts?: { email: string; phone: string }): Promise<{ homeId: string; spId: string }> {
   if (!token || token.startsWith('demo-')) return { homeId: '', spId: '' };
-  const accepted = await supabase.rpc('accept_magic_invite', { p_token: token });
+  const accepted = await supabase.rpc('accept_magic_invite', {
+    p_token: token,
+    ...(contacts ? { p_email: contacts.email.trim(), p_phone: contacts.phone.trim() } : {}),
+  });
   if (accepted.error) {
     const raw = accepted.error.message;
     throw new Error(/provider join failed/i.test(raw) ? friendlyHomeError(raw) : raw);

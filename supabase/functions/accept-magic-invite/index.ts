@@ -14,6 +14,7 @@ import {
   inviteTokenHash,
   readInviteRow,
   readMembership,
+  signupContactsProblem,
 } from './plan.ts';
 
 const corsHeaders: Record<string, string> = {
@@ -56,9 +57,13 @@ Deno.serve(async (req) => {
   }
 
   let token = '';
+  let submittedEmail = '';
+  let submittedPhone = '';
   try {
-    const body = await req.json() as { token?: unknown };
+    const body = await req.json() as { token?: unknown; email?: unknown; phone?: unknown };
     token = typeof body.token === 'string' ? body.token.trim() : '';
+    submittedEmail = typeof body.email === 'string' ? body.email.trim() : '';
+    submittedPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
   } catch {
     return json({ ok: false, error: 'The invite request was empty.' }, 400);
   }
@@ -129,9 +134,23 @@ Deno.serve(async (req) => {
   let userId = callerId;
   let userEmail = '';
   let hashedToken: string | null = null;
+  let existingPhone = '';
+  if (callerId) {
+    const current = await admin.auth.admin.getUserById(callerId);
+    userEmail = current.data.user?.email ?? '';
+    existingPhone = typeof current.data.user?.user_metadata?.phone === 'string' ? current.data.user.user_metadata.phone : '';
+  }
+  const contacts = {
+    email: submittedEmail || (contactLooksLikeEmail(row.contact) ? row.contact : '') || userEmail,
+    phone: submittedPhone || existingPhone || (!contactLooksLikeEmail(row.contact) && !row.contact.startsWith('qr-') ? row.contact : ''),
+  };
+  const contactIssue = signupContactsProblem(contacts);
+  if (contactIssue) {
+    return json({ ok: false, error: contactIssue === 'Add your email address.' || contactIssue === 'Add your phone number.' ? 'Add both your email address and phone number.' : contactIssue }, 400);
+  }
 
   if (!userId) {
-    const ensured = await findOrCreateInviteUser(admin, row);
+    const ensured = await findOrCreateInviteUser(admin, row, contacts);
     if ('error' in ensured) return json({ ok: false, error: ensured.error }, 500);
     userId = ensured.userId;
     userEmail = ensured.email;
@@ -141,8 +160,8 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: linked.error?.message || 'The sign-in session could not be created.' }, 500);
     }
   } else {
-    const current = await admin.auth.admin.getUserById(userId);
-    userEmail = current.data.user?.email ?? '';
+    userEmail = contacts.email;
+    await admin.auth.admin.updateUserById(userId, { user_metadata: { email: contacts.email, phone: contacts.phone } });
   }
 
   const written = await admin.rpc('service_accept_co_owner_invite', {
@@ -169,18 +188,18 @@ Deno.serve(async (req) => {
 async function findOrCreateInviteUser(
   admin: ReturnType<typeof createClient>,
   row: { id: string; contact: string; helper_name: string },
+  contacts: { email: string; phone: string },
 ): Promise<{ userId: string; email: string } | { error: string }> {
-  const email = inviteEmailForContact(row.contact, row.id);
+  const email = contacts.email.trim().toLowerCase() || inviteEmailForContact(row.contact, row.id);
   const existing = await admin.rpc('auth_user_id_by_email', { p_email: email });
   if (!existing.error && typeof existing.data === 'string' && existing.data) {
+    await admin.auth.admin.updateUserById(existing.data, { user_metadata: { email, phone: contacts.phone } });
     return { userId: existing.data, email };
   }
   const created = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
-    user_metadata: contactLooksLikeEmail(row.contact)
-      ? { full_name: row.helper_name }
-      : { full_name: row.helper_name, phone: row.contact, invite_id: row.id },
+    user_metadata: { full_name: row.helper_name, email, phone: contacts.phone, invite_id: row.id },
   });
   if (created.data.user?.id) return { userId: created.data.user.id, email };
   if (alreadyRegistered(created.error)) {

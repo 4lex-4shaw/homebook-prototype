@@ -1,7 +1,9 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { providerById } from '../data/load';
 import { profileForPush, showCustomerPhonePrompt } from '../lib/customerPhone';
-import { knownAccountPhone, persistAccountPhone, readSignupPhone, signupPhoneProblem } from '../lib/signupPhone';
+import { knownAccountPhone, readSignupPhone } from '../lib/signupPhone';
+import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
+import { SignupContactFields } from '../components/SignupContactFields';
 import { useHousehold } from '../lib/householdContext';
 import { telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
@@ -57,8 +59,14 @@ function UnattachedOwnerHome() {
   const navigate = useNavigate();
   const [address, setAddress] = useState(emptyPostalAddress);
   const [phone, setPhone] = useState(() => knownAccountPhone({ homePhone: readSignupPhone() }));
+  const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void sessionAccountEmail().then((value) => {
+      if (value) setEmail(value);
+    });
+  }, []);
   const startHome = () => {
     const problem = requiredPostalAddressError(address);
     if (problem) {
@@ -66,16 +74,17 @@ function UnattachedOwnerHome() {
       revealAddressNotice();
       return;
     }
-    const phoneIssue = signupPhoneProblem(phone);
-    if (phoneIssue) {
-      setError(phoneIssue);
+    const contactIssue = signupContactsProblem({ email, phone });
+    if (contactIssue) {
+      setError(contactIssue);
       return;
     }
     const stored = formatPostalAddress(address);
     setBusy(true);
     setError('');
     void (async () => {
-      const savedPhone = await persistAccountPhone(phone);
+      const saved = await persistAccountContacts({ email, phone });
+      const savedPhone = saved.phone;
       const key = generateHouseholdKey();
       const label = homeNameFromAddress(stored);
       await homeCreate(key, label, stored);
@@ -104,21 +113,9 @@ function UnattachedOwnerHome() {
           }}
         >
           <PostalAddressFields value={address} onChange={setAddress} suggest />
-          <label className="field">
-            <span className="field-label">Your phone</span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              maxLength={40}
-              placeholder="917-555-0100"
-              data-testid="signup-phone"
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          </label>
+          <SignupContactFields email={email} phone={phone} onEmail={setEmail} onPhone={setPhone} />
           {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
-          <FormActions label={busy ? 'Opening…' : 'Open Today'} />
+          <FormActions label={busy ? 'Opening…' : 'Open Today'} disabled={busy || !signupContactsReady({ email, phone })} />
         </form>
       </section>
     </div>

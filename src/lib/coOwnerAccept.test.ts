@@ -81,11 +81,13 @@ describe('co-owner accept migration', () => {
     expect(sql).toContain('accepted_at is null');
   });
 
-  it('joins a live co-owner invite in one tap without a sign-in screen', () => {
+  it('joins a live co-owner invite after both email and phone are provided', () => {
     expect(page).toContain('rememberPendingInvite');
     expect(page).toContain('completeOneTapCoOwnerJoin');
     expect(page).toContain('co-owner-joining');
     expect(page).toContain('invite-retry-co-owner');
+    expect(page).toContain('invite-email-input');
+    expect(page).toContain('invite-phone-input');
     expect(page).not.toContain('co-owner-sign-in-required');
     expect(page).not.toContain('Sign in first, then accept this co-owner invite.');
   });

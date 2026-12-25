@@ -10,6 +10,7 @@ import {
   type ProviderInviteStatus,
 } from './providerInviteSession';
 import type { ProviderAccountProfile } from './providerIdentity';
+import { signupContactsProblem } from './signupContacts';
 import { supabase } from './supabaseClient';
 
 function liveHomeId(): string {
@@ -87,6 +88,11 @@ export async function captureProviderInviteSession(
   token: string,
   profile: ProviderAccountProfile,
 ): Promise<ProviderInviteSession> {
+  const shared = shareProfileWithoutRate(profile);
+  const contactIssue = signupContactsProblem({ email: shared.email ?? '', phone: shared.phone ?? '' });
+  if (contactIssue) {
+    throw new Error('Add both a valid email address and a valid phone number on your Provider profile, then scan again.');
+  }
   if (readMode() !== 'home') {
     return captureLocalProviderInviteSession(token, profile);
   }

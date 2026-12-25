@@ -27,6 +27,28 @@ export function contactLooksLikeEmail(contact: string): boolean {
   return contact.trim().includes('@');
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function signupEmailProblem(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Add your email address.';
+  if (!EMAIL_RE.test(trimmed)) return 'That email doesn’t look right.';
+  return null;
+}
+
+export function signupPhoneProblem(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Add your phone number.';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 7) return 'That phone number looks short. Use at least 7 digits.';
+  if (digits.length > 15 || trimmed.length > 40) return 'That phone number looks too long.';
+  return null;
+}
+
+export function signupContactsProblem(input: { email?: string; phone?: string }): string | null {
+  return signupEmailProblem(input.email ?? '') ?? signupPhoneProblem(input.phone ?? '');
+}
+
 export function syntheticCoOwnerEmail(inviteId: string): string {
   const id = inviteId.trim().toLowerCase();
   return `coowner-${id}@${SYNTHETIC_INVITE_EMAIL_DOMAIN}`;
