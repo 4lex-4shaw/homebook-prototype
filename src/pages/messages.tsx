@@ -164,7 +164,7 @@ export function ThreadPage() {
       .map((message) => message.id);
     markMessagesSeen(incomingIds, state.persona);
     markThreadSeen(threadId);
-    void markThreadReadRemote(threadId, incomingIds).catch(() => undefined);
+    void markThreadReadRemote(threadId, incomingIds, state.persona === 'provider').catch(() => undefined);
     const id = params.get('message');
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });

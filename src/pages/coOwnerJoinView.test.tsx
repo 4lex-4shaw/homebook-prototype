@@ -161,11 +161,12 @@ describe('new co-owner home view', () => {
     expect(screen.getByText(/Freddy/)).toBeTruthy();
   });
 
-  it('labels the co-owner profile without offering to delete the owner home', () => {
+  it('labels the invited owner profile uniformly as Owner', () => {
     openCoOwnerHome(syncedOwnerHome());
     renderCoOwner('/profile');
 
-    expect(screen.getAllByText('Co-owner').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Owner').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Co-owner')).toBeNull();
     expect(screen.queryByText('Primary Owner')).toBeNull();
   });
 });

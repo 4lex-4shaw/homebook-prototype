@@ -203,7 +203,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             </div>
             <div className="cluster co-owner-actions">
               <span className="chip chip-ok">Owner</span>
-              {!demo && !row.isFirstOwner && row.userId && row.userId === selfId && accepted.length > 1 ? (
+              {!demo && row.userId && row.userId === selfId && accepted.length > 1 ? (
                 <button
                   type="button"
                   className="btn btn-small btn-ghost co-owner-cancel"
@@ -221,7 +221,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
                   Leave home
                 </button>
               ) : null}
-              {!demo && !row.isFirstOwner && row.userId && row.userId !== selfId ? (
+              {!demo && row.userId && row.userId !== selfId && accepted.length > 1 ? (
                 <button
                   type="button"
                   className="btn btn-small btn-ghost co-owner-cancel"

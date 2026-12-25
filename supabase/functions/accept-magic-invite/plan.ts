@@ -84,7 +84,7 @@ export function readInviteRow(value: unknown): InviteRow | null {
   return {
     id: row.id,
     home_id: row.home_id,
-    helper_name: typeof row.helper_name === 'string' ? row.helper_name : 'Co-owner',
+    helper_name: typeof row.helper_name === 'string' ? row.helper_name : 'Owner',
     role_label: typeof row.role_label === 'string' ? row.role_label : '',
     contact: typeof row.contact === 'string' ? row.contact : '',
     expires_at: typeof row.expires_at === 'string' ? row.expires_at : '',

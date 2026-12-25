@@ -343,20 +343,26 @@ async function publishOne(input: {
 let threadReadRpcMissing = false;
 let threadReadProbe: Promise<void> | null = null;
 
-export async function markThreadReadRemote(threadId: string, messageIds: string[] = []): Promise<void> {
+export async function markThreadReadRemote(
+  threadId: string,
+  messageIds: string[] = [],
+  asProvider?: boolean,
+): Promise<void> {
   if (threadReadRpcMissing || readMode() !== 'home' || !threadId) return;
   const meta = readMeta();
   if (!meta?.homeId) return;
   if (threadReadProbe) await threadReadProbe;
   if (threadReadRpcMissing) return;
+  const effectiveAsProvider = asProvider ?? (meta.role === 'provider');
   const run = (async () => {
     const { error } = await supabase.rpc('mark_thread_read', {
       p_home_id: meta.homeId,
       p_thread_id: threadId,
+      p_as_provider: effectiveAsProvider,
     });
     if (!error) {
       if (activeReadBroadcaster && messageIds.length > 0) {
-        const readerRole: Message['from'] = meta.role === 'provider' ? 'provider' : 'customer';
+        const readerRole: Message['from'] = effectiveAsProvider ? 'provider' : 'customer';
         try {
           await activeReadBroadcaster({
             threadId,

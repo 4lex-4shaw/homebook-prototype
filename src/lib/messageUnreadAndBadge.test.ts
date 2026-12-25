@@ -175,5 +175,14 @@ describe('unread message navbar counts, concurrent read/unread state, and home-s
     expect(sql).toContain('household.message_reads');
     expect(sql).toContain('supabase_realtime');
     expect(sql).toContain('can_read_home_message');
+
+    const paritySql = readFileSync(new URL('../../supabase/migrations/20261225130000_owner_parity_and_realtime_reads.sql', import.meta.url), 'utf8');
+    expect(paritySql).toContain('grant select on table household.message_reads to authenticated');
+    expect(paritySql).toContain('replica identity full');
+    expect(paritySql).toContain('p_as_provider boolean default false');
+    expect(paritySql).toContain('public.remove_co_owner');
+    expect(paritySql).toContain('public.leave_co_owner');
+    expect(paritySql).toContain('public.accept_home_transfer');
+    expect(paritySql).toContain('last_owner');
   });
 });

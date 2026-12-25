@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
       p_user_id: callerId,
     });
     if (restored.error) {
-      return json({ ok: false, error: restored.error.message || 'The co-owner invite could not be accepted.' }, 400);
+      return json({ ok: false, error: restored.error.message || 'The owner invite could not be accepted.' }, 400);
     }
     return json({
       ok: true,
@@ -153,7 +153,7 @@ Deno.serve(async (req) => {
     const message = written.error.message ?? '';
     if (message.includes('invite used')) return json({ ok: false, error: INVITE_USED_ERROR }, 410);
     if (message.includes('invite ended')) return json({ ok: false, error: INVITE_ENDED_ERROR }, 410);
-    return json({ ok: false, error: message || 'The co-owner invite could not be accepted.' }, 400);
+    return json({ ok: false, error: message || 'The owner invite could not be accepted.' }, 400);
   }
 
   return json({
@@ -189,5 +189,5 @@ async function findOrCreateInviteUser(
       return { userId: again.data, email };
     }
   }
-  return { error: created.error?.message || 'The co-owner account could not be created.' };
+  return { error: created.error?.message || 'The owner account could not be created.' };
 }

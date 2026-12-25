@@ -34,7 +34,7 @@ export function magicInviteCall(body: MagicInviteRequest): MagicInviteCall {
   const contact = (body.contact ?? '').trim();
   const homeId = (body.homeId ?? '').trim();
   if (isCoOwnerInvite(body)) {
-    const name = (body.helperName || body.name || 'Co-owner').trim() || 'Co-owner';
+    const name = (body.helperName || body.name || 'Owner').trim() || 'Owner';
     return {
       rpc: 'invite_co_owner',
       args: {
