@@ -299,6 +299,7 @@ test('provider QR invite stays on one code', async ({ page }) => {
   const sheet = page.getByTestId('magic-invite-sheet');
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByTestId('invite-channel-qr').click();
+  await sheet.getByTestId('invite-provider-phone').fill('6465550199');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();

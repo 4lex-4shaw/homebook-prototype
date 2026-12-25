@@ -9,7 +9,7 @@ import { canManageHomeProviders } from '../lib/roleView';
 import { inviteProviderNow } from '../lib/homeMessages';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
-import { TRADES, providerTrades, tradeFromKind, type ProviderDraft } from '../lib/providers';
+import { TRADES, providerTrades, requiredProviderPhoneProblem, tradeFromKind, type ProviderDraft } from '../lib/providers';
 import type { TradeId } from '../lib/types';
 
 function parseRate(value: string): number {
@@ -36,6 +36,7 @@ export function ProviderFormPage() {
   const [unlockDoor, setUnlockDoor] = useState(true);
   const [receiptCap, setReceiptCap] = useState(true);
   const [draftInvoices, setDraftInvoices] = useState(true);
+  const [phoneError, setPhoneError] = useState('');
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
     id: existing?.id,
     name: existing?.name ?? '',
@@ -92,12 +93,24 @@ export function ProviderFormPage() {
       />
       <form
         className="stack"
+        noValidate
         onKeyDown={onFormKeyDown}
         onSubmit={(event) => {
           event.preventDefault();
+          if (isNew) {
+            const phoneIssue = requiredProviderPhoneProblem(draft.phone);
+            if (phoneIssue) {
+              setPhoneError(phoneIssue);
+              markSubmit(event, 'error');
+              toast(phoneIssue);
+              return;
+            }
+            setPhoneError('');
+          }
           const result = saveProvider({ ...draft, rate: parseRate(rateText), language, photo: draft.photo });
           if (!result.ok) {
             markSubmit(event, 'error');
+            if (isNew && /phone number/i.test(result.reason)) setPhoneError(result.reason);
             toast(result.reason);
             return;
           }
@@ -161,15 +174,34 @@ export function ProviderFormPage() {
               </div>
             </fieldset>
             <label className="field">
-              <span className="field-label">Phone or Email</span>
+              <span className="field-label">Phone number</span>
               <input
-                value={draft.phone || draft.email}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={draft.phone}
                 onChange={(event) => {
-                  const value = event.target.value;
-                  if (value.includes('@')) set({ email: value, phone: '' });
-                  else set({ phone: value });
+                  set({ phone: event.target.value });
+                  if (phoneError) setPhoneError('');
                 }}
                 placeholder="(646) 555-0193"
+                required
+                aria-invalid={phoneError ? true : undefined}
+                aria-describedby={phoneError ? 'provider-phone-error' : undefined}
+                data-testid="provider-phone"
+              />
+            </label>
+            {phoneError ? <p className="notice notice-bad" id="provider-phone-error">{phoneError}</p> : null}
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={draft.email}
+                onChange={(event) => set({ email: event.target.value })}
+                placeholder="name@example.com"
+                data-testid="provider-email"
               />
             </label>
             <div className="provider-billing">
