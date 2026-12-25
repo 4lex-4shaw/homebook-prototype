@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { forgetTombstones, readMeta, rememberTombstones, writeMeta } from './householdCache';
+import { forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, collectTombstones, homeSignature, mergeHousehold, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
+import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
 import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
-import { homesListErrorCopy, listAccountHomes, nextHomeAfterLoss } from './account';
+import { forgetAccountHomesCache, homesListErrorCopy, listAccountHomes, nextHomeAfterLoss, sessionUserId } from './account';
+import { notifyHomesChanged } from './removeHome';
 import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
@@ -182,14 +183,14 @@ export function HomeSync() {
       do {
         again.current = false;
         const meta = readMeta();
-        if (!meta || meta.unattached || (!meta.key && meta.role !== 'provider' && meta.role !== 'co_owner' && meta.isOwner !== false)) return;
+        if (!meta || meta.unattached || (!meta.key && meta.role !== 'provider' && !usesMemberSync(meta))) return;
         const started = syncStamp(meta);
         const abandoned = () => syncStamp(readMeta()) !== started;
-        if (!meta.key && meta.role !== 'provider' && (meta.role === 'co_owner' || meta.isOwner === false)) {
+        if (usesMemberSync(meta)) {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           if (abandoned()) return;
-          let next = mergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? []);
+          let next = convergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? [], readMeta()?.lastPullAt);
           next = await absorbMessages(next);
           next = materializeAcceptedVisits(next);
           next = mergePhase4(next, await pullPhase4().catch(() => null));
@@ -228,11 +229,13 @@ export function HomeSync() {
           if (abandoned()) return;
           writeMeta({
             ...current,
-            isOwner: false,
+            key: '',
+            isOwner: current.role === 'co_owner' || current.coOwner ? false : current.isOwner === true,
             name: pulled.home.name,
             address: pulled.home.address,
             phone: adopted.phone,
             profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
+            lastPullAt: new Date().toISOString(),
           });
           setProfile(pulled.home.name, pulled.home.address, adopted.phone);
           setSync('backed-up', publishedMember.failed ? PHOTO_SYNC_FAILED_COPY : '');
@@ -285,6 +288,7 @@ export function HomeSync() {
             address: pulled.home.address,
             phone: adopted.phone,
             profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
+            lastPullAt: new Date().toISOString(),
           });
           setProfile(pulled.home.name, pulled.home.address, adopted.phone);
           setSync('backed-up');
@@ -300,7 +304,7 @@ export function HomeSync() {
         }
         const pulled = await homePull(latest.key);
         if (abandoned()) return;
-        let next = mergeHousehold(before, pulled.records, latest.tombstones);
+        let next = convergeHousehold(before, pulled.records, latest.tombstones, latest.lastPullAt);
         if (homeSignature(next) !== homeSignature(before) || next.invoices !== before.invoices) {
           skip.current = true;
           stateRef.current = next;
@@ -364,11 +368,14 @@ export function HomeSync() {
             address: pulled.home.address,
             phone: adopted.phone,
             profileUpdatedAt: pulled.home.updated_at,
+            lastPullAt: new Date().toISOString(),
           });
           setProfile(pulled.home.name, pulled.home.address, adopted.phone);
         } else if (adopted.phone !== cleanPhone(current.phone ?? '')) {
-          writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone });
+          writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone, lastPullAt: new Date().toISOString() });
           setProfile(current.name, current.address, adopted.phone);
+        } else {
+          writeMeta({ ...current, homeId: pulled.home.id, lastPullAt: new Date().toISOString() });
         }
         setSync(
           'backed-up',
@@ -430,7 +437,11 @@ export function HomeSync() {
       if (document.visibilityState === 'visible') void syncNow.current();
     }, 12_000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void syncNow.current();
+      if (document.visibilityState === 'visible') {
+        forgetAccountHomesCache();
+        void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+        void syncNow.current();
+      }
     };
     const onOnline = () => void syncNow.current();
     const onResume = () => void syncNow.current();
@@ -464,6 +475,40 @@ export function HomeSync() {
       data.subscription.unsubscribe();
     };
   }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'home' || !accessToken) return;
+    let stop = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const refreshHomes = () => {
+      if (stop) return;
+      forgetAccountHomesCache();
+      void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+    };
+    void sessionUserId().then((userId) => {
+      if (stop || !userId) return;
+      const userFilter = `user_id=eq.${userId}`;
+      channel = supabase
+        .channel(`account-memberships-${userId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'household', table: 'memberships', filter: userFilter },
+          () => refreshHomes(),
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'household', table: 'provider_memberships', filter: userFilter },
+          () => refreshHomes(),
+        )
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') refreshHomes();
+        });
+    });
+    return () => {
+      stop = true;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [mode, accessToken]);
 
   useEffect(() => {
     if (mode !== 'home' || !homeListen || !accessToken) return;
@@ -529,12 +574,20 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'household', table: 'memberships', filter: homeFilter },
-            () => onInsert(),
+            () => {
+              forgetAccountHomesCache();
+              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+              onInsert();
+            },
           )
           .on(
             'postgres_changes',
             { event: '*', schema: 'household', table: 'provider_memberships', filter: homeFilter },
-            () => onInsert(),
+            () => {
+              forgetAccountHomesCache();
+              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+              onInsert();
+            },
           )
           .on(
             'broadcast',

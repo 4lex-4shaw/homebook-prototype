@@ -12,6 +12,8 @@ const readMode = vi.fn();
 vi.mock('./householdCache', () => ({
   readMeta: () => readMeta(),
   readMode: () => readMode(),
+  usesMemberSync: (meta: { homeId?: string | null; role?: string; isOwner?: boolean; coOwner?: boolean } | null) =>
+    Boolean(meta?.homeId && meta.role !== 'provider' && (meta.role === 'co_owner' || meta.coOwner || meta.isOwner === false)),
 }));
 
 vi.mock('./householdRemote', () => ({

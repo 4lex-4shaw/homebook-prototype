@@ -48,6 +48,7 @@ vi.mock('../lib/account', async () => {
   return {
     ...actual,
     sessionEmail: vi.fn(async () => ''),
+    sessionSignedIn: vi.fn(async () => true),
     listAccountHomes: vi.fn(async () => []),
   };
 });

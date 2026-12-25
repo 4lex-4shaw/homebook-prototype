@@ -491,6 +491,79 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
   };
 }
 
+function snapshotIds(remote: RemoteRecord[], kind: RecordKind): Set<string> {
+  return new Set(remote.filter((row) => row.kind === kind).map((row) => row.id));
+}
+
+function keepAfterPull(id: string, updatedAt: string | undefined, ids: Set<string>, lastPullAt?: string): boolean {
+  if (ids.has(id)) return true;
+  if (!lastPullAt) return true;
+  return timeOf(updatedAt) > timeOf(lastPullAt);
+}
+
+function takeRemoteIfUnchanged<T extends Stampable>(
+  localRows: T[],
+  remote: RemoteRecord[],
+  kind: RecordKind,
+  lastPullAt: string,
+  stitch: (prev: T | undefined, incoming: T) => T,
+): T[] {
+  const map = new Map(localRows.map((row) => [row.id, row]));
+  for (const row of remote) {
+    if (row.kind !== kind || row.deleted_at) continue;
+    const current = map.get(row.id);
+    if (current && timeOf(current.updatedAt) > timeOf(lastPullAt)) continue;
+    const incoming = { ...(row.payload as T), id: row.id, updatedAt: row.updated_at };
+    map.set(row.id, stitch(current, incoming));
+  }
+  return [...map.values()];
+}
+
+/**
+ * After a complete server pull, local cache must not hide live server rows or
+ * resurrect rows the snapshot no longer lists. Unsynced local edits newer than
+ * lastPullAt still win until they are pushed.
+ */
+export function convergeHousehold(
+  local: State,
+  remote: RemoteRecord[],
+  tombstones: Tombstone[] = [],
+  lastPullAt?: string,
+): State {
+  let merged = mergeHousehold(local, remote, tombstones);
+  if (lastPullAt) {
+    merged = {
+      ...merged,
+      providers: takeRemoteIfUnchanged(merged.providers, remote, 'provider', lastPullAt, (_prev, incoming) => incoming),
+      items: takeRemoteIfUnchanged(merged.items, remote, 'note', lastPullAt, stitchNote),
+      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => ({
+        ...incoming,
+        confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
+      })),
+      appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => ({
+        ...incoming,
+        confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
+      })),
+    };
+  }
+  const providerIds = snapshotIds(remote, 'provider');
+  const noteIds = snapshotIds(remote, 'note');
+  const visitIds = snapshotIds(remote, 'visit');
+  const appointmentIds = snapshotIds(remote, 'appointment');
+  return {
+    ...merged,
+    providers: merged.providers.filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
+    items: merged.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    visits: merged.visits.filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
+    appointments: merged.appointments.filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
+    rooms: (merged.rooms ?? []).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
+    emergency: (merged.emergency ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    householdMembers: (merged.householdMembers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    oneTimeNotes: (merged.oneTimeNotes ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    voiceNotes: (merged.voiceNotes ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+  };
+}
+
 function mergeKind<T extends Stampable>(
   local: T[],
   remote: RemoteRecord[],

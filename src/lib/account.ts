@@ -155,6 +155,17 @@ export async function sessionEmail(): Promise<string | null> {
   return data.session?.user.email ?? null;
 }
 
+/** True when this device has a signed-in account, including phone-only sessions with no email. */
+export async function sessionSignedIn(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data.session?.user?.id);
+}
+
+export async function sessionUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 export async function signInAccount(email: string, password: string): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
   if (error) throw authFailure(error);

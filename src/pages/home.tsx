@@ -11,7 +11,7 @@ import { useStore } from '../lib/store';
 import { greeting } from '../lib/time';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
-import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
+import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
 import { clearLostAccessIfRestored, droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
 import { LOST_ACCESS_COPY, showPhoneCard, SIGN_IN_TO_JOIN_COPY } from '../lib/syncFailure';
@@ -140,8 +140,8 @@ function OwnHome() {
     let stop = false;
     const meta = readMeta();
     void (async () => {
-      const email = await sessionEmail();
-      if (stop || !email) return;
+      const signedIn = await sessionSignedIn();
+      if (stop || !signedIn) return;
       let homes: Awaited<ReturnType<typeof listAccountHomes>> = [];
       try {
         homes = await listAccountHomes({ fresh: true });

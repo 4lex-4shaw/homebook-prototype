@@ -1,5 +1,5 @@
 import { profileForPush } from './customerPhone';
-import { readMeta, readMode } from './householdCache';
+import { readMeta, readMode, usesMemberSync } from './householdCache';
 import { privacyPushBatches, recordsFromState } from './household';
 import { homePush, memberPush } from './householdRemote';
 import { isStorageSrc } from './media';
@@ -34,7 +34,7 @@ export async function pushSharedHomeNow(state: State): Promise<void> {
   const built = recordsFromState(state, meta.tombstones ?? [], now);
   try {
     if (meta.role === 'provider') throw new Error(PHOTO_SHARE_SYNC_FAILED);
-    if (meta.role === 'co_owner' || meta.isOwner === false) {
+    if (usesMemberSync(meta)) {
       await memberPush(meta.homeId, built.records, profileForPush({
         name: meta.name,
         address: meta.address,

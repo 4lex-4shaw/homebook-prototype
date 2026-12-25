@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { META_KEY, metaCanOpen, readMeta, writeMeta } from './householdCache';
+import { homeStateStorageKey, META_KEY, metaCanOpen, readMeta, usesMemberSync, writeMeta } from './householdCache';
 
 const memory = new Map<string, string>();
 
@@ -83,6 +83,24 @@ describe('home meta phone', () => {
     });
     expect(readMeta()?.unattached).toBe(true);
     expect(readMeta()?.isOwner).toBe(true);
+    expect(metaCanOpen(readMeta()!)).toBe(true);
+  });
+
+  it('namespaces cache by home and keeps co-owner sync on the membership path', () => {
+    installStorage();
+    writeMeta({
+      key: 'leftover-key',
+      homeId: 'home-fulton',
+      name: '130 Fulton St',
+      address: '130 Fulton St',
+      phone: '',
+      profileUpdatedAt: '2026-12-25T00:00:00.000Z',
+      tombstones: [],
+      role: 'co_owner',
+      coOwner: true,
+    });
+    expect(homeStateStorageKey()).toBe('homebook.home.v1:home-fulton:co_owner');
+    expect(usesMemberSync(readMeta())).toBe(true);
     expect(metaCanOpen(readMeta()!)).toBe(true);
   });
 });

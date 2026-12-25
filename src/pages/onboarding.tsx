@@ -4,7 +4,7 @@ import { keyOk, normalizeKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
 import { isHomeAdminMeta } from '../lib/coOwner';
 import { homePush, memberPush } from '../lib/householdRemote';
-import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
+import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, sessionSignedIn, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
 import { APP_PASSWORD_HANDOFF_COPY, shouldOfferAppHandoff } from '../lib/restoreAccount';
 import { takeAuthNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
@@ -24,10 +24,10 @@ function HomeSwitcher() {
   const [homes, setHomes] = useState<AccountHome[]>([]);
   useEffect(() => {
     let stop = false;
-    void sessionEmail().then(async (email) => {
-      if (!email || stop) return;
+    void sessionSignedIn().then(async (signedIn) => {
+      if (!signedIn || stop) return;
       try {
-        const rows = await listAccountHomes();
+        const rows = await listAccountHomes({ fresh: true });
         if (!stop) setHomes(rows);
       } catch {
         /* The accounts migration may not be applied yet. */
@@ -59,7 +59,7 @@ function homeLabel(home: AccountHome): string {
 export function PrivacyNote() {
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
-    void sessionEmail().then((email) => setSignedIn(Boolean(email)));
+    void sessionSignedIn().then((value) => setSignedIn(value));
   }, []);
   return (
     <p className="muted">

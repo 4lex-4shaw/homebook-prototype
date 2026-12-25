@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
 import { sessionEmail } from '../lib/account';
-import { HOME_STORAGE_KEY, STORAGE_KEY } from '../data/load';
-import { readMode } from '../lib/householdCache';
+import { STORAGE_KEY } from '../data/load';
+import { homeStateStorageKey, readMode } from '../lib/householdCache';
 import { myProviderAccount } from '../lib/providerIdentityRemote';
 import { shareProfileWithoutRate } from '../lib/providerInviteSession';
 import { captureProviderInviteSession, peekProviderInviteSession } from '../lib/providerInviteSessionRemote';
@@ -17,7 +17,7 @@ import type { ProviderAccountProfile } from '../lib/providerIdentity';
 
 function localProviderProfile(): ProviderAccountProfile | null {
   try {
-    const key = readMode() === 'home' ? HOME_STORAGE_KEY : STORAGE_KEY;
+    const key = readMode() === 'home' ? homeStateStorageKey() : STORAGE_KEY;
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const state = JSON.parse(raw) as State;
