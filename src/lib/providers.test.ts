@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderContactProblem, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderAddProblem, requiredProviderContactProblem, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -122,6 +122,28 @@ describe('provider contacts', () => {
       ok: false,
       reason: PROVIDER_PHONE_REQUIRED_COPY,
     });
+  });
+
+  it('requires a phone or email, a provider type, and a positive hourly rate to add a provider', () => {
+    const draft = {
+      name: 'Rita Santos',
+      company: '',
+      trade: '' as const,
+      phone: '',
+      email: '',
+      website: '',
+      serviceArea: '',
+      preferredContact: 'phone' as const,
+      notes: '',
+    };
+    expect(validateProvider({ ...draft, trade: 'plumber', phone: '2125550199' }, new Date(), { requireContact: true, requireRate: true })).toEqual({
+      ok: false,
+      reason: 'Add the hourly rate for this home.',
+    });
+    expect(validateProvider({ ...draft, phone: '2125550199', rate: 45 }, new Date(), { requireContact: true, requireRate: true }).ok).toBe(false);
+    const ready = validateProvider({ ...draft, trade: 'plumber', phone: '2125550199', rate: 45 }, new Date(), { requireContact: true, requireRate: true });
+    expect(ready.ok).toBe(true);
+    expect(requiredProviderAddProblem({ name: ' ', phone: '2125550199', email: '', trade: 'plumber', rate: 45 })).toBe('Add the provider’s name.');
   });
 
   it('keeps Provider types full width under the add-provider heading', () => {

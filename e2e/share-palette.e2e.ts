@@ -16,6 +16,7 @@ async function fillInvite(page: import('@playwright/test').Page, channel: 'email
   await sheet.getByTestId(channel === 'email' ? 'invite-channel-email' : 'invite-channel-whatsapp').click();
   await sheet.getByRole('textbox', { name: channel === 'email' ? 'Email Address' : 'Phone number' }).fill(contact);
   if (channel === 'email') await sheet.getByTestId('invite-provider-phone').fill('9175550199');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
 }
 
@@ -68,6 +69,7 @@ test('invite modal Email and WhatsApp toggle validates the matching contact', as
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(sheet.getByText('Enter an email address, not a phone number.')).toBeVisible();
   await sheet.getByRole('textbox', { name: 'Email Address' }).fill('riley@example.com');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(sheet.getByTestId('invite-email-ready')).toBeVisible();
 });
@@ -106,6 +108,7 @@ test('provider QR invite creates a scannable code', async ({ page }) => {
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByTestId('invite-channel-qr').click();
   await sheet.getByTestId('invite-provider-phone').fill('9175550199');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();

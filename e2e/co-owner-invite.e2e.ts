@@ -227,6 +227,7 @@ test('signed-in owner WhatsApp invite to 5083082958 succeeds for a co-owner and 
   const sheet = page.getByTestId('magic-invite-sheet');
   await sheet.getByLabel('Name').fill('Ana Forshaw');
   await sheet.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
   await expect(sheet).not.toContainText('not on this account');
@@ -261,6 +262,7 @@ test('provider WhatsApp invite accepts a phone that is not already on the home',
   const sheet = page.getByTestId('magic-invite-sheet');
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByRole('textbox', { name: 'Phone number' }).fill('6465550199');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
   await expect(sheet).not.toContainText('on the home');
@@ -269,6 +271,7 @@ test('provider WhatsApp invite accepts a phone that is not already on the home',
   const again = page.getByTestId('magic-invite-sheet');
   await again.getByLabel('Name').fill('Riley Chen');
   await again.getByRole('textbox', { name: 'Phone number' }).fill('6465550199');
+  await again.getByLabel('Hourly Rate').fill('40');
   await again.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-whatsapp-ready')).toBeVisible();
 });
@@ -300,6 +303,7 @@ test('provider QR invite stays on one code', async ({ page }) => {
   await sheet.getByLabel('Name').fill('Riley Chen');
   await sheet.getByTestId('invite-channel-qr').click();
   await sheet.getByTestId('invite-provider-phone').fill('6465550199');
+  await sheet.getByLabel('Hourly Rate').fill('40');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();

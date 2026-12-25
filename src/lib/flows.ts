@@ -111,6 +111,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/pass/:token', flow: 'handoff', step: 'vendor-pass', screen: 'VendorPassPublicPage' },
   { path: '/add-home', flow: 'account', step: 'add-home', screen: 'AddHomePage' },
   { path: '/invite/:token', flow: 'account', step: 'magic-invite', screen: 'HelperInvitePage' },
+  { path: '/provider-invite/:token', flow: 'invites', step: 'provider-invite-qr', screen: 'ProviderInviteCapturePage' },
   { path: '/i/:token', flow: 'account', step: 'magic-invite', screen: 'HelperInvitePage' },
   { path: '/invite', flow: 'account', step: 'magic-invite-open', screen: 'HelperInvitePage' },
   { path: '*', flow: 'system', step: 'not-found', screen: 'NotFound' },

@@ -29,7 +29,7 @@ export function ProviderQrShare() {
     <div className="card stack" data-testid="provider-qr-share">
       <strong>Your Provider QR</strong>
       <p className="muted" style={{ margin: 0 }}>
-        A homeowner can scan this on Add Provider to fill your name, services, phone, email, rate, and hours.
+        A homeowner can use Add Service Provider, turn on Use QR code, and show a 15-minute invite QR. Scan that code to share your name, services, phone, and email. Hourly rate is set by each home.
       </p>
       {qr ? <img src={qr} alt="Provider QR" width={168} height={168} data-testid="provider-qr-image" /> : <div className="skeleton" style={{ width: 168, height: 168 }} />}
       {shareCode ? <span className="hb-pill hb-mono" data-testid="provider-share-code-value">CODE: {shareCode}</span> : null}
