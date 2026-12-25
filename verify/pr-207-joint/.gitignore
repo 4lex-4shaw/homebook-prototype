@@ -1,0 +1,5 @@
+state/*.json
+state/*-confirm-url.txt
+state/*-email.txt
+state/*-ready-for-link
+state/*-wait.log
