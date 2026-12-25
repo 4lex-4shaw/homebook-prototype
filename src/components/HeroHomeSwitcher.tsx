@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { listAccountHomes, sessionEmail, type AccountHome } from '../lib/account';
+import { listAccountHomes, sessionSignedIn, type AccountHome } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import { HOMES_CHANGED_EVENT } from '../lib/removeHome';
@@ -74,10 +74,10 @@ export function HeroHomeSwitcher({
     }
     let stop = false;
     const load = () => {
-      void sessionEmail().then(async (email) => {
-        if (!email || stop) return;
+      void sessionSignedIn().then(async (signedIn) => {
+        if (!signedIn || stop) return;
         try {
-          const rows = await listAccountHomes();
+          const rows = await listAccountHomes({ fresh: true });
           if (!stop) setHomes(rows);
         } catch {
           /* Keep previous homes list on transient lookup failure. */

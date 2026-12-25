@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { listAccountHomes, sessionEmail, type AccountHome } from '../lib/account';
+import { listAccountHomes, sessionSignedIn, type AccountHome } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import { rememberAccountHomes } from '../lib/homeNotice';
@@ -30,14 +30,14 @@ export function ProfileHomes() {
   const openRole = currentMembershipRole(openMeta);
 
   const load = async () => {
-    const email = await sessionEmail();
-    if (!email) {
+    const signedInNow = await sessionSignedIn();
+    if (!signedInNow) {
       setSignedIn(false);
       setHomes([]);
       return;
     }
     setSignedIn(true);
-    const rows = await listAccountHomes();
+    const rows = await listAccountHomes({ fresh: true });
     rememberAccountHomes(rows.map((home) => home.id));
     setHomes(rows);
   };

@@ -14,6 +14,7 @@ import {
   nextHomeAfterLoss,
   requestEmailOtp,
   sessionEmail,
+  sessionSignedIn,
   signInAccount,
   signOutAccount,
   requestPasswordReset,
@@ -193,7 +194,8 @@ export function Onboarding() {
   useEffect(() => {
     let stop = false;
     const load = async () => {
-      const who = await sessionEmail();
+      const signedIn = await sessionSignedIn();
+      const who = signedIn ? ((await sessionEmail()) || 'signed-in') : null;
       if (stop) return;
       setSession(who);
       if (who) {

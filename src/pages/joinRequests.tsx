@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/ui';
-import { listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
+import { listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { readMeta } from '../lib/householdCache';
@@ -37,8 +37,8 @@ export function JoinRequestsPage() {
   const load = () => {
     setError('');
     const meta = readMeta();
-    void sessionEmail().then(async (email) => {
-      if (!email) {
+    void sessionSignedIn().then(async (signedIn) => {
+      if (!signedIn) {
         setMine([]);
         setPending([]);
         setMembers([]);

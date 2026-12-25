@@ -11,6 +11,7 @@ const homes = [
 
 const listAccountHomes = vi.fn(async () => homes);
 const sessionEmail = vi.fn(async () => 'alex@example.com');
+const sessionSignedIn = vi.fn(async () => true);
 const removeHomeFromAccount = vi.fn(async (_home: (typeof homes)[number]) => undefined);
 const remainingAccountHomes = vi.fn(async () => [homes[0]]);
 const openAccountHome = vi.fn(async () => undefined);
@@ -19,6 +20,7 @@ const leaveHome = vi.fn();
 vi.mock('../lib/account', () => ({
   listAccountHomes: () => listAccountHomes(),
   sessionEmail: () => sessionEmail(),
+  sessionSignedIn: () => sessionSignedIn(),
 }));
 
 vi.mock('../lib/householdContext', () => ({

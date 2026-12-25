@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { listAccountHomes, sessionEmail, type AccountHome } from '../lib/account';
+import { listAccountHomes, sessionSignedIn, type AccountHome } from '../lib/account';
 import { readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import {
@@ -44,8 +44,8 @@ export function HomeTopBar() {
     }
     if (meta?.homeId) rememberRoleHome(side, meta.homeId);
     let stop = false;
-    void sessionEmail().then(async (email) => {
-      if (!email || stop) return;
+    void sessionSignedIn().then(async (signedIn) => {
+      if (!signedIn || stop) return;
       try {
         const rows = await listAccountHomes();
         if (!stop) setHomes(rows);
@@ -54,10 +54,10 @@ export function HomeTopBar() {
       }
     });
     const refresh = () => {
-      void sessionEmail().then(async (email) => {
-        if (!email || stop) return;
+      void sessionSignedIn().then(async (signedIn) => {
+        if (!signedIn || stop) return;
         try {
-          const rows = await listAccountHomes();
+          const rows = await listAccountHomes({ fresh: true });
           if (!stop) setHomes(rows);
         } catch {
           /* Keep the last successful list. A failed lookup is not an empty account. */

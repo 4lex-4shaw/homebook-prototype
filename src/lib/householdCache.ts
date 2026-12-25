@@ -31,6 +31,27 @@ export interface HomeMeta {
   spId?: string | null;
   /** True when this signed-in account is viewing a role it does not yet hold on a home. */
   unattached?: boolean;
+  /** ISO time of the last successful pull for this home. Used to drop stale cache rows. */
+  lastPullAt?: string;
+}
+
+export function membershipRole(meta: Pick<HomeMeta, 'role' | 'coOwner'> | null | undefined): 'customer' | 'provider' | 'co_owner' {
+  if (meta?.role === 'provider') return 'provider';
+  if (meta?.role === 'co_owner' || meta?.coOwner) return 'co_owner';
+  return 'customer';
+}
+
+/** Per-home cache key so switching homes cannot leak providers or notes across addresses. */
+export function homeStateStorageKey(meta: Pick<HomeMeta, 'homeId' | 'role' | 'coOwner'> | null | undefined = readMeta()): string {
+  if (!meta?.homeId) return HOME_STORAGE_KEY;
+  return `${HOME_STORAGE_KEY}:${meta.homeId}:${membershipRole(meta)}`;
+}
+
+export function usesMemberSync(meta: Pick<HomeMeta, 'key' | 'homeId' | 'role' | 'coOwner' | 'isOwner'> | null | undefined): boolean {
+  if (!meta || meta.role === 'provider') return false;
+  if (meta.role === 'co_owner' || meta.coOwner) return Boolean(meta.homeId);
+  if (meta.isOwner === false) return Boolean(meta.homeId);
+  return !meta.key && Boolean(meta.homeId);
 }
 
 export function metaCanOpen(meta: HomeMeta): boolean {
@@ -107,6 +128,20 @@ export function clearHomeCache() {
   localStorage.removeItem(OWNER_WAIT_KEY);
   localStorage.removeItem(MODE_KEY);
   localStorage.removeItem(VENDOR_PASS_KEY);
+  if (typeof localStorage.key === 'function' && typeof localStorage.length === 'number') {
+    const doomed: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith(`${HOME_STORAGE_KEY}:`)) doomed.push(key);
+    }
+    for (const key of doomed) localStorage.removeItem(key);
+  }
+}
+
+export function writeHomeState(state: State, meta: Pick<HomeMeta, 'homeId' | 'role' | 'coOwner'> | null | undefined = readMeta()): void {
+  const key = homeStateStorageKey(meta);
+  const payload = meta?.homeId ? { ...state, cachedHomeId: meta.homeId } : state;
+  localStorage.setItem(key, JSON.stringify(payload));
 }
 
 /** Sign-out removes the recovery key and the cached home from this device. */
@@ -163,16 +198,22 @@ export function homeStoreBoot(): { initial: State; storageKey: string } {
   if (meta?.unattached) {
     return { initial: loadRoleWaitState(OWNER_WAIT_KEY, 'customer'), storageKey: OWNER_WAIT_KEY };
   }
-  return { initial: loadHomeState(), storageKey: HOME_STORAGE_KEY };
+  return { initial: loadHomeState(), storageKey: homeStateStorageKey(meta) };
 }
 
 export function loadHomeState(): State {
   try {
-    const raw = localStorage.getItem(HOME_STORAGE_KEY);
+    const meta = readMeta();
+    const namespaced = homeStateStorageKey(meta);
+    const raw = localStorage.getItem(namespaced) ?? (namespaced !== HOME_STORAGE_KEY ? localStorage.getItem(HOME_STORAGE_KEY) : null);
     if (!raw) return ensureHomeRepo(emptyHomeState(), false);
-    const parsed = JSON.parse(raw) as State;
+    const parsed = JSON.parse(raw) as State & { cachedHomeId?: string };
+    if (parsed.cachedHomeId && meta?.homeId && parsed.cachedHomeId !== meta.homeId) {
+      return ensureHomeRepo(emptyHomeState(), false);
+    }
     if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return ensureHomeRepo(emptyHomeState(), false);
-    if (parsed.persona !== 'provider') parsed.persona = 'customer';
+    if (meta?.role === 'provider') parsed.persona = 'provider';
+    else parsed.persona = 'customer';
     if (!Array.isArray(parsed.providers)) parsed.providers = [];
     if (!Array.isArray(parsed.visits)) parsed.visits = [];
     if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
