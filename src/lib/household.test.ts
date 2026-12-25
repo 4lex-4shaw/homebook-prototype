@@ -99,6 +99,21 @@ describe('household keys and sync', () => {
     expect(merged.providers.map((row) => row.id)).toEqual(['sp-other']);
   });
 
+  it('applies a remote provider removal onto a co-owner cache that still lists them as active', () => {
+    const local = emptyHomeState();
+    local.providers = [provider('sp-gail', 'Gail', '2026-12-25T17:59:21.000Z')];
+    const removedAt = '2026-12-25T18:07:30.000Z';
+    const merged = mergeHousehold(local, [{
+      kind: 'provider',
+      id: 'sp-gail',
+      updated_at: removedAt,
+      deleted_at: null,
+      payload: { ...provider('sp-gail', 'Gail', removedAt), active: false, removedAt },
+    }]);
+    expect(merged.providers[0]?.removedAt).toBe(removedAt);
+    expect(merged.providers[0]?.active).toBe(false);
+  });
+
   it('syncs a storage photo path and drops a device-only media id', () => {
     const local = emptyHomeState();
     const note: KbItem = {

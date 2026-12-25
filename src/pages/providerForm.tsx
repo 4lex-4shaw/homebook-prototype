@@ -166,7 +166,7 @@ export function ProviderFormPage() {
           const afterSave = async () => {
             if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
-              await linkProviderAccount(result.id).catch(() => undefined);
+              if (!existing?.removedAt) await linkProviderAccount(result.id).catch(() => undefined);
             }
             if (!demo && result.provider.email && (isNew || emailChanged)) {
               const sentence = await inviteProviderNow(result.provider, false);

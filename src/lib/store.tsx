@@ -55,6 +55,7 @@ import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
 import { readMode } from './householdCache';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
+import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
 import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
@@ -1020,7 +1021,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveProvider: (draft) => {
         const built = validateProvider(draft, new Date(), { requireContact: !draft.id });
         if (!built.ok) return built;
-        const revivedId = providerIdForSave(ref.current.providers, built.provider.email ?? '', draft.id);
+        const revivedId = providerIdForSave(ref.current.providers, built.provider.email ?? '', draft.id, built.provider.phone ?? '');
         const existing = revivedId ? ref.current.providers.find((provider) => provider.id === revivedId) : undefined;
         const duplicate = duplicateProviderEmail(ref.current.providers, built.provider.email ?? '', existing?.id);
         if (duplicate) return { ok: false, reason: `${duplicate.name} already uses that email.` };
@@ -1062,6 +1063,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       removeProvider: (spId) => {
         if (ref.current.persona === 'provider') return;
+        const currentProvider = ref.current.providers.find((provider) => provider.id === spId);
         const removedAt = new Date().toISOString();
         update((current) => ({
           ...current,
@@ -1069,6 +1071,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             provider.id === spId ? { ...provider, active: false, removedAt } : provider
           )),
         }));
+        if (currentProvider) forgetHelperInvitesForProvider(currentProvider);
         void revokeProviderAccess(spId);
       },
       saveAppointment: (input) => {

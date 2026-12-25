@@ -239,7 +239,11 @@ export function InviteQrPage() {
           setError('Add an email or phone for this provider, then show the QR.');
           return;
         }
-        const provider = { id: inviteSpId, email: invited?.email, phone: invited?.phone };
+        if (invited?.removedAt || invited?.active === false) {
+          setError('This provider was removed from this home. Add them again before creating a new invite.');
+          return;
+        }
+        const provider = { id: inviteSpId, email: invited?.email, phone: invited?.phone, removedAt: invited?.removedAt };
         if (await helperAlreadyJoined(provider)) {
           if (!stop) {
             setJoined(true);

@@ -96,6 +96,25 @@ export function saveMagicInvite(invite: MagicInvite, storage: Pick<Storage, 'get
   return invite;
 }
 
+/** Drop helper invites for one provider on this device so a removal cannot look like a still-accepted join. */
+export function forgetHelperInvitesForProvider(
+  provider: { id: string; email?: string; phone?: string },
+  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
+): void {
+  const email = (provider.email ?? '').trim().toLowerCase();
+  const phone = (provider.phone ?? '').replace(/\D/g, '');
+  const next = readMagicInvites(storage).filter((invite) => {
+    if (invite.role === 'co_owner') return true;
+    if (invite.spId && invite.spId === provider.id) return false;
+    const contact = invite.contact.trim().toLowerCase();
+    if (email && contact === email) return false;
+    const contactPhone = invite.contact.replace(/\D/g, '');
+    if (phone && contactPhone && (contactPhone === phone || contactPhone.endsWith(phone) || phone.endsWith(contactPhone))) return false;
+    return true;
+  });
+  writeMagicInvites(next, storage);
+}
+
 export function findMagicInvite(token: string, storage: Pick<Storage, 'getItem'> = localStorage): MagicInvite | null {
   return readMagicInvites(storage).find((row) => row.token === token) ?? demoInvite(token);
 }
