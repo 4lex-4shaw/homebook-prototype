@@ -95,7 +95,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(async () => (await caches.match(BASE)) || (await caches.match(BASE + 'index.html')) || (await caches.match(event.request))),
+        .catch(async () => (await caches.match(BASE)) || (await caches.match(BASE + 'index.html')) || (await caches.match(event.request)) || new Response('Homebook is offline.', { status: 504, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })),
     );
     return;
   }
@@ -107,15 +107,20 @@ self.addEventListener('fetch', (event) => {
     : { cache: 'no-cache', credentials: 'same-origin' };
 
   event.respondWith(
-    fetch(event.request, fetchOptions)
-      .then((response) => {
+    fetch(event.request, isHashedAsset ? { cache: 'reload', credentials: 'same-origin' } : fetchOptions)
+      .then(async (response) => {
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
+          return response;
+        }
+        if (isHashedAsset && (response.status === 404 || response.status === 503)) {
+          const cached = await caches.match(event.request);
+          if (cached) return cached;
         }
         return response;
       })
-      .catch(() => caches.match(event.request)),
+      .catch(async () => (await caches.match(event.request)) || new Response('', { status: 504, statusText: 'Offline' })),
   );
 });
 `;

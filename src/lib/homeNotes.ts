@@ -36,10 +36,12 @@ export function uniqueNotes(items: KbItem[], collapseSameText = false): KbItem[]
   const next: KbItem[] = [];
   for (const item of items) {
     if (seenIds.has(item.id)) continue;
-    const textKey = `${item.title.trim().toLowerCase()}\n${item.body.trim().toLowerCase()}`;
-    if (collapseSameText && item.title.trim() && seenText.has(textKey)) continue;
+    const title = (item.title ?? '').trim();
+    const body = (item.body ?? '').trim();
+    const textKey = `${title.toLowerCase()}\n${body.toLowerCase()}`;
+    if (collapseSameText && title && seenText.has(textKey)) continue;
     seenIds.add(item.id);
-    if (item.title.trim()) seenText.add(textKey);
+    if (title) seenText.add(textKey);
     next.push(item);
   }
   return next;

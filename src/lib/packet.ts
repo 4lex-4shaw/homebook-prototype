@@ -3,7 +3,7 @@ import { noteAppliesTo, uniqueNotes } from './homeNotes';
 import { CATEGORIES, type Audience, type CategoryId, type KbItem, type Provider, type SpKind, type Visit, audienceLabel } from './types';
 
 export function itemText(item: KbItem): string {
-  return [item.title, item.body, ...item.images.map((image) => image.caption)].filter(Boolean).join('\n');
+  return [item.title, item.body, ...(item.images ?? []).map((image) => image.caption)].filter(Boolean).join('\n');
 }
 
 export function effective(item: KbItem): Classification & { mode: 'auto' | 'override' } {
@@ -17,7 +17,8 @@ export function effective(item: KbItem): Classification & { mode: 'auto' | 'over
   }
   const auto = classify(item.category, itemText(item));
   if (item.audienceMode === 'override') {
-    const audience: Audience[] = item.audience.includes('all') || item.audience.length === 0 ? ['all'] : item.audience;
+    const audienceList = Array.isArray(item.audience) ? item.audience : [];
+    const audience: Audience[] = audienceList.includes('all') || audienceList.length === 0 ? ['all'] : audienceList;
     return {
       audience,
       why: `You set these tags yourself. The guess was ${audienceLabel(auto.audience)}. ${auto.why}`,
@@ -40,7 +41,7 @@ function byCategory(list: KbItem[]): KbItem[] {
   return [...list].sort((a, b) => {
     const ai = CATEGORIES.findIndex((category) => category.id === a.category);
     const bi = CATEGORIES.findIndex((category) => category.id === b.category);
-    return ai - bi || a.title.localeCompare(b.title);
+    return ai - bi || (a.title ?? '').localeCompare(b.title ?? '');
   });
 }
 

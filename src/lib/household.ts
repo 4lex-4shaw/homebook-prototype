@@ -552,10 +552,10 @@ export function convergeHousehold(
   const appointmentIds = snapshotIds(remote, 'appointment');
   return {
     ...merged,
-    providers: merged.providers.filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
-    items: merged.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
-    visits: merged.visits.filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
-    appointments: merged.appointments.filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
+    providers: (merged.providers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
+    items: (merged.items ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    visits: (merged.visits ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
+    appointments: (merged.appointments ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
     rooms: (merged.rooms ?? []).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
     emergency: (merged.emergency ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     householdMembers: (merged.householdMembers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
@@ -570,7 +570,7 @@ function mergeKind<T extends Stampable>(
   kind: RecordKind,
   stitch: (prev: T | undefined, incoming: T) => T,
 ): T[] {
-  const map = new Map(local.map((row) => [row.id, row]));
+  const map = new Map((local ?? []).map((row) => [row.id, row]));
   for (const row of remote) {
     if (row.kind !== kind) continue;
     const current = map.get(row.id);

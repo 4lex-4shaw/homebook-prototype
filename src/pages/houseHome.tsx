@@ -127,7 +127,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
         if (aNext && bNext) return +new Date(aNext.start) - +new Date(bNext.start);
         if (aNext) return -1;
         if (bNext) return 1;
-        return a.name.localeCompare(b.name);
+        return (a.name ?? '').localeCompare(b.name ?? '');
       })
   ), [state.providers, liveVisits, upcomingVisits]);
 
@@ -654,7 +654,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
             })}
           </section>
           <div data-testid="my-home-notes" hidden={demo}>
-            {state.items.filter((item) => /laundry/i.test(item.title)).map((item) => (
+            {state.items.filter((item) => /laundry/i.test(item.title ?? '')).map((item) => (
               <Link key={item.id} to={`/knowledge/${item.id}`}>{item.title}</Link>
             ))}
           </div>

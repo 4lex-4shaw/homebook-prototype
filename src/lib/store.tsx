@@ -50,6 +50,7 @@ import type {
 } from './types';
 import { ALEX_ID, clients, freshState, loadState, providerById, setLiveProviders, STORAGE_KEY } from '../data/load';
 import { ensureHomeRepo } from './myHome';
+import { normalizeHomeState } from './homeStateGuard';
 import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
@@ -180,7 +181,7 @@ export function notificationsFor(state: State): AppNotification[] {
 export function StoreProvider({ children, boot }: { children: ReactNode; boot?: StoreBoot }) {
   const bootRef = useRef(boot);
   bootRef.current = boot;
-  const [state, setState] = useState<State>(() => ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true));
+  const [state, setState] = useState<State>(() => normalizeHomeState(ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true)));
   const ref = useRef(state);
   ref.current = state;
 
@@ -191,7 +192,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       ...state,
       items: state.items.map((item) => ({
         ...item,
-        images: item.images.map((image) => ({ ...image, src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : '') })),
+        images: (item.images ?? []).map((image) => ({ ...image, src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : '') })),
       })),
       rooms: (state.rooms ?? []).map((room) => ({
         ...room,
@@ -217,13 +218,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       const prev = ref.current;
       const drafted = fn(prev);
       if (drafted === prev) return true;
-      const next = bootRef.current?.trackUpdates ? stampState(prev, drafted) : drafted;
+      const next = normalizeHomeState(bootRef.current?.trackUpdates ? stampState(prev, drafted) : drafted);
       const key = bootRef.current?.storageKey ?? STORAGE_KEY;
       const durable = {
         ...next,
         items: next.items.map((item) => ({
           ...item,
-          images: item.images.map((image) => ({
+          images: (item.images ?? []).map((image) => ({
             ...image,
             src: persistableSrc(image.src) ? image.src : isDurablePhotoSrc(image.src) ? image.src : '',
           })),
@@ -270,8 +271,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         setState(next);
       },
       replaceState: (next) => {
-        ref.current = next;
-        setState(next);
+        const safe = normalizeHomeState(next);
+        ref.current = safe;
+        setState(safe);
       },
       setPersona: (persona, spId) => {
         update((current) => ({ ...current, persona, activeSpId: spId ?? current.activeSpId }));

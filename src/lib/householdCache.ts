@@ -6,6 +6,7 @@ import { isDurablePhotoSrc, persistableSrc } from './media';
 import { ensurePhase4State } from './phase4State';
 import { migrateAppointments } from './visit';
 import { ensureHomeRepo } from './myHome';
+import { normalizeHomeState } from './homeStateGuard';
 import type { State } from './types';
 
 export const MODE_KEY = 'homebook.mode';
@@ -212,24 +213,15 @@ export function loadHomeState(): State {
       return ensureHomeRepo(emptyHomeState(), false);
     }
     if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.items)) return ensureHomeRepo(emptyHomeState(), false);
-    if (meta?.role === 'provider') parsed.persona = 'provider';
-    else parsed.persona = 'customer';
-    if (!Array.isArray(parsed.providers)) parsed.providers = [];
-    if (!Array.isArray(parsed.visits)) parsed.visits = [];
-    if (!Array.isArray(parsed.appointments)) parsed.appointments = [];
-    if (!Array.isArray(parsed.messages)) parsed.messages = [];
-    if (!Array.isArray(parsed.threads)) parsed.threads = [];
-    if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
-    if (!Array.isArray(parsed.sentPackets)) parsed.sentPackets = [];
-    if (!Array.isArray(parsed.dismissedOffers)) parsed.dismissedOffers = [];
-    if (!Array.isArray(parsed.voiceNotes)) parsed.voiceNotes = [];
-    if (!Array.isArray(parsed.kbProposals)) parsed.kbProposals = [];
-    const migrated = ensurePhase4State(migrateAppointments(parsed, HOME_CLIENT_ID), false);
+    const safe = normalizeHomeState(parsed);
+    if (meta?.role === 'provider') safe.persona = 'provider';
+    else safe.persona = 'customer';
+    const migrated = ensurePhase4State(migrateAppointments(safe, HOME_CLIENT_ID), false);
     return ensureHomeRepo({
       ...migrated,
       items: migrated.items.map((item) => ({
         ...item,
-        images: item.images.map((image) => ({
+        images: (item.images ?? []).map((image) => ({
           ...image,
           src: persistableSrc(image.src) || (isDurablePhotoSrc(image.src) ? image.src : ''),
         })),
