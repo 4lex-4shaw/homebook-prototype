@@ -9,6 +9,8 @@ const iphone = {
 
 const desktop = {
   ...devices['Desktop Chrome'],
+  // The separate headless shell crashes when a tap moves between the Owner and Provider pages. Full Chromium does not.
+  channel: 'chromium',
   viewport: { width: 1280, height: 800 },
 };
 
