@@ -13,6 +13,7 @@ import { inviteThreadPath } from '../lib/inbox';
 import { cancelHomeTransfer, myOutgoingTransfers, transferHome, transferProblem, type TransferOffer } from '../lib/joinHome';
 import { backupSyncLines, LOST_ACCESS_COPY, showPhoneCard } from '../lib/syncFailure';
 import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
+import { HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
@@ -536,7 +537,7 @@ export function SetPasswordPage() {
     return (
       <InviteJoinedSuccess
         title="You joined this home"
-        lede="This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon."
+        lede={HOME_SCREEN_JOINED_LEDE}
         onContinue={() => navigate(joinedNext, { replace: true })}
       />
     );

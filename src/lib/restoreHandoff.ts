@@ -5,10 +5,12 @@ import {
   encodeRestoreTicket,
   readHeldAuthCode,
 } from './restoreHold';
+import { HOME_SCREEN_INVITE_LINK_PASTE_COPY } from './restoreHoldCopy';
 
 export {
   APP_CLAIM_COPY,
   BROWSER_HANDOFF_COPY,
+  HOME_SCREEN_INVITE_LINK_PASTE_COPY,
 } from './restoreHoldCopy';
 
 export {
@@ -34,9 +36,21 @@ export async function buildRestoreTicket(next: string | null): Promise<string | 
   });
 }
 
+export function looksLikeInviteLink(raw: string): boolean {
+  const text = raw.trim().toLowerCase();
+  if (!text) return false;
+  return text.includes('#/invite/')
+    || text.includes('/invite/')
+    || text.includes('/i/')
+    || text.includes('http');
+}
+
 export async function claimRestoreTicket(raw: string): Promise<{ next: string | null }> {
   const ticket = decodeRestoreTicket(raw);
-  if (!ticket) throw new Error('That restore ticket did not work. Copy it again from the browser page.');
+  if (!ticket) {
+    if (looksLikeInviteLink(raw)) throw new Error(HOME_SCREEN_INVITE_LINK_PASTE_COPY);
+    throw new Error('That restore ticket did not work. Copy it again from the browser page.');
+  }
   if (ticket.kind === 'pkce') {
     const exchanged = await supabase.auth.exchangeCodeForSession(ticket.code);
     if (exchanged.error || !exchanged.data.session) {
