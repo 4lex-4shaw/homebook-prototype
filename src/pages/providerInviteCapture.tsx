@@ -14,6 +14,8 @@ import {
 import { TRADES, type TradeId } from '../lib/types';
 import type { Provider, State } from '../lib/types';
 import type { ProviderAccountProfile } from '../lib/providerIdentity';
+import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
+import { sessionAccountPhone } from '../lib/signupPhone';
 
 function localProviderProfile(): ProviderAccountProfile | null {
   try {
@@ -80,19 +82,25 @@ export function ProviderInviteCapturePage() {
         const email = await sessionEmail().catch(() => null);
         const local = localProviderProfile();
         if (!stop) setSignedIn(Boolean(email) || readMode() === 'demo' || Boolean(local));
+        const sessionPhone = await sessionAccountPhone().catch(() => '');
+        const sessionMail = email || await sessionAccountEmail().catch(() => '');
         if (readMode() === 'home' && email) {
           const account = await myProviderAccount().catch(() => null);
           if (!stop && account) {
             setProfile(shareProfileWithoutRate({
               ...account.profile,
-              phone: account.profile.phone || account.phone,
-              email: account.profile.email || account.email,
+              phone: account.profile.phone || account.phone || sessionPhone,
+              email: account.profile.email || account.email || sessionMail,
             }));
           } else if (!stop && local) {
-            setProfile(local);
+            setProfile({ ...local, phone: local.phone || sessionPhone, email: local.email || sessionMail });
+          } else if (!stop) {
+            setProfile({ phone: sessionPhone, email: sessionMail });
           }
         } else if (!stop && local) {
-          setProfile(local);
+          setProfile({ ...local, phone: local.phone || sessionPhone, email: local.email || sessionMail });
+        } else if (!stop) {
+          setProfile({ phone: sessionPhone, email: sessionMail });
         }
       } catch (caught) {
         if (!stop) setError(caught instanceof Error ? caught.message : 'This invite QR could not be opened.');
@@ -104,9 +112,15 @@ export function ProviderInviteCapturePage() {
   }, [token]);
 
   const share = async () => {
+    const contactIssue = signupContactsProblem({ email: profile.email ?? '', phone: profile.phone ?? '' });
+    if (contactIssue) {
+      setError(contactIssue);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
+      await persistAccountContacts({ email: profile.email ?? '', phone: profile.phone ?? '' }).catch(() => undefined);
       await captureProviderInviteSession(token, profile);
       clearPendingProviderInvite();
       setDone(true);
@@ -130,8 +144,9 @@ export function ProviderInviteCapturePage() {
       {error ? <p className="notice notice-bad">{error}</p> : null}
       {!signedIn && !done && !expired ? (
         <div className="stack">
-          <p className="muted">Sign in to share your Provider profile. This QR stays valid for 15 minutes.</p>
-          <button className="btn" type="button" onClick={() => navigate('/?signin=1')}>Sign in to continue</button>
+          <p className="muted">Create an account or sign in to share your Provider profile. New accounts need both an email address and a phone number. This QR stays valid for 15 minutes.</p>
+          <button className="btn" type="button" onClick={() => navigate('/')}>Create account to continue</button>
+          <button className="btn btn-ghost" type="button" onClick={() => navigate('/?signin=1')}>Sign in to continue</button>
         </div>
       ) : null}
       {signedIn && !done && !expired && !error ? (
@@ -147,12 +162,28 @@ export function ProviderInviteCapturePage() {
             <input value={profile.name ?? ''} onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))} />
           </label>
           <label className="field">
-            <span className="field-label">Phone number</span>
-            <input value={profile.phone ?? ''} onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))} />
+            <span className="field-label">Phone number (required)</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              data-testid="signup-phone"
+              value={profile.phone ?? ''}
+              onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))}
+            />
           </label>
           <label className="field">
-            <span className="field-label">Email Address</span>
-            <input value={profile.email ?? ''} onChange={(event) => setProfile((current) => ({ ...current, email: event.target.value }))} />
+            <span className="field-label">Email Address (required)</span>
+            <input
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              required
+              data-testid="signup-email"
+              value={profile.email ?? ''}
+              onChange={(event) => setProfile((current) => ({ ...current, email: event.target.value }))}
+            />
           </label>
           <fieldset className="field">
             <legend className="field-label">Provider types</legend>
@@ -178,7 +209,10 @@ export function ProviderInviteCapturePage() {
             </div>
           </fieldset>
           <p className="muted">Hourly rate is set by the homeowner for this home and is never shared from another home.</p>
-          <button className="btn" type="submit" disabled={busy}>{busy ? 'Sharing…' : 'Share profile'}</button>
+          {error ? null : signupContactsProblem({ email: profile.email ?? '', phone: profile.phone ?? '' }) ? (
+            <p className="notice">{signupContactsProblem({ email: profile.email ?? '', phone: profile.phone ?? '' })}</p>
+          ) : null}
+          <button className="btn" type="submit" disabled={busy || !signupContactsReady({ email: profile.email ?? '', phone: profile.phone ?? '' })}>{busy ? 'Sharing…' : 'Share profile'}</button>
         </form>
       ) : null}
       {done ? <Link className="btn" to="/">Done</Link> : null}

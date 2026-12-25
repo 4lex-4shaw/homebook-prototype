@@ -44,7 +44,11 @@ describe('15-minute provider invite QR handshake', () => {
     expect(() => captureLocalProviderInviteSession(session.token, { name: 'Other', phone: '2125550101' }, now + 2000)).toThrow(/already used/);
 
     const expired = createLocalProviderInviteSession({ homeId: 'home-a', homeName: 'Home A', now, token: 'c'.repeat(36) });
-    expect(() => captureLocalProviderInviteSession(expired.token, { name: 'Gail', phone: '2125550101' }, now + PROVIDER_INVITE_TTL_MS + 5)).toThrow(/expired/);
+    expect(() => captureLocalProviderInviteSession(expired.token, { name: 'Gail', phone: '2125550101', email: 'gail@example.com' }, now + PROVIDER_INVITE_TTL_MS + 5)).toThrow(/expired/);
+    const missingEmail = createLocalProviderInviteSession({ homeId: 'home-a', homeName: 'Home A', now, token: 'd'.repeat(36) });
+    expect(() => captureLocalProviderInviteSession(missingEmail.token, { name: 'Gail', phone: '2125550101' }, now + 1000)).toThrow(/email address and a valid phone/);
+    const missingPhone = createLocalProviderInviteSession({ homeId: 'home-a', homeName: 'Home A', now, token: 'e'.repeat(36) });
+    expect(() => captureLocalProviderInviteSession(missingPhone.token, { name: 'Gail', email: 'gail@example.com' }, now + 1000)).toThrow(/email address and a valid phone/);
     expect(readLocalProviderInviteSession(expired.token, now + PROVIDER_INVITE_TTL_MS + 5)?.status).toBe('expired');
   });
 

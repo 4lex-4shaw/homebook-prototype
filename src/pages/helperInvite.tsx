@@ -22,6 +22,9 @@ import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
 import { inviteContactLabel } from '../lib/inviteSms';
 import { clearJoinedInvite, clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
+import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
+import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
+import { SignupContactFields } from '../components/SignupContactFields';
 
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -54,6 +57,8 @@ export function HelperInvitePage() {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
+  const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
+  const [contactsReady, setContactsReady] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -120,12 +125,31 @@ export function HelperInvitePage() {
     navigate('/', { replace: true });
   };
 
+  const currentContacts = () => ({
+    email: (email || (invite && !contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : '')).trim(),
+    phone: (signupPhone || (invite && contactIsPhone(invite.contact) ? invite.contact : '')).trim(),
+  });
+
+  const requireSignupContacts = (): { email: string; phone: string } | null => {
+    const contacts = currentContacts();
+    const problem = signupContactsProblem(contacts);
+    if (problem) {
+      setError(problem);
+      setAcceptError(problem);
+      return null;
+    }
+    return contacts;
+  };
+
   const acceptCoOwner = async (current: MagicInvite) => {
+    const contacts = requireSignupContacts();
+    if (!contacts && !current.token.startsWith('demo-')) return;
     setBusy(true);
     setAcceptError('');
     setUsedInvite(false);
     try {
-      const homeId = await completeOneTapCoOwnerJoin(current.token);
+      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      const homeId = await completeOneTapCoOwnerJoin(current.token, contacts ?? undefined);
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
       await enterAcceptedHome(homeId, current.token);
     } catch (caught) {
@@ -223,14 +247,39 @@ export function HelperInvitePage() {
   }, [invite, joinedHome, loading, navigate, openAccountHome, token]);
 
   useEffect(() => {
+    if (!invite) return;
+    const prefilled = prefillSignupContacts(invite.contact, { email, phone: signupPhone });
+    if (prefilled.email && !email) setEmail(prefilled.email);
+    if (prefilled.phone && !signupPhone) setSignupPhone(prefilled.phone);
+    void (async () => {
+      const sessionMail = await sessionAccountEmail().catch(() => '');
+      const sessionPhone = await sessionAccountPhone().catch(() => '');
+      if (sessionMail && !email && !prefilled.email) setEmail(sessionMail);
+      if (sessionPhone && !signupPhone && !prefilled.phone) setSignupPhone(sessionPhone);
+      const next = {
+        email: email || prefilled.email || sessionMail,
+        phone: signupPhone || prefilled.phone || sessionPhone,
+      };
+      setContactsReady(signupContactsReady(next));
+    })();
+    // Prefill invite contacts once the invite is known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite?.token, invite?.contact]);
+
+  useEffect(() => {
+    setContactsReady(signupContactsReady({ email: email || (invite && !contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : ''), phone: signupPhone }));
+  }, [email, signupPhone, invite]);
+
+  useEffect(() => {
     if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
     if (inviteAlreadyJoined(invite.token) || joinedHome) return;
+    if (!contactsReady) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
-    // Join as soon as the live co-owner invite is known. The token is the capability.
+    // Join a live co-owner invite after both email and phone are present.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading]);
+  }, [invite?.token, loading, contactsReady]);
 
   useEffect(() => {
     if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
@@ -245,11 +294,20 @@ export function HelperInvitePage() {
         }).catch(() => {
           if (!stop) setOtherHomes(null);
         });
-        // The QR or invite link already opened this page. A signed-in provider
-        // joins immediately instead of confirming the packet again.
-        if (autoAcceptStarted.current === invite.token) return;
-        autoAcceptStarted.current = invite.token;
-        void enterHelperHome('home');
+        // A signed-in provider joins after both email and phone are on the account.
+        void Promise.all([sessionAccountEmail(), sessionAccountPhone()]).then(([sessionMail, sessionPhone]) => {
+          if (stop) return;
+          if (sessionMail) setEmail((current) => current || sessionMail);
+          if (sessionPhone) setSignupPhone((current) => current || sessionPhone);
+          const ready = signupContactsReady({
+            email: sessionMail || email || (!contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : ''),
+            phone: sessionPhone || signupPhone || (contactIsPhone(invite.contact) ? invite.contact : ''),
+          });
+          if (!ready) return;
+          if (autoAcceptStarted.current === invite.token) return;
+          autoAcceptStarted.current = invite.token;
+          void enterHelperHome('home');
+        });
       }
     });
     return () => {
@@ -323,7 +381,6 @@ export function HelperInvitePage() {
   const phone = contactIsPhone(invite.contact);
   const demo = invite.token.startsWith('demo-') || inDemo;
   const coOwner = isCoOwnerInvite(invite);
-  const signInEmail = phone || qr ? email : invite.contact;
   const redirectTo = inviteAuthRedirect(invite.token);
 
   const enterHelperHome = async (destination: 'home' | 'chat') => {
@@ -342,7 +399,13 @@ export function HelperInvitePage() {
         setError('Verify your email above so Homebook can open this home for you.');
         return;
       }
-      const accepted = await acceptLiveHelperInvite(invite.token);
+      const contacts = requireSignupContacts();
+      if (!contacts) {
+        setBusy(false);
+        return;
+      }
+      await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      const accepted = await acceptLiveHelperInvite(invite.token, contacts);
       const home = await homeOnAccount(accepted.homeId || invite.homeId || '', 'provider');
       if (!home) {
         setAcceptError('This provider invite did not join this account yet. Open the invite again.');
@@ -371,6 +434,8 @@ export function HelperInvitePage() {
 
   const openPacket = () => {
     void (async () => {
+      const contacts = requireSignupContacts();
+      if (!contacts) return;
       if (!demo) {
         const signedIn = await sessionEmail();
         if (!signedIn) {
@@ -378,7 +443,8 @@ export function HelperInvitePage() {
           return;
         }
         try {
-          await acceptLiveHelperInvite(invite.token);
+          await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+          await acceptLiveHelperInvite(invite.token, contacts);
         } catch (caught) {
           setError(caught instanceof Error ? caught.message : 'This invite could not be opened.');
           return;
@@ -391,11 +457,14 @@ export function HelperInvitePage() {
   };
 
   const sendEmailLink = () => {
-    const action = smsInviteAction({ intent: 'email', email: signInEmail, code });
+    const contacts = requireSignupContacts();
+    if (!contacts) return;
+    const action = smsInviteAction({ intent: 'email', email: contacts.email, code });
     if (action.kind === 'invalid') {
       setError(action.message);
       return;
     }
+    void persistAccountPhone(contacts.phone).catch(() => undefined);
     if (action.kind !== 'email-link') return;
     if (demo) {
       setLinkSent(true);
@@ -405,7 +474,7 @@ export function HelperInvitePage() {
     rememberPendingInvite(invite.token);
     setBusy(true);
     setError('');
-    void requestEmailOtp(action.email, redirectTo)
+    void requestEmailOtp(action.email, redirectTo, { phone: contacts.phone, email: contacts.email })
       .then(() => {
         setLinkSent(true);
         setError('');
@@ -418,7 +487,9 @@ export function HelperInvitePage() {
   };
 
   const submitCode = () => {
-    const action = smsInviteAction({ intent: 'code', email: signInEmail, code });
+    const contacts = requireSignupContacts();
+    if (!contacts) return;
+    const action = smsInviteAction({ intent: 'code', email: contacts.email, code });
     if (action.kind === 'invalid') {
       setError(action.message);
       return;
@@ -503,7 +574,7 @@ export function HelperInvitePage() {
     );
   }
 
-  if (coOwner && !demo && !acceptError) {
+  if (coOwner && !demo && !acceptError && contactsReady && busy) {
     return (
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="co-owner-joining">
@@ -511,6 +582,32 @@ export function HelperInvitePage() {
           <h1 className="page-title">Joining {invite.homeName}…</h1>
           <p className="lede">Opening this home for {invite.helperName}.</p>
         </div>
+      </div>
+    );
+  }
+
+  if (coOwner && !demo && !contactsReady) {
+    return (
+      <div className="onboard">
+        <form
+          className="onboard-card card stack"
+          data-testid="helper-invite"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const contacts = requireSignupContacts();
+            if (!contacts) return;
+            setContactsReady(true);
+          }}
+        >
+          <p className="kicker">Homebook</p>
+          <h1 className="page-title">{invite.helperName}</h1>
+          <p className="lede">Add both your email address and phone number to join {invite.homeName} as an Owner.</p>
+          <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
+          {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
+          <button className="btn" type="submit" disabled={!signupContactsReady({ email, phone: signupPhone })}>
+            Join as Owner
+          </button>
+        </form>
       </div>
     );
   }
@@ -580,7 +677,21 @@ export function HelperInvitePage() {
         {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
         {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
         <div className="v3-bottom-cta">
-          <button type="button" className="btn btn-block" data-testid="invite-open-packet" onClick={openPacket}>
+          <SignupContactFields
+            email={email || (!phone && !qr ? invite.contact : email)}
+            phone={signupPhone || (phone ? invite.contact : signupPhone)}
+            onEmail={setEmail}
+            onPhone={setSignupPhone}
+            emailTestId="invite-email-input"
+            phoneTestId="invite-phone-input"
+          />
+          <button
+            type="button"
+            className="btn btn-block"
+            data-testid="invite-open-packet"
+            disabled={!signupContactsReady({ email: email || (!phone && !qr ? invite.contact : email), phone: signupPhone || (phone ? invite.contact : signupPhone) })}
+            onClick={openPacket}
+          >
             Accept & Open Homebook
           </button>
           <Link className="btn btn-ghost btn-block" to="/" onClick={() => clearPendingInvite()}>Decline Invite</Link>
@@ -595,19 +706,6 @@ export function HelperInvitePage() {
             else sendEmailLink();
           }}
         >
-          {phone || qr ? (
-            <label className="field">
-              <span className="field-label">Email for a sign-in link</span>
-              <input
-                type="email"
-                value={email}
-                autoComplete="email"
-                inputMode="email"
-                data-testid="invite-email-input"
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-          ) : null}
           {linkSent && (phone || qr) ? <p className="notice" data-testid="magic-link-sent">{MAGIC_LINK_COPY}</p> : null}
           {demo ? <p className="muted">Demo invites open with 000000.</p> : null}
           {showCode ? (
@@ -623,7 +721,7 @@ export function HelperInvitePage() {
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
           <FormActions
             label={showCode ? (busy ? 'Opening…' : 'Open packet') : (busy ? 'Sending…' : 'Email me a sign-in link')}
-            disabled={busy}
+            disabled={busy || !signupContactsReady({ email: email || (!phone && !qr ? invite.contact : email), phone: signupPhone || (phone ? invite.contact : signupPhone) })}
           />
         </form>
         )}

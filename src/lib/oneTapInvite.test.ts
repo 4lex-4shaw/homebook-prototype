@@ -108,10 +108,10 @@ describe('one-tap frontend landing', () => {
       json: async () => ({ ok: true, status: 'accepted', home_id: 'home-1', role: 'co_owner', email: 'coowner-inv-1@invite.homebook.local', token_hash: 'otp-hash' }),
     });
     verifyOtp.mockResolvedValue({ data: { session: { user: { id: 'user-ana' } } }, error: null });
-    await expect(completeOneTapCoOwnerJoin('live-co-owner-token')).resolves.toBe('home-1');
+    await expect(completeOneTapCoOwnerJoin('live-co-owner-token', { email: 'ana@example.com', phone: '5083082958' })).resolves.toBe('home-1');
     expect(fetchMock).toHaveBeenCalledWith('https://example.supabase.co/functions/v1/accept-magic-invite', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ token: 'live-co-owner-token' }),
+      body: JSON.stringify({ token: 'live-co-owner-token', email: 'ana@example.com', phone: '5083082958' }),
     }));
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 'otp-hash', type: 'magiclink' });
   });
@@ -151,7 +151,7 @@ describe('one-tap invite sources', () => {
   const fn = readFileSync(new URL('../../supabase/functions/accept-magic-invite/index.ts', import.meta.url), 'utf8');
   const sql = readFileSync(new URL('../../supabase/migrations/20261222150000_one_tap_co_owner_accept.sql', import.meta.url), 'utf8');
 
-  it('joins a live co-owner invite on page load with no extra sign-in step', () => {
+  it('joins a live co-owner invite after both contacts are present and with no extra sign-in step', () => {
     expect(page).toContain('completeOneTapCoOwnerJoin');
     expect(page).toContain('inviteAlreadyJoined');
     expect(page).toContain('rememberJoinedInvite');
@@ -159,6 +159,7 @@ describe('one-tap invite sources', () => {
     expect(page).toContain('Joining {invite.homeName}');
     expect(page).toContain('invite-retry-co-owner');
     expect(page).toContain('invite-used-sign-in');
+    expect(page).toContain('invite-phone-input');
     expect(page).not.toContain('co-owner-sign-in-required');
     expect(page).not.toContain('Sign in first, then accept this co-owner invite.');
     expect(page).not.toContain('invite-accept-co-owner');

@@ -5,8 +5,8 @@ import { pendingInviteLabel, whatsappInviteNotice, whatsappOpenedNotice } from '
 describe('signup phone and honest invite confirmation', () => {
   it('requires a phone number on create-account and saves it when the home is created', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(welcome).toContain('data-testid="signup-phone"');
-    expect(welcome).toContain('signupPhoneProblem(signupPhone)');
+    expect(welcome).toContain('SignupContactFields');
+    expect(welcome).toContain('signupContactsProblem({ email: contact, phone: signupPhone })');
     expect(welcome).toContain('persistAccountPhone');
     expect(welcome).toContain('phone: savedPhone');
     expect(welcome).toContain('signup-phone-step');

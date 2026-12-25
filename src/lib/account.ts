@@ -171,10 +171,18 @@ export async function signInAccount(email: string, password: string): Promise<vo
   if (error) throw authFailure(error);
 }
 
-export async function requestEmailOtp(email: string, redirectTo = authRedirectBase()): Promise<void> {
+export async function requestEmailOtp(
+  email: string,
+  redirectTo = authRedirectBase(),
+  metadata?: { phone?: string; email?: string },
+): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
+    options: {
+      emailRedirectTo: redirectTo,
+      shouldCreateUser: true,
+      ...(metadata ? { data: metadata } : {}),
+    },
   });
   if (error) throw authFailure(error);
 }

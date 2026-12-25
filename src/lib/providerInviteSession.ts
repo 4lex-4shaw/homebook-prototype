@@ -2,6 +2,7 @@ import { profileFromUnknown, type ProviderAccountLookup, type ProviderAccountPro
 import { randomToken } from './magicInvite';
 import type { ProviderDraft } from './providers';
 import { draftFromProviderAccount } from './providerIdentity';
+import { signupContactsProblem } from './signupContacts';
 
 export const PROVIDER_INVITE_TTL_MS = 15 * 60 * 1000;
 export const PROVIDER_INVITE_SESSION_KEY = 'homebook.providerInviteSessions.v1';
@@ -153,8 +154,9 @@ export function captureLocalProviderInviteSession(
   if (current.status !== 'open') throw new Error('This invite QR was already used.');
   const shared = shareProfileWithoutRate(profile);
   if (!shared.name?.trim()) throw new Error('Add your name on your Provider profile, then scan again.');
-  if (!shared.phone?.trim() && !shared.email?.trim()) {
-    throw new Error('Add a phone number or an email on your Provider profile, then scan again.');
+  const contactIssue = signupContactsProblem({ email: shared.email ?? '', phone: shared.phone ?? '' });
+  if (contactIssue) {
+    throw new Error('Add both a valid email address and a valid phone number on your Provider profile, then scan again.');
   }
   const captured: ProviderInviteSession = {
     ...current,

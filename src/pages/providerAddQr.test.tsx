@@ -121,7 +121,9 @@ describe('Add Provider QR toggle', () => {
     );
     expect(await screen.findByTestId('provider-invite-capture')).toBeTruthy();
     await user.type(await screen.findByLabelText('Name'), 'Gail Rivera');
-    await user.type(screen.getByLabelText('Phone number'), '9175550148');
+    await user.type(screen.getByLabelText('Phone number (required)'), '9175550148');
+    expect(screen.getByRole('button', { name: 'Share profile' })).toHaveProperty('disabled', true);
+    await user.type(screen.getByLabelText('Email Address (required)'), 'gail@example.com');
     await user.click(screen.getByRole('button', { name: 'Cleaner' }));
     await user.click(screen.getByRole('button', { name: 'Share profile' }));
     await waitFor(() => {
