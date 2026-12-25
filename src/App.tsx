@@ -302,6 +302,7 @@ function AppRoutes() {
             <Route path="/notify-settings" element={<NotifySettingsPage />} />
             <Route path="/referrals" element={<ReferralsPage />} />
             <Route path="/sp/profile" element={<ProviderProfileSelfPage />} />
+            <Route path="/provider-card/:shareCode" element={<ProviderProfileSelfPage />} />
             <Route path="/providers/:spId/remove" element={<RemoveProviderPage />} />
             <Route path="/join-requests" element={<JoinRequestsPage />} />
             <Route path="/vendor-pass" element={<VendorPassOwnerPage />} />

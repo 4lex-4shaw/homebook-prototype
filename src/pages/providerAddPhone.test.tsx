@@ -10,7 +10,7 @@ import { ToastProvider } from '../components/ui';
 import { emptyHomeState, HOME_STORAGE_KEY } from '../data/load';
 import { writeMode } from '../lib/householdCache';
 import { HouseholdProvider } from '../lib/householdContext';
-import { PROVIDER_PHONE_REQUIRED_COPY } from '../lib/providers';
+import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY } from '../lib/providers';
 import { quickSetupItems } from '../lib/quickSetup';
 import { StoreProvider } from '../lib/store';
 import type { Provider, State } from '../lib/types';
@@ -84,7 +84,7 @@ async function fillAddForm(user: ReturnType<typeof userEvent.setup>, phone: stri
   if (phone) await user.type(screen.getByLabelText('Phone number'), phone);
 }
 
-describe('required phone when adding a provider', () => {
+describe('phone or email when adding a provider', () => {
   beforeEach(() => {
     localStorage.clear();
     writeMode('home');
@@ -95,29 +95,38 @@ describe('required phone when adding a provider', () => {
     localStorage.clear();
   });
 
-  it('blocks the add-provider form on click and Enter when the phone is missing or invalid', async () => {
+  it('blocks the add-provider form on click and Enter when phone and email are both missing', async () => {
     const user = userEvent.setup();
     renderApp('/providers/new');
 
-    expect(screen.getByLabelText('Phone number')).toHaveProperty('required', true);
-    expect(screen.queryByText(/optional/i)).toBeNull();
-    expect(screen.queryByText('Phone or Email')).toBeNull();
+    expect(screen.getByLabelText('Phone number')).toHaveProperty('required', false);
+    expect(screen.getByText('Add a phone number or an email. At least one is required.')).toBeTruthy();
+    expect(screen.getByTestId('add-provider-mode')).toBeTruthy();
 
     await fillAddForm(user, '');
     await user.click(screen.getByRole('button', { name: 'Save & Show Invite QR' }));
-    expect(await screen.findByText(PROVIDER_PHONE_REQUIRED_COPY, { selector: '#provider-phone-error' })).toBeTruthy();
+    expect(await screen.findByText(PROVIDER_CONTACT_REQUIRED_COPY, { selector: '#provider-contact-error' })).toBeTruthy();
     expect(screen.queryByText('Invite QR')).toBeNull();
 
     await user.type(screen.getByLabelText('Phone number'), '555');
     await user.click(screen.getByRole('button', { name: 'Save & Show Invite QR' }));
-    expect(await screen.findByText(/looks short/, { selector: '#provider-phone-error' })).toBeTruthy();
+    expect(await screen.findByText(/looks short/, { selector: '#provider-contact-error' })).toBeTruthy();
     expect(screen.queryByText('Invite QR')).toBeNull();
 
     await user.clear(screen.getByLabelText('Phone number'));
     screen.getByRole('button', { name: 'Save & Show Invite QR' }).focus();
     await user.keyboard('{Enter}');
-    expect(await screen.findByText(PROVIDER_PHONE_REQUIRED_COPY, { selector: '#provider-phone-error' })).toBeTruthy();
+    expect(await screen.findByText(PROVIDER_CONTACT_REQUIRED_COPY, { selector: '#provider-contact-error' })).toBeTruthy();
     expect(screen.queryByText('Invite QR')).toBeNull();
+  });
+
+  it('saves a new provider from the add form when only the email is valid', async () => {
+    const user = userEvent.setup();
+    renderApp('/providers/new');
+    await fillAddForm(user, '');
+    await user.type(screen.getByLabelText('Email'), 'riley@example.com');
+    await user.click(screen.getByRole('button', { name: 'Save & Show Invite QR' }));
+    expect(await screen.findByText('Invite QR')).toBeTruthy();
   });
 
   it('saves a new provider from the add form when the phone is valid', async () => {
@@ -200,43 +209,32 @@ describe('required phone on invite and quick-setup add-provider flows', () => {
     expect(await screen.findByTestId('invite-whatsapp-ready')).toBeTruthy();
   });
 
-  it('blocks an email invite until a valid provider phone is entered', async () => {
+  it('sends an email invite when the email is valid and the phone is blank', async () => {
     const user = userEvent.setup();
     await openInvite(user);
     await user.click(screen.getByTestId('invite-channel-email'));
     await user.type(screen.getByLabelText('Email Address'), 'riley@example.com');
-    expect(screen.getByTestId('invite-provider-phone')).toHaveProperty('required', true);
-    await user.click(screen.getByRole('button', { name: 'Send invite' }));
-    expect(await screen.findByText(PROVIDER_PHONE_REQUIRED_COPY)).toBeTruthy();
-    expect(screen.queryByTestId('invite-email-ready')).toBeNull();
-
-    await user.type(screen.getByTestId('invite-provider-phone'), '555');
-    await user.keyboard('{Enter}');
-    expect(await screen.findByText(/looks short/)).toBeTruthy();
-
-    await user.clear(screen.getByTestId('invite-provider-phone'));
-    await user.type(screen.getByTestId('invite-provider-phone'), '917-555-0164');
+    expect(screen.getByTestId('invite-provider-phone')).toHaveProperty('required', false);
     await user.click(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByTestId('invite-email-ready')).toBeTruthy();
   });
 
-  it('blocks a QR invite until a valid provider phone is entered', async () => {
+  it('blocks a QR invite until a valid phone or email is entered', async () => {
     const user = userEvent.setup();
     await openInvite(user);
     await user.click(screen.getByTestId('invite-channel-qr'));
-    expect(screen.getByTestId('invite-provider-phone')).toHaveProperty('required', true);
+    expect(screen.getByTestId('invite-provider-phone')).toHaveProperty('required', false);
     expect(screen.queryByText(/No phone number or email is needed/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Send invite' }));
-    expect(await screen.findByText(PROVIDER_PHONE_REQUIRED_COPY)).toBeTruthy();
+    expect(await screen.findByText(PROVIDER_CONTACT_REQUIRED_COPY)).toBeTruthy();
     expect(screen.queryByTestId('invite-qr-ready-sheet')).toBeNull();
 
     await user.type(screen.getByTestId('invite-provider-phone'), '555');
-    screen.getByTestId('invite-provider-phone').focus();
-    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByText(/looks short/)).toBeTruthy();
 
     await user.clear(screen.getByTestId('invite-provider-phone'));
-    await user.type(screen.getByTestId('invite-provider-phone'), '646-555-0198');
+    await user.type(screen.getByTestId('invite-provider-email'), 'riley@example.com');
     await user.click(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByTestId('invite-qr-ready-sheet')).toBeTruthy();
   });
@@ -275,7 +273,7 @@ describe('other add-provider entry points', () => {
     renderApp('/people');
     await user.click(screen.getByRole('button', { name: '+ Invite' }));
     expect(await screen.findByText('Add Service Provider')).toBeTruthy();
-    expect(screen.getByLabelText('Phone number')).toHaveProperty('required', true);
+    expect(screen.getByLabelText('Phone number')).toHaveProperty('required', false);
 
     cleanup();
     renderApp('/');

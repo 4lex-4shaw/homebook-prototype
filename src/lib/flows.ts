@@ -59,6 +59,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/notify-settings', flow: 'account', step: 'notify', screen: 'NotifySettingsPage' },
   { path: '/referrals', flow: 'account', step: 'referrals', screen: 'ReferralsPage' },
   { path: '/sp/profile', flow: 'provider-day', step: 'profile', screen: 'ProviderProfileSelfPage' },
+  { path: '/provider-card/:shareCode', flow: 'provider-day', step: 'provider-card', screen: 'ProviderProfileSelfPage' },
   { path: '/providers/:spId/remove', flow: 'providers', step: 'remove', screen: 'RemoveProviderPage' },
   { path: '/join-requests', flow: 'account', step: 'join-requests', screen: 'JoinRequestsPage' },
   { path: '/recover/:code', flow: 'account', step: 'recover', screen: 'RecoverPage' },

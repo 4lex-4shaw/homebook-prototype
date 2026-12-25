@@ -40,12 +40,26 @@ export function phoneProblem(value: string): string | null {
 }
 
 export const PROVIDER_PHONE_REQUIRED_COPY = 'Add their phone number.';
+export const PROVIDER_CONTACT_REQUIRED_COPY = 'Add a phone number or an email.';
 
 /** Adding a provider needs a phone. Uses the same digit rules as `phoneProblem`. */
 export function requiredProviderPhoneProblem(value: string): string | null {
   const phone = cleanPhone(value);
   if (!phone) return PROVIDER_PHONE_REQUIRED_COPY;
   return phoneProblem(phone);
+}
+
+/** Adding a provider needs a valid phone, a valid email, or both. */
+export function requiredProviderContactProblem(phone: string, email: string): string | null {
+  const cleanedPhone = cleanPhone(phone);
+  const cleanedEmail = email.trim();
+  if (cleanedPhone) {
+    const phoneIssue = phoneProblem(cleanedPhone);
+    if (phoneIssue) return phoneIssue;
+  }
+  if (cleanedEmail && !emailOk(cleanedEmail)) return 'That email doesn’t look right.';
+  if (!cleanedPhone && !cleanedEmail) return PROVIDER_CONTACT_REQUIRED_COPY;
+  return null;
 }
 
 export function emailOk(value: string): boolean {
@@ -111,6 +125,12 @@ export interface ProviderDraft {
   language?: string;
   rate?: number;
   photo?: string;
+  bio?: string;
+  durationMin?: number;
+  slotTemplates?: Provider['slotTemplates'];
+  venmo?: string;
+  zelle?: string;
+  accountUserId?: string;
 }
 
 export function isListedProvider(provider: { removedAt?: string }): boolean {
@@ -154,15 +174,20 @@ export function duplicateProviderEmail(
 export function validateProvider(
   draft: ProviderDraft,
   now = new Date(),
-  options?: { requirePhone?: boolean },
+  options?: { requirePhone?: boolean; requireContact?: boolean },
 ): { ok: true; provider: Provider } | { ok: false; reason: string } {
   const name = draft.name.replace(/\s+/g, ' ').trim();
   if (name.length < 2) return { ok: false, reason: 'Add the provider’s name.' };
   const trades = [...new Set((draft.trades?.length ? draft.trades : draft.trade ? [draft.trade] : []).filter(Boolean))] as TradeId[];
   if (!trades.length) return { ok: false, reason: 'Choose a service.' };
-  const phoneIssue = options?.requirePhone ? requiredProviderPhoneProblem(draft.phone) : phoneProblem(draft.phone);
-  if (phoneIssue) return { ok: false, reason: phoneIssue };
-  if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
+  if (options?.requireContact) {
+    const contactIssue = requiredProviderContactProblem(draft.phone, draft.email);
+    if (contactIssue) return { ok: false, reason: contactIssue };
+  } else {
+    const phoneIssue = options?.requirePhone ? requiredProviderPhoneProblem(draft.phone) : phoneProblem(draft.phone);
+    if (phoneIssue) return { ok: false, reason: phoneIssue };
+    if (!emailOk(draft.email)) return { ok: false, reason: 'That email doesn’t look right.' };
+  }
   const trade = trades[0];
   const kinds = trades.map((row) => kindForTrade(row));
   const id = draft.id || `sp-${name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12)}-${now.getTime().toString(36)}`;
@@ -177,16 +202,18 @@ export function validateProvider(
       kind: kindForTrade(trade),
       kinds,
       service: trades.map((row) => tradeLabel(row)).join(' · '),
-      bio: draft.notes.trim() || `${tradeLabel(trade)} for the apartment.`,
+      bio: (draft.bio ?? draft.notes).trim() || `${tradeLabel(trade)} for the apartment.`,
       rate: Number.isFinite(draft.rate) ? Number(draft.rate) : 0,
-      durationMin: 60,
-      venmo: '',
-      zelle: draft.email.trim(),
+      durationMin: Number.isFinite(draft.durationMin) && Number(draft.durationMin) > 0 ? Number(draft.durationMin) : 60,
+      venmo: draft.venmo?.trim() ?? '',
+      zelle: (draft.zelle ?? draft.email).trim(),
       phone: draft.phone.trim(),
       active: true,
       bookable: true,
       color,
-      slotTemplates: [{ days: [1, 2, 3, 4, 5], start: '09:00', end: '12:00' }],
+      slotTemplates: draft.slotTemplates?.length
+        ? draft.slotTemplates.map((slot) => ({ days: [...slot.days], start: slot.start, end: slot.end }))
+        : [{ days: [1, 2, 3, 4, 5], start: '09:00', end: '12:00' }],
       trade,
       company: draft.company.trim(),
       email: draft.email.trim(),
@@ -196,6 +223,7 @@ export function validateProvider(
       notes: draft.notes.trim(),
       ...(draft.language ? { language: draft.language } : {}),
       ...(draft.photo ? { photo: draft.photo } : {}),
+      ...(draft.accountUserId ? { accountUserId: draft.accountUserId } : {}),
     }),
   };
 }

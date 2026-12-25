@@ -25,6 +25,8 @@ import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
 import { liveVisitLabel } from '../lib/visitLive';
+import { useProviderBusySlots } from '../lib/useProviderBusySlots';
+import { OwnerBusySlots } from '../components/OwnerBusySlots';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -69,6 +71,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   };
 
   const maintain = canMaintainHome({ demo, persona: state.persona });
+  const busySlots = useProviderBusySlots(providerId);
   const names = (id: string) => state.providers.find((provider) => provider.id === id)?.name ?? '';
   const rangeCount = calendarRange === '30d' ? 30 : 7;
   const windowDays = useMemo(
@@ -185,6 +188,8 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           </div>
         ) : null}
       </div>
+
+      {providerId && state.persona === 'customer' ? <OwnerBusySlots slots={busySlots} /> : null}
 
       {view === 'list' ? (
         <section className="stack" data-testid="schedule-list">

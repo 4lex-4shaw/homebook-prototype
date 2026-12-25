@@ -1,4 +1,5 @@
 import { readMeta, readMode, writeMeta } from './householdCache';
+import { linkProviderAccount } from './providerIdentityRemote';
 import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
 import { homeCreate, homePush, memberPush } from './householdRemote';
@@ -492,6 +493,7 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
     } else {
       return 'The home backup has not finished.';
     }
+    await linkProviderAccount(provider.id).catch(() => undefined);
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
   }

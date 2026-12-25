@@ -20,6 +20,9 @@ import { IssueSheet } from '../components/IssueSheet';
 import { liveVisitLabel } from '../lib/visitLive';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 import { readMeta } from '../lib/householdCache';
+import { useProviderSchedule } from '../lib/useProviderSchedule';
+import { listAccountHomes } from '../lib/account';
+import { formatRange } from '../lib/time';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -43,7 +46,8 @@ function UnattachedProviderToday() {
 
 export function SpToday() {
   const { state } = useStore();
-  const { name, address } = useHousehold();
+  const { name, address, openAccountHome } = useHousehold();
+  const { jobs } = useProviderSchedule();
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
   const [flagOpen, setFlagOpen] = useState(false);
@@ -104,6 +108,30 @@ export function SpToday() {
         <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
       </div>
       {flagOpen ? <IssueSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
+      {jobs.filter((job) => !job.currentHome && sameDay(job.start, day)).length ? (
+        <section className="card stack" data-testid="cross-home-today">
+          <strong>Other homes today</strong>
+          {jobs.filter((job) => !job.currentHome && sameDay(job.start, day)).map((job) => (
+            <button
+              key={job.id}
+              type="button"
+              className="card card-link job"
+              onClick={() => {
+                void listAccountHomes().then((homes) => {
+                  const home = homes.find((row) => row.id === job.homeId && row.role === 'provider');
+                  if (home) return openAccountHome(home);
+                  return undefined;
+                });
+              }}
+            >
+              <span>
+                <strong>{formatTime(job.start)}–{formatTime(job.end)} · {job.homeName}</strong>
+                <span className="muted" style={{ display: 'block' }}>{job.title} · {job.homeAddress || 'Open this home'}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+      ) : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}
@@ -156,6 +184,8 @@ function dayLabel(day: Date) {
 
 export function SpSchedule() {
   const { state } = useStore();
+  const { openAccountHome } = useHousehold();
+  const { jobs } = useProviderSchedule();
   const provider = providerById(state.activeSpId);
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(startOfDay(new Date()), index)), []);
   if (!provider) {
@@ -170,6 +200,32 @@ export function SpSchedule() {
     <div className="stack-lg">
       <HomeTopBar />
       <CalendarPage providerId={provider.id} />
+      {jobs.length ? (
+        <section className="stack" data-testid="cross-home-schedule">
+          <strong>All homes</strong>
+          {jobs.map((job) => (
+            <button
+              key={job.id}
+              type="button"
+              className="card card-link split"
+              onClick={() => {
+                if (job.currentHome) return;
+                void listAccountHomes().then((homes) => {
+                  const home = homes.find((row) => row.id === job.homeId && row.role === 'provider');
+                  if (home) return openAccountHome(home);
+                  return undefined;
+                });
+              }}
+            >
+              <span>
+                <strong>{job.homeName}</strong>
+                <div className="muted">{formatRange(job.start, job.end)} · {job.title}</div>
+              </span>
+              <span className="hb-pill">{job.currentHome ? 'This home' : 'Open home'}</span>
+            </button>
+          ))}
+        </section>
+      ) : null}
       <div className="week" tabIndex={0} aria-label="Next seven days">
         {days.map((day) => {
           const visits = state.visits

@@ -69,7 +69,7 @@ test('invite modal Email and WhatsApp toggle validates the matching contact', as
   await expect(sheet.getByText('Enter an email address, not a phone number.')).toBeVisible();
   await sheet.getByRole('textbox', { name: 'Email Address' }).fill('riley@example.com');
   await sheet.getByRole('button', { name: 'Send invite' }).click();
-  await expect(sheet.getByText('Add their phone number.')).toBeVisible();
+  await expect(sheet.getByTestId('invite-email-ready')).toBeVisible();
 });
 
 test('email invite path offers mail and copy fallback', async ({ page }, testInfo) => {

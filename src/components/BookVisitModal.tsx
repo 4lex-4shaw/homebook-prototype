@@ -7,6 +7,9 @@ import { googleCalendarUrl } from '../lib/links';
 import { threadIdFor } from '../lib/inbox';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
+import { visitsWithBusySlots } from '../lib/providerIdentity';
+import { useProviderBusySlots } from '../lib/useProviderBusySlots';
+import { OwnerBusySlots } from './OwnerBusySlots';
 import { useStore } from '../lib/store';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 
@@ -41,7 +44,10 @@ export function BookVisitModal({
   const [bookedId, setBookedId] = useState<string | null>(null);
 
   const provider = bookable.find((p) => p.id === spId) ?? bookable[0];
-  const providerVisits = provider ? state.visits.filter((visit) => visit.spId === provider.id) : [];
+  const busySlots = useProviderBusySlots(provider?.id ?? '');
+  const providerVisits = provider
+    ? visitsWithBusySlots(state.visits.filter((visit) => visit.spId === provider.id), busySlots, provider.id)
+    : [];
   const days = upcomingDays(7);
   const booked = bookedId ? state.visits.find((visit) => visit.id === bookedId) : undefined;
 
@@ -105,6 +111,7 @@ export function BookVisitModal({
                 {provider.service} · {provider.durationMin} min{provider.rate ? ` · ${money(provider.rate)}` : ''}
               </p>
             </div>
+            <OwnerBusySlots slots={busySlots} />
 
             <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
               <button type="button" className={`hb-seg-item${mode === 'slots' ? ' on' : ''}`} onClick={() => setMode('slots')}>

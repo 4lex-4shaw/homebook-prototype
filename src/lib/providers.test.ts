@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderContactProblem, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -90,7 +90,7 @@ describe('provider contacts', () => {
     expect(built.provider.service).toBe('Dog walker · Babysitter');
   });
 
-  it('requires a valid phone number when adding a provider', () => {
+  it('requires a valid phone number or a valid email when adding a provider', () => {
     const draft = {
       name: 'Rita Santos',
       company: '',
@@ -103,15 +103,25 @@ describe('provider contacts', () => {
       notes: '',
     };
     expect(validateProvider(draft).ok).toBe(true);
+    expect(requiredProviderContactProblem('', '')).toBe(PROVIDER_CONTACT_REQUIRED_COPY);
+    expect(validateProvider(draft, new Date(), { requireContact: true })).toEqual({
+      ok: false,
+      reason: PROVIDER_CONTACT_REQUIRED_COPY,
+    });
+    expect(validateProvider({ ...draft, phone: '555' }, new Date(), { requireContact: true }).ok).toBe(false);
+    expect(validateProvider({ ...draft, email: 'rita@' }, new Date(), { requireContact: true }).ok).toBe(false);
+    const byPhone = validateProvider({ ...draft, phone: '  (212) 555-0199 ' }, new Date(), { requireContact: true });
+    expect(byPhone.ok).toBe(true);
+    if (!byPhone.ok) return;
+    expect(byPhone.provider.phone).toBe('(212) 555-0199');
+    const byEmail = validateProvider({ ...draft, email: 'rita@santos.example' }, new Date(), { requireContact: true });
+    expect(byEmail.ok).toBe(true);
+    if (!byEmail.ok) return;
+    expect(byEmail.provider.email).toBe('rita@santos.example');
     expect(validateProvider(draft, new Date(), { requirePhone: true })).toEqual({
       ok: false,
       reason: PROVIDER_PHONE_REQUIRED_COPY,
     });
-    expect(validateProvider({ ...draft, phone: '555' }, new Date(), { requirePhone: true }).ok).toBe(false);
-    const added = validateProvider({ ...draft, phone: '  (212) 555-0199 ' }, new Date(), { requirePhone: true });
-    expect(added.ok).toBe(true);
-    if (!added.ok) return;
-    expect(added.provider.phone).toBe('(212) 555-0199');
   });
 
   it('keeps Provider types full width under the add-provider heading', () => {
