@@ -9,6 +9,7 @@ import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMo
 import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
+import { activeHomeName } from '../lib/honest';
 import { CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
 import { MY_HOME_PATH } from '../lib/myHome';
@@ -1523,6 +1524,8 @@ export function ProviderProfileSelfPage() {
 export function RemoveProviderPage() {
   const { spId = '' } = useParams();
   const { state, removeProvider } = useStore();
+  const { demo, name } = useHousehold();
+  const homeName = activeHomeName({ demo, name, metaName: demo ? undefined : readMeta()?.name });
   const navigate = useNavigate();
   const provider = state.providers.find((row) => row.id === spId);
   if (!provider) return <PageHeader title="Provider not found" />;
@@ -1531,10 +1534,10 @@ export function RemoveProviderPage() {
   }
   return (
     <div className="stack-lg">
-      <ScreenHeader title={`Remove ${provider.name}?`} sub="Security & continuity summary" backTo={`/providers/${provider.id}/edit`} />
+      <ScreenHeader title={`Remove ${provider.name}?`} sub={`Remove from ${homeName}`} backTo={`/providers/${provider.id}/edit`} />
       <div className="card stack" style={{ borderColor: '#FCA5A5', background: '#FEF2F2' }}>
         <strong style={{ color: '#991B1B' }}>Immediate Access Revocation</strong>
-        <p style={{ margin: 0 }}>• Door codes, Wi-Fi & 9 Homebook notes vanish from {provider.name.split(' ')[0]}’s phone immediately.</p>
+        <p style={{ margin: 0 }}>• Door codes, Wi-Fi & Homebook notes for {homeName} vanish from {provider.name.split(' ')[0]}’s phone immediately.</p>
         <p style={{ margin: 0 }}>• Upcoming visits cancelled (any open draft invoice remains settleable).</p>
       </div>
       <div className="hb-card-sage stack">
