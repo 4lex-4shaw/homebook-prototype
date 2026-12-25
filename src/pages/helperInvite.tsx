@@ -266,7 +266,7 @@ export function HelperInvitePage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">You joined {invite?.homeName || 'this home'}</h1>
           <p className="lede">This browser now has the invite access. Add Homebook to your Home Screen so the same access is available from the app icon.</p>
-          <InviteHomeScreenPrompt demo={invite?.token.startsWith('demo-') || inDemo} />
+          <InviteHomeScreenPrompt demo={invite?.token.startsWith('demo-') || inDemo} ticket={isCoOwnerInvite(invite)} />
           <button type="button" className="btn" onClick={() => navigate('/', { replace: true })}>Continue in this browser</button>
         </div>
       </div>
@@ -483,7 +483,7 @@ export function HelperInvitePage() {
               {copy.openChat}
             </button>
           </section>
-          <InviteHomeScreenPrompt demo={demo} />
+          <InviteHomeScreenPrompt demo={demo} ticket={false} />
         </div>
       </div>
     );

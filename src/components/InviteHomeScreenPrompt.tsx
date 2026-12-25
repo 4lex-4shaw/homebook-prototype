@@ -12,13 +12,12 @@ import {
 } from '../lib/install';
 import { buildRestoreTicket } from '../lib/restoreHandoff';
 import {
-  HOME_SCREEN_ANDROID_COPY,
   HOME_SCREEN_APP_URL,
-  HOME_SCREEN_STORAGE_COPY,
+  inviteHomeScreenStorageCopy,
   shouldOfferInviteHomeScreenPrompt,
 } from '../lib/inviteHomeScreen';
 
-export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
+export function InviteHomeScreenPrompt({ demo = false, ticket: offerTicket = true }: { demo?: boolean; ticket?: boolean }) {
   const [mode, setMode] = useState<InstallMode>('manual');
   const [ticket, setTicket] = useState('');
   const [message, setMessage] = useState('');
@@ -33,11 +32,11 @@ export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (!offer || demo) return;
+    if (!offer || demo || !offerTicket) return;
     void buildRestoreTicket('/').then((value) => {
       if (value) setTicket(value);
     });
-  }, [demo, offer]);
+  }, [demo, offer, offerTicket]);
 
   useEffect(() => {
     if (!offer || mode === 'installed') return;
@@ -83,29 +82,31 @@ export function InviteHomeScreenPrompt({ demo = false }: { demo?: boolean }) {
           Add to Home Screen
         </button>
       ) : null}
-      <p className="muted" style={{ margin: 0 }}>{isIosDevice() ? HOME_SCREEN_STORAGE_COPY : HOME_SCREEN_ANDROID_COPY}</p>
-      {demo ? (
-        <p className="muted" style={{ margin: 0 }}>This demo invite stays in this browser. A live invite shows a ticket you can paste in the Home Screen app.</p>
-      ) : ticket ? (
-        <>
-          <label className="field">
-            <span className="field-label">Home Screen ticket</span>
-            <textarea readOnly value={ticket} rows={4} data-testid="invite-homescreen-ticket" />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              void navigator.clipboard?.writeText(ticket).catch(() => undefined);
-              setMessage('Ticket copied. Open Homebook from the Home Screen and paste it.');
-            }}
-          >
-            Copy ticket
-          </button>
-        </>
-      ) : (
-        <p className="muted">Preparing the Home Screen ticket.</p>
-      )}
+      <p className="muted" style={{ margin: 0 }}>{inviteHomeScreenStorageCopy({ ios: isIosDevice(), ticket: offerTicket })}</p>
+      {offerTicket ? (
+        demo ? (
+          <p className="muted" style={{ margin: 0 }}>This demo invite stays in this browser. A live invite shows a ticket you can paste in the Home Screen app.</p>
+        ) : ticket ? (
+          <>
+            <label className="field">
+              <span className="field-label">Home Screen ticket</span>
+              <textarea readOnly value={ticket} rows={4} data-testid="invite-homescreen-ticket" />
+            </label>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void navigator.clipboard?.writeText(ticket).catch(() => undefined);
+                setMessage('Ticket copied. Open Homebook from the Home Screen and paste it.');
+              }}
+            >
+              Copy ticket
+            </button>
+          </>
+        ) : (
+          <p className="muted">Preparing the Home Screen ticket.</p>
+        )
+      ) : null}
       {message ? <p className="notice">{message}</p> : null}
     </section>
   );
