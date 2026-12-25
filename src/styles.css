@@ -1757,7 +1757,7 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   font-weight: 700;
   text-decoration: none;
   padding: 8px 4px;
-  white-space: nowrap;
+  white-space: normal;
 }
 .provider-identity { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: end; }
 .provider-types { width: 100%; }

@@ -52,6 +52,22 @@ export function packetLinkLabel(demo: boolean, homeName: string): string {
   return label ? `${label}’s packet` : 'This home’s packet';
 }
 
+/** Demo apartment label used only while the interactive sample home is open. */
+export const DEMO_HOME_NAME = 'Chelsea Apt 4B';
+
+/** Name of the home the signed-in owner is actually in. Demo stays on the sample apartment. */
+export function activeHomeName(input: { demo: boolean; name?: string; metaName?: string }): string {
+  if (input.demo) return DEMO_HOME_NAME;
+  const label = (input.name || input.metaName || '').replace(/\s+/g, ' ').trim();
+  return label || 'this home';
+}
+
+export function removeProviderFromHomeLabel(providerName: string, homeName: string): string {
+  const who = providerName.trim().split(/\s+/)[0] || 'provider';
+  const home = homeName.replace(/\s+/g, ' ').trim() || 'this home';
+  return `Remove ${who} from ${home}`;
+}
+
 export function authLandingHash(next: string | null): string {
   if (next === 'reset') return '#/reset-password';
   if (next === 'invite') return '#/invite';

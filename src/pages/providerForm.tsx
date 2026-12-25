@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { activeHomeName, removeProviderFromHomeLabel } from '../lib/honest';
 import { useHousehold } from '../lib/householdContext';
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
@@ -21,7 +22,8 @@ export function ProviderFormPage() {
   const { spId = '' } = useParams();
   const isNew = !spId || spId === 'new';
   const { state, saveProvider } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name } = useHousehold();
+  const homeName = activeHomeName({ demo, name, metaName: demo ? undefined : readMeta()?.name });
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
@@ -260,7 +262,7 @@ export function ProviderFormPage() {
         <button className="btn" type="submit">{isNew ? 'Save & Show Invite QR' : 'Save Changes'}</button>
       </form>
       {!isNew && existing ? (
-        <Link className="provider-remove-link" to={`/providers/${existing.id}/remove`}>Remove {existing.name.split(' ')[0]} from Chelsea Apt 4B</Link>
+        <Link className="provider-remove-link" to={`/providers/${existing.id}/remove`}>{removeProviderFromHomeLabel(existing.name, homeName)}</Link>
       ) : null}
     </div>
   );
