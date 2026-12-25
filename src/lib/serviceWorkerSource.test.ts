@@ -8,6 +8,9 @@ describe('service worker updates', () => {
     const source = serviceWorkerSource('/homebook-prototype/', 'abc123');
     expect(source).toContain('homebook-shell-abc123');
     expect(source).toContain("cache: 'reload'");
+    expect(source).toContain("cache: 'no-store'");
+    expect(source).toContain('version.json');
+    expect(source).toContain('CLEAR_CACHES');
     expect(source).toContain('self.skipWaiting()');
     expect(source).toContain('self.clients.claim()');
     expect(source).toContain('keys.filter((key) => key !== CACHE)');

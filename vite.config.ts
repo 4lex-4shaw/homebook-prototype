@@ -7,6 +7,9 @@ import { serviceWorkerSource } from './src/lib/serviceWorkerSource';
 
 const previewId = process.env.VITE_PREVIEW_ID || '';
 const base = process.env.VITE_BASE || (previewId ? `/homebook-prototype/preview/${previewId}/` : '/homebook-prototype/');
+const appVersion = process.env.npm_package_version || '1.0.0';
+const appCommit = process.env.GITHUB_SHA || 'local';
+const appBuildId = process.env.VITE_BUILD_ID || (process.env.GITHUB_SHA ? `${process.env.GITHUB_SHA.slice(0, 12)}` : `local-${Date.now().toString(36)}`);
 
 function homebookPwa(): Plugin {
   let outDir = 'dist';
@@ -37,8 +40,16 @@ function homebookPwa(): Plugin {
         ],
       };
       writeFileSync(resolve(outDir, 'manifest.webmanifest'), JSON.stringify(manifest));
-      const buildId = process.env.GITHUB_SHA || 'local';
-      writeFileSync(resolve(outDir, 'sw.js'), serviceWorkerSource(publicBase, buildId));
+      writeFileSync(
+        resolve(outDir, 'version.json'),
+        JSON.stringify({
+          buildId: appBuildId,
+          commit: appCommit,
+          version: appVersion,
+          builtAt: new Date().toISOString(),
+        }),
+      );
+      writeFileSync(resolve(outDir, 'sw.js'), serviceWorkerSource(publicBase, appBuildId));
     },
   };
 }
@@ -48,8 +59,9 @@ export default defineConfig({
   base,
   plugins: [react(), homebookPwa()],
   define: {
-    __APP_VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0'),
-    __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA || 'local'),
+    __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_COMMIT__: JSON.stringify(appCommit),
+    __APP_BUILD_ID__: JSON.stringify(appBuildId),
     __PREVIEW_ID__: JSON.stringify(previewId),
   },
   server: { host: '0.0.0.0', port: 5173 },

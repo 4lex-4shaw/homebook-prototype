@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
 import { openAppFeedback } from '../lib/feedbackOpen';
+import { clearAllBrowserCaches, dispatchAppResume, fetchRemoteVersion, forceRefreshApp, isBuildStale } from '../lib/appUpdate';
+import { isNativePlatform } from '../lib/native/platform';
 import { registerPush } from '../lib/native';
 import { useStore } from '../lib/store';
 import { SettingsHubExtras } from './v3';
@@ -16,6 +18,7 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const helper = state.persona === 'provider';
   const [email, setEmail] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   useEffect(() => {
     void sessionEmail().then((value) => setEmail(value || ''));
   }, []);
@@ -23,6 +26,28 @@ export function SettingsPage() {
   const sub = demo
     ? 'Sample apartment'
     : [profile?.name || email || 'Account', profile?.phone || phone].filter(Boolean).join(' · ');
+  const buildShort = (__APP_BUILD_ID__ || __APP_COMMIT__ || 'local').slice(0, 12);
+
+  const refreshApp = async () => {
+    setCheckingUpdate(true);
+    try {
+      dispatchAppResume();
+      if (isNativePlatform()) {
+        await clearAllBrowserCaches();
+        toast('Refreshed app data and cleared cached files.');
+        return;
+      }
+      const remote = await fetchRemoteVersion(import.meta.env.BASE_URL);
+      if (remote && isBuildStale(__APP_BUILD_ID__, remote.buildId)) {
+        toast('New version found — updating now…');
+        await forceRefreshApp({ buildId: remote.buildId, unregisterSw: true, bypassGuard: true });
+        return;
+      }
+      await forceRefreshApp({ buildId: `manual-${Date.now()}`, unregisterSw: true, bypassGuard: true });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   return (
     <div className="stack-lg settings-page" data-testid="settings-page" style={{ paddingBottom: 28 }}>
@@ -83,6 +108,23 @@ export function SettingsPage() {
           </button>
         </section>
       ) : null}
+      <section className="card stack" data-testid="settings-updates">
+        <div className="split">
+          <h2 style={{ margin: 0 }}>App version</h2>
+          <span className="hb-pill hb-mono">v{__APP_VERSION__} · {buildShort}</span>
+        </div>
+        <p className="muted" style={{ margin: 0 }}>
+          Clear cached files and load the latest version and home data.
+        </p>
+        <button
+          type="button"
+          className="btn btn-soft"
+          disabled={checkingUpdate}
+          onClick={() => void refreshApp()}
+        >
+          {checkingUpdate ? 'Checking for updates…' : 'Check for updates & refresh'}
+        </button>
+      </section>
     </div>
   );
 }

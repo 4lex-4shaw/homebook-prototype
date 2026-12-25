@@ -3,7 +3,14 @@ export function shellCacheName(buildId: string): string {
   return `homebook-shell-${safe}`;
 }
 
-/** Service worker source. A new build id changes the file, so an installed app can see the update. */
+/**
+ * Service worker source engineered for zero-stale-shell delivery on iOS Home Screen,
+ * Android Home Screen, and desktop browsers (GitHub Pages serves max-age=600).
+ * - Never caches sw.js or version.json.
+ * - Always revalidates HTML navigations with a unique timestamp + cache: 'reload'.
+ * - Revalidates unhashed assets with cache: 'no-cache'; caches hashed /assets/* for offline fallback.
+ * - Drops all older caches on activate and supports SKIP_WAITING / CLEAR_CACHES messages.
+ */
 export function serviceWorkerSource(base: string, buildId: string): string {
   const cache = shellCacheName(buildId);
   const shell = [
@@ -18,45 +25,87 @@ export function serviceWorkerSource(base: string, buildId: string): string {
   return `const CACHE = ${JSON.stringify(cache)};
 const BUILD = ${JSON.stringify(cache.slice('homebook-shell-'.length))};
 const BASE = ${JSON.stringify(base)};
+const ASSETS_PREFIX = BASE + 'assets/';
 const SHELL = ${JSON.stringify(shell)};
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE).then(async (cache) => {
-      await Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)));
+      await Promise.all(
+        SHELL.map((url) =>
+          fetch(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
+            .then((response) => (response.ok ? cache.put(url, response) : undefined))
+            .catch(() => undefined),
+        ),
+      );
     }).then(() => self.skipWaiting()),
   );
 });
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()),
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
   );
 });
+
+self.addEventListener('message', (event) => {
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (type === 'CLEAR_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
+    );
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
   if (!url.pathname.startsWith(BASE)) return;
+
+  // Never intercept or cache version.json or sw.js — always go straight to the network.
+  if (url.pathname === BASE + 'version.json' || url.pathname === BASE + 'sw.js') {
+    event.respondWith(fetch(event.request, { cache: 'no-store', credentials: 'same-origin' }));
+    return;
+  }
+
+  // HTML navigation: always bypass HTTP/CDN cache using a fresh timestamp + cache: 'reload'.
   if (event.request.mode === 'navigate') {
     const fresh = new URL(event.request.url);
-    fresh.searchParams.set('__hb', BUILD);
+    fresh.searchParams.set('__hb', BUILD + '-' + Date.now());
     event.respondWith(
       fetch(fresh.toString(), { cache: 'reload', credentials: 'same-origin' })
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(BASE, copy)).catch(() => undefined);
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(BASE, copy)).catch(() => undefined);
+          }
           return response;
         })
-        .catch(async () => (await caches.match(event.request)) || (await caches.match(BASE)) || (await caches.match(BASE + 'index.html'))),
+        .catch(async () => (await caches.match(BASE)) || (await caches.match(BASE + 'index.html')) || (await caches.match(event.request))),
     );
     return;
   }
+
+  // Hashed Vite assets under /assets/ are immutable; unhashed files must revalidate.
+  const isHashedAsset = url.pathname.startsWith(ASSETS_PREFIX);
+  const fetchOptions = isHashedAsset
+    ? { credentials: 'same-origin' }
+    : { cache: 'no-cache', credentials: 'same-origin' };
+
   event.respondWith(
-    fetch(event.request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
-      }
-      return response;
-    }).catch(() => caches.match(event.request)),
+    fetch(event.request, fetchOptions)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request)),
   );
 });
 `;

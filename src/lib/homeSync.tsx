@@ -19,6 +19,7 @@ import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './accepte
 import { withOwnPayout } from './ownPayout';
 import type { AppNotification, State } from './types';
 import { uid } from './time';
+import { APP_RESUME_EVENT } from './appUpdate';
 
 function syncStamp(meta: ReturnType<typeof readMeta>): string {
   if (!meta) return '';
@@ -432,12 +433,15 @@ export function HomeSync() {
       if (document.visibilityState === 'visible') void syncNow.current();
     };
     const onOnline = () => void syncNow.current();
+    const onResume = () => void syncNow.current();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onOnline);
+    window.addEventListener(APP_RESUME_EVENT, onResume);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener(APP_RESUME_EVENT, onResume);
     };
   }, [mode]);
 

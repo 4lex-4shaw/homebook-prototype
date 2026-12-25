@@ -314,8 +314,30 @@ export function stripPersistedPhotos(state: State): State {
   };
 }
 
+const DEMO_BUILD_KEY = 'homebook.demo.build.v1';
+
+function currentProdBuildId(): string {
+  try {
+    const id = typeof __APP_BUILD_ID__ === 'string' ? __APP_BUILD_ID__.trim() : '';
+    if (!id || id === 'local' || id.startsWith('local-')) return '';
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 export function loadState(): State {
   try {
+    const buildId = currentProdBuildId();
+    if (buildId) {
+      const storedBuild = localStorage.getItem(DEMO_BUILD_KEY);
+      if (storedBuild && storedBuild !== buildId) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(DEMO_BUILD_KEY, buildId);
+        return freshState();
+      }
+      if (!storedBuild) localStorage.setItem(DEMO_BUILD_KEY, buildId);
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return freshState();
     const parsed = JSON.parse(raw) as State;

@@ -11,7 +11,7 @@ import { selfCheck } from './lib/selfcheck';
 import { watchKeyboard } from './lib/keyboard';
 import { pinBottomNav } from './lib/pinBottomNav';
 import { watchTaps } from './lib/tap';
-import { watchAppUpdate } from './lib/appUpdate';
+import { startAppFreshness } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import { watchNativeRestore } from './lib/nativeRestore';
@@ -29,31 +29,11 @@ pinBottomNav();
 watchTaps();
 watchInstall();
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    void navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
-      .then((registration) => {
-        watchAppUpdate({
-          hadController,
-          update: () => registration.update(),
-          reload: () => window.location.reload(),
-          listenController: (onChange) => navigator.serviceWorker.addEventListener('controllerchange', onChange),
-          listenVisible: (onVisible) => {
-            document.addEventListener('visibilitychange', () => {
-              if (document.visibilityState === 'visible') onVisible();
-            });
-            window.addEventListener('focus', onVisible);
-          },
-          interval: (onTick, ms) => {
-            window.setInterval(onTick, ms);
-          },
-        });
-      })
-      .catch(() => undefined);
-  });
-}
+startAppFreshness({
+  baseUrl: import.meta.env.BASE_URL,
+  currentBuildId: __APP_BUILD_ID__,
+  isProd: import.meta.env.PROD,
+});
 
 const root = document.getElementById('root');
 const problem = selfCheck();
