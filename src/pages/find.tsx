@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, highlight } from '../components/ui';
 import { ScreenHeader } from '../components/V3Header';
-import { currentVisitLock } from '../components/VaultPanel';
 import { providerById } from '../data/load';
 import { threadIdFor } from '../lib/inbox';
-import { helperSeesNote, helperSeesVault } from '../lib/permissions';
+import { helperSeesNote } from '../lib/permissions';
 import { providerSearchText } from '../lib/providers';
 import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
@@ -18,16 +17,10 @@ export function SearchPage() {
   const needle = q.trim().toLowerCase();
   const helper = state.persona === 'provider';
   const activeProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
-  const windowOpen = !helper || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    visitWindowLock: currentVisitLock(),
-  });
   const items = needle
     ? state.items.filter((item) => {
         if (helper) {
           if (!activeProvider || !helperSeesNote(item, activeProvider)) return false;
-          if (!windowOpen && (item.category === 'apartment_access' || item.category === 'wifi')) return false;
         }
         return `${item.title} ${item.body}`.toLowerCase().includes(needle);
       })

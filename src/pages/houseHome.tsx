@@ -6,13 +6,11 @@ import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
 import { FixQueue } from '../components/FixQueue';
 import { TranslatedText } from '../components/TranslatedText';
-import { currentVisitLock } from '../components/VaultPanel';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 import { WifiQrCard } from '../components/WifiQrCard';
-import { ALEX_ID, HOME_CLIENT_ID, alex, providerById } from '../data/load';
+import { ALEX_ID, alex, providerById } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
-import { helperSeesVault } from '../lib/permissions';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
@@ -37,7 +35,7 @@ import {
   unlockWithPasskey,
   webAuthnAvailable,
 } from '../lib/vaultCrypto';
-import { demoVault, ensureDemoVault, openEncryptedVault, persistEncryptedVault, readStoredVault, writeVaultSettings } from '../lib/vault';
+import { demoVault, ensureDemoVault, openEncryptedVault, persistEncryptedVault, readStoredVault } from '../lib/vault';
 
 function RoomClipPlayer({ mediaId }: { mediaId: string }) {
   const [src, setSrc] = useState('');
@@ -72,14 +70,6 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const tab: BookTab = rawTab && ['book', 'access', 'onetime', 'packets', 'pending'].includes(rawTab) ? rawTab : 'book';
   const helper = state.persona === 'provider';
   const canRemove = canRemoveHomeEntries(state.persona);
-  const clientId = demo ? ALEX_ID : HOME_CLIENT_ID;
-  const [visitWindowLock, setVisitWindowLock] = useState(() => currentVisitLock());
-  const windowOpen = !helper || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId,
-    visitWindowLock,
-  });
   const [emergency, setEmergency] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [todayOpen, setTodayOpen] = useState(true);
@@ -502,11 +492,9 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
           <section className="hb-card-forest stack" data-testid="access-vault">
             <div className="split">
               <span>Front door and building access</span>
-              <span className="hb-pill" style={{ background: unlocked && windowOpen ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked && windowOpen ? 'Unlocked' : 'Locked'}</span>
+              <span className="hb-pill" style={{ background: unlocked ? '#22C55E' : '#E6F3EC', color: '#0E3B23' }}>{unlocked ? 'Unlocked' : 'Locked'}</span>
             </div>
-            {!windowOpen ? (
-              <p data-testid="vault-helper-locked">Codes open 30 minutes before a visit and close 30 minutes after.</p>
-            ) : unlocked ? (
+            {unlocked ? (
               <div className="stack" data-testid="vault-unlocked" style={{ gap: 6 }}>
                 <div className="split">
                   <div className="hb-mono" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em' }}>{code}</div>
@@ -523,26 +511,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               </div>
             )}
           </section>
-          {!helper ? (
-            <div className="card split vault-lock-toggle">
-              <span>
-                <strong>Visit-Window Auto-Lock</strong>
-                <div className="muted">SPs see codes 30m before → 30m after</div>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={visitWindowLock}
-                aria-label="Visit-Window Auto-Lock"
-                className={`hb-toggle${visitWindowLock ? '' : ' off'}`}
-                onClick={() => {
-                  writeVaultSettings({ visitWindowLock: !visitWindowLock });
-                  setVisitWindowLock(!visitWindowLock);
-                }}
-              />
-            </div>
-          ) : null}
-          {windowOpen && unlocked ? (
+          {unlocked ? (
             <div className="card split">
               <div>
                 <strong>Home Wi-Fi</strong>
@@ -552,7 +521,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               {demo ? <WifiQrCard value="Chelsea4B_5G · homebook" compact /> : wifi ? <WifiQrCard value={wifi.body} compact /> : null}
             </div>
           ) : (
-            <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Wi-Fi opens with the visit window.</div></div>
+            <div className="card"><strong>Home Wi-Fi</strong><div className="muted">Unlock with Face ID to see Wi-Fi.</div></div>
           )}
           {!helper ? <Link className="btn" to="/vendor-pass">Create a 1-time vendor pass</Link> : null}
           <button type="button" className="card split" data-testid="emergency-open" onClick={() => setEmergency(true)} style={{ background: '#FEF2F2', borderColor: '#FECACA', textAlign: 'left' }}>

@@ -41,10 +41,8 @@ describe('helper permission boundaries', () => {
     expect(jordan.id).toBe('sp-jordan');
   });
 
-  it('hides vault codes outside the visit window', () => {
-    expect(helperSeesVault({ helperId: 'sp-maria', visits: [visit], now: Date.parse('2026-12-21T10:00:00.000Z') })).toBe(false);
-    expect(helperSeesVault({ helperId: 'sp-maria', visits: [visit], now: Date.parse('2026-12-21T14:10:00.000Z') })).toBe(true);
-    expect(helperSeesVault({ helperId: 'sp-jordan', visits: [visit], now: Date.parse('2026-12-21T14:10:00.000Z') })).toBe(false);
+  it('lets helpers see vault codes without a visit-window auto-lock', () => {
+    expect(helperSeesVault()).toBe(true);
   });
 });
 

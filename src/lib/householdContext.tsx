@@ -24,9 +24,7 @@ import { clearLostAccessNotice, rememberHomeNotice } from './homeNotice';
 import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
 import { persistAccountPhone, readSignupPhone, rememberSignupPhone } from './signupPhone';
-import { helperSeesVault } from './permissions';
 import { withOwnPayout } from './ownPayout';
-import { currentVisitLock } from '../components/VaultPanel';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
 
@@ -247,7 +245,6 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         const pulled = await providerPull(home.id);
         const spId = home.sp_id || '';
         const previous = readMeta()?.homeId === home.id ? loadHomeState() : emptyHomeState();
-        const visits = pulled.records.filter((row) => row.kind === 'visit').map((row) => row.payload as unknown as import('./types').Visit);
         const state = applyProviderView(
           {
             ...previous,
@@ -257,13 +254,6 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
             threads: spId ? [{ id: threadIdFor(spId), spId, clientId: HOME_CLIENT_ID }] : previous.threads,
           },
           pulled.records,
-          undefined,
-          helperSeesVault({
-            helperId: spId,
-            visits,
-            clientId: HOME_CLIENT_ID,
-            visitWindowLock: currentVisitLock(),
-          }),
         );
         const pulledPhone = resolvedHomePhone(pulled.home, home.phone ?? '');
         const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);

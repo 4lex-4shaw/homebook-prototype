@@ -357,7 +357,7 @@ export function Onboarding() {
             <div className="card stack splash-points">
               <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Portable notes</strong> gated by<br />provider trade</span></div>
               <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Clock-in invoicing</strong> &<br />Venmo/Zelle pay</span></div>
-              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Smart access</strong> unlocked only<br />during visits</span></div>
+              <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Smart access</strong> for people<br />you invite</span></div>
             </div>
             <InviteHomeScreenClaim />
             <div className="v3-bottom-cta">

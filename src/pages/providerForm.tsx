@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { activeHomeName, removeProviderFromHomeLabel } from '../lib/honest';
 import { useHousehold } from '../lib/householdContext';
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
@@ -21,7 +22,8 @@ export function ProviderFormPage() {
   const { spId = '' } = useParams();
   const isNew = !spId || spId === 'new';
   const { state, saveProvider } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name } = useHousehold();
+  const homeName = activeHomeName({ demo, name, metaName: demo ? undefined : readMeta()?.name });
   const existing = isNew ? undefined : state.providers.find((provider) => provider.id === spId);
   const navigate = useNavigate();
   const toast = useToast();
@@ -33,7 +35,6 @@ export function ProviderFormPage() {
     return existing?.rate ? existing.rate.toFixed(2) : '';
   });
   const [language, setLanguage] = useState(existing?.language === 'es' || (demo && existing?.id === 'sp-maria') ? 'es' : existing?.language || 'en');
-  const [unlockDoor, setUnlockDoor] = useState(true);
   const [receiptCap, setReceiptCap] = useState(true);
   const [draftInvoices, setDraftInvoices] = useState(true);
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
@@ -243,10 +244,6 @@ export function ProviderFormPage() {
             <div className="card stack">
               <strong>Access & Billing Guardrails</strong>
               <div className="split">
-                <span>Unlock door code 30m before visit</span>
-                <button type="button" role="switch" aria-checked={unlockDoor} aria-label="Unlock door code 30m before visit" className={`hb-toggle${unlockDoor ? '' : ' off'}`} onClick={() => setUnlockDoor((value) => !value)} />
-              </div>
-              <div className="split">
                 <span>Allow receipt ingestion up to $50</span>
                 <button type="button" role="switch" aria-checked={receiptCap} aria-label="Allow receipt ingestion up to $50" className={`hb-toggle${receiptCap ? '' : ' off'}`} onClick={() => setReceiptCap((value) => !value)} />
               </div>
@@ -260,7 +257,7 @@ export function ProviderFormPage() {
         <button className="btn" type="submit">{isNew ? 'Save & Show Invite QR' : 'Save Changes'}</button>
       </form>
       {!isNew && existing ? (
-        <Link className="provider-remove-link" to={`/providers/${existing.id}/remove`}>Remove {existing.name.split(' ')[0]} from Chelsea Apt 4B</Link>
+        <Link className="provider-remove-link" to={`/providers/${existing.id}/remove`}>{removeProviderFromHomeLabel(existing.name, homeName)}</Link>
       ) : null}
     </div>
   );

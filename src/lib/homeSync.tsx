@@ -14,12 +14,10 @@ import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
-import { helperSeesVault } from './permissions';
-import { currentVisitLock } from '../components/VaultPanel';
 import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
 import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
 import { withOwnPayout } from './ownPayout';
-import type { AppNotification, State, Visit } from './types';
+import type { AppNotification, State } from './types';
 import { uid } from './time';
 
 function syncStamp(meta: ReturnType<typeof readMeta>): string {
@@ -245,16 +243,11 @@ export function HomeSync() {
           const pulled = await providerPull(meta.homeId);
           if (abandoned()) return;
           const helper = stateRef.current.providers.find((row) => row.id === stateRef.current.activeSpId);
-          const canSeeCodes = helperSeesVault({
-            helperId: stateRef.current.activeSpId,
-            visits: pulled.records.filter((row) => row.kind === 'visit').map((row) => row.payload as unknown as Visit),
-            visitWindowLock: currentVisitLock(),
-          });
           const local = {
             ...stateRef.current,
             providers: withOwnPayout(stateRef.current.providers, meta.homeId, stateRef.current.activeSpId),
           };
-          let next = applyProviderView(local, pulled.records, helper, canSeeCodes);
+          let next = applyProviderView(local, pulled.records, helper);
           const remoteVisits = pulled.records.filter((row) => row.kind === 'visit' && !row.deleted_at);
           for (const row of remoteVisits) seenRemoteVisitIds.current.add(row.id);
           next = {

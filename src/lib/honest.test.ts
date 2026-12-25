@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIRM_ON_PHONE, authLandingHash, authReturnUrl, canMaintainHome, desktopPlacements, emptyThreadCopy, exportHeader, missingPageCopy, packetLinkLabel, packetSave, replyFieldLabel } from './honest';
+import { CONFIRM_ON_PHONE, activeHomeName, authLandingHash, authReturnUrl, canMaintainHome, desktopPlacements, emptyThreadCopy, exportHeader, missingPageCopy, packetLinkLabel, packetSave, removeProviderFromHomeLabel, replyFieldLabel } from './honest';
 import { messagePath } from './inbox';
 
 describe('message links', () => {
@@ -88,6 +88,15 @@ describe('thread and invite copy', () => {
     expect(replyFieldLabel({ persona: 'customer', demo: false, homeName: 'Riverside', providerFirst: 'Ana' })).toBe('Message Ana');
     expect(packetLinkLabel(false, 'Riverside')).toBe('Riverside’s packet');
     expect(packetLinkLabel(true, 'Riverside')).toBe('Alex’s packet');
+  });
+
+  it('names the signed-in home on provider remove copy, never the demo apartment', () => {
+    expect(activeHomeName({ demo: false, name: '130 Fulton St 6A' })).toBe('130 Fulton St 6A');
+    expect(activeHomeName({ demo: false, name: '', metaName: '130 Fulton St 6A' })).toBe('130 Fulton St 6A');
+    expect(activeHomeName({ demo: false, name: '' })).toBe('this home');
+    expect(activeHomeName({ demo: true, name: '130 Fulton St 6A' })).toBe('Chelsea Apt 4B');
+    expect(removeProviderFromHomeLabel('Ana Ruiz', activeHomeName({ demo: false, name: '130 Fulton St 6A' }))).toBe('Remove Ana from 130 Fulton St 6A');
+    expect(removeProviderFromHomeLabel('Ana Ruiz', activeHomeName({ demo: false, name: '130 Fulton St 6A' }))).not.toContain('Chelsea');
   });
 
   it('sends an invite link to the passwordless helper page', () => {

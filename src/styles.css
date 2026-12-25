@@ -800,7 +800,6 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 }
 @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 .vault-card { border-color: var(--sage-line); }
-.vault-lock-toggle { min-height: 44px; }
 .wifi-qr { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .wifi-qr img { border-radius: 12px; background: #fff; }
 .wifi-qr.is-compact { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
@@ -1757,7 +1756,7 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   font-weight: 700;
   text-decoration: none;
   padding: 8px 4px;
-  white-space: nowrap;
+  white-space: normal;
 }
 .provider-identity { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: end; }
 .provider-types { width: 100%; }
