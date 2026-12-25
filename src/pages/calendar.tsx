@@ -529,7 +529,7 @@ function AppointmentForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)}>
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>

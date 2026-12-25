@@ -12,6 +12,7 @@ description: Homebook app guardrails — automatic Supabase sync, unified Owner 
 
 ## 2. Core Product Invariants
 - **Unified Owner model:** Never label an invited owner as `Co-owner`, `Co-Owner`, or `Primary Owner` in user-facing UI, Edge Function messages, or SQL fallback labels. Always label all owners simply as `Owner`, with identical access and capabilities (internal DB `role = 'co_owner'` may stay for backwards compatibility, with a last-owner safeguard so a home is never left with 0 owners).
+- **Home-scoped Owner↔Provider relationships:** The governing key is `{[owner phone OR email], [home address]}`. One phone/email can own multiple homes, and each home address can have a different provider set. Removing a Provider from a home address removes that Provider from **every** Owner of that specific home, revokes membership/invites for that `home_id` only, and must not disturb the same Provider’s relationship with any other home — even when both homes share an Owner contact. Re-adding the directory row does not restore access until a new invite is accepted.
 - **Multi-persona isolation:** Verify state updates across **all personas** (Owner, invited Owner, Provider, and dual-role Owner+Provider) on both desktop and mobile (`390px`).
   - Keep local unread/seen markers namespaced per viewer (`${viewer}:${id}`) and pass `p_as_provider` to messaging/read RPCs for dual-role accounts.
   - Condensing Owner Homebook sections (e.g., removing Family/Pets from Owner Homebook home) must not hide required groups from Providers viewing `/house`.

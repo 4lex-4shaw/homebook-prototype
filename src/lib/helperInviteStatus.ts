@@ -1,7 +1,8 @@
 import { type HelperInviteRow } from './coOwner';
 import { inviteIsOpen, readMagicInvites, type MagicInvite } from './magicInvite';
 import { phoneDigits } from './providers';
-import { lookupMagicInvite, listLiveHelperInvites } from './inviteRemote';
+import { lookupMagicInvite, listLiveHelperInvites, magicInviteHasEnded } from './inviteRemote';
+import { loadThreadGate } from './homeMessages';
 
 export function inviteContactKey(contact: string): string {
   const trimmed = contact.trim().toLowerCase();
@@ -49,9 +50,10 @@ export function pendingInvitesForOpenHelpers(
   }));
 }
 
-async function refreshLocalInvite(invite: MagicInvite): Promise<MagicInvite> {
+async function refreshLocalInvite(invite: MagicInvite): Promise<MagicInvite | null> {
   if (!invite.token || invite.token.startsWith('demo-')) return invite;
   try {
+    if (await magicInviteHasEnded(invite.token)) return null;
     return (await lookupMagicInvite(invite.token)) ?? invite;
   } catch {
     return invite;
@@ -64,7 +66,7 @@ export async function acceptedHelperKeys(): Promise<{ contacts: Set<string>; spI
   const locals = readMagicInvites().filter((invite) => invite.role !== 'co_owner');
   for (const invite of locals) {
     const remote = await refreshLocalInvite(invite);
-    if (!remote.acceptedAt) continue;
+    if (!remote?.acceptedAt) continue;
     const contact = inviteContactKey(remote.contact);
     if (contact) contacts.add(contact);
     if (remote.spId) spIds.add(remote.spId);
@@ -88,12 +90,20 @@ export async function listOpenHelperInvites(): Promise<HelperInviteRow[]> {
   return pendingInvitesForOpenHelpers(live, accepted);
 }
 
-export async function helperAlreadyJoined(provider: { id: string; email?: string; phone?: string }): Promise<boolean> {
+export async function helperAlreadyJoined(provider: { id: string; email?: string; phone?: string; removedAt?: string }): Promise<boolean> {
+  if (provider.removedAt) return false;
+  try {
+    const gate = await loadThreadGate(provider.id);
+    if (gate.member) return true;
+    if (gate.code === 'ok' || gate.code === 'invite' || gate.code === 'no_email') return false;
+  } catch {
+    /* Fall through to invite lookup when the home gate is unavailable. */
+  }
   const accepted = await acceptedHelperKeys();
   if (providerHasAcceptedInvite(provider, accepted)) return true;
   for (const invite of localHelperInvitesFor(provider)) {
     const remote = await refreshLocalInvite(invite);
-    if (remote.acceptedAt) return true;
+    if (remote?.acceptedAt) return true;
   }
   return false;
 }

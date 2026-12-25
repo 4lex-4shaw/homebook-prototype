@@ -498,6 +498,7 @@ export function HomeSync() {
       setAuth: (token) => supabase.realtime.setAuth(token),
       onInsert: apply,
       listen: (filter, onInsert) => {
+        const homeFilter = `home_id=eq.${homeListen}`;
         const channel = supabase
           .channel(`home-messages-${homeListen}`, { config: { broadcast: { self: false } } })
           .on(
@@ -518,6 +519,21 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: 'UPDATE', schema: 'household', table: 'message_reads', filter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'records', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'memberships', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'provider_memberships', filter: homeFilter },
             () => onInsert(),
           )
           .on(

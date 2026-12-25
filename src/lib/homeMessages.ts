@@ -493,7 +493,9 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
     } else {
       return 'The home backup has not finished.';
     }
-    await linkProviderAccount(provider.id).catch(() => undefined);
+    if (!provider.removedAt && provider.active !== false) {
+      await linkProviderAccount(provider.id).catch(() => undefined);
+    }
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
   }
@@ -502,6 +504,7 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
 
 export async function inviteProviderNow(provider: Provider, resend = false): Promise<string> {
   if (readMode() !== 'home') return 'The sample apartment does not send email.';
+  if (provider.removedAt || provider.active === false) return `${provider.name.trim() || 'This person'} was removed from this home. Add them again before sending a new invite.`;
   if (!provider.email?.trim()) return threadNotice(provider.name, { ...EMPTY_GATE, code: 'no_email' }).text;
   const pushed = await ensureProviderOnServer(provider);
   if (pushed) return pushed;

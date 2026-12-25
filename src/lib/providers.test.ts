@@ -161,5 +161,6 @@ describe('provider contacts', () => {
     expect(providerIdForSave(people, 'Pat@Example.com')).toBe('sp-pat');
     expect(providerIdForSave(people, 'ada@example.com')).toBeUndefined();
     expect(providerIdForSave(people, 'pat@example.com', 'sp-new')).toBe('sp-new');
+    expect(providerIdForSave([{ id: 'sp-gail', phone: '2125550101', removedAt: '2026-12-25T18:07:30.000Z' }], '', undefined, '212-555-0101')).toBe('sp-gail');
   });
 });
