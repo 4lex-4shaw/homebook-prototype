@@ -22,7 +22,7 @@ import {
 import { helperInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteProblem, inviteUrl, makeMagicInvite, randomToken, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
-import { phoneDigits } from '../lib/providers';
+import { phoneDigits, requiredProviderPhoneProblem } from '../lib/providers';
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 import { useStore } from '../lib/store';
 import { TRADES, type Provider, type TradeId } from '../lib/types';
@@ -47,6 +47,8 @@ export function MagicInviteSheet({
   const [language, setLanguage] = useState('en');
   const [channel, setChannel] = useState<InviteChannel>('whatsapp');
   const [contact, setContact] = useState('');
+  const [providerPhone, setProviderPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<MagicInvite | null>(null);
   const [notice, setNotice] = useState('');
@@ -57,7 +59,7 @@ export function MagicInviteSheet({
     const trimmedContact = channel === 'qr' ? '' : contact.trim();
     const isEmail = channel === 'email' || trimmedContact.includes('@');
     const email = isEmail ? trimmedContact : '';
-    const phoneNumber = channel === 'qr' || isEmail ? '' : trimmedContact;
+    const phoneNumber = channel === 'whatsapp' ? trimmedContact : providerPhone.trim();
     const digits = phoneDigits(phoneNumber);
     const existing = state.providers.find((row) => {
       if (row.removedAt) return false;
@@ -190,8 +192,16 @@ export function MagicInviteSheet({
               const problem = inviteProblem({ name, role, language, contact, channel });
               if (problem) {
                 setError(problem);
+                setPhoneError('');
                 return;
               }
+              const phoneIssue = channel === 'whatsapp' ? null : requiredProviderPhoneProblem(providerPhone);
+              if (phoneIssue) {
+                setPhoneError(phoneIssue);
+                setError('');
+                return;
+              }
+              setPhoneError('');
               if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
                 setError(INVITE_NEEDS_PHONE_COPY);
                 return;
@@ -224,13 +234,42 @@ export function MagicInviteSheet({
               channel={channel}
               value={contact}
               includeQr
+              qrHint="They scan the code with their phone camera. A phone number is still required to add them."
               onChannel={(next) => {
                 setChannel(next);
                 setContact('');
                 setError('');
+                setPhoneError('');
               }}
-              onValue={setContact}
+              onValue={(value) => {
+                setContact(value);
+                if (channel === 'whatsapp') setPhoneError('');
+              }}
             />
+            {channel !== 'whatsapp' ? (
+              <>
+                <label className="field">
+                  <span className="field-label">Phone number</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="(555) 123-4567"
+                    value={providerPhone}
+                    required
+                    aria-invalid={phoneError ? true : undefined}
+                    aria-describedby={phoneError ? 'invite-provider-phone-error' : undefined}
+                    data-testid="invite-provider-phone"
+                    onChange={(event) => {
+                      setProviderPhone(event.target.value);
+                      setPhoneError('');
+                      setError('');
+                    }}
+                  />
+                </label>
+                {phoneError ? <p className="notice notice-bad" id="invite-provider-phone-error">{phoneError}</p> : null}
+              </>
+            ) : null}
             {error ? <p className="notice">{error}</p> : null}
             <FormActions label={busy ? 'Sending…' : 'Send invite'} disabled={busy} />
           </form>

@@ -7,6 +7,7 @@ export function InviteContactField({
   onValue,
   optional = false,
   includeQr = false,
+  qrHint = 'They scan the code with their phone camera. No phone number or email is needed.',
 }: {
   channel: InviteChannel;
   value: string;
@@ -14,6 +15,7 @@ export function InviteContactField({
   onValue: (value: string) => void;
   optional?: boolean;
   includeQr?: boolean;
+  qrHint?: string;
 }) {
   const email = channel === 'email';
   const qr = channel === 'qr';
@@ -54,7 +56,7 @@ export function InviteContactField({
         </button>
       </div>
       {qr ? (
-        <p className="muted" data-testid="invite-qr-hint">They scan the code with their phone camera. No phone number or email is needed.</p>
+        <p className="muted" data-testid="invite-qr-hint">{qrHint}</p>
       ) : (
         <label className="field">
           <span className="field-label">{email ? 'Email Address' : 'Phone number'}{optional ? ' (optional)' : ''}</span>

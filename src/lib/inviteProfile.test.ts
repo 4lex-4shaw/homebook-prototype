@@ -67,4 +67,13 @@ describe('invited profiles', () => {
     expect(opened.state.persona).toBe('customer');
     expect(opened.state.providers).toEqual([]);
   });
+
+  it('still opens an invited provider profile that has no phone saved yet', () => {
+    const opened = stateFromInvite({
+      ...cleanerInvite({ ...provider, phone: '' }, { name: 'Riverside', address: '12 Oak' }),
+    });
+    expect(opened.state.persona).toBe('provider');
+    expect(opened.state.providers[0]?.name).toBe('Jordan Hale');
+    expect(opened.state.providers[0]?.phone).toBe('');
+  });
 });
