@@ -133,6 +133,8 @@ export interface Provider {
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
   removedAt?: string;
   updatedAt?: string;
+  /** Linked provider-account user when phone or email matched an existing account. */
+  accountUserId?: string;
 }
 
 export type InviteRole = 'cleaner' | 'customer';

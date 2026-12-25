@@ -13,6 +13,9 @@ import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
 import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { overlapProblem, travelProblem } from './schedule';
+import { cachedBusySlotProblem } from './providerBusy';
+import { visitsWithBusySlots } from './providerIdentity';
+import { providerBusySlotsFor } from './providerBusy';
 import { formatRange, uid } from './time';
 import { saveHouseIssue, saveKbProposal, savePayRecord, saveProviderVisit, saveReimbursement } from './providerRemote';
 import { confirmationRevoke } from './confirmVisit';
@@ -246,11 +249,14 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       const thread: Thread = { id: `thread-${spId}`, spId, clientId: clientId() };
       return { threads: [...current.threads, thread], thread };
     };
-    const scheduleProblem = (visits: State['visits'], start: string, end: string, ignoreId?: string) => {
+    const scheduleProblem = (visits: State['visits'], start: string, end: string, ignoreId?: string, spId?: string) => {
+      const busy = spId ? cachedBusySlotProblem(spId, start, end) : null;
+      if (busy) return busy;
       const id = clientId();
       const known = clients.some((client) => client.id === id);
-      if (!known) return overlapProblem(visits, start, end, ignoreId);
-      return travelProblem(visits, clients, { start, end, clientId: id }, ignoreId);
+      const withBusy = spId ? visitsWithBusySlots(visits, providerBusySlotsFor(spId), spId) : visits;
+      if (!known) return overlapProblem(withBusy, start, end, ignoreId);
+      return travelProblem(withBusy, clients, { start, end, clientId: id }, ignoreId);
     };
 
     return {
@@ -517,6 +523,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             current.visits.filter((visit) => visit.spId === input.spId),
             input.start,
             input.end,
+            undefined,
+            input.spId,
           );
           if (problem) {
             result = { ok: false, reason: problem };
@@ -661,6 +669,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             slot.start,
             slot.end,
             ignoreId,
+            thread.spId,
           );
           if (problem) {
             result = { ok: false, reason: problem };
@@ -1009,7 +1018,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         return { ok: true };
       },
       saveProvider: (draft) => {
-        const built = validateProvider(draft, new Date(), { requirePhone: !draft.id });
+        const built = validateProvider(draft, new Date(), { requireContact: !draft.id });
         if (!built.ok) return built;
         const revivedId = providerIdForSave(ref.current.providers, built.provider.email ?? '', draft.id);
         const existing = revivedId ? ref.current.providers.find((provider) => provider.id === revivedId) : undefined;
@@ -1029,10 +1038,15 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               serviceArea: built.provider.serviceArea,
               preferredContact: built.provider.preferredContact,
               notes: built.provider.notes,
-              bio: existing.bio,
               language: built.provider.language ?? existing.language,
               rate: built.provider.rate || existing.rate,
               photo: built.provider.photo ?? existing.photo,
+              bio: built.provider.bio || existing.bio,
+              durationMin: built.provider.durationMin || existing.durationMin,
+              slotTemplates: built.provider.slotTemplates?.length ? built.provider.slotTemplates : existing.slotTemplates,
+              venmo: built.provider.venmo || existing.venmo,
+              zelle: built.provider.zelle || existing.zelle,
+              accountUserId: built.provider.accountUserId ?? existing.accountUserId,
               active: true,
               removedAt: undefined,
             }
@@ -1297,6 +1311,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ref.current.visits.filter((visit) => visit.spId === input.spId),
           input.start,
           input.end,
+          undefined,
+          input.spId,
         );
         if (problem) return { ok: false, reason: problem };
         const provider = providerById(input.spId);

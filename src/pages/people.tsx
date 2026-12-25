@@ -10,6 +10,9 @@ import { instructionsFor } from '../lib/homeNotes';
 import { messagePath, threadIdFor } from '../lib/inbox';
 import { averageRating } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
+import { visitsWithBusySlots } from '../lib/providerIdentity';
+import { useProviderBusySlots } from '../lib/useProviderBusySlots';
+import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { useStore } from '../lib/store';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
@@ -160,6 +163,7 @@ export function ProviderPage() {
   const { state } = useStore();
   const { demo } = useHousehold();
   const provider = state.providers.find((person) => person.id === spId);
+  const busySlots = useProviderBusySlots(provider?.id ?? '');
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true))
@@ -215,6 +219,7 @@ export function ProviderPage() {
         <div className="muted">{`Sees: ${packet.slice(0, 6).map((item) => item.title).join(', ') || 'No notes yet'}.`}</div>
         {demo && provider.id === 'sp-maria' ? <div className="provider-hidden">🔒 Hidden: Pets (Miso), Kids/Piano</div> : null}
       </Link>
+      {!archived ? <OwnerBusySlots slots={busySlots} /> : null}
       {next && !archived ? (
         <Link to={`/visits/${next.id}`} className="card card-link split upcoming-visit">
           <div>
@@ -241,6 +246,7 @@ export function BookPage() {
   const [requestTimeValue, setRequestTimeValue] = useState('09:00');
   const [requestNote, setRequestNote] = useState('');
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const busySlots = useProviderBusySlots(provider?.id ?? '');
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   if (!provider.bookable) {
     return (
@@ -257,7 +263,7 @@ export function BookPage() {
       </div>
     );
   }
-  const visits = state.visits.filter((visit) => visit.spId === provider.id);
+  const visits = visitsWithBusySlots(state.visits.filter((visit) => visit.spId === provider.id), busySlots, provider.id);
   const days = upcomingDays(7);
   const booked = bookedId ? state.visits.find((visit) => visit.id === bookedId) : undefined;
 
@@ -272,6 +278,7 @@ export function BookPage() {
         back={{ to: `/providers/${provider.id}`, label: provider.name }}
       />
       {demo && provider.kind === 'piano_teacher' ? <p className="notice">Lena’s hours in this demo are Thursdays.</p> : null}
+      <OwnerBusySlots slots={busySlots} />
       <div className="week">
         {days.map((day) => (
           <section key={day.toISOString()} className="day-col">
@@ -405,7 +412,8 @@ function SlotSheet({
   const { state, bookVisit, requestTime, logSentText } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
-  const visits = state.visits.filter((visit) => visit.spId === providerId);
+  const busySlots = useProviderBusySlots(providerId);
+  const visits = visitsWithBusySlots(state.visits.filter((visit) => visit.spId === providerId), busySlots, providerId);
   const described = describeSlot(visits, clients, { start, end, clientId: ALEX_ID });
   return (
     <div className="card stack">

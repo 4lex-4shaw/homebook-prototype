@@ -23,6 +23,8 @@ import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
 import { helperAlreadyJoined, reusableOpenInvite } from '../lib/helperInviteStatus';
 import { inviteUrl } from '../lib/magicInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
+import { ProviderQrShare } from '../components/ProviderQrShare';
+import { ensureProviderAccount } from '../lib/providerIdentityRemote';
 import { providerHourlyRate } from '../lib/acceptedVisits';
 import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
@@ -319,7 +321,7 @@ export function InviteQrPage() {
         <Link className="btn btn-ghost" to="/people?invite=1">⧉ Copy</Link>
       </div>
       <div className="card reverse-qr">
-        <strong>SP Reverse-QR:</strong> Service Providers can also show their own <em>Provider QR</em> so a homeowner scans to add them instantly.
+        <strong>SP Reverse-QR:</strong> Service Providers can also show their own <em>Provider QR</em> from Provider Profile so a homeowner scans it on Add Provider.
       </div>
     </div>
   );
@@ -1329,6 +1331,7 @@ export function ProviderProfileSelfPage() {
         <span className={`hb-toggle${provider.bookable ? '' : ' off'}`} />
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
+      <ProviderQrShare />
       <div className="v3-bottom-cta">
         <button className="btn btn-block" type="button" onClick={() => {
           replaceState({
@@ -1340,6 +1343,22 @@ export function ProviderProfileSelfPage() {
           void saveProviderProfile({ phone, venmo, zelle, email }).then(() => {
             setDirty(false);
             setNotice('Profile saved.');
+            void ensureProviderAccount({
+              name: provider.name,
+              kind: provider.kind,
+              kinds: provider.kinds,
+              trade: provider.trade,
+              service: provider.service,
+              bio: provider.bio,
+              rate: provider.rate,
+              durationMin: provider.durationMin,
+              phone,
+              email,
+              venmo,
+              zelle,
+              slotTemplates: provider.slotTemplates,
+              bookable: provider.bookable,
+            }).catch(() => undefined);
           }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
         }}>Save Profile Changes</button>
       </div>
