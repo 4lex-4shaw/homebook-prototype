@@ -34,6 +34,18 @@ describe('iOS Safari handoff', () => {
     expect(cleanHomebookAppUrl(invite)).not.toContain('live-token');
   });
 
+  it('preserves co-owner, provider, QR, and magic-link tokens when copying from Chrome to Safari', () => {
+    const origin = 'https://4lex-4shaw.github.io/homebook-prototype/';
+    expect(inviteLinkForSafari(`${origin}?utm=chrome#/invite/co-owner-qr-token`)).toBe(`${origin}#/invite/co-owner-qr-token`);
+    expect(inviteLinkForSafari(`${origin}#/invite/co-owner-magic-token`)).toBe(`${origin}#/invite/co-owner-magic-token`);
+    expect(inviteLinkForSafari(`${origin}#/invite/provider-qr-token`)).toBe(`${origin}#/invite/provider-qr-token`);
+    expect(inviteLinkForSafari(`${origin}#/invite/provider-magic-token`)).toBe(`${origin}#/invite/provider-magic-token`);
+    expect(inviteLinkForSafari(`${origin}#/i/short-token`)).toBe(`${origin}#/invite/short-token`);
+    expect(inviteLinkForSafari(`${origin}#/provider-invite/handshake01`)).toBe(`${origin}#/provider-invite/handshake01`);
+    expect(inviteLinkForSafari(`${origin}?code=stale-pkce#/invite/live-token`)).toContain('#/invite/live-token');
+    expect(inviteLinkForSafari(`${origin}?code=stale-pkce#/invite/live-token`)).not.toContain('stale-pkce');
+  });
+
   it('tells a signed-up Chrome user to paste the clean link, sign in, then add to Home Screen', () => {
     expect(POST_ACCEPT_SAFARI_STEPS[0]).toContain('Copy Homebook link');
     expect(POST_ACCEPT_SAFARI_STEPS[1]).toContain('Open Safari');

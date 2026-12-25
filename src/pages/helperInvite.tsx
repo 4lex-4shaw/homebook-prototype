@@ -6,9 +6,11 @@ import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
-import { findMagicInvite, inviteIsOpen, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { findMagicInvite, inviteCanBeAccepted, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
+import { acceptOneTapCoOwner, INVITE_USED_COPY, verifyInviteSession } from '../lib/oneTapInvite';
+import { clearStaleDeletedUserSession } from '../lib/staleSession';
 import { readMeta } from '../lib/householdCache';
 import { currentMembershipRole, findAccountHome } from '../lib/roleView';
 import { inviteThreadPath } from '../lib/inbox';
@@ -22,9 +24,8 @@ import {
 } from '../lib/inviteSignIn';
 import { useHousehold } from '../lib/householdContext';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
-import { completeOneTapCoOwnerJoin, INVITE_USED_COPY } from '../lib/oneTapInvite';
 import { inviteContactLabel } from '../lib/inviteSms';
-import { clearJoinedInvite, clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
+import { clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
 import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
 import { SignupContactFields } from '../components/SignupContactFields';
@@ -53,10 +54,11 @@ export function HelperInvitePage() {
   const { token: routeToken = '' } = useParams();
   const token = routeToken || readPendingInvite();
   const local = token ? findMagicInvite(token) : null;
-  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') ? local : null);
-  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-'));
+  const alreadyJoined = Boolean(token) && inviteAlreadyJoined(token);
+  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') || alreadyJoined ? local : null);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined);
   const copy = packetCopy(invite?.language ?? 'en');
-  const { tryDemo, openAccountHome, demo: inDemo } = useHousehold();
+  const { tryDemo, openAccountHome, closeHome, demo: inDemo } = useHousehold();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -71,10 +73,29 @@ export function HelperInvitePage() {
   const [busy, setBusy] = useState(false);
   const [usedInvite, setUsedInvite] = useState(false);
   const [otherHomes, setOtherHomes] = useState<number | null>(null);
-  const [joinedHome, setJoinedHome] = useState(false);
+  const [joinedHome, setJoinedHome] = useState(alreadyJoined);
   const [joinedNext, setJoinedNext] = useState('/');
   const [endedStay, setEndedStay] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const autoAcceptStarted = useRef('');
+  const acceptLocked = useRef(Boolean(token) && inviteAlreadyJoined(token));
+
+  const inviteLocked = (inviteToken = token) => acceptLocked.current || inviteAlreadyJoined(inviteToken);
+
+  useEffect(() => {
+    let stop = false;
+    void clearStaleDeletedUserSession()
+      .then((cleared) => {
+        if (stop) return;
+        if (cleared) closeHome();
+      })
+      .finally(() => {
+        if (!stop) setSessionReady(true);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [closeHome]);
 
   useEffect(() => {
     if (!routeToken) {
@@ -84,7 +105,7 @@ export function HelperInvitePage() {
   }, [navigate, routeToken]);
 
   useEffect(() => {
-    if (token) rememberPendingInvite(token);
+    if (token && !inviteLocked(token)) rememberPendingInvite(token);
   }, [token]);
 
   useEffect(() => {
@@ -97,15 +118,22 @@ export function HelperInvitePage() {
       setLoading(false);
       return;
     }
+    if (inviteLocked(token)) {
+      const localInvite = findMagicInvite(token);
+      if (localInvite) setInvite(localInvite);
+      setJoinedHome(true);
+      setLoading(false);
+      return;
+    }
     let stop = false;
     setLoading(true);
     void lookupMagicInvite(token)
       .then((remote) => {
-        if (stop) return;
+        if (stop || inviteLocked(token)) return;
         setInvite(remote);
       })
       .catch(() => {
-        if (!stop) setInvite(findMagicInvite(token));
+        if (!stop && !inviteLocked(token)) setInvite(findMagicInvite(token));
       })
       .finally(() => {
         if (!stop) setLoading(false);
@@ -116,18 +144,17 @@ export function HelperInvitePage() {
   }, [token]);
 
   const enterAcceptedHome = async (homeId: string, inviteToken: string) => {
-    const home = await homeOnAccount(homeId, 'co_owner');
-    if (!home) throw new Error('The home is not on this account yet. Open the invite again.');
     markInviteJoined(inviteToken);
-    try {
-      await openAccountHome(home);
-    } catch (caught) {
-      clearJoinedInvite();
-      rememberPendingInvite(inviteToken);
-      throw caught;
-    }
+    acceptLocked.current = true;
     setJoinedNext('/');
     setJoinedHome(true);
+    const home = await homeOnAccount(homeId, 'co_owner');
+    if (!home) return;
+    try {
+      await openAccountHome(home);
+    } catch {
+      /* Keep the Home Screen success state even if the home cannot open yet. */
+    }
   };
 
   const currentContacts = () => ({
@@ -154,10 +181,19 @@ export function HelperInvitePage() {
     setUsedInvite(false);
     try {
       if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
-      const homeId = await completeOneTapCoOwnerJoin(current.token, contacts ?? undefined);
-      saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
-      await enterAcceptedHome(homeId, current.token);
+      const accepted = await acceptOneTapCoOwner(current.token, contacts ?? undefined);
+      const acceptedAt = new Date().toISOString();
+      markInviteJoined(current.token);
+      acceptLocked.current = true;
+      saveMagicInvite({ ...current, acceptedAt });
+      setInvite({ ...current, acceptedAt });
+      setJoinedNext('/');
+      setJoinedHome(true);
+      if (accepted.tokenHash) await verifyInviteSession(accepted.tokenHash);
+      if (!accepted.homeId) throw new Error('The home is not on this account yet.');
+      await enterAcceptedHome(accepted.homeId, current.token);
     } catch (caught) {
+      if (inviteLocked(current.token)) return;
       const message = caught instanceof Error ? caught.message : 'The owner invite could not be accepted.';
       setAcceptError(message);
       setUsedInvite(message === INVITE_USED_COPY || message.toLowerCase().includes('already been used'));
@@ -167,7 +203,7 @@ export function HelperInvitePage() {
   };
 
   useEffect(() => {
-    if (!token || !inviteAlreadyJoined(token) || loading) return;
+    if (!token || !inviteLocked(token) || loading || opened) return;
     if (invite && !isCoOwnerInvite(invite)) {
       setJoinedNext(MY_HOME_PATH);
       setJoinedHome(true);
@@ -199,8 +235,8 @@ export function HelperInvitePage() {
   }, [invite, loading, navigate, openAccountHome, token]);
 
   useEffect(() => {
-    if (loading || joinedHome) return;
-    if (invite && inviteIsOpen(invite)) {
+    if (loading || joinedHome || inviteLocked()) return;
+    if (invite && inviteCanBeAccepted(invite)) {
       setEndedStay(false);
       return;
     }
@@ -212,8 +248,8 @@ export function HelperInvitePage() {
     setEndedStay(false);
     void (async () => {
       const demo = token.startsWith('demo-');
-      const ended = demo || Boolean(invite && !inviteIsOpen(invite)) || await magicInviteHasEnded(token).catch(() => false);
-      if (stop) return;
+      const ended = demo || Boolean(invite && !inviteCanBeAccepted(invite)) || await magicInviteHasEnded(token).catch(() => false);
+      if (stop || inviteLocked(token)) return;
       if (ended && readPendingInvite() === token) clearPendingInvite();
       if (!ended || demo) {
         setEndedStay(true);
@@ -261,6 +297,7 @@ export function HelperInvitePage() {
     if (prefilled.email && !email) setEmail(prefilled.email);
     if (prefilled.phone && !signupPhone) setSignupPhone(prefilled.phone);
     void (async () => {
+      if (!sessionReady) return;
       const sessionMail = await sessionAccountEmail().catch(() => '');
       const sessionPhone = await sessionAccountPhone().catch(() => '');
       if (sessionMail && !email && !prefilled.email) setEmail(sessionMail);
@@ -273,26 +310,29 @@ export function HelperInvitePage() {
     })();
     // Prefill invite contacts once the invite is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, invite?.contact]);
+  }, [invite?.token, invite?.contact, sessionReady]);
 
   useEffect(() => {
     setContactsReady(signupContactsReady({ email: email || (invite && !contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : ''), phone: signupPhone }));
   }, [email, signupPhone, invite]);
 
   useEffect(() => {
+    if (!sessionReady) return;
     if (!invite || !isCoOwnerInvite(invite) || invite.token.startsWith('demo-') || loading) return;
-    if (inviteAlreadyJoined(invite.token) || joinedHome) return;
+    if (inviteLocked(invite.token) || joinedHome) return;
+    if (!inviteCanBeAccepted(invite)) return;
     if (!contactsReady) return;
     if (autoAcceptStarted.current === invite.token) return;
     autoAcceptStarted.current = invite.token;
     void acceptCoOwner(invite);
     // Join a live co-owner invite after both email and phone are present.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading, contactsReady]);
+  }, [invite?.token, loading, contactsReady, sessionReady]);
 
   useEffect(() => {
+    if (!sessionReady) return;
     if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
-    if (inviteAlreadyJoined(invite.token) || joinedHome) return;
+    if (inviteLocked(invite.token) || joinedHome || opened) return;
     let stop = false;
     void sessionEmail().then((email) => {
       if (stop) return;
@@ -324,9 +364,9 @@ export function HelperInvitePage() {
     };
     // After the email link signs the helper in, join the home instead of asking them to open the packet again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading]);
+  }, [invite?.token, loading, sessionReady]);
 
-  if (joinedHome) {
+  if (joinedHome || (inviteLocked() && !opened)) {
     const ownerJoin = isCoOwnerInvite(invite);
     return (
       <InviteJoinedSuccess
@@ -354,7 +394,7 @@ export function HelperInvitePage() {
     );
   }
 
-  if (!invite || !inviteIsOpen(invite)) {
+  if (!invite || !inviteCanBeAccepted(invite)) {
     if (!endedStay) {
       return (
         <div className="onboard">
@@ -418,22 +458,23 @@ export function HelperInvitePage() {
       }
       await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
       const accepted = await acceptLiveHelperInvite(invite.token, contacts);
-      const home = await homeOnAccount(accepted.homeId || invite.homeId || '', 'provider');
-      if (!home) {
-        setAcceptError('This provider invite did not join this account yet. Open the invite again.');
-        return;
-      }
       markInviteJoined(invite.token);
-      try {
-        await openAccountHome(home);
-      } catch (caught) {
-        clearJoinedInvite();
-        rememberPendingInvite(invite.token);
-        throw caught;
+      acceptLocked.current = true;
+      const home = await homeOnAccount(accepted.homeId || invite.homeId || '', 'provider');
+      if (home) {
+        try {
+          await openAccountHome(home);
+        } catch {
+          /* Keep the Home Screen success state even if the home cannot open yet. */
+        }
       }
-      setJoinedNext(destination === 'chat' && home.sp_id ? inviteThreadPath(home.sp_id) : destination === 'chat' ? '/messages' : MY_HOME_PATH);
+      setJoinedNext(destination === 'chat' && home?.sp_id ? inviteThreadPath(home.sp_id) : destination === 'chat' ? '/messages' : MY_HOME_PATH);
       setJoinedHome(true);
     } catch (caught) {
+      if (inviteLocked(invite.token)) {
+        setJoinedHome(true);
+        return;
+      }
       setAcceptError(caught instanceof Error ? caught.message : 'Could not open this home yet.');
     } finally {
       setBusy(false);
@@ -453,6 +494,8 @@ export function HelperInvitePage() {
         try {
           await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
           await acceptLiveHelperInvite(invite.token, contacts);
+          markInviteJoined(invite.token);
+          acceptLocked.current = true;
         } catch (caught) {
           setError(caught instanceof Error ? caught.message : 'This invite could not be opened.');
           return;

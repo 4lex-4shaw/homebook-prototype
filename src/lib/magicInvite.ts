@@ -77,6 +77,11 @@ export function inviteIsOpen(invite: MagicInvite, now = Date.now()): boolean {
   return Date.parse(invite.expiresAt) > now;
 }
 
+/** A live invite can still be accepted. Accepted tokens stay readable but must not reopen the join form. */
+export function inviteCanBeAccepted(invite: MagicInvite, now = Date.now()): boolean {
+  return inviteIsOpen(invite, now) && !invite.acceptedAt;
+}
+
 export function readMagicInvites(storage: Pick<Storage, 'getItem'> = localStorage): MagicInvite[] {
   try {
     const parsed = JSON.parse(storage.getItem(MAGIC_INVITE_KEY) ?? '[]') as unknown;

@@ -29,7 +29,7 @@ describe('every signup surface requires both email and phone', () => {
     expect(invite).toContain('invite-email-input');
     expect(invite).toContain('invite-phone-input');
     expect(invite).toContain('requireSignupContacts');
-    expect(invite).toContain('completeOneTapCoOwnerJoin(current.token, contacts');
+    expect(invite).toContain('acceptOneTapCoOwner(current.token, contacts');
     expect(invite).toContain('acceptLiveHelperInvite(invite.token, contacts)');
     expect(invite).toContain('Add both your email address and phone number to join');
   });

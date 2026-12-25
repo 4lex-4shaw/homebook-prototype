@@ -15,6 +15,7 @@ import { watchTaps } from './lib/tap';
 import { startAppFreshness } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
+import { clearStaleDeletedUserSession } from './lib/staleSession';
 import { watchNativeRestore } from './lib/nativeRestore';
 import { clearLegacyVaultLockSettings } from './lib/vault';
 import './styles.css';
@@ -60,8 +61,10 @@ if (!root) {
     );
   };
   const bootTimeout = window.setTimeout(mount, 8000);
-  void completeAuthRedirect().finally(() => {
-    window.clearTimeout(bootTimeout);
-    mount();
-  });
+  void completeAuthRedirect()
+    .then(() => clearStaleDeletedUserSession())
+    .finally(() => {
+      window.clearTimeout(bootTimeout);
+      mount();
+    });
 }

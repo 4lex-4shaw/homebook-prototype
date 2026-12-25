@@ -152,7 +152,8 @@ describe('one-tap invite sources', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261222150000_one_tap_co_owner_accept.sql', import.meta.url), 'utf8');
 
   it('joins a live co-owner invite after both contacts are present and with no extra sign-in step', () => {
-    expect(page).toContain('completeOneTapCoOwnerJoin');
+    expect(page).toContain('acceptOneTapCoOwner');
+    expect(page).toContain('verifyInviteSession');
     expect(page).toContain('inviteAlreadyJoined');
     expect(page).toContain('rememberJoinedInvite');
     expect(page).toContain('co-owner-joining');

@@ -1,4 +1,5 @@
 export const PENDING_PROVIDER_INVITE_KEY = 'homebook.pendingProviderInvite.v1';
+export const CAPTURED_PROVIDER_INVITE_KEY = 'homebook.capturedProviderInvite.v1';
 
 export function rememberPendingProviderInvite(
   token: string,
@@ -32,6 +33,44 @@ export function clearPendingProviderInvite(storage: Pick<Storage, 'removeItem'> 
 
 export function pendingProviderInvitePath(token = readPendingProviderInvite()): string {
   return token ? `/provider-invite/${token}` : '/provider-invite';
+}
+
+/** Survives a remount so a just-captured provider QR does not reopen as already used. */
+export function rememberCapturedProviderInvite(
+  token: string,
+  storage: Pick<Storage, 'setItem'> = localStorage,
+): string {
+  const next = token.trim().toLowerCase();
+  if (!next) return '';
+  try {
+    storage.setItem(CAPTURED_PROVIDER_INVITE_KEY, next);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+  try {
+    if (storage !== sessionStorage) sessionStorage.setItem(CAPTURED_PROVIDER_INVITE_KEY, next);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+  return next;
+}
+
+export function providerInviteAlreadyCaptured(
+  token: string,
+  storage: Pick<Storage, 'getItem'> = localStorage,
+): boolean {
+  const current = token.trim().toLowerCase();
+  if (!current) return false;
+  try {
+    if ((storage.getItem(CAPTURED_PROVIDER_INVITE_KEY) ?? '').trim().toLowerCase() === current) return true;
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+  try {
+    return (sessionStorage.getItem(CAPTURED_PROVIDER_INVITE_KEY) ?? '').trim().toLowerCase() === current;
+  } catch {
+    return false;
+  }
 }
 
 export function providerInviteTokenFromScan(raw: string): string {
