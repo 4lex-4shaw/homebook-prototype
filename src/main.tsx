@@ -15,7 +15,10 @@ import { watchAppUpdate } from './lib/appUpdate';
 import { watchInstall } from './lib/install';
 import { completeAuthRedirect } from './lib/supabaseClient';
 import { watchNativeRestore } from './lib/nativeRestore';
+import { clearLegacyVaultLockSettings } from './lib/vault';
 import './styles.css';
+
+clearLegacyVaultLockSettings();
 
 void watchNativeRestore((next) => {
   window.location.hash = next === 'reset' ? '#/reset-password' : '#/';

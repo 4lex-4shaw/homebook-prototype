@@ -169,7 +169,7 @@ export function InviteHubPage() {
           <div className="hb-card-sage stack">
             <strong>Auto-Gated Homebook Preview</strong>
             <p style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? 'Maria sees 9 notes: 5 Universal (Door, Wi-Fi, Rules) + 4 Cleaner-only (Laundry, Kitchen, Supplies).' : provider ? `${provider.name} sees ${packet.length} notes for this trade.` : 'Add a provider first.'}</p>
-            <p className="invite-lock" style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? '🔒 Door codes unlock only 30m before scheduled visits.' : '🔒 Door codes unlock only 30m before scheduled visits.'}</p>
+            <p className="invite-lock" style={{ margin: 0 }}>Door codes and Wi-Fi are shared with this provider.</p>
           </div>
           <div className="card split">
             <div>

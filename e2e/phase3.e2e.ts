@@ -75,11 +75,13 @@ test('phase 3 vault, rooms, emergency, translation, and dark house', async ({ pa
   await openDemo(page);
   await switchHelper(page, /Maria Alvarez/);
   await page.goto('/homebook-prototype/#/house?tab=access');
-  await expect(page.getByTestId('vault-helper-locked')).toBeVisible();
-  await expect(page.getByText('1948#')).toHaveCount(0);
-  await expect(page.getByText('marigold-22')).toHaveCount(0);
+  await expect(page.getByTestId('access-vault')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Visit-Window Auto-Lock' })).toHaveCount(0);
+  await expect(page.getByTestId('vault-helper-locked')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Unlock with Face ID' }).click();
+  await expect(page.getByTestId('vault-unlocked')).toBeVisible();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
-  await saveShot(page, testInfo, 'vault-helper-locked');
+  await saveShot(page, testInfo, 'vault-helper-unlocked');
 
   await page.goto('/homebook-prototype/#/house?room=entry');
   await page.getByTestId('room-card').scrollIntoViewIfNeeded();

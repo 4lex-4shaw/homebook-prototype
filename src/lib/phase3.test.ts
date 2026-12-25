@@ -5,17 +5,17 @@ import { hotspotCallout, hotspotProblem, placeHotspot } from './hotspots';
 import { helperSeesVault, roleSeesVault } from './permissions';
 import { helperLanguageFor, translateLocal, TRANSLATE_CACHE_KEY } from './translate';
 import {
+  clearLegacyVaultLockSettings,
   demoVault,
   persistEncryptedVault,
   openEncryptedVault,
   storageHasPlaintextSecrets,
-  vaultVisibleAt,
+  VAULT_SETTINGS_KEY,
   VAULT_STORE_KEY,
 } from './vault';
 import { ciphertextHidesPlaintext, DEMO_VAULT_PIN, encryptJson, pinProblem } from './vaultCrypto';
 import { clipDurationProblem } from './videoClip';
 import { parseWifiSecret, wifiQrPayload } from './wifiQr';
-import type { Visit } from './types';
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -25,17 +25,6 @@ const memory = () => {
       data.set(key, value);
     },
   };
-};
-
-const visit: Visit = {
-  id: 'visit-1',
-  spId: 'sp-maria',
-  clientId: 'client-alex',
-  start: '2026-12-21T14:00:00.000Z',
-  end: '2026-12-21T16:00:00.000Z',
-  status: 'scheduled',
-  paymentStatus: 'unpaid',
-  amount: 80,
 };
 
 describe('vault encryption and unlock', () => {
@@ -60,36 +49,22 @@ describe('vault encryption and unlock', () => {
   });
 });
 
-describe('visit-window gating', () => {
-  it('opens the vault for the assigned helper only around this home visit', () => {
-    expect(vaultVisibleAt({
-      role: 'helper',
-      helperId: 'sp-maria',
-      clientId: 'client-alex',
-      visits: [visit],
-      now: Date.parse('2026-12-21T10:00:00.000Z'),
-    })).toBe(false);
-    expect(helperSeesVault({
-      helperId: 'sp-maria',
-      visits: [visit],
-      clientId: 'client-alex',
-      now: Date.parse('2026-12-21T13:40:00.000Z'),
-    })).toBe(true);
-    expect(helperSeesVault({
-      helperId: 'sp-maria',
-      visits: [{ ...visit, clientId: 'client-maya' }],
-      clientId: 'client-alex',
-      now: Date.parse('2026-12-21T14:10:00.000Z'),
-    })).toBe(false);
-    expect(helperSeesVault({
-      helperId: 'sp-maria',
-      visits: [visit],
-      clientId: 'client-alex',
-      visitWindowLock: false,
-      now: Date.parse('2026-12-21T10:00:00.000Z'),
-    })).toBe(true);
-    expect(roleSeesVault('co_owner', 'sp-maria', [visit], Date.parse('2026-12-21T10:00:00.000Z'))).toBe(true);
-    expect(roleSeesVault('helper', 'sp-jordan', [visit], Date.parse('2026-12-21T14:10:00.000Z'), 'client-alex')).toBe(false);
+describe('vault access without auto-lock', () => {
+  it('lets a signed-in helper see vault codes without a visit-window timer', () => {
+    expect(helperSeesVault()).toBe(true);
+    expect(roleSeesVault('co_owner')).toBe(true);
+    expect(roleSeesVault('helper')).toBe(true);
+    expect(roleSeesVault('owner')).toBe(true);
+  });
+
+  it('clears a leftover visit-window auto-lock preference', () => {
+    const removed: string[] = [];
+    clearLegacyVaultLockSettings({
+      removeItem: (key: string) => {
+        removed.push(key);
+      },
+    });
+    expect(removed).toEqual([VAULT_SETTINGS_KEY]);
   });
 });
 

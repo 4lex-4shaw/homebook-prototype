@@ -17,8 +17,6 @@ import { addDays, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { URBAN_KMH } from '../lib/travel';
 import { kindLabel, type IssueKind } from '../lib/types';
 import { RestockSheet } from '../components/RestockSheet';
-import { currentVisitLock } from '../components/VaultPanel';
-import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 import { readMeta } from '../lib/householdCache';
@@ -262,12 +260,6 @@ export function SpClient() {
   const client = clientById(clientId) ?? (!demo && clientId === HOME_CLIENT_ID ? householdClient({ id: clientId, name, address, phone }) : undefined);
   if (!provider || !client) return <PageHeader title="That client isn’t on this route" />;
   const packet = client.fullKnowledgeBase ? splitPacketForProvider(state.items, provider) : null;
-  const windowOpen = helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId: client.id,
-    visitWindowLock: currentVisitLock(),
-  });
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && visit.clientId === client.id)
     .sort((a, b) => +new Date(a.start) - +new Date(b.start));
@@ -290,14 +282,7 @@ export function SpClient() {
             {packet.specific.length} {kindLabel(provider.kind).toLowerCase()} notes and {packet.universal.length} for every provider.
           </p>
           {[...packet.specific, ...packet.universal].map((item) => (
-            !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
-              <article key={item.id} className="card">
-                <strong>{item.title}</strong>
-                <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
-              </article>
-            ) : (
-              <KbCard key={item.id} item={item} />
-            )
+            <KbCard key={item.id} item={item} />
           ))}
           <SuggestKbNote clientId={client.id} />
         </section>

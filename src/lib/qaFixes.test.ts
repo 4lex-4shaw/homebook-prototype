@@ -26,7 +26,7 @@ describe('Option A access notes & private note boundaries', () => {
     expect(packet.universal).toEqual([]);
   });
 
-  it('removes server-side note scrubbing in the new migration while keeping visit-window UI gating', () => {
+  it('removes server-side note scrubbing in the new migration', () => {
     const sql = readFileSync(
       new URL('../../supabase/migrations/20261222170000_option_a_helper_provider_co_owner_parity.sql', import.meta.url),
       'utf8',

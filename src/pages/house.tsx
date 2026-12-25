@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { KbCard } from '../components/blocks';
 import { NotFound, PageHeader, Paragraphs, useToast } from '../components/ui';
-import { alex, ALEX_ID, HOME_CLIENT_ID } from '../data/load';
+import { alex } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
 import { exportHeader, packetSave } from '../lib/honest';
 import { PhotoImg } from '../components/PhotoImg';
@@ -10,8 +10,6 @@ import { effective, splitPacket, splitPacketForProvider } from '../lib/packet';
 import { useStore } from '../lib/store';
 import { formatDay } from '../lib/time';
 import { CATEGORIES, SP_KINDS, audienceLabel, categoryMeta, kindMeta, type KbItem, type SpKind } from '../lib/types';
-import { helperSeesVault } from '../lib/permissions';
-import { currentVisitLock } from '../components/VaultPanel';
 
 function isKind(value: string | null): value is SpKind {
   return SP_KINDS.some((kind) => kind.id === value);
@@ -20,27 +18,13 @@ function isKind(value: string | null): value is SpKind {
 export function PacketPage() {
   const { kind: raw } = useParams();
   const { state } = useStore();
-  const { demo } = useHousehold();
   if (!raw || !isKind(raw)) return <NotFound />;
   const meta = kindMeta(raw);
   const helper = state.persona === 'provider';
-  const windowOpen = !helper || helperSeesVault({
-    helperId: state.activeSpId,
-    visits: state.visits,
-    clientId: demo ? ALEX_ID : HOME_CLIENT_ID,
-    visitWindowLock: currentVisitLock(),
-  });
   const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const packet = helper && helperProvider ? splitPacketForProvider(state.items, helperProvider) : splitPacket(state.items, raw);
   const packetCard = (item: KbItem) => (
-    helper && !windowOpen && (item.category === 'apartment_access' || item.category === 'wifi') ? (
-      <article key={item.id} className="card">
-        <strong>{item.title}</strong>
-        <p className="muted" style={{ margin: '6px 0 0' }}>Codes open 30 minutes before a visit.</p>
-      </article>
-    ) : (
-      <KbCard key={item.id} item={item} handoff />
-    )
+    <KbCard key={item.id} item={item} handoff />
   );
   const prior = state.sentPackets.filter((row) => row.kind === raw);
   const currentIds = new Set([...packet.specific, ...packet.universal].map((item) => item.id));
