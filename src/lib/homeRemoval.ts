@@ -49,8 +49,8 @@ export function oneTimeRemovalSummary(): string {
   return 'Remove this 1-time note? Providers will no longer see it on the visit.';
 }
 
-export function restockRemovalSummary(title: string): string {
-  return `Remove “${title}” from the restock and fix queue?`;
+export function fixRemovalSummary(title: string): string {
+  return `Remove “${title}” from the fix queue?`;
 }
 
 export function voiceRemovalSummary(): string {

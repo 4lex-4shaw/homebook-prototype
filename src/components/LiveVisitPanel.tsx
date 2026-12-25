@@ -11,10 +11,10 @@ import { ensureVisitLists, leaveReady, liveVisitLabel, visitSectionLabel } from 
 import { providerHourlyRate } from '../lib/acceptedVisits';
 import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
-import type { IssueKind, Visit } from '../lib/types';
+import type { Visit } from '../lib/types';
 import { uid } from '../lib/time';
 import { PhotoImg } from './PhotoImg';
-import { RestockSheet } from './RestockSheet';
+import { IssueSheet } from './IssueSheet';
 
 export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const { state, checkInVisit, checkOutVisit, toggleVisitTask, addVisitProof } = useStore();
@@ -23,7 +23,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
   const ready = ensureVisitLists(visit);
   const helper = state.persona === 'provider';
   const mine = helper && visit.spId === state.activeSpId;
-  const [issueKind, setIssueKind] = useState<IssueKind | null>(null);
+  const [issueOpen, setIssueOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const navigate = useNavigate();
   useEffect(() => {
@@ -112,8 +112,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           <button type="button" className="btn btn-ghost" data-testid="add-proof-photo" onClick={() => void addProof()}>Add photo</button>
         </div>
         <div className="cluster">
-          <button type="button" className="btn btn-soft" onClick={() => setIssueKind('restock')}>Running low</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setIssueKind('issue')}>Report issue</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setIssueOpen(true)}>Report issue</button>
         </div>
         <div className="stack" data-testid="before-you-leave">
           <strong>Before you leave</strong>
@@ -136,7 +135,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
         >
           ⏹ Clock Out & Log to Invoice →
         </button>
-        {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
+        {issueOpen ? <IssueSheet visitId={visit.id} onClose={() => setIssueOpen(false)} /> : null}
       </section>
     );
   }
@@ -172,8 +171,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
       {mine && ready.checkedInAt && !ready.checkedOutAt ? (
         <div className="cluster">
           <button type="button" className="btn btn-ghost" data-testid="add-proof-photo" onClick={() => void addProof()}>Add photo</button>
-          <button type="button" className="btn btn-soft" onClick={() => setIssueKind('restock')}>Running low</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setIssueKind('issue')}>Report issue</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setIssueOpen(true)}>Report issue</button>
         </div>
       ) : null}
       {(ready.proof ?? []).some((entry) => entry.photoSrc) ? (
@@ -223,7 +221,7 @@ export function LiveVisitPanel({ visit }: { visit: Visit }) {
           {helper ? 'Check in when you arrive. The house sees that you are here.' : 'Waiting for check-in.'}
         </p>
       ) : null}
-      {issueKind ? <RestockSheet visitId={visit.id} initialKind={issueKind} onClose={() => setIssueKind(null)} /> : null}
+      {issueOpen ? <IssueSheet visitId={visit.id} onClose={() => setIssueOpen(false)} /> : null}
     </section>
   );
 }

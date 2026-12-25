@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RestockQueue } from '../components/RestockQueue';
+import { FixQueue } from '../components/FixQueue';
 import { ToastProvider } from '../components/ui';
 import { emptyHomeState, HOME_STORAGE_KEY } from '../data/load';
 import { loadHomeState } from '../lib/householdCache';
@@ -123,15 +123,15 @@ describe('removing rooms, items, and other added entries', () => {
     expect(screen.queryByText('Wash towels separately')).toBeNull();
   });
 
-  it('removes a restock item from the queue and keeps it gone after reload', async () => {
+  it('removes a fix item from the queue and keeps it gone after reload', async () => {
     const user = userEvent.setup();
     const initial = emptyHomeState();
     initial.issues = [{
-      id: 'iss-soap',
-      kind: 'restock',
-      title: 'Dish soap is low',
-      room: 'Kitchen',
-      urgency: 'soon',
+      id: 'iss-latch',
+      kind: 'issue',
+      title: 'Balcony latch sticks',
+      room: 'Entry',
+      urgency: 'today',
       status: 'open',
       spId: 'sp-maria',
       note: '',
@@ -141,17 +141,17 @@ describe('removing rooms, items, and other added entries', () => {
       <HouseholdProvider>
         <StoreProvider boot={{ initial, storageKey: HOME_STORAGE_KEY, fresh: emptyHomeState, trackUpdates: true }}>
           <ToastProvider>
-            <RestockQueue />
+            <FixQueue />
           </ToastProvider>
         </StoreProvider>
       </HouseholdProvider>,
     );
 
-    expect(screen.getByText('Dish soap is low')).toBeTruthy();
+    expect(screen.getByText('Balcony latch sticks')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await user.click(screen.getByRole('button', { name: 'Remove item' }));
     await waitFor(() => {
-      expect(screen.queryByText('Dish soap is low')).toBeNull();
+      expect(screen.queryByText('Balcony latch sticks')).toBeNull();
     });
 
     cleanup();

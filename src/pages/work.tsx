@@ -15,8 +15,8 @@ import { useStore } from '../lib/store';
 import { useHousehold } from '../lib/householdContext';
 import { addDays, formatTime, money, sameDay, startOfDay } from '../lib/time';
 import { URBAN_KMH } from '../lib/travel';
-import { kindLabel, type IssueKind } from '../lib/types';
-import { RestockSheet } from '../components/RestockSheet';
+import { kindLabel } from '../lib/types';
+import { IssueSheet } from '../components/IssueSheet';
 import { currentVisitLock } from '../components/VaultPanel';
 import { helperSeesVault } from '../lib/permissions';
 import { liveVisitLabel } from '../lib/visitLive';
@@ -60,7 +60,7 @@ export function SpToday() {
   const { name, address } = useHousehold();
   const provider = providerById(state.activeSpId);
   const [day, setDay] = useState(() => startOfDay(new Date()));
-  const [flagKind, setFlagKind] = useState<IssueKind | null>(null);
+  const [flagOpen, setFlagOpen] = useState(false);
   if (!provider) return <UnattachedProviderToday />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && visit.status !== 'completed' && !visit.checkedOutAt && sameDay(visit.start, day))
@@ -115,10 +115,9 @@ export function SpToday() {
         </section>
       ) : null}
       <div className="cluster" data-testid="helper-flags">
-        <button type="button" className="btn btn-soft" onClick={() => setFlagKind('restock')}>Running low</button>
-        <button type="button" className="btn btn-ghost" onClick={() => setFlagKind('issue')}>Report issue</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
       </div>
-      {flagKind ? <RestockSheet visitId={visits[0]?.id} initialKind={flagKind} onClose={() => setFlagKind(null)} /> : null}
+      {flagOpen ? <IssueSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
       <div className="day-layout">
         <div className="stack">
           {visits.length === 0 ? <p className="empty">No stops this day. Try another day, or open the week.</p> : null}

@@ -4,7 +4,7 @@ import { BookVisitModal } from '../components/BookVisitModal';
 import { EmergencySheet } from '../components/EmergencySheet';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
-import { RestockQueue } from '../components/RestockQueue';
+import { FixQueue } from '../components/FixQueue';
 import { TranslatedText } from '../components/TranslatedText';
 import { currentVisitLock } from '../components/VaultPanel';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
@@ -20,7 +20,7 @@ import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, typ
 import { noteAppliesTo, instructionsFor } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
 import { splitPacket } from '../lib/packet';
-import { openIssues } from '../lib/restock';
+import { openFixIssues } from '../lib/restock';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { clipFileProblem } from '../lib/videoClip';
@@ -100,7 +100,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
-  const queueOpen = openIssues(state.issues);
+  const queueOpen = openFixIssues(state.issues);
   const oneTime = (state.oneTimeNotes ?? []).filter((note) => {
     if (note.readAt && +new Date(note.expiresAt) <= Date.now()) return false;
     if (!helper) return true;
@@ -477,7 +477,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                     <span className="hb-pill hb-pill-warn">Review ›</span>
                   </Link>
                 ) : null}
-                <RestockQueue />
+                <FixQueue />
               </div>
             </div>
           ) : null}

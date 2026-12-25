@@ -1197,13 +1197,14 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       },
       flagHouseIssue: (input) => {
         if (ref.current.persona !== 'provider' || !ref.current.activeSpId) return null;
-        const issue = flagIssue({ ...input, spId: ref.current.activeSpId });
+        if (input.kind === 'restock') return null;
+        const issue = flagIssue({ ...input, kind: 'issue', spId: ref.current.activeSpId });
         update((current) => ({
           ...current,
           issues: [issue, ...(current.issues ?? [])],
           notifications: pushNote(current, {
             persona: 'customer',
-            title: issue.kind === 'restock' ? 'Running low' : 'Issue reported',
+            title: 'Issue reported',
             body: issue.title,
             href: '/',
           }),

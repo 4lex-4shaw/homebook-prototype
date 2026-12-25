@@ -40,7 +40,7 @@ async function switchHelper(page: import('@playwright/test').Page, name: RegExp)
   await page.getByRole('button', { name }).click();
 }
 
-test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ page }, testInfo) => {
+test('phase 4 rich inbox, live visit, fix queue, pay, and dark inbox', async ({ page }, testInfo) => {
   await openDemo(page);
   await page.goto('/homebook-prototype/#/messages/thread-maria');
   await expect(page.getByTestId('rich-thread')).toBeVisible();
@@ -76,16 +76,17 @@ test('phase 4 rich inbox, live visit, restock, pay, and dark inbox', async ({ pa
 
   await page.goto('/homebook-prototype/#/sp');
   await expect(page.getByTestId('helper-flags')).toBeVisible();
-  await page.getByRole('button', { name: 'Running low' }).click();
-  await expect(page.getByTestId('restock-sheet')).toBeVisible();
-  const restockChoice = page.getByTestId('restock-sheet').getByRole('button', { name: 'Running low' });
-  if (await restockChoice.count()) await restockChoice.click();
+  await expect(page.getByRole('button', { name: 'Running low' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Report issue' }).click();
+  await expect(page.getByTestId('issue-sheet')).toBeVisible();
   await page.getByRole('button', { name: 'Send' }).click();
   await switchHelper(page, /Alex Chen/);
-  await expect(page.getByTestId('restock-queue')).toBeVisible();
-  await page.getByTestId('restock-queue').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('fix-queue')).toBeVisible();
+  await expect(page.getByTestId('restock-queue')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Restock & Fix Queue' })).toHaveCount(0);
+  await page.getByTestId('fix-queue').scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
-  await saveShot(page, testInfo, 'restock-queue');
+  await saveShot(page, testInfo, 'fix-queue');
 
   await switchHelper(page, /Maria Alvarez/);
   await page.goto('/homebook-prototype/#/sp/payments');

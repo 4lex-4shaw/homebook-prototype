@@ -40,6 +40,11 @@ export function openIssues(issues: HouseIssue[] | undefined): HouseIssue[] {
   return (issues ?? []).filter((row) => row.status === 'open' || row.status === 'ordered');
 }
 
+/** Open maintenance issues shown in the Fix Queue. Legacy restock rows stay in persisted state. */
+export function openFixIssues(issues: HouseIssue[] | undefined): HouseIssue[] {
+  return openIssues(issues).filter((row) => row.kind === 'issue');
+}
+
 export function setIssueStatus(issue: HouseIssue, status: IssueStatus): HouseIssue {
   return { ...issue, status, updatedAt: new Date().toISOString() };
 }
