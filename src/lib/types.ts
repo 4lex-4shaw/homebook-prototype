@@ -67,8 +67,10 @@ export type PaymentStatus = 'unpaid' | 'requested' | 'paid';
 export type MessageKind = 'text' | 'voice' | 'photo' | 'card';
 export type ReactionEmoji = '👍' | '❤️' | '✅';
 export type CardKind = 'visit_summary' | 'restock_alert' | 'issue_alert' | 'reimbursement';
+/** `restock` remains so saved household payloads still hydrate. New flags use `issue`. */
 export type IssueKind = 'restock' | 'issue';
 export type IssueUrgency = 'soon' | 'today' | 'urgent';
+/** `ordered` and `restocked` remain so saved household payloads still hydrate. */
 export type IssueStatus = 'open' | 'ordered' | 'restocked' | 'resolved';
 export type ReimburseStatus = 'submitted' | 'approved' | 'paid' | 'declined';
 export type PayMethod = 'venmo' | 'zelle' | 'apple_cash';

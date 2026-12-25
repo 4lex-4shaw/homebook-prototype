@@ -24,7 +24,7 @@ import { PostalAddressFields, revealAddressNotice } from '../components/PostalAd
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
 import { BookVisitModal } from '../components/BookVisitModal';
-import { RestockQueue } from '../components/RestockQueue';
+import { FixQueue } from '../components/FixQueue';
 import { HouseHome } from './houseHome';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 
@@ -254,7 +254,7 @@ function OwnHome() {
           <div className="muted">{liveVisitLabel(visit)}</div>
         </Link>
       ))}
-      <RestockQueue />
+      <FixQueue />
       {askForPhone ? (
         <section className="card stack" id="your-phone" data-testid="customer-phone-prompt">
           <h2 style={{ margin: 0 }}>Your phone</h2>

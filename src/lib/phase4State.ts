@@ -59,17 +59,17 @@ function demoMessages(existing: Message[]): Message[] {
       },
     },
     {
-      id: 'msg-maria-card-restock',
+      id: 'msg-maria-card-issue',
       threadId: 'thread-maria',
       from: 'provider',
-      body: 'Dish soap is running low.',
+      body: 'The balcony latch sticks.',
       createdAt: new Date(Date.now() - 12 * 60_000).toISOString(),
       kind: 'card',
       card: {
-        kind: 'restock_alert',
-        title: 'Dish soap is low',
-        body: 'Kitchen · soon',
-        issueId: 'iss-soap',
+        kind: 'issue_alert',
+        title: 'Balcony latch sticks',
+        body: 'Entry · today',
+        issueId: 'iss-latch',
       },
     },
     {
@@ -85,18 +85,6 @@ function demoMessages(existing: Message[]): Message[] {
 
 export function demoIssues(): HouseIssue[] {
   return [
-    {
-      id: 'iss-soap',
-      kind: 'restock',
-      title: 'Dish soap is low',
-      room: 'Kitchen',
-      urgency: 'soon',
-      status: 'open',
-      spId: 'sp-maria',
-      visitId: 'visit-maria-alex-today',
-      note: 'The blue bottle is almost empty.',
-      createdAt: new Date(Date.now() - 12 * 60_000).toISOString(),
-    },
     {
       id: 'iss-latch',
       kind: 'issue',

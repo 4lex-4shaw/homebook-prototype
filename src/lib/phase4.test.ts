@@ -10,7 +10,7 @@ import {
   roleCanResolveIssue,
   roleCanReviewReimbursement,
 } from './permissions';
-import { flagIssue, helperCanFlag, openIssues, ownerCanResolve, setIssueStatus } from './restock';
+import { flagIssue, helperCanFlag, openFixIssues, openIssues, ownerCanResolve, setIssueStatus } from './restock';
 import { ensurePhase4State } from './phase4State';
 import { emptyHomeState, freshState } from '../data/load';
 import {
@@ -85,17 +85,25 @@ describe('live visit check-in and checklists', () => {
   });
 });
 
-describe('restock and fix queue', () => {
-  it('lets a helper flag a supply and an owner mark it restocked', () => {
+describe('fix queue', () => {
+  it('lets a helper flag an issue and an owner mark it resolved', () => {
     expect(helperCanFlag('provider', 'sp-maria', 'sp-maria')).toBe(true);
     expect(helperCanFlag('provider', 'sp-jordan', 'sp-maria')).toBe(false);
     expect(ownerCanResolve('customer')).toBe(true);
     expect(ownerCanResolve('provider')).toBe(false);
-    const issue = flagIssue({ kind: 'restock', room: 'Kitchen', urgency: 'soon', spId: 'sp-maria', note: 'Dish soap is low' });
-    expect(issue.title).toBe('Dish soap is low');
-    expect(openIssues([issue])).toHaveLength(1);
-    expect(setIssueStatus(issue, 'restocked').status).toBe('restocked');
-    expect(openIssues([setIssueStatus(issue, 'restocked')])).toHaveLength(0);
+    const issue = flagIssue({ kind: 'issue', room: 'Entry', urgency: 'today', spId: 'sp-maria', note: 'Balcony latch sticks' });
+    expect(issue.title).toBe('Balcony latch sticks');
+    expect(openFixIssues([issue])).toHaveLength(1);
+    expect(setIssueStatus(issue, 'resolved').status).toBe('resolved');
+    expect(openFixIssues([setIssueStatus(issue, 'resolved')])).toHaveLength(0);
+  });
+
+  it('keeps legacy restock rows loadable without listing them in the fix queue', () => {
+    const restock = flagIssue({ kind: 'restock', room: 'Kitchen', urgency: 'soon', spId: 'sp-maria', note: 'Dish soap is low' });
+    expect(restock.kind).toBe('restock');
+    expect(openIssues([restock])).toHaveLength(1);
+    expect(openFixIssues([restock])).toHaveLength(0);
+    expect(setIssueStatus(restock, 'restocked').status).toBe('restocked');
   });
 });
 
