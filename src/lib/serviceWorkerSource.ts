@@ -58,6 +58,16 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
     );
+  } else if (type === 'SET_BADGE') {
+    const count = Math.max(0, Math.floor(Number(event.data && event.data.count) || 0));
+    const nav = self.navigator;
+    if (nav) {
+      if (count > 0 && typeof nav.setAppBadge === 'function') {
+        event.waitUntil(nav.setAppBadge(count).catch(() => undefined));
+      } else if (count === 0 && typeof nav.clearAppBadge === 'function') {
+        event.waitUntil(nav.clearAppBadge().catch(() => undefined));
+      }
+    }
   }
 });
 

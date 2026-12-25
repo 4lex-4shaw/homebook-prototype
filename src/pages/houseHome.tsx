@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookVisitModal } from '../components/BookVisitModal';
 import { EmergencySheet } from '../components/EmergencySheet';
+import { DEMO_PROPERTIES, HeroHomeSwitcher } from '../components/HeroHomeSwitcher';
 import { PhotoHotspotEditor } from '../components/PhotoHotspotEditor';
 import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
-import { FixQueue } from '../components/FixQueue';
 import { TranslatedText } from '../components/TranslatedText';
-import { HomeTopBar, ScreenHeader } from '../components/V3Header';
+import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { WifiQrCard } from '../components/WifiQrCard';
 import { ALEX_ID, alex, providerById } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
@@ -14,11 +14,11 @@ import { useHousehold } from '../lib/householdContext';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
-import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
-import { noteAppliesTo, instructionsFor } from '../lib/homeNotes';
+import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type HomebookGroupId, type RoomGuide } from '../lib/rooms';
+import { noteAppliesTo } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
 import { splitPacket } from '../lib/packet';
-import { openFixIssues } from '../lib/restock';
+import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { useStore } from '../lib/store';
 import { formatRange, greeting } from '../lib/time';
 import { clipFileProblem } from '../lib/videoClip';
@@ -58,6 +58,12 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
 
 type BookTab = 'book' | 'access' | 'onetime' | 'packets' | 'pending';
 
+const CATEGORY_ADD_LABEL: Record<HomebookGroupId, string> = {
+  rooms_large_items: 'Add Room/Item',
+  family: 'Add Family',
+  pets: 'Add Pet',
+};
+
 export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const { state, saveRooms, removeRoom, removeOneTimeNote } = useStore();
   const { demo, name, address } = useHousehold();
@@ -72,7 +78,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const canRemove = canRemoveHomeEntries(state.persona);
   const [emergency, setEmergency] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [todayOpen, setTodayOpen] = useState(true);
+  const [demoPropertyId, setDemoPropertyId] = useState('demo-chelsea');
   const [packetKind, setPacketKind] = useState<SpKind>('cleaner');
   const [editing, setEditing] = useState(false);
   const [confirmRoom, setConfirmRoom] = useState(false);
@@ -90,7 +96,6 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
-  const queueOpen = openFixIssues(state.issues);
   const oneTime = (state.oneTimeNotes ?? []).filter((note) => {
     if (note.readAt && +new Date(note.expiresAt) <= Date.now()) return false;
     if (!helper) return true;
@@ -108,8 +113,23 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
     ownerVisits
       .filter((visit) => (visit.status === 'scheduled' || visit.status === 'awaiting') && +new Date(visit.end) >= Date.now() - 60 * 60_000)
       .sort((a, b) => +new Date(a.start) - +new Date(b.start))
-      .slice(0, 3)
+      .slice(0, 5)
   ), [ownerVisits]);
+  const activeProviders = useMemo(() => (
+    state.providers
+      .filter((provider) => isListedProvider(provider) && provider.active)
+      .sort((a, b) => {
+        const aLive = liveVisits.some((visit) => visit.spId === a.id) ? 0 : 1;
+        const bLive = liveVisits.some((visit) => visit.spId === b.id) ? 0 : 1;
+        if (aLive !== bLive) return aLive - bLive;
+        const aNext = upcomingVisits.find((visit) => visit.spId === a.id);
+        const bNext = upcomingVisits.find((visit) => visit.spId === b.id);
+        if (aNext && bNext) return +new Date(aNext.start) - +new Date(bNext.start);
+        if (aNext) return -1;
+        if (bNext) return 1;
+        return a.name.localeCompare(b.name);
+      })
+  ), [state.providers, liveVisits, upcomingVisits]);
 
   useEffect(() => {
     if (!demo) return;
@@ -265,16 +285,23 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               }} />
             </label>
           ) : null}
-          {canRemove && roomPhotos(selected).length ? (
+          {roomPhotos(selected).length ? (
             <div className="stack" data-testid="room-photo-list">
-              {roomPhotos(selected).map((photo) => (
-                <div key={photo.id} className="split">
-                  <span className="muted">{photo.caption || selected.label}</span>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmPhotoId(photo.id)}>
-                    Remove photo
-                  </button>
-                </div>
-              ))}
+              <div className="photo-grid">
+                {roomPhotos(selected).map((photo) => (
+                  <figure key={photo.id} className="photo card stack" style={{ margin: 0, gap: 6 }}>
+                    <PhotoImg src={photo.src} alt={photo.caption || selected.label} />
+                    <div className="split">
+                      <figcaption className="muted">{photo.caption || selected.label}</figcaption>
+                      {canRemove ? (
+                        <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmPhotoId(photo.id)}>
+                          Remove photo
+                        </button>
+                      ) : null}
+                    </div>
+                  </figure>
+                ))}
+              </div>
             </div>
           ) : null}
           {canRemove && selected.clip ? (
@@ -289,7 +316,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
           ) : null}
         </article>
         {(demo && selected.id === 'kitchen' ? [
-          { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Co-owner) · Permanent' },
+          { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Owner) · Permanent' },
           { id: notes.find((item) => item.id === 'kb-trash')?.id ?? 'kb-trash', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'Cleaner', by: '' },
         ] : notes.filter((item) => item.category === selected.category).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
           <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack">
@@ -301,15 +328,6 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
             {item.by ? <div className="muted">{item.by}</div> : null}
           </Link>
         ))}
-        <section className="stack" data-testid="home-photos" hidden>
-          <div className="photo-grid" data-testid="home-photo-grid">
-            {photos.map((photo) => (
-              <figure className="photo card" key={`${photo.source}-${photo.id}`} style={{ margin: 0 }}>
-                <PhotoImg src={photo.src} alt={photo.caption} />
-              </figure>
-            ))}
-          </div>
-        </section>
         <div data-testid="my-home-notes" hidden>{state.items.length}</div>
         <div data-testid="access-vault" hidden />
         {confirmRoom ? (
@@ -368,40 +386,37 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
 
   const rawCode = secrets.find((row) => /door|code|lock/i.test(row.label))?.value || (demo ? '4829*' : '');
   const code = demo && unlocked ? '# 4 8 2 9 *' : spacedDoorCode(rawCode) || 'No door code saved';
-  const attentionCount = pending.length + queueOpen.length;
   const activePacket = splitPacket(state.items, packetKind);
   const cleanerCount = splitPacket(state.items, 'cleaner').specific.length + splitPacket(state.items, 'cleaner').universal.length;
   const walkerCount = splitPacket(state.items, 'dog_walker').specific.length + splitPacket(state.items, 'dog_walker').universal.length;
   const tutorCount = splitPacket(state.items, 'piano_teacher').specific.length + splitPacket(state.items, 'piano_teacher').universal.length;
+  const altDemoProperty = demo && demoPropertyId !== 'demo-chelsea'
+    ? DEMO_PROPERTIES.find((prop) => prop.id === demoPropertyId) ?? null
+    : null;
+  const homeGroups = helper
+    ? HOMEBOOK_ROOM_GROUPS
+    : HOMEBOOK_ROOM_GROUPS.filter((group) => group.id === 'rooms_large_items');
 
   return (
     <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
       <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
       {!embedded ? <HomeTopBar /> : null}
 
-      {/* Unified Right Now command strip (merged from Today tab) */}
+      {/* Condensed home hero */}
       {!helper && !embedded ? (
         <section className="stack" data-testid="right-now-strip">
           <div className="card hero stack" style={{ gap: 10 }}>
-            <div className="split">
-              <div>
-                <p className="kicker" style={{ color: '#d7ecdf', marginBottom: 2 }}>
-                  {greeting()}
-                </p>
-                <h1 className="page-title" style={{ margin: 0 }}>
-                  {demo ? `${alex.neighborhood} · Apt 4B` : (name || 'Your Homebook')}
-                </h1>
-                <p className="lede" style={{ margin: '2px 0 0', fontSize: 14 }}>
-                  {demo ? `${alex.address}. Notes, visits, and access in one place.` : (address || 'Notes, visits, and access in one place.')}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-small btn-ghost"
-                onClick={() => setTodayOpen((value) => !value)}
-              >
-                {todayOpen ? 'Hide today' : `Today${attentionCount ? ` (${attentionCount})` : ''}`}
-              </button>
+            <div>
+              <p className="kicker" style={{ color: '#d7ecdf', marginBottom: 2 }}>
+                {greeting()}
+              </p>
+              <HeroHomeSwitcher
+                demo={demo}
+                currentTitle={demo ? `${alex.neighborhood} · Apt 4B` : (name || 'Your Homebook')}
+                currentAddress={demo ? alex.address : (address || 'Manage your providers, visits, and home notes.')}
+                demoPropertyId={demoPropertyId}
+                onSelectDemoProperty={setDemoPropertyId}
+              />
             </div>
             <div className="quick-actions">
               <button
@@ -414,11 +429,10 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               </button>
               <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
               <Link to="/messages" className="btn btn-ghost">Message</Link>
-              <button type="button" className="btn btn-ghost" onClick={() => setEmergency(true)}>Emergency</button>
             </div>
           </div>
 
-          {liveVisits.map((visit) => (
+          {!altDemoProperty ? liveVisits.map((visit) => (
             <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link split" data-testid="live-visit-banner">
               <div>
                 <strong>{providerById(visit.spId)?.name} is here</strong>
@@ -426,55 +440,11 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               </div>
               <span className="hb-pill hb-pill-onsite">On Site</span>
             </Link>
-          ))}
-
-          {todayOpen ? (
-            <div className="grid-2">
-              <section className="card stack">
-                <div className="split">
-                  <h2 style={{ margin: 0 }}>Coming up</h2>
-                  <Link to="/schedule" className="hb-pill">Schedule ›</Link>
-                </div>
-                {upcomingVisits.length === 0 ? (
-                  <p className="muted" style={{ margin: 0 }}>Nothing on the calendar. Tap Book a visit to schedule.</p>
-                ) : (
-                  upcomingVisits.map((visit) => {
-                    const provider = providerById(visit.spId);
-                    return (
-                      <Link key={visit.id} to={`/visits/${visit.id}`} className="v3-tree-row">
-                        <span>
-                          <strong>{provider?.name ?? visit.title ?? 'Visit'}</strong>
-                          <span className="muted" style={{ display: 'block', fontSize: 13 }}>
-                            {formatRange(visit.start, visit.end)}
-                          </span>
-                        </span>
-                        <span className={`hb-pill${visit.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
-                          {visit.status === 'awaiting' ? 'Awaiting' : 'Scheduled'}
-                        </span>
-                      </Link>
-                    );
-                  })
-                )}
-              </section>
-
-              <div className="stack">
-                {pending.length > 0 ? (
-                  <Link to="/knowledge/proposals" className="hb-card-sage card-link split">
-                    <div>
-                      <strong>{pending.length} pending Homebook {pending.length === 1 ? 'proposal' : 'proposals'}</strong>
-                      <div className="muted">{pending[0]?.title}</div>
-                    </div>
-                    <span className="hb-pill hb-pill-warn">Review ›</span>
-                  </Link>
-                ) : null}
-                <FixQueue />
-              </div>
-            </div>
-          ) : null}
+          )) : null}
         </section>
       ) : null}
 
-      {/* Persistent Homebook sub-tabs (never hidden when switching to Access) */}
+      {/* Persistent Homebook sub-tabs above Providers */}
       <div className="hb-seg" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }} data-testid="homebook-tabs">
         {([
           ['book', 'Book'],
@@ -536,9 +506,72 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
 
       {tab === 'book' ? (
         <>
+          {!helper ? (
+            <section className="card stack" data-testid="home-providers">
+              <div className="split">
+                <div className="cluster" style={{ gap: 8, alignItems: 'center' }}>
+                  <h2 style={{ margin: 0 }}>Providers</h2>
+                  <Link to="/providers/new" className="hb-pill" data-testid="add-category-providers">Add Provider</Link>
+                </div>
+                <Link to="/schedule" className="hb-pill" data-testid="providers-schedule-link">Schedule ›</Link>
+              </div>
+              {altDemoProperty ? (
+                <div className="tree-children">
+                  {altDemoProperty.providers.map((provider) => (
+                    <Link key={provider.id} to="/people" className="v3-tree-row">
+                      <span className="person" style={{ gap: 10, minWidth: 0 }}>
+                        <PhotoAvatar name={provider.name} emoji={provider.emoji} tone={provider.tone} size={34} />
+                        <span style={{ minWidth: 0 }}>
+                          <strong>{provider.name}</strong> · {provider.trade}
+                          <span className="muted" style={{ display: 'block', fontSize: 13 }}>{provider.next}</span>
+                        </span>
+                      </span>
+                      <span className="hb-pill">{provider.status}</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : activeProviders.length === 0 ? (
+                <p className="muted" style={{ margin: 0 }}>No providers yet. Tap Add Provider to add your first domestic helper.</p>
+              ) : (
+                <div className="tree-children">
+                  {activeProviders.map((provider) => {
+                    const live = liveVisits.find((visit) => visit.spId === provider.id);
+                    const next = upcomingVisits.find((visit) => visit.spId === provider.id);
+                    const photo = DEMO_PROVIDER_PHOTOS[provider.id];
+                    const tradeText = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
+                    const arrivalText = live
+                      ? liveVisitLabel(live)
+                      : next
+                        ? `Next ${formatRange(next.start, next.end)}`
+                        : 'No upcoming visit';
+                    return (
+                      <Link key={provider.id} to={`/providers/${provider.id}`} className="v3-tree-row">
+                        <span className="person" style={{ gap: 10, minWidth: 0 }}>
+                          <PhotoAvatar
+                            name={provider.name}
+                            src={provider.photo}
+                            emoji={demo ? photo?.emoji : undefined}
+                            tone={photo?.tone ?? (live ? 'sage' : 'warn')}
+                            size={34}
+                          />
+                          <span style={{ minWidth: 0 }}>
+                            <strong>{provider.name}</strong> · {tradeText}
+                            <span className="muted" style={{ display: 'block', fontSize: 13 }}>{arrivalText}</span>
+                          </span>
+                        </span>
+                        <span className={`hb-pill${live ? ' hb-pill-onsite' : next?.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
+                          {live ? 'On Site' : next ? (next.status === 'awaiting' ? 'Awaiting' : 'Scheduled') : 'Active'}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ) : null}
+
           <div className="homebook-search">
-            <input className="inline-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter notes, rooms, pets…" aria-label="Filter notes, rooms, pets" />
-            {!helper ? <Link to="/knowledge/new" className="hb-pill homebook-note">+ Note</Link> : null}
+            <input className="inline-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter notes, rooms, items…" aria-label="Filter notes, rooms, items" />
           </div>
           {categoryParam ? (
             <div className="cluster">
@@ -557,91 +590,68 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
             </div>
           ) : null}
           <div className="trade-chips">
-            <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades ({state.items.length})</button>
+            <button type="button" className={`hb-pill${trade === 'all' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('all')}>All Trades</button>
             {demo ? (
               <>
-                <button type="button" className={`hb-pill${trade === 'cleaner' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('cleaner')}>Cleaner ({cleanerCount})</button>
-                <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker ({walkerCount})</button>
-                <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor ({tutorCount})</button>
+                <button type="button" className={`hb-pill${trade === 'cleaner' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('cleaner')}>Cleaner</button>
+                <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker</button>
+                <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor</button>
               </>
             ) : [...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
               <button key={provider.kind} type="button" className={`hb-pill${trade === provider.kind ? ' hb-pill-dark' : ''}`} onClick={() => setTrade(provider.kind)}>
-                {kindLabel(provider.kind)} ({instructionsFor(state.items, provider).length})
+                {kindLabel(provider.kind)}
               </button>
             ))}
           </div>
           <section className="stack" data-testid="room-guide">
-            {HOMEBOOK_ROOM_GROUPS.map((group) => {
+            {homeGroups.map((group) => {
               const groupRooms = roomsInBookGroup(rooms, group);
               const shownRooms = demo && group.id === 'rooms_large_items'
                 ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
                 : groupRooms;
               const groupNotes = notes.filter((item) => noteGroupForItem(item) === group.id);
-              const familyMembers = group.id === 'family'
-                ? (state.householdMembers ?? []).filter((member) => member.kind !== 'pet')
-                : [];
-              const petMembers = group.id === 'pets'
-                ? (state.householdMembers ?? []).filter((member) => member.kind === 'pet')
-                : [];
-              const extraNotes = groupNotes;
-              const listedCount = shownRooms.length + familyMembers.length + petMembers.length + extraNotes.length;
-              const badge = groupNotes.length
-                ? `${groupNotes.length} notes`
-                : listedCount
-                  ? `${listedCount} ${listedCount === 1 ? 'item' : 'items'}`
-                  : '0 notes';
               return (
                 <article key={group.id} className="card stack" data-testid={`homebook-group-${group.id}`}>
                   <div className="split">
                     <strong>▾ {group.label}</strong>
-                    <span className="hb-pill hb-pill-muted">{badge}</span>
+                    {!helper ? (
+                      <Link
+                        to={`/knowledge/new?group=${group.id}`}
+                        className="hb-pill"
+                        data-testid={`add-category-${group.id}`}
+                      >
+                        {CATEGORY_ADD_LABEL[group.id]}
+                      </Link>
+                    ) : null}
                   </div>
                   <div className="tree-children">
-                    {shownRooms.map((room) => (
-                      <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
-                        <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
-                        <span className="hb-pill">{demo && room.id === 'piano' ? 'Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
-                      </Link>
-                    ))}
-                    {familyMembers.map((member) => (
-                      <Link key={member.id} to="/household" className="v3-tree-row">
-                        <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
-                        <span className="hb-pill">Family</span>
-                      </Link>
-                    ))}
-                    {petMembers.map((member) => (
-                      <Link key={member.id} to="/household" className="v3-tree-row">
-                        <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
-                        <span className="hb-pill">Pets</span>
-                      </Link>
-                    ))}
-                    {extraNotes.map((item) => (
-                      <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                        <span><strong>{item.title}</strong>{item.detail ? ` · ${item.detail}` : ''}</span>
-                        <span className="hb-pill">{item.detail?.trim() || 'Note'}</span>
-                      </Link>
-                    ))}
+                    {altDemoProperty ? (
+                      altDemoProperty.rooms.map((room) => (
+                        <div key={room.id} className="v3-tree-row">
+                          <span><strong>{room.label}</strong> · {room.blurb}</span>
+                          <span className="hb-pill">{room.trade}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        {shownRooms.map((room) => (
+                          <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
+                            <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
+                            <span className="hb-pill">{demo && room.id === 'piano' ? 'Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
+                          </Link>
+                        ))}
+                        {groupNotes.map((item) => (
+                          <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                            <span><strong>{item.title}</strong>{item.detail ? ` · ${item.detail}` : ''}</span>
+                            <span className="hb-pill">{item.detail?.trim() || 'Note'}</span>
+                          </Link>
+                        ))}
+                      </>
+                    )}
                   </div>
                 </article>
               );
             })}
-          </section>
-          <section className="stack" data-testid="home-photos" hidden={demo}>
-            <div className="split">
-              <h2 style={{ margin: 0 }}>Home photos</h2>
-              <Link to="/home-profile" className="hb-pill">Home profile</Link>
-            </div>
-            {!helper ? <HomePhotoAdd rooms={rooms} selectedRoomId={rooms[0]?.id} homeState={state} onSaved={keepHomePhoto} /> : null}
-            {photos.length === 0 ? <p className="empty">No photos yet.</p> : (
-              <div className="photo-grid" data-testid="home-photo-grid">
-                {photos.map((photo) => (
-                  <figure className="photo card" key={`${photo.source}-${photo.id}`} style={{ margin: 0 }}>
-                    <PhotoImg src={photo.src} alt={photo.caption} />
-                    <figcaption className="muted">{photo.caption}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            )}
           </section>
           <div data-testid="my-home-notes" hidden={demo}>
             {state.items.filter((item) => /laundry/i.test(item.title)).map((item) => (

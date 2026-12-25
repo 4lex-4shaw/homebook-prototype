@@ -12,7 +12,8 @@ export const HOMES_CHANGED_EVENT = 'homebook:homes-changed';
 export type HomeRemovalKind = 'delete' | 'leave';
 
 export function homeRemovalKind(home: Pick<AccountHome, 'role' | 'is_owner'>): HomeRemovalKind {
-  if (home.role === 'provider' || home.role === 'co_owner') return 'leave';
+  if (home.role === 'co_owner') return 'delete';
+  if (home.role === 'provider') return 'leave';
   if (home.is_owner === false) return 'leave';
   return 'delete';
 }
@@ -45,24 +46,15 @@ export function nextHomeAfterRemoval(
   return pickHomeForSide(remaining, side, preferredId) ?? remaining[0];
 }
 
-async function leaveCoOwnerHome(homeId: string): Promise<void> {
-  const { error } = await supabase.rpc('leave_co_owner', { p_home_id: homeId });
-  if (error) throw new Error(friendlyHomeError(error.message));
-}
-
 async function leaveHomeMembership(homeId: string): Promise<void> {
   const { error } = await supabase.rpc('leave_home', { p_home_id: homeId });
   if (error) throw new Error(friendlyHomeError(error.message));
 }
 
-/** Owner deletes their home. A co-owner, member, or provider leaves instead of deleting someone else's home. */
+/** Any owner deletes their home. A member or provider leaves instead of deleting someone else's home. */
 export async function removeHomeFromAccount(home: AccountHome): Promise<void> {
   if (homeRemovalKind(home) === 'delete') {
     await homeDeleteById(home.id);
-    return;
-  }
-  if (home.role === 'co_owner') {
-    await leaveCoOwnerHome(home.id);
     return;
   }
   await leaveHomeMembership(home.id);

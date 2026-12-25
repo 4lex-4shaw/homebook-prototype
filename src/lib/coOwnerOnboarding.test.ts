@@ -122,10 +122,10 @@ describe('co-owner join skips owner onboarding', () => {
     expect(merged.householdMembers?.map((row) => row.name)).toEqual(['Freddy']);
   });
 
-  it('keeps the co-owner leave boundary instead of deleting the owner home', () => {
+  it('gives an invited owner identical home deletion capabilities as the first owner', () => {
     expect(homeRemovalKind(OWNER_HOME)).toBe('delete');
-    expect(homeRemovalKind(CO_OWNER_HOME)).toBe('leave');
-    expect(homeRemovalConfirmLabel(CO_OWNER_HOME)).toBe('Leave this home');
+    expect(homeRemovalKind(CO_OWNER_HOME)).toBe('delete');
+    expect(homeRemovalConfirmLabel(CO_OWNER_HOME)).toBe('Delete this home');
   });
 
   it('opens the joined co-owner home instead of parking on the invite Home Screen step', () => {

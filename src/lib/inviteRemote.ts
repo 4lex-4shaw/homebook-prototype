@@ -306,7 +306,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
   const payload = asRecord(result.data) ?? await inviteFunctionPayload(result.error);
   const token = text(payload?.token);
   if (!payload || payload.ok !== true || !token) {
-    const message = text(payload?.error) || result.error?.message || 'The co-owner invite could not be saved.';
+    const message = text(payload?.error) || result.error?.message || 'The owner invite could not be saved.';
     throw new Error(message);
   }
   return {
@@ -322,7 +322,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
 
 export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string }> {
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) throw new Error('Sign in first, then accept this co-owner invite.');
+  if (!sessionData.session) throw new Error('Sign in first, then accept this owner invite.');
   const accepted = await supabase.rpc('accept_co_owner', { p_token: token });
   if (accepted.error) throw new Error(accepted.error.message);
   const row = asRecord(accepted.data);

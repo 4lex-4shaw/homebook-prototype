@@ -9,7 +9,7 @@ import { conversationFor } from '../lib/inbox';
 import { richPreview } from '../lib/inboxRich';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { markMessagesSeen, markThreadReadRemote } from '../lib/homeMessages';
+import { MESSAGES_SEEN_EVENT, markMessagesSeen, markThreadReadRemote, threadUnreadCount } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
@@ -28,7 +28,7 @@ const DEMO_INBOX: Record<string, { emoji: string; bg: string; tag: string; previ
     emoji: '👩🏽',
     bg: '#E6F3EC',
     tag: 'Cleaner',
-    preview: 'Sarah (Co-owner): Added wool rule to Homebook ✓',
+    preview: 'Sarah (Owner): Added wool rule to Homebook ✓',
     time: '1h',
   },
   'sp-lena': {
@@ -53,6 +53,12 @@ export function MessagesPage() {
   const { state } = useStore();
   const { name, demo } = useHousehold();
   const [query, setQuery] = useState('');
+  const [seenTick, setSeenTick] = useState(0);
+  useEffect(() => {
+    const onSeen = () => setSeenTick((value) => value + 1);
+    window.addEventListener(MESSAGES_SEEN_EVENT, onSeen);
+    return () => window.removeEventListener(MESSAGES_SEEN_EVENT, onSeen);
+  }, []);
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
     : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0)).sort((a, b) => {
@@ -94,8 +100,10 @@ export function MessagesPage() {
       </label>
       <div className="stack">
         {visible.map((provider) => {
+          void seenTick;
           const { threadId, messages } = conversationFor(state, provider.id);
           const last = messages[messages.length - 1];
+          const unreadCount = threadUnreadCount(messages, state.persona, !demo);
           const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
           const preview = demoRow?.preview
             ?? (last?.savedAsKbItemId ? 'Added to Homebook ✓' : last ? richPreview(last) : 'No texts yet.');
@@ -113,11 +121,18 @@ export function MessagesPage() {
                 </span>
                 <span className="v3-inbox-tag">{demoRow?.tag ?? tradeLabel(provider.kind, demo)}</span>
                 <span className="v3-inbox-preview">{preview}</span>
-                {demoRow?.badge ? (
-                  <span className={`hb-pill${demoRow.badgeTone === 'warn' ? ' hb-pill-warn' : ''}`} style={demoRow.badgeTone === 'forest' ? { background: '#165B33', color: '#fff' } : undefined}>
-                    {demoRow.badge}
-                  </span>
-                ) : null}
+                <span className="cluster" style={{ gap: 6 }}>
+                  {unreadCount > 0 ? (
+                    <span className="hb-pill hb-pill-onsite" data-testid="thread-unread-badge">
+                      {unreadCount} unread
+                    </span>
+                  ) : null}
+                  {demoRow?.badge ? (
+                    <span className={`hb-pill${demoRow.badgeTone === 'warn' ? ' hb-pill-warn' : ''}`} style={demoRow.badgeTone === 'forest' ? { background: '#165B33', color: '#fff' } : undefined}>
+                      {demoRow.badge}
+                    </span>
+                  ) : null}
+                </span>
               </span>
             </Link>
           );
@@ -144,13 +159,16 @@ export function ThreadPage() {
   const provider = (spId ? state.providers.find((row) => row.id === spId) : undefined) ?? (spId ? providerById(spId) : undefined);
   usePageTitle(state.persona === 'provider' ? (name || 'Home') : provider ? provider.name : 'Message');
   useEffect(() => {
-    markMessagesSeen(state.messages.filter((message) => message.threadId === threadId).map((message) => message.id));
+    const incomingIds = state.messages
+      .filter((message) => message.threadId === threadId && message.from !== state.persona)
+      .map((message) => message.id);
+    markMessagesSeen(incomingIds, state.persona);
     markThreadSeen(threadId);
-    void markThreadReadRemote(threadId).catch(() => undefined);
+    void markThreadReadRemote(threadId, incomingIds).catch(() => undefined);
     const id = params.get('message');
     if (!id) return;
     document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'nearest' });
-  }, [params, threadId, state.messages, markThreadSeen]);
+  }, [params, threadId, state.messages, state.persona, markThreadSeen]);
   useEffect(() => {
     let stop = false;
     void pullPhase4().then((remote) => {

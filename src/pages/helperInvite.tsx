@@ -129,7 +129,7 @@ export function HelperInvitePage() {
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
       await enterAcceptedHome(homeId, current.token);
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'The co-owner invite could not be accepted.';
+      const message = caught instanceof Error ? caught.message : 'The owner invite could not be accepted.';
       setAcceptError(message);
       setUsedInvite(message === INVITE_USED_COPY || message.toLowerCase().includes('already been used'));
     } finally {
@@ -494,7 +494,7 @@ export function HelperInvitePage() {
       <div className="onboard">
         <div className="onboard-card card stack" data-testid="co-owner-accepted">
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">You are a co-owner</h1>
+          <h1 className="page-title">You are an owner</h1>
           <p className="lede">Demo invite stays on this phone. Sign in to join a live home.</p>
           <InviteHomeScreenPrompt demo />
           <Link className="btn" to="/">Back</Link>

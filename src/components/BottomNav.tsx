@@ -100,7 +100,11 @@ function BottomNavLink({
     <>
       <span className="bn-icon">
         <Icon size={22} strokeWidth={2} aria-hidden />
-        {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+        {badge > 0 ? (
+          <span className="nav-badge" data-testid={item.to === '/messages' ? 'nav-messages-badge' : undefined}>
+            {badge}
+          </span>
+        ) : null}
       </span>
       {item.label}
     </>

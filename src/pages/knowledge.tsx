@@ -182,6 +182,7 @@ export function KnowledgeItem() {
   const [noteParams] = useSearchParams();
   const once = noteParams.get('once') === '1';
   const roomParam = noteParams.get('room') ?? '';
+  const groupParam = noteParams.get('group') ?? '';
   const isNew = !id || id === 'new';
   const { state, saveItem, deleteItem, replaceState } = useStore();
   const { demo } = useHousehold();
@@ -212,6 +213,8 @@ export function KnowledgeItem() {
       if (room) {
         const group = noteGroupForCategory(room.category);
         Object.assign(next, applyNoteCategory(next, group, room.label));
+      } else if (isNoteGroupId(groupParam)) {
+        Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
       return next;
     }
@@ -290,6 +293,8 @@ export function KnowledgeItem() {
       const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
       if (room) {
         Object.assign(next, applyNoteCategory(next, noteGroupForCategory(room.category), room.label));
+      } else if (isNoteGroupId(groupParam)) {
+        Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
       setDraft(next);
       baselineRef.current = next;
@@ -305,7 +310,7 @@ export function KnowledgeItem() {
       loadedUpdatedAt.current = noteStamp(existing);
       setConflictNotice('');
     }
-  }, [isNew, existing?.id, demo, once]);
+  }, [isNew, existing?.id, demo, once, roomParam, groupParam]);
 
   useEffect(() => {
     if (isNew || !existing) return;

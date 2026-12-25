@@ -39,7 +39,7 @@ export async function acceptOneTapCoOwner(token: string): Promise<OneTapAcceptRe
   });
   const payload = asRecord(await response.json().catch(() => null));
   if (!response.ok || !payload || payload.ok !== true) {
-    const message = text(payload?.error) || (response.status === 410 ? INVITE_ENDED_COPY : 'The co-owner invite could not be accepted.');
+    const message = text(payload?.error) || (response.status === 410 ? INVITE_ENDED_COPY : 'The owner invite could not be accepted.');
     throw oneTapInviteError(message, response.status);
   }
   return {

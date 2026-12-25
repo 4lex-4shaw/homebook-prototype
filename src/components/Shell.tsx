@@ -24,8 +24,8 @@ import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
 import { MY_HOME_PATH } from '../lib/myHome';
-import { messageIsUnread } from '../lib/homeMessages';
-import { conversationFor } from '../lib/inbox';
+import { MESSAGES_SEEN_EVENT, unreadMessageCount } from '../lib/homeMessages';
+import { syncAppBadge } from '../lib/appBadge';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { AppFeedback } from './AppFeedback';
 import { FeedbackThanks } from './FeedbackThanks';
@@ -67,10 +67,20 @@ function ShellFrame() {
   const { demo, name, address, syncLabel, leaveDemo } = useHousehold();
   const navigate = useNavigate();
   const location = useLocation();
+  const [seenTick, setSeenTick] = useState(0);
+  useEffect(() => {
+    const onSeen = () => setSeenTick((value) => value + 1);
+    window.addEventListener(MESSAGES_SEEN_EVENT, onSeen);
+    return () => window.removeEventListener(MESSAGES_SEEN_EVENT, onSeen);
+  }, []);
+  const unreadInbox = (() => {
+    void seenTick;
+    return unreadMessageCount(state, !demo);
+  })();
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector('.main')?.scrollTo(0, 0);
-    document.title = 'Homebook';
+    void syncAppBadge(unreadInbox);
     if (location.pathname !== '/feedback') {
       try {
         sessionStorage.setItem('homebook.lastRoute', `#${location.pathname}${location.search}`);
@@ -78,17 +88,12 @@ function ShellFrame() {
         /* ignore */
       }
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, unreadInbox]);
   const [personaOpen, setPersonaOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   useOverlayStep(personaOpen ? 'switch-persona' : resetOpen ? 'reset-demo' : null);
   const unread = notificationsFor(state).filter((note) => !note.read).length;
   const pendingKb = state.persona === 'customer' ? proposalsWaitingOnHomeowner(state.kbProposals).length : 0;
-  const unreadInbox = state.providers.reduce((count, provider) => {
-    const { messages } = conversationFor(state, provider.id);
-    const last = messages[messages.length - 1];
-    return count + (last && messageIsUnread(last, state.persona) ? 1 : 0);
-  }, 0);
   const provider = providerById(state.activeSpId);
   const shell = useShellName();
   const nav = primaryNav(state.persona, shell);
@@ -151,7 +156,11 @@ function ShellFrame() {
               <NavLink key={item.to} to={item.to} end={item.end} aria-label={item.label} className={({ isActive }) => sideClass(isActive, item.to, location.pathname, state.persona)}>
                 <Icon size={18} strokeWidth={2} aria-hidden />
                 {item.label}
-                {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+                {badge > 0 ? (
+                  <span className="nav-badge" data-testid={item.to === '/messages' ? 'nav-messages-badge' : undefined}>
+                    {badge}
+                  </span>
+                ) : null}
               </NavLink>
             );
           })}

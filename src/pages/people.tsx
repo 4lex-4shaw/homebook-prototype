@@ -16,10 +16,11 @@ import { kindLabel } from '../lib/types';
 import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
+import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { readMagicInvites } from '../lib/magicInvite';
 import { inviteContactKey, listOpenHelperInvites, providerHasAcceptedInvite, acceptedHelperKeys } from '../lib/helperInviteStatus';
 import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
-import { demoCoOwners } from '../lib/coOwner';
+import { demoOwners } from '../lib/coOwner';
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 
@@ -59,13 +60,19 @@ export function ProvidersPage() {
       setAcceptedHelpers(accepted);
     }).catch(() => setPendingContacts(null));
   }, [demo, helperInviteTick]);
-  const tab = params.get('tab') === 'coowners' ? 'coowners' : 'providers';
+  const rawTab = params.get('tab');
+  const tab: 'providers' | 'family' | 'owners' = rawTab === 'family'
+    ? 'family'
+    : rawTab === 'owners' || rawTab === 'coowners'
+      ? 'owners'
+      : 'providers';
   const listed = state.providers.filter(isListedProvider).sort((a, b) => {
     if (!demo) return 0;
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
     return order.indexOf(a.id) - order.indexOf(b.id);
   });
-  const coOwnerCount = demo ? demoCoOwners().length : 0;
+  const familyAndPetsCount = (state.householdMembers ?? []).length;
+  const ownerCount = demo ? demoOwners().length : 0;
   const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   if (!demo && state.persona === 'provider') return <Navigate to="/sp" replace />;
   return (
@@ -73,19 +80,23 @@ export function ProvidersPage() {
       <HomeTopBar />
       <h1 className="page-title" hidden>People</h1>
       <div className="people-toolbar">
-        <div className="hb-seg people-tabs">
+        <div className="hb-seg people-tabs" data-testid="people-tabs">
           <button type="button" className={`hb-seg-item${tab === 'providers' ? ' on' : ''}`} onClick={() => setParams({})}>
             Providers ({listed.length})
           </button>
-          <button type="button" className={`hb-seg-item${tab === 'coowners' ? ' on' : ''}`} onClick={() => setParams({ tab: 'coowners' })}>
-            Co-owners{demo ? ` (${coOwnerCount})` : ''}
+          <button type="button" className={`hb-seg-item${tab === 'family' ? ' on' : ''}`} onClick={() => setParams({ tab: 'family' })}>
+            Family & Pets ({familyAndPetsCount})
+          </button>
+          <button type="button" className={`hb-seg-item${tab === 'owners' ? ' on' : ''}`} onClick={() => setParams({ tab: 'owners' })}>
+            Owners{demo ? ` (${ownerCount})` : ''}
           </button>
         </div>
-        {canManage ? (
+        {canManage && tab === 'providers' ? (
           <button className="hb-pill people-invite" type="button" onClick={() => navigate('/providers/new')}>+ Invite</button>
         ) : null}
       </div>
-      {tab === 'coowners' && canManage ? <CoOwnerPanel demo={demo} /> : null}
+      {tab === 'owners' && canManage ? <CoOwnerPanel demo={demo} /> : null}
+      {tab === 'family' ? <HouseholdMembersSection /> : null}
       {tab === 'providers' && canManage ? <HelperInvitesPanel demo={demo} refreshKey={helperInviteTick} /> : null}
       {inviteOpen && canManage ? (
         <MagicInviteSheet

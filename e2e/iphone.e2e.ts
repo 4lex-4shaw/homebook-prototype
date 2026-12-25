@@ -60,7 +60,7 @@ test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) 
   await nav.getByRole('link', { name: 'People' }).click();
   await expect(page.getByRole('button', { name: /Providers/ })).toBeVisible();
   await expect(page.getByText('Maria Alvarez')).toBeVisible();
-  await page.getByRole('button', { name: /Co-owners/ }).click();
+  await page.getByRole('button', { name: /Owners/ }).click();
   await expect(page.getByTestId('co-owner-panel')).toBeVisible();
   await saveShot(page, testInfo, 'co-owner');
 });

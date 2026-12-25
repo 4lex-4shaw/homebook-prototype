@@ -129,7 +129,7 @@ test('Ana can cycle Co-owner and Provider on 130 Fulton St', async ({ page }, te
     ],
   });
   await page.goto('/homebook-prototype/#/');
-  await expect(page.getByTestId('home-topbar-role')).toHaveText('Co-Owner');
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
   await page.getByTestId('role-toggle').click();
   await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
   await expect(page).toHaveURL(/#\/sp/);
@@ -139,7 +139,7 @@ test('Ana can cycle Co-owner and Provider on 130 Fulton St', async ({ page }, te
     await page.screenshot({ path: `${artifacts}/ana-coowner-to-provider-iphone.png`, fullPage: true });
   }
   await page.getByTestId('role-toggle').click();
-  await expect(page.getByTestId('home-topbar-role')).toHaveText('Co-Owner');
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
   await expect(page).toHaveURL(/#\/$/);
   await expect(page.getByTestId('own-home')).toBeVisible();
   await expect(page.locator('#root')).not.toBeEmpty();
@@ -204,7 +204,7 @@ test('profile can switch roles and lists every home on the account', async ({ pa
   await expect(page.getByTestId('role-toggle')).toBeVisible();
   await expect(page.getByTestId('profile-homes')).toBeVisible();
   await expect(page.getByTestId('profile-home-row')).toHaveCount(2);
-  await expect(page.getByTestId('profile-homes')).toContainText('Co-Owner');
+  await expect(page.getByTestId('profile-homes')).toContainText('Owner');
   await expect(page.getByTestId('profile-homes')).toContainText('Provider');
   await page.getByTestId('role-toggle').click();
   await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
@@ -231,6 +231,6 @@ test('a leftover ended invite does not trap Provider to Co-owner cycling', async
   await page.getByTestId('role-toggle').click();
   await expect(page.getByTestId('home-topbar-role')).toHaveText('Provider');
   await page.getByTestId('role-toggle').click();
-  await expect(page.getByTestId('home-topbar-role')).toHaveText('Co-Owner');
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
   await expect(page.getByTestId('own-home')).toBeVisible();
 });

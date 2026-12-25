@@ -62,7 +62,7 @@ export function inviteSenderName(input: {
 
 export function coOwnerInviteShareText(sender: string): string {
   const who = sender.trim() || INVITE_SENDER_FALLBACK;
-  return `${who} invited you to share Homebook as a co-owner.`;
+  return `${who} invited you to share Homebook as an owner.`;
 }
 
 export function helperInviteShareText(sender: string): string {

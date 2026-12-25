@@ -52,7 +52,7 @@ function HomeSwitcher() {
 
 function homeLabel(home: AccountHome): string {
   const place = home.address?.trim();
-  const role = home.role === 'provider' ? 'Provider' : home.role === 'co_owner' ? 'Co-owner' : 'Owner';
+  const role = home.role === 'provider' ? 'Provider' : 'Owner';
   return [home.name, place, role].filter(Boolean).join(' · ');
 }
 
@@ -344,7 +344,7 @@ export function BackupPage() {
             {meta?.role === 'provider'
               ? 'The recovery code stays with the customer. You see the notes for your trade, your visits, and your messages.'
               : isCoOwner
-                ? 'You are a co-owner on this home and have the same controls as the owner.'
+                ? 'You are an owner on this home and have full access to manage it.'
                 : 'The recovery code stays with the owner. You can use this home. You cannot delete it or transfer it.'}
           </p>
         </section>
@@ -372,7 +372,7 @@ export function BackupPage() {
       </section>
       {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Transfer this home</h2>
-        <p className="muted">A co-owner can start this transfer. They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become the owner here.</p>
+        <p className="muted">Any owner can start this transfer. They accept from Your homes before anything moves. You can cancel until then. Messages and provider threads stay. A person who is already a provider on this home cannot become an owner here.</p>
         {outgoing.map((offer) => (
           <div key={offer.id} className="notice">
             <p style={{ margin: 0 }}>Waiting for {offer.email} to accept. This home is still yours.</p>
@@ -454,7 +454,7 @@ export function BackupPage() {
       </section> : null}
       {canAdmin ? <section className="card stack">
         <h2 style={{ margin: 0 }}>Delete my home</h2>
-        <p className="muted">A co-owner can delete this home. This removes the server copy and this phone’s copy. The demo is left alone.</p>
+        <p className="muted">Any owner can delete this home. This removes the server copy and this phone’s copy. The demo is left alone.</p>
         {error ? <p className="notice">{error}</p> : null}
         {confirm ? (
           <div className="cluster">

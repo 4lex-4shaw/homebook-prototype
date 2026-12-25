@@ -13,6 +13,8 @@ export interface CoOwnerInvite {
   email?: string;
   joinedAt?: string;
   userId?: string;
+  /** Internal flag for backend RPC compatibility only; never displayed in UI. */
+  isFirstOwner?: boolean;
 }
 
 export interface HelperInviteRow {
@@ -135,7 +137,7 @@ export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {
   if (!id) return null;
   return {
     id,
-    name: remoteText(record.name) || 'Co-owner',
+    name: remoteText(record.name) || 'Owner',
     contact: remoteText(record.contact),
     status: 'pending',
     createdAt: remoteText(record.created_at) || new Date().toISOString(),
@@ -160,7 +162,7 @@ export function coOwnerFromRemote(row: unknown): CoOwnerInvite | null {
   return {
     id: userId,
     userId,
-    name: remoteText(record.name) || email || 'Co-owner',
+    name: remoteText(record.name) || email || 'Owner',
     contact,
     email: email || undefined,
     status: 'active',
@@ -207,6 +209,51 @@ export function formatJoinedDate(value: string): string {
 
 export function demoCoOwners(): CoOwnerInvite[] {
   return [
-    { id: 'co-sarah', name: 'Sarah Chen', contact: 'sarah@chen.io', status: 'active', createdAt: '2026-12-01T00:00:00.000Z' },
+    { id: 'co-sarah', name: 'Sarah Chen', contact: 'sarah@chen.io', email: 'sarah@chen.io', status: 'active', createdAt: '2026-12-01T00:00:00.000Z' },
   ];
+}
+
+export function demoOwners(): CoOwnerInvite[] {
+  return [
+    { id: 'owner-alex', name: 'Alex Chen', contact: 'alex@chen.io', email: 'alex@chen.io', status: 'active', createdAt: '2026-11-01T00:00:00.000Z' },
+    ...demoCoOwners(),
+  ];
+}
+
+export function mergeAllOwners(
+  coOwners: CoOwnerInvite[],
+  members: Array<{ user_id: string; email: string; is_owner: boolean; created_at: string }>,
+  self?: { userId?: string; name?: string; email?: string; phone?: string },
+): CoOwnerInvite[] {
+  const byId = new Map<string, CoOwnerInvite>();
+  for (const member of members) {
+    if (!member.user_id) continue;
+    const email = visibleCoOwnerEmail(member.email);
+    const isSelf = Boolean(self?.userId && member.user_id === self.userId);
+    const fallbackName = (isSelf ? self?.name?.trim() : '') || email || 'Owner';
+    byId.set(member.user_id, {
+      id: member.user_id,
+      userId: member.user_id,
+      name: fallbackName,
+      contact: email || (isSelf ? self?.phone?.trim() || '' : ''),
+      email: email || undefined,
+      status: 'active',
+      createdAt: member.created_at || new Date().toISOString(),
+      joinedAt: member.created_at || undefined,
+      isFirstOwner: member.is_owner === true,
+    });
+  }
+  for (const row of coOwners) {
+    const key = row.userId || row.id;
+    const existing = byId.get(key);
+    byId.set(key, existing ? {
+      ...existing,
+      ...row,
+      name: row.name && row.name !== 'Owner' ? row.name : existing.name,
+      contact: row.contact || existing.contact,
+      email: row.email || existing.email,
+      joinedAt: row.joinedAt || existing.joinedAt,
+    } : row);
+  }
+  return [...byId.values()];
 }

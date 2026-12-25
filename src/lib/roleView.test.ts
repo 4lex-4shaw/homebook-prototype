@@ -28,9 +28,9 @@ function home(partial: Partial<AccountHome> & Pick<AccountHome, 'id' | 'role'>):
 }
 
 describe('header role labels', () => {
-  it('keeps a co-owner labeled Co-Owner', () => {
-    expect(headerRoleLabel({ meta: { role: 'co_owner', isOwner: false, coOwner: true } })).toBe('Co-Owner');
-    expect(accountHomeLabel({ role: 'co_owner' })).toBe('Co-Owner');
+  it('labels an invited co-owner identically as Owner', () => {
+    expect(headerRoleLabel({ meta: { role: 'co_owner', isOwner: false, coOwner: true } })).toBe('Owner');
+    expect(accountHomeLabel({ role: 'co_owner' })).toBe('Owner');
   });
 
   it('labels the owner and provider views from the open membership', () => {

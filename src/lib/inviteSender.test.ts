@@ -39,9 +39,9 @@ describe('invite sender name', () => {
     await expect(resolveInviteSender({ demo: true })).resolves.toBe('Alex Chen');
   });
 
-  it('formats the co-owner share message with the sender name', () => {
-    expect(coOwnerInviteShareText('Alex Forshaw')).toBe('Alex Forshaw invited you to share Homebook as a co-owner.');
-    expect(coOwnerInviteShareText('I')).toBe('I invited you to share Homebook as a co-owner.');
+  it('formats the owner share message with the sender name', () => {
+    expect(coOwnerInviteShareText('Alex Forshaw')).toBe('Alex Forshaw invited you to share Homebook as an owner.');
+    expect(coOwnerInviteShareText('I')).toBe('I invited you to share Homebook as an owner.');
   });
 
   it('formats the helper share message with the sender name', () => {

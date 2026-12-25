@@ -12,7 +12,7 @@ async function repoSnapshot(page: import('@playwright/test').Page) {
   const home = page.getByTestId('house-home');
   await expect(home).toBeVisible();
   await expect(page.getByTestId('my-home')).toHaveText('My home');
-  await expect(page.getByTestId('home-photos')).toBeVisible();
+  await expect(page.getByTestId('home-photos')).toHaveCount(0);
   await page.goto('/homebook-prototype/#/house?tab=access');
   await expect(page.getByTestId('access-vault')).toBeVisible();
   await page.goto('/homebook-prototype/#/house');

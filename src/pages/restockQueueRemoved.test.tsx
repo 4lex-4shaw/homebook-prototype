@@ -105,21 +105,20 @@ describe('restock queue removal', () => {
     expect(screen.queryByRole('button', { name: 'Ordered' })).toBeNull();
   });
 
-  it('does not show a restock queue on the owner house home', () => {
+  it('does not show a restock or fix queue on the owner house home', () => {
     renderApp('/house', withIssues([restockIssue, fixIssue]), '/house', <HouseHome />);
     expect(screen.queryByTestId('restock-queue')).toBeNull();
     expect(screen.queryByText('Restock & Fix Queue')).toBeNull();
     expect(screen.queryByText('Dish soap is low')).toBeNull();
-    expect(screen.getByTestId('fix-queue')).toBeTruthy();
-    expect(screen.getByText('Balcony latch sticks')).toBeTruthy();
+    expect(screen.queryByTestId('fix-queue')).toBeNull();
   });
 
-  it('does not show a restock queue on the owner home page', () => {
+  it('does not show a restock or fix queue on the owner home page', () => {
     renderApp('/', withIssues([restockIssue, fixIssue]), '/', <CustomerHome />);
     expect(screen.queryByTestId('restock-queue')).toBeNull();
     expect(screen.queryByText('Restock & Fix Queue')).toBeNull();
     expect(screen.queryByText('Dish soap is low')).toBeNull();
-    expect(screen.getByTestId('fix-queue')).toBeTruthy();
+    expect(screen.queryByTestId('fix-queue')).toBeNull();
   });
 
   it('does not offer Running low on the provider today page', () => {

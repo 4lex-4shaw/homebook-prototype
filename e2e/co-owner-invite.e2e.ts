@@ -237,18 +237,18 @@ test('WhatsApp co-owner invite works for a new number and for a number invited b
   await openDemo(page);
   const nav = page.locator(test.info().project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
   await nav.getByRole('link', { name: 'People' }).click();
-  await page.getByRole('button', { name: /Co-owners/ }).click();
+  await page.getByRole('button', { name: /Owners/ }).click();
   const panel = page.getByTestId('co-owner-panel');
-  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
-  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await panel.getByRole('button', { name: 'Invite owner' }).click();
   await expect(page.getByTestId('co-owner-share')).toBeVisible();
   await expect(page.getByTestId('co-owner-notice')).toContainText(/WhatsApp opened|WhatsApp did not open|not sent/i);
   await expect(panel).not.toContainText('isn’t on the home');
   await expect(panel).not.toContainText("isn't on the home");
-  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
-  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await panel.getByRole('button', { name: 'Invite owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toHaveCount(2);
   await expect(page.getByTestId('co-owner-pending-list')).toContainText('Ana Forshaw');
   await expect(panel.locator('.notice')).toHaveCount(1);
@@ -277,12 +277,12 @@ test('QR invite sits between WhatsApp and Email and creates a scannable co-owner
   await openDemo(page);
   const nav = page.locator(test.info().project.name.includes('desktop') ? '.sidebar' : '.bottom-nav');
   await nav.getByRole('link', { name: 'People' }).click();
-  await page.getByRole('button', { name: /Co-owners/ }).click();
+  await page.getByRole('button', { name: /Owners/ }).click();
   const panel = page.getByTestId('co-owner-panel');
-  await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
+  await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-qr').click();
   await expect(panel.getByTestId('invite-qr-hint')).toBeVisible();
-  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await panel.getByRole('button', { name: 'Invite owner' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();
   await expect(page.getByTestId('invite-url-text')).toContainText('#/invite/');
@@ -522,23 +522,25 @@ test('a new co-owner with empty storage skips onboarding and sees the inviting o
   await expect(page.getByRole('heading', { name: 'How will you use Homebook?' })).toHaveCount(0);
   await expect(page.getByText('Maria Alvarez')).toBeVisible();
   await expect(page.getByText('Kitchen · Espresso and dishwasher')).toBeVisible();
-  await expect(page.getByText('Freddy · Golden retriever')).toBeVisible();
   await expect(page.getByText('How to run the laundry').first()).toBeVisible();
-  await expect(page.getByText('Co-Owner')).toBeVisible();
+  await expect(page.getByTestId('home-topbar-role')).toHaveText('Owner');
 
   await page.reload();
   await expect(page.getByTestId('own-home')).toBeVisible();
   await expect(page.getByTestId('quick-setup')).toHaveCount(0);
   await expect(page.getByText('Maria Alvarez')).toBeVisible();
   await expect(page.getByText('Kitchen · Espresso and dishwasher')).toBeVisible();
-  await expect(page.getByText('Freddy · Golden retriever')).toBeVisible();
+
+  await page.goto('/homebook-prototype/#/people?tab=family');
+  await expect(page.getByText('Freddy')).toBeVisible();
 
   await page.goto('/homebook-prototype/#/profile');
-  await expect(page.getByText('Co-owner').first()).toBeVisible();
+  await expect(page.getByText('Owner').first()).toBeVisible();
   await expect(page.getByText('Primary Owner')).toHaveCount(0);
+  await expect(page.getByText('Co-owner')).toHaveCount(0);
   await page.getByTestId('profile-home-remove-home-1-co_owner').click();
-  await expect(page.getByTestId('profile-home-confirm')).toHaveText('Leave this home');
-  await expect(page.getByTestId('profile-home-confirm-copy')).toContainText('The home stays for its owner');
+  await expect(page.getByTestId('profile-home-confirm')).toHaveText('Delete this home');
+  await expect(page.getByTestId('profile-home-confirm-copy')).toContainText('permanently deletes');
 
   mkdirSync(artifacts, { recursive: true });
   await page.screenshot({ path: `${artifacts}/${testInfo.project.name}-co-owner-same-home.png`, fullPage: true });

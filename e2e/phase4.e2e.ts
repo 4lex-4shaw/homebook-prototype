@@ -81,12 +81,10 @@ test('phase 4 rich inbox, live visit, fix queue, pay, and dark inbox', async ({ 
   await expect(page.getByTestId('issue-sheet')).toBeVisible();
   await page.getByRole('button', { name: 'Send' }).click();
   await switchHelper(page, /Alex Chen/);
-  await expect(page.getByTestId('fix-queue')).toBeVisible();
+  await expect(page.getByTestId('fix-queue')).toHaveCount(0);
   await expect(page.getByTestId('restock-queue')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Restock & Fix Queue' })).toHaveCount(0);
-  await page.getByTestId('fix-queue').scrollIntoViewIfNeeded();
   if (testInfo.project.name.includes('iphone')) await assertOneLineButtons(page);
-  await saveShot(page, testInfo, 'fix-queue');
 
   await switchHelper(page, /Maria Alvarez/);
   await page.goto('/homebook-prototype/#/sp/payments');

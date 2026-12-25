@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Modal, PageHeader, useToast } from '../components/ui';
+import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { ProfileHomes } from '../components/ProfileHomes';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
-import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type HouseholdMember, type NotifyMode } from '../lib/v3State';
+import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
 import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
@@ -26,7 +27,7 @@ import { providerHourlyRate } from '../lib/acceptedVisits';
 import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
 import { storeMemberPhoto, usableHouseholdPhoto } from '../lib/photoUpload';
-import { canRemoveHomeEntries, memberRemovalSummary } from '../lib/homeRemoval';
+import { canRemoveHomeEntries } from '../lib/homeRemoval';
 import { previewObjectUrl, revokePreviewUrl } from '../lib/photoConfirm';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
@@ -149,13 +150,13 @@ export function InviteHubPage() {
   return (
     <div className="stack-lg v3-flow-page">
       <ScreenHeader
-        title={role === 'coowner' ? 'Invite a Co-owner' : `Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`}
-        sub={role === 'coowner' ? 'Share day-to-day management' : 'Choose who is joining your household'}
+        title={role === 'coowner' ? 'Invite an Owner' : `Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`}
+        sub={role === 'coowner' ? 'Share full household management' : 'Choose who is joining your household'}
         backTo={role === 'coowner' ? '/invite-hub' : '/people'}
       />
       <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <button type="button" className={`hb-seg-item${role === 'provider' ? ' on' : ''}`} onClick={() => setParams({ role: 'provider' })}>Provider</button>
-        <button type="button" className={`hb-seg-item${role === 'coowner' ? ' on' : ''}`} onClick={() => setParams({ role: 'coowner' })}>Co-owner</button>
+        <button type="button" className={`hb-seg-item${role === 'coowner' ? ' on' : ''}`} onClick={() => setParams({ role: 'coowner' })}>Owner</button>
         <button type="button" className={`hb-seg-item${role === 'pass' ? ' on' : ''}`} onClick={() => setParams({ role: 'pass' })}>1-Time Pass</button>
       </div>
       {role === 'provider' ? (
@@ -187,18 +188,18 @@ export function InviteHubPage() {
       {role === 'coowner' ? (
         <>
           <label className="field">
-            <span className="field-label">Co-owner Name</span>
-            <input defaultValue={demo ? 'Sarah Chen (Partner)' : ''} placeholder="Partner name" />
+            <span className="field-label">Owner Name</span>
+            <input defaultValue={demo ? 'Sarah Chen (Partner)' : ''} placeholder="Owner name" />
           </label>
           <div className="card stack">
-            <strong>Co-owner Permissions</strong>
+            <strong>Owner Permissions</strong>
             <div className="split"><span>Edit Homebook & 1-time notes</span><span className="hb-toggle" /></div>
             <div className="split"><span>Add / remove service providers</span><span className="hb-toggle" /></div>
             <div className="split"><span>Schedule & pay invoices</span><span className="hb-toggle" /></div>
-            <div className="split muted"><span>Delete / transfer home (Owner only)</span><span className="hb-toggle off" /></div>
+            <div className="split"><span>Delete / transfer home</span><span className="hb-toggle" /></div>
           </div>
           <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to="/invite-qr?role=coowner">⊞ Generate Co-owner QR & Link</Link>
+            <Link className="btn btn-block" to="/invite-qr?role=coowner">⊞ Generate Owner QR & Link</Link>
           </div>
         </>
       ) : null}
@@ -333,12 +334,12 @@ export function ProfilePage() {
   const profile = state.ownerProfile;
   const members = state.householdMembers ?? [];
   const roleLabel = headerRoleLabel({ demo, persona: state.persona, meta: demo ? null : readMeta() });
-  const profileRole = demo || roleLabel === 'Owner' ? 'Homeowner' : roleLabel === 'Co-Owner' ? 'Co-owner' : roleLabel;
-  const profilePill = demo || roleLabel === 'Owner' ? 'Primary Owner' : profileRole;
+  const profileRole = demo || roleLabel === 'Owner' ? 'Owner' : roleLabel;
+  const profilePill = profileRole;
   return (
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
-      <ScreenHeader title="My Profile" sub={`${demo ? 'Homeowner · Chelsea Apt 4B' : profileRole}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
+      <ScreenHeader title="My Profile" sub={`${demo ? 'Owner · Chelsea Apt 4B' : profileRole}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
         <PhotoAvatar name={profile?.name || profileRole} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
@@ -357,10 +358,10 @@ export function ProfilePage() {
         </div>
         <span className="row-action">Edit ›</span>
       </Link>
-      <Link to="/household" className="hb-card-sage card-link split profile-row household-row">
+      <Link to="/people?tab=family" className="hb-card-sage card-link split profile-row household-row">
         <div>
-          <strong>👨‍👩‍👧‍👦 Household Members ({demo ? members.length + 1 : members.length})</strong>
-          <div className="member-summary">{demo ? 'Sarah (Co-owner) · Leo (7) · Maya (4) · Miso 🐕' : [ ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
+          <strong>👨‍👩‍👧‍👦 Family & Pets ({members.length})</strong>
+          <div className="member-summary">{demo ? 'Leo (7) · Maya (4) · Miso 🐕' : [ ...members.map((row) => row.kind === 'child' && row.age ? `${row.name.split(' ')[0]} (${row.age})` : row.name.split(' ')[0])].filter(Boolean).join(' · ') || 'Add kids and pets'}</div>
         </div>
         <span className="row-action strong">Open ›</span>
       </Link>
@@ -417,188 +418,14 @@ export function ProfilePage() {
   );
 }
 
-function memberAvatarSrc(row: HouseholdMember, demoFallback?: string): string | undefined {
-  return usableHouseholdPhoto(row.photo) || demoFallback;
-}
-
 export function HouseholdPage() {
-  const { state, replaceState, removeHouseholdMember } = useStore();
-  const toast = useToast();
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const previewRef = useRef('');
+  const { state } = useStore();
   const canRemove = canRemoveHomeEntries(state.persona);
-  const [confirmMemberId, setConfirmMemberId] = useState('');
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [detail, setDetail] = useState('');
-  const [kind, setKind] = useState<HouseholdMember['kind']>('child');
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const members = state.householdMembers ?? [];
-  const kids = members.filter((row) => row.kind !== 'pet');
-  const pets = members.filter((row) => row.kind === 'pet');
-  const kidEmoji = (row: HouseholdMember) => row.id === 'mem-maya' || row.name.startsWith('Maya') ? '👧🏻' : '👦🏻';
-  useEffect(() => () => revokePreviewUrl(previewRef.current), []);
-  const resetAddForm = () => {
-    revokePreviewUrl(previewRef.current);
-    previewRef.current = '';
-    setName('');
-    setDetail('');
-    setPhotoFile(null);
-    setPhotoPreview('');
-    setError('');
-    setSaving(false);
-    setAdding(false);
-  };
-  const choosePhoto = (file: File | undefined) => {
-    if (!file) return;
-    revokePreviewUrl(previewRef.current);
-    const preview = previewObjectUrl(file);
-    previewRef.current = preview;
-    setPhotoFile(file);
-    setPhotoPreview(preview);
-    setError('');
-  };
   return (
     <div className="stack-lg v3-flow-page">
-      <ScreenHeader title="Household Members" sub="Profile › Household Members" backTo="/profile" useHistoryBack right={canRemove ? <button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button> : null} />
-      <p className="section-kicker">CHILDREN & FAMILY</p>
-      <div className="card stack member-card">
-        {kids.map((row, index) => (
-          <div key={row.id} className={`split member-line${index ? ' lined' : ''}`}>
-            <div className="person">
-              <PhotoAvatar name={row.name} tone={row.name.startsWith('Maya') ? 'pink' : 'warn'} src={memberAvatarSrc(row, row.name.startsWith('Maya') ? `${import.meta.env.BASE_URL}avatars/maya.svg` : row.name.startsWith('Leo') ? `${import.meta.env.BASE_URL}avatars/leo.svg` : undefined)} emoji={kidEmoji(row)} size={40} />
-              <div>
-                <strong>{row.name}{row.age ? ` · Age ${row.age}` : ''}</strong>
-                <div className="muted">{row.detail}</div>
-              </div>
-            </div>
-            <div className="cluster">
-              <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
-              {canRemove ? (
-                <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmMemberId(row.id)}>
-                  Remove
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="section-kicker">PETS</p>
-      {pets.map((row) => (
-        <div key={row.id} className="hb-card-sage split member-line">
-          <div className="person">
-            <PhotoAvatar name={row.name} tone="plain" src={memberAvatarSrc(row, row.id === 'mem-miso' || row.name === 'Miso' ? `${import.meta.env.BASE_URL}avatars/miso.svg` : undefined)} emoji="🐕" size={40} />
-            <div>
-              <strong>{row.name}</strong>
-              <div>{row.detail || 'Pet'}</div>
-            </div>
-          </div>
-          <div className="pet-member-actions">
-            <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
-            <Link className="pet-notes" to="/house?room=pets"><span>{state.items.filter((item) => item.category === 'pets').length}</span><span>Notes</span></Link>
-            {canRemove ? (
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setConfirmMemberId(row.id)}>
-                Remove
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ))}
-      {adding ? (
-        <form className="card stack" onSubmit={(event) => {
-          event.preventDefault();
-          if (!name.trim() || saving) return;
-          const trimmedName = name.trim();
-          const trimmedDetail = detail.trim();
-          const memberKind = kind;
-          const file = photoFile;
-          setSaving(true);
-          setError('');
-          void (async () => {
-            try {
-              const id = `mem-${Date.now()}`;
-              const photo = file ? await storeMemberPhoto(file, id) : undefined;
-              const current = stateRef.current;
-              const nextMembers = [...(current.householdMembers ?? []), { id, kind: memberKind, name: trimmedName, detail: trimmedDetail, photo, updatedAt: new Date().toISOString() }];
-              const next = { ...current, householdMembers: nextMembers };
-              replaceState(next);
-              void pushSharedHomeNow(next).catch(() => undefined);
-              toast(photo ? 'Member saved with photo' : 'Member saved');
-              resetAddForm();
-            } catch (caught) {
-              setSaving(false);
-              setError(caught instanceof Error ? caught.message : 'Could not save that photo.');
-            }
-          })();
-        }}>
-          <label className="member-photo-pick">
-            {photoPreview ? <img className="member-photo-preview" src={photoPreview} alt="Member photo preview" data-testid="member-photo-preview" /> : <span className="member-photo-preview-fallback" aria-hidden>📷</span>}
-            <span>
-              <strong>{photoPreview ? 'Photo ready' : 'Take a photo'}</strong>
-              <div className="muted">Optional. Saved with this person.</div>
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              data-testid="member-add-photo"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                choosePhoto(file);
-              }}
-            />
-          </label>
-          <label className="field"><span className="field-label">Name</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
-          <label className="field"><span className="field-label">Details</span><input value={detail} onChange={(event) => setDetail(event.target.value)} placeholder={kind === 'pet' ? 'Breed, age, care notes' : 'Age or care notes'} /></label>
-          <label className="field"><span className="field-label">Type</span>
-            <select value={kind} onChange={(event) => setKind(event.target.value as HouseholdMember['kind'])}>
-              <option value="child">Child</option>
-              <option value="family">Family member</option>
-              <option value="pet">Pet</option>
-            </select>
-          </label>
-          {error ? <p className="notice">{error}</p> : null}
-          <button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save member'}</button>
-        </form>
-      ) : null}
-      {canRemove ? (
-        <div className="v3-bottom-cta">
-          <button className="btn btn-soft btn-block" type="button" onClick={() => setAdding(true)}>+ Add Child, Family Member, or Pet</button>
-        </div>
-      ) : null}
-      {confirmMemberId ? (
-        <Modal title="Remove member" onClose={() => setConfirmMemberId('')}>
-          <h2>Remove this household member?</h2>
-          <p className="muted">{memberRemovalSummary(members.find((row) => row.id === confirmMemberId)?.name || 'this person')}</p>
-          <div className="cluster">
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => {
-                const name = members.find((row) => row.id === confirmMemberId)?.name || 'Member';
-                if (!removeHouseholdMember(confirmMemberId)) {
-                  toast('Could not save on this device.');
-                  return;
-                }
-                void pushSharedHomeNow({
-                  ...stateRef.current,
-                  householdMembers: (stateRef.current.householdMembers ?? []).filter((row) => row.id !== confirmMemberId),
-                }).catch(() => undefined);
-                setConfirmMemberId('');
-                toast(`${name} removed`);
-              }}
-            >
-              Remove member
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirmMemberId('')}>Keep them</button>
-          </div>
-        </Modal>
-      ) : null}
+      <ScreenHeader title="Family & Pets" sub="People › Family & Pets" backTo="/people?tab=family" useHistoryBack right={canRemove ? <button type="button" className="hb-pill hb-pill-on" onClick={() => setAdding(true)}>+ Add</button> : null} />
+      <HouseholdMembersSection adding={adding} onOpenAdd={() => setAdding(true)} onCloseAdd={() => setAdding(false)} />
     </div>
   );
 }
@@ -655,10 +482,10 @@ export function HomeProfilePage() {
         <span className="field-label">Building / Parking Note</span>
         <input value={entry} onChange={(event) => setEntry(event.target.value)} />
       </label>
-      <Link className="card card-link split profile-row" to="/people?tab=coowners">
+      <Link className="card card-link split profile-row" to="/people?tab=owners">
         <div>
-          <strong>Co-owners</strong>
-          <div className="muted">Manage co-owners for this home</div>
+          <strong>Owners</strong>
+          <div className="muted">Manage owners for this home</div>
         </div>
         <span className="hb-pill">Manage ›</span>
       </Link>

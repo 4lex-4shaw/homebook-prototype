@@ -3,7 +3,8 @@ import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
 import { homeCreate, homePush, memberPush } from './householdRemote';
 import { supabase } from './supabaseClient';
-import type { Message, Provider } from './types';
+import type { Message, Provider, State } from './types';
+import { conversationFor } from './inbox';
 
 export type ThreadBlock = 'ok' | 'sign_in' | 'claim' | 'no_email' | 'invite' | 'not_allowed' | 'not_synced' | 'failed';
 
@@ -73,6 +74,22 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
 }
 
 const SEEN_MESSAGES_KEY = 'homebook.seenMessages.v1';
+export const MESSAGES_SEEN_EVENT = 'homebook:messages-seen';
+
+export interface ThreadReadPayload {
+  threadId: string;
+  readerRole: Message['from'];
+  messageIds: string[];
+  seenAt: string;
+}
+
+let activeReadBroadcaster: ((payload: ThreadReadPayload) => Promise<void> | void) | null = null;
+
+export function registerThreadReadBroadcaster(
+  fn: ((payload: ThreadReadPayload) => Promise<void> | void) | null,
+): void {
+  activeReadBroadcaster = fn;
+}
 
 function seenMessageIds(): Set<string> {
   try {
@@ -83,15 +100,83 @@ function seenMessageIds(): Set<string> {
   }
 }
 
-export function markMessagesSeen(ids: string[]): void {
-  if (!ids.length) return;
-  const seen = seenMessageIds();
-  for (const id of ids) seen.add(id);
-  localStorage.setItem(SEEN_MESSAGES_KEY, JSON.stringify([...seen]));
+function seenKey(id: string, viewer?: Message['from']): string {
+  return viewer ? `${viewer}:${id}` : id;
 }
 
-export function messageIsUnread(message: Message, viewer: Message['from']): boolean {
-  return message.from !== viewer && message.pending === false && !seenMessageIds().has(message.id);
+export function markMessagesSeen(ids: string[], viewer?: Message['from']): void {
+  if (!ids.length) return;
+  const seen = seenMessageIds();
+  let added = false;
+  for (const id of ids) {
+    const key = seenKey(id, viewer);
+    if (!seen.has(key)) {
+      seen.add(key);
+      added = true;
+    }
+  }
+  if (!added) return;
+  localStorage.setItem(SEEN_MESSAGES_KEY, JSON.stringify([...seen]));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(MESSAGES_SEEN_EVENT));
+  }
+}
+
+function isLocallySeen(id: string, viewer: Message['from']): boolean {
+  const seen = seenMessageIds();
+  return seen.has(seenKey(id, viewer)) || seen.has(id);
+}
+
+export function messageIsUnread(message: Message, viewer: Message['from'], homeMode = true): boolean {
+  if (message.from === viewer) return false;
+  if (message.id.startsWith('sent-')) return false;
+  if (homeMode ? message.pending !== false : message.pending === true) return false;
+  if (message.seenAt) return false;
+  return !isLocallySeen(message.id, viewer);
+}
+
+export function threadUnreadCount(messages: Message[], viewer: Message['from'], homeMode = true): number {
+  let total = 0;
+  for (const message of messages) {
+    if (messageIsUnread(message, viewer, homeMode)) total += 1;
+  }
+  return total;
+}
+
+export function unreadMessageCount(
+  state: Pick<State, 'persona' | 'activeSpId' | 'providers' | 'threads' | 'messages' | 'visits' | 'appointments'>,
+  homeMode = true,
+): number {
+  const viewer: Message['from'] = state.persona === 'provider' ? 'provider' : 'customer';
+  if (viewer === 'provider') {
+    if (!state.activeSpId) return 0;
+    return threadUnreadCount(conversationFor(state, state.activeSpId).messages, 'provider', homeMode);
+  }
+  const seenThreadIds = new Set<string>();
+  let total = 0;
+  for (const provider of state.providers) {
+    const { threadId, messages } = conversationFor(state, provider.id);
+    if (seenThreadIds.has(threadId)) continue;
+    seenThreadIds.add(threadId);
+    total += threadUnreadCount(messages, 'customer', homeMode);
+  }
+  return total;
+}
+
+/**
+ * Reports whether a delivered message has been Read or is still Unread by at least
+ * one intended recipient. Visible identically to both sender and receiver.
+ */
+export function messageReadState(
+  message: Message,
+  viewer: Message['from'],
+  homeMode = true,
+): 'Read' | 'Unread' | null {
+  if (message.id.startsWith('sent-')) return null;
+  if (homeMode && message.pending !== false) return null;
+  if (!homeMode && message.pending === true) return null;
+  const readByRecipient = Boolean(message.seenAt) || (message.from !== viewer && isLocallySeen(message.id, viewer));
+  return readByRecipient ? 'Read' : 'Unread';
 }
 
 export function deliveryWord(message: Message, homeMode: boolean, viewer?: Message['from']): string {
@@ -258,7 +343,7 @@ async function publishOne(input: {
 let threadReadRpcMissing = false;
 let threadReadProbe: Promise<void> | null = null;
 
-export async function markThreadReadRemote(threadId: string): Promise<void> {
+export async function markThreadReadRemote(threadId: string, messageIds: string[] = []): Promise<void> {
   if (threadReadRpcMissing || readMode() !== 'home' || !threadId) return;
   const meta = readMeta();
   if (!meta?.homeId) return;
@@ -269,7 +354,22 @@ export async function markThreadReadRemote(threadId: string): Promise<void> {
       p_home_id: meta.homeId,
       p_thread_id: threadId,
     });
-    if (!error) return;
+    if (!error) {
+      if (activeReadBroadcaster && messageIds.length > 0) {
+        const readerRole: Message['from'] = meta.role === 'provider' ? 'provider' : 'customer';
+        try {
+          await activeReadBroadcaster({
+            threadId,
+            readerRole,
+            messageIds,
+            seenAt: new Date().toISOString(),
+          });
+        } catch {
+          /* Best-effort concurrent broadcast; phase4_pull confirms receipts. */
+        }
+      }
+      return;
+    }
     if (/could not find|schema cache|does not exist/i.test(error.message)) {
       threadReadRpcMissing = true;
       return;

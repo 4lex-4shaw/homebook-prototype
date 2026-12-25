@@ -50,7 +50,7 @@ import { ensureHomeRepo } from './myHome';
 import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
-import { readMeta, readMode } from './householdCache';
+import { readMode } from './householdCache';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { validateAppointment } from './calendar';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
@@ -411,7 +411,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const from = current.persona === 'customer' ? 'customer' : 'provider';
           const authorName = from === 'provider'
             ? (current.providers.find((row) => row.id === thread.spId)?.name || 'Provider')
-            : (readMeta()?.role === 'co_owner' ? 'Co-owner' : 'Homeowner');
+            : 'Owner';
           const message: Message = {
             id,
             threadId: thread.id,

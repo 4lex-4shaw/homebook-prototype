@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { KbCard, VisitSummary } from '../components/blocks';
 import { SuggestKbNote } from '../components/KbSuggestions';
@@ -39,18 +39,6 @@ function UnattachedProviderToday() {
       </section>
     </div>
   );
-}
-
-function usePhoneLayout(): boolean {
-  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 800px)').matches);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 800px)');
-    const apply = () => setPhone(media.matches);
-    apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, []);
-  return phone;
 }
 
 export function SpToday() {
@@ -168,7 +156,6 @@ function dayLabel(day: Date) {
 
 export function SpSchedule() {
   const { state } = useStore();
-  const phone = usePhoneLayout();
   const provider = providerById(state.activeSpId);
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(startOfDay(new Date()), index)), []);
   if (!provider) {
@@ -182,8 +169,7 @@ export function SpSchedule() {
   return (
     <div className="stack-lg">
       <HomeTopBar />
-      <PageHeader kicker="Week" title={`${provider.name.split(' ')[0]}’s next seven days`} lede="A red edge means the gap between stops doesn’t fit." />
-      {phone ? null : <CalendarPage providerId={provider.id} />}
+      <CalendarPage providerId={provider.id} />
       <div className="week" tabIndex={0} aria-label="Next seven days">
         {days.map((day) => {
           const visits = state.visits

@@ -8,7 +8,7 @@ import { CustomerPhoneForm } from './onboarding';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { HomeTopBar } from '../components/V3Header';
 import { useStore } from '../lib/store';
-import { formatRange, greeting } from '../lib/time';
+import { greeting } from '../lib/time';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
 import { claimHome, listAccountHomes, nextHomeAfterLoss, sessionEmail } from '../lib/account';
@@ -24,7 +24,7 @@ import { PostalAddressFields, revealAddressNotice } from '../components/PostalAd
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
 import { BookVisitModal } from '../components/BookVisitModal';
-import { FixQueue } from '../components/FixQueue';
+import { HeroHomeSwitcher } from '../components/HeroHomeSwitcher';
 import { HouseHome } from './houseHome';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 
@@ -136,7 +136,6 @@ function OwnHome() {
   });
   const [joinCount, setJoinCount] = useState(0);
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [todayOpen, setTodayOpen] = useState(true);
   useEffect(() => {
     let stop = false;
     const meta = readMeta();
@@ -210,28 +209,19 @@ function OwnHome() {
   }
   const activeProviders = state.providers.filter((provider) => !provider.removedAt);
   const empty = activeProviders.length + state.items.length + state.appointments.length + state.visits.length === 0;
-  const upcomingVisits = state.visits
-    .filter((visit) => (visit.status === 'scheduled' || visit.status === 'awaiting') && +new Date(visit.end) >= Date.now() - 60 * 60_000)
-    .sort((a, b) => +new Date(a.start) - +new Date(b.start))
-    .slice(0, 3);
-  const bookedAppointments = state.appointments.slice(0, 3);
   return (
     <div className="stack-lg" data-testid="own-home">
       <HomeTopBar />
       <section className="card hero stack" style={{ gap: 10 }}>
-        <div className="split">
-          <div>
-            <p className="kicker" style={{ color: '#d7ecdf', marginBottom: 2 }}>
-              {greeting()}
-            </p>
-            <h1 className="page-title" style={{ margin: 0 }}>{name || 'Your home'}</h1>
-            <p className="lede" style={{ margin: '2px 0 0', fontSize: 14 }}>
-              {address || 'Notes, visits, and access in one place.'}
-            </p>
-          </div>
-          <button type="button" className="btn btn-small btn-ghost" onClick={() => setTodayOpen((value) => !value)}>
-            {todayOpen ? 'Hide today' : 'Show today'}
-          </button>
+        <div>
+          <p className="kicker" style={{ color: '#d7ecdf', marginBottom: 2 }}>
+            {greeting()}
+          </p>
+          <HeroHomeSwitcher
+            demo={false}
+            currentTitle={name || 'Your home'}
+            currentAddress={address || 'Manage your providers, visits, and home notes.'}
+          />
         </div>
         {phone ? (
           <p className="lede" style={{ margin: 0, fontSize: 13 }}>
@@ -255,7 +245,6 @@ function OwnHome() {
           <button type="button" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }} onClick={() => setBookingOpen(true)}>Book a visit</button>
           <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
           <Link to="/messages" className="btn btn-ghost">Message</Link>
-          <Link to="/people" className="btn btn-ghost">People{activeProviders.length ? ` (${activeProviders.length})` : ''}</Link>
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
@@ -275,55 +264,18 @@ function OwnHome() {
           <CustomerPhoneForm />
         </section>
       ) : null}
-      {todayOpen ? (
-        empty ? (
-          <section className="card stack" data-testid="empty-home">
-            <h2 style={{ margin: 0 }}>Nothing here yet</h2>
-            <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
-            <div className="cluster">
-              <Link className="btn" to="/providers/new">Add a provider</Link>
-              <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
-              <Link className="btn btn-ghost" to="/schedule">Schedule</Link>
-            </div>
-          </section>
-        ) : (
-          <section className="grid-2">
-            <div className="card stack">
-              <div className="split">
-                <h2 style={{ margin: 0 }}>Coming up</h2>
-                <Link to="/schedule" className="hb-pill">Schedule ›</Link>
-              </div>
-              {upcomingVisits.length === 0 && bookedAppointments.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>Nothing scheduled. Tap Book a visit to add one.</p>
-              ) : null}
-              {upcomingVisits.map((visit) => (
-                <Link key={visit.id} to={`/visits/${visit.id}`} className="v3-tree-row">
-                  <span>
-                    <strong>{providerById(visit.spId)?.name ?? visit.title ?? 'Visit'}</strong>
-                    <span className="muted" style={{ display: 'block', fontSize: 13 }}>{formatRange(visit.start, visit.end)}</span>
-                  </span>
-                  <span className={`hb-pill${visit.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
-                    {visit.status === 'awaiting' ? 'Awaiting' : 'Scheduled'}
-                  </span>
-                </Link>
-              ))}
-              {bookedAppointments.map((appointment) => (
-                <Link key={appointment.id} to="/schedule" className="v3-tree-row">
-                  <span>
-                    <strong>{appointment.title}</strong>
-                    <span className="muted" style={{ display: 'block', fontSize: 13 }}>{appointment.date} · {appointment.startTime}</span>
-                  </span>
-                  <span className={`hb-pill${appointment.confirmStatus === 'awaiting' ? ' hb-pill-warn' : ''}`}>
-                    {appointment.confirmStatus === 'awaiting' ? 'Awaiting' : 'Scheduled'}
-                  </span>
-                </Link>
-              ))}
-            </div>
-            <FixQueue />
-          </section>
-        )
-      ) : null}
       <HouseHome embedded />
+      {empty ? (
+        <section className="card stack" data-testid="empty-home">
+          <h2 style={{ margin: 0 }}>Nothing here yet</h2>
+          <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
+          <div className="cluster">
+            <Link className="btn" to="/providers/new">Add a provider</Link>
+            <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
+            <Link className="btn btn-ghost" to="/schedule">Schedule</Link>
+          </div>
+        </section>
+      ) : null}
       <PrivacyNote />
       {bookingOpen ? <BookVisitModal onClose={() => setBookingOpen(false)} /> : null}
     </div>

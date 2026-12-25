@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { PageHeader, useToast } from '../components/ui';
@@ -8,17 +8,12 @@ import { BookVisitModal } from '../components/BookVisitModal';
 import { ALEX_ID } from '../data/load';
 import {
   addDays,
-  addMonths,
   dateKey,
   eventIcs,
   icsFilename,
   eventsOnDay,
-  monthGrid,
   sameDay,
-  startOfMonth,
-  startOfWeek,
   visitEvents,
-  weekDays,
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
@@ -33,21 +28,60 @@ import { liveVisitLabel } from '../lib/visitLive';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+type ScheduleView = 'list' | 'calendar';
+type CalendarRange = '7d' | '30d';
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const { state, saveAppointment, deleteAppointment, markInvited, logSentText } = useStore();
   const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
-  const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
-  const [mode, setMode] = useState<'month' | 'week' | 'agenda'>('month');
-  const [selected, setSelected] = useState(() => new Date());
+  const [params, setParams] = useSearchParams();
+  const today = useMemo(() => startOfDay(new Date()), []);
+  const view: ScheduleView = params.get('view') === 'calendar' ? 'calendar' : 'list';
+  const calendarRange: CalendarRange = params.get('range') === '30d' ? '30d' : '7d';
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
+  const [selected, setSelected] = useState(() => startOfDay(new Date()));
   const [editing, setEditing] = useState<null | { id?: string; date: string }>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   useOverlayStep(editing ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
 
+  const setView = (nextView: ScheduleView) => {
+    const next = new URLSearchParams(params);
+    if (nextView === 'list') {
+      next.delete('view');
+      next.delete('range');
+    } else {
+      next.set('view', 'calendar');
+      if (!next.get('range')) next.set('range', calendarRange);
+    }
+    setParams(next);
+  };
+
+  const setCalendarRange = (nextRange: CalendarRange) => {
+    const next = new URLSearchParams(params);
+    next.set('view', 'calendar');
+    next.set('range', nextRange);
+    setParams(next);
+  };
+
   const maintain = canMaintainHome({ demo, persona: state.persona });
   const names = (id: string) => state.providers.find((provider) => provider.id === id)?.name ?? '';
-  const rangeStart = mode === 'week' ? startOfWeek(cursor) : startOfMonth(cursor);
-  const rangeEnd = mode === 'week' ? addDays(rangeStart, 6) : addDays(addMonths(cursor, 1), -1);
+  const rangeCount = calendarRange === '30d' ? 30 : 7;
+  const windowDays = useMemo(
+    () => Array.from({ length: rangeCount }, (_, index) => addDays(anchor, index)),
+    [anchor.getTime(), rangeCount],
+  );
+  const listDays = useMemo(
+    () => Array.from({ length: 30 }, (_, index) => addDays(today, index)),
+    [today.getTime()],
+  );
+  const rangeStart = view === 'calendar' ? anchor : today;
+  const rangeEnd = view === 'calendar' ? addDays(anchor, rangeCount - 1) : addDays(today, 29);
+
   const scopedVisits = useMemo(() => {
     if (providerId) return state.visits.filter((visit) => visit.spId === providerId);
     if (state.persona === 'customer' && demo) {
@@ -55,11 +89,18 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     }
     return state.visits;
   }, [state.visits, state.persona, demo, providerId]);
+
   const events = useMemo(() => {
-    return visitEvents(scopedVisits, names, addDays(rangeStart, -40), addDays(rangeEnd, 40)).filter(
+    return visitEvents(scopedVisits, names, addDays(rangeStart, -7), addDays(rangeEnd, 7)).filter(
       (event) => !providerId || event.providerId === providerId,
     );
   }, [scopedVisits, state.providers, providerId, rangeStart.getTime(), rangeEnd.getTime()]);
+
+  const listGroups = useMemo(() => {
+    return listDays
+      .map((day) => ({ day, events: eventsOnDay(events, day) }))
+      .filter((group) => group.events.length > 0);
+  }, [listDays, events]);
 
   const openNew = (day: Date) => setEditing({ date: dateKey(day) });
   const canEditEvent = (event: CalendarEvent) => {
@@ -77,13 +118,11 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     setEditing({ id: visit.id, date: visitDateKey(visit) });
   };
 
-  const title =
-    mode === 'week'
-      ? `${rangeStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-      : cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const rangeLabel = `${rangeStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  const leadingSpacers = windowDays[0] ? windowDays[0].getDay() : 0;
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg" data-testid="schedule-page">
       {!providerId ? <HomeTopBar /> : null}
       <PageHeader
         level={providerId ? 2 : 1}
@@ -92,117 +131,225 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         lede="Visits and repeating work, in one place."
       >
         <div className="cluster">
-          <button type="button" className="btn btn-small btn-ghost" onClick={() => setCursor((day) => (mode === 'week' ? addDays(day, -7) : addMonths(day, -1)))}>
-            Previous
-          </button>
-          <button type="button" className="btn btn-small" onClick={() => { const today = new Date(); setCursor(today); setSelected(today); }}>
-            Today
-          </button>
-          <button type="button" className="btn btn-small btn-ghost" onClick={() => setCursor((day) => (mode === 'week' ? addDays(day, 7) : addMonths(day, 1)))}>
-            Next
-          </button>
+          {maintain && state.persona === 'customer' ? (
+            <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
+              + Book a visit
+            </button>
+          ) : null}
+          {maintain ? (
+            <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>
+              New event
+            </button>
+          ) : null}
         </div>
       </PageHeader>
-      <div className="cluster">
-        {(['month', 'week', 'agenda'] as const).map((item) => (
+
+      <div className="schedule-toolbar">
+        <div className="hb-seg schedule-view-seg" data-testid="schedule-view-toggle">
           <button
-            key={item}
             type="button"
-            className={`chip-button${mode === item ? ' chip-on' : ''}`}
-            aria-pressed={mode === item}
-            onClick={() => {
-              setMode(item);
-              if (item === 'week') setCursor(selected);
-            }}
+            className={`hb-seg-item${view === 'list' ? ' on' : ''}`}
+            aria-pressed={view === 'list'}
+            onClick={() => setView('list')}
           >
-            {item === 'month' ? 'Month' : item === 'week' ? 'Week' : 'Agenda'}
+            List
           </button>
-        ))}
-        {maintain && state.persona === 'customer' ? (
-          <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-            + Book a visit
+          <button
+            type="button"
+            className={`hb-seg-item${view === 'calendar' ? ' on' : ''}`}
+            aria-pressed={view === 'calendar'}
+            onClick={() => setView('calendar')}
+          >
+            Calendar
           </button>
+        </div>
+
+        {view === 'calendar' ? (
+          <div className="hb-seg schedule-range-seg" data-testid="calendar-range-toggle">
+            <button
+              type="button"
+              className={`hb-seg-item${calendarRange === '7d' ? ' on' : ''}`}
+              aria-pressed={calendarRange === '7d'}
+              onClick={() => setCalendarRange('7d')}
+            >
+              Next 7 days
+            </button>
+            <button
+              type="button"
+              className={`hb-seg-item${calendarRange === '30d' ? ' on' : ''}`}
+              aria-pressed={calendarRange === '30d'}
+              onClick={() => setCalendarRange('30d')}
+            >
+              Next 30 days
+            </button>
+          </div>
         ) : null}
-        {maintain ? (
-          <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>
-            New event
-          </button>
-        ) : null}
-        <strong>{title}</strong>
       </div>
-      {mode === 'month' ? (
-        <div className="cal-scroll">
-        <div className="cal-month">
-          {WEEKDAYS.map((day) => (
-            <div key={day} className="cal-dow">{day}</div>
-          ))}
-          {monthGrid(cursor).map((day) => {
-            const inMonth = day.getMonth() === cursor.getMonth();
-            const dayEvents = eventsOnDay(events, day);
-            return (
-              <button
-                type="button"
-                key={dateKey(day)}
-                className={`cal-day${inMonth ? '' : ' cal-muted'}${sameDay(day, selected) ? ' cal-selected' : ''}`}
-                onClick={() => { setSelected(day); setCursor(day); }}
-              >
-                <span>{day.getDate()}</span>
-                {dayEvents.slice(0, 3).map((event) => (
-                  <em key={event.id} className={event.kind === 'visit' ? 'cal-pill cal-visit' : 'cal-pill'}>{event.title}</em>
-                ))}
-              </button>
-            );
-          })}
-        </div>
-        </div>
-      ) : null}
-      {mode === 'week' ? (
-        <div className="cal-week">
-          {weekDays(cursor).map((day) => (
-            <section key={dateKey(day)} className="cal-week-col">
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => { setSelected(day); if (maintain) openNew(day); }}>
-                {day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
-              </button>
-              {eventsOnDay(events, day).map((event) => (
-                <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
-              ))}
-            </section>
-          ))}
-        </div>
-      ) : null}
-      {mode === 'agenda' ? (
-        <div className="stack">
-          {Array.from({ length: 21 }, (_, index) => addDays(selected, index)).map((day) => {
-            const dayEvents = eventsOnDay(events, day);
-            if (!dayEvents.length) return null;
-            return (
+
+      {view === 'list' ? (
+        <section className="stack" data-testid="schedule-list">
+          {listGroups.length === 0 ? (
+            <div className="card stack">
+              <p className="muted" style={{ margin: 0 }}>No upcoming visits scheduled in the next 30 days.</p>
+              {maintain && state.persona === 'customer' ? (
+                <div>
+                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
+                    Book a visit
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            listGroups.map(({ day, events: dayEvents }) => (
               <section key={dateKey(day)} className="stack">
-                <h2 style={{ margin: 0, fontSize: 22 }}>{day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
+                <h2 style={{ margin: 0, fontSize: 18 }}>
+                  {sameDay(day, today) ? 'Today · ' : ''}
+                  {day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                </h2>
                 {dayEvents.map((event) => (
-                  <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    providerName={names(event.providerId)}
+                    canEdit={canEditEvent(event)}
+                    onEdit={() => openExisting(event)}
+                  />
                 ))}
               </section>
-            );
-          })}
-        </div>
+            ))
+          )}
+        </section>
       ) : null}
-      {mode !== 'agenda' ? (
-      <section className="stack">
-        <div className="split">
-          <h2 style={{ margin: 0, fontSize: 22 }}>{selected.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
-          <div className="cluster">
-            {maintain && state.persona === 'customer' ? (
-              <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Book</button>
-            ) : null}
-            {maintain ? <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>Add</button> : null}
+
+      {view === 'calendar' ? (
+        <div className="stack-lg" data-testid="schedule-calendar">
+          <div className="split">
+            <strong>{rangeLabel}</strong>
+            <div className="cluster">
+              <button
+                type="button"
+                className="btn btn-small btn-ghost"
+                onClick={() => setAnchor((day) => addDays(day, -rangeCount))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  const now = startOfDay(new Date());
+                  setAnchor(now);
+                  setSelected(now);
+                }}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className="btn btn-small btn-ghost"
+                onClick={() => setAnchor((day) => addDays(day, rangeCount))}
+              >
+                Next
+              </button>
+            </div>
           </div>
+
+          {calendarRange === '7d' ? (
+            <div className="cal-7d" data-testid="calendar-7d">
+              {windowDays.map((day) => {
+                const dayEvents = eventsOnDay(events, day);
+                const isSelected = sameDay(day, selected);
+                const isToday = sameDay(day, today);
+                return (
+                  <button
+                    type="button"
+                    key={dateKey(day)}
+                    data-testid="calendar-day-cell"
+                    className={`cal-day cal-day-7d${isSelected ? ' cal-selected' : ''}${isToday ? ' cal-today' : ''}`}
+                    onClick={() => setSelected(day)}
+                  >
+                    <span className="cal-day-dow">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                    <strong className="cal-day-num">{day.getDate()}</strong>
+                    {dayEvents.slice(0, 2).map((event) => (
+                      <em key={event.id} className={event.kind === 'visit' ? 'cal-pill cal-visit' : 'cal-pill'}>{event.title}</em>
+                    ))}
+                    {dayEvents.length > 0 ? (
+                      <span className="cal-dots" aria-label={`${dayEvents.length} scheduled`}>
+                        {dayEvents.slice(0, 3).map((event) => <i key={event.id} className="cal-dot" />)}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="cal-scroll" data-testid="calendar-30d">
+              <div className="cal-month">
+                {WEEKDAYS.map((day) => (
+                  <div key={day} className="cal-dow">{day}</div>
+                ))}
+                {Array.from({ length: leadingSpacers }, (_, index) => (
+                  <div key={`spacer-${index}`} className="cal-spacer" aria-hidden="true" />
+                ))}
+                {windowDays.map((day, index) => {
+                  const dayEvents = eventsOnDay(events, day);
+                  const isSelected = sameDay(day, selected);
+                  const isToday = sameDay(day, today);
+                  const showMonth = index === 0 || day.getDate() === 1;
+                  return (
+                    <button
+                      type="button"
+                      key={dateKey(day)}
+                      data-testid="calendar-day-cell"
+                      className={`cal-day${isSelected ? ' cal-selected' : ''}${isToday ? ' cal-today' : ''}`}
+                      onClick={() => setSelected(day)}
+                    >
+                      <span>
+                        {showMonth ? `${day.toLocaleDateString('en-US', { month: 'short' })} ` : ''}
+                        {day.getDate()}
+                      </span>
+                      {dayEvents.slice(0, 2).map((event) => (
+                        <em key={event.id} className={event.kind === 'visit' ? 'cal-pill cal-visit' : 'cal-pill'}>{event.title}</em>
+                      ))}
+                      {dayEvents.length > 0 ? (
+                        <span className="cal-dots" aria-label={`${dayEvents.length} scheduled`}>
+                          {dayEvents.slice(0, 3).map((event) => <i key={event.id} className="cal-dot" />)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <section className="stack">
+            <div className="split">
+              <h2 style={{ margin: 0, fontSize: 18 }}>
+                {sameDay(selected, today) ? 'Today · ' : ''}
+                {selected.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              </h2>
+              <div className="cluster">
+                {maintain && state.persona === 'customer' ? (
+                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Book</button>
+                ) : null}
+                {maintain ? <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>Add</button> : null}
+              </div>
+            </div>
+            {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
+            {eventsOnDay(events, selected).map((event) => (
+              <EventRow
+                key={event.id}
+                event={event}
+                providerName={names(event.providerId)}
+                canEdit={canEditEvent(event)}
+                onEdit={() => openExisting(event)}
+              />
+            ))}
+          </section>
         </div>
-        {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
-        {eventsOnDay(events, selected).map((event) => (
-          <EventRow key={event.id} event={event} providerName={names(event.providerId)} canEdit={canEditEvent(event)} onEdit={() => openExisting(event)} />
-        ))}
-      </section>
       ) : null}
+
       {bookingOpen ? (
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}

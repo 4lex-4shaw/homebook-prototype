@@ -1,7 +1,7 @@
 import type { Message } from './types';
 
-export const OWNER_AUTHOR_FALLBACK = 'Homeowner';
-export const CO_OWNER_AUTHOR_FALLBACK = 'Co-owner';
+export const OWNER_AUTHOR_FALLBACK = 'Owner';
+export const CO_OWNER_AUTHOR_FALLBACK = 'Owner';
 export const PROVIDER_AUTHOR_FALLBACK = 'Provider';
 
 /** Drop emails and email prefixes so chat never shows an address. */

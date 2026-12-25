@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ToastProvider } from '../components/ui';
@@ -51,27 +50,19 @@ describe('Homebook family and pet navigation', () => {
     localStorage.clear();
   });
 
-  it('sends family and pet cards on the home page to Household Members', async () => {
-    const user = userEvent.setup();
+  it('keeps Family and Pets sections off the Homebook home page', () => {
     renderHomebook();
 
-    const aidan = screen.getByRole('link', { name: /Aidan/ });
-    const freddy = screen.getByRole('link', { name: /Freddy/ });
-    const pepper = screen.getByRole('link', { name: /Pepper/ });
-    expect(aidan.getAttribute('href')).toBe('/household');
-    expect(freddy.getAttribute('href')).toBe('/household');
-    expect(pepper.getAttribute('href')).toBe('/household');
-
-    await user.click(freddy);
-    expect(await screen.findByRole('heading', { name: 'Household Members' })).toBeTruthy();
-    expect(screen.getByText('Freddy')).toBeTruthy();
-    expect(screen.getByText('Aidan · Age 8')).toBeTruthy();
-    expect(screen.getByText('Pepper')).toBeTruthy();
+    expect(screen.queryByTestId('homebook-group-family')).toBeNull();
+    expect(screen.queryByTestId('homebook-group-pets')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Aidan/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Freddy/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Pepper/ })).toBeNull();
+    expect(screen.getByTestId('homebook-group-rooms_large_items')).toBeTruthy();
   });
 
-  it('keeps the Pets room guide on the pets room route', () => {
+  it('keeps the Pets room guide off the Homebook home page', () => {
     renderHomebook();
-    const petsRoom = screen.getByRole('link', { name: /Pets ·/ });
-    expect(petsRoom.getAttribute('href')).toBe('/house?room=pets');
+    expect(screen.queryByRole('link', { name: /Pets ·/ })).toBeNull();
   });
 });

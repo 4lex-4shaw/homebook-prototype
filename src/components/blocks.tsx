@@ -25,7 +25,7 @@ import { contributedByLine } from './KbSuggestions';
 import { formatMessageTime, formatRange, money, uid, upcomingDays } from '../lib/time';
 import { askForYes } from '../lib/confirmVisit';
 import { conversationFor } from '../lib/inbox';
-import { deliverUnsent, deliveryWord } from '../lib/homeMessages';
+import { deliverUnsent, deliveryWord, messageReadState } from '../lib/homeMessages';
 import { messageAuthorLabel } from '../lib/messageAuthor';
 import { sessionUserId } from '../lib/inviteRemote';
 import { firstContactProfile } from '../lib/inviteProfile';
@@ -885,6 +885,8 @@ function demoJordanOwnerMessages(): Message[] {
       from: 'provider',
       body: 'Miso is ready! Give her the chewable allergy pill after the walk?',
       createdAt: day.toISOString(),
+      seenAt: reply.toISOString(),
+      seenBy: 'customer',
     },
     {
       id: 'msg-jordan-v3-out',
@@ -892,6 +894,8 @@ function demoJordanOwnerMessages(): Message[] {
       from: 'customer',
       body: 'Yes! Always give 1 green chewable pill after the afternoon walk, tucked in peanut butter.',
       createdAt: reply.toISOString(),
+      seenAt: reply.toISOString(),
+      seenBy: 'provider',
       savedAsKbItemId: 'kb-miso',
     },
   ];
@@ -905,9 +909,11 @@ function demoJordanProviderMessages(): Message[] {
       id: 'msg-jordan-v3-sarah',
       threadId: 'thread-jordan',
       from: 'customer',
-      authorName: 'Sarah (Co-owner)',
+      authorName: 'Sarah (Owner)',
       body: 'Thanks Jordan! Let us know if anything else comes up today.',
       createdAt: at.toISOString(),
+      seenAt: at.toISOString(),
+      seenBy: 'provider',
     },
   ];
 }
@@ -924,10 +930,15 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [alsoBook, setAlsoBook] = useState(demo);
+  const [selectedMessageId, setSelectedMessageId] = useState('');
   const [houseRuleFor, setHouseRuleFor] = useState('');
   const [viewerUserId, setViewerUserId] = useState('');
   const photoInput = useRef<HTMLInputElement>(null);
   const threadScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setSelectedMessageId('');
+    setHouseRuleFor('');
+  }, [threadId]);
   useEffect(() => {
     void sessionUserId().then(setViewerUserId).catch(() => setViewerUserId(''));
   }, []);
@@ -997,11 +1008,14 @@ export function ThreadView({ threadId }: { threadId: string }) {
             ? message.authorUserId === viewerUserId
             : message.from === state.persona || (state.persona === 'provider' && message.from === 'provider');
           const saved = message.savedAsKbItemId ? state.items.find((item) => item.id === message.savedAsKbItemId) : undefined;
-          const status = message.sendError
+          const readState = message.sendError ? null : messageReadState(message, state.persona, !demo);
+          const pendingStatus = message.sendError
             ? message.sendError
-            : deliveryWord(message, !demo, state.persona);
+            : !readState
+              ? deliveryWord(message, !demo, state.persona)
+              : '';
           const author = message.id === 'msg-jordan-v3-sarah'
-            ? 'Sarah (Co-owner)'
+            ? 'Sarah (Owner)'
             : message.id === 'msg-jordan-v3-out'
               ? 'Alex (Owner)'
               : message.id === 'msg-jordan-v3-in'
@@ -1018,11 +1032,48 @@ export function ThreadView({ threadId }: { threadId: string }) {
             : message.id === 'msg-jordan-v3-sarah'
               ? '12:12 PM'
               : formatMessageTime(message.createdAt);
+          const isSelected = selectedMessageId === message.id;
+          const toggleMessageActions = (event: React.MouseEvent<HTMLDivElement>) => {
+            if ((event.target as HTMLElement).closest('a, button, audio, input')) return;
+            setSelectedMessageId((current) => {
+              const next = current === message.id ? '' : message.id;
+              if (next !== houseRuleFor) setHouseRuleFor('');
+              return next;
+            });
+          };
+          const reactionSummary = REACTION_CHOICES
+            .map((emoji) => ({ emoji, count: message.reactions?.filter((row) => row.emoji === emoji).length ?? 0 }))
+            .filter((row) => row.count > 0);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
-              <div className={`bubble v3-bubble ${mine ? 'mine' : ''}`}>
+              <div
+                className={`bubble v3-bubble ${mine ? 'mine' : ''}${isSelected ? ' is-selected' : ''}`}
+                data-testid="message-bubble"
+                role="button"
+                tabIndex={0}
+                aria-expanded={isSelected}
+                onClick={toggleMessageActions}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setSelectedMessageId((current) => {
+                      const next = current === message.id ? '' : message.id;
+                      if (next !== houseRuleFor) setHouseRuleFor('');
+                      return next;
+                    });
+                  }
+                }}
+              >
                 <div className={`v3-bubble-author${mine ? ' mine' : message.from === 'customer' ? ' owner' : ''}`}>
-                  {author} · {clock}{status && !demoJordan ? ` · ${status}` : ''}
+                  <span>{author} · {clock}{pendingStatus ? ` · ${pendingStatus}` : ''}</span>
+                  {readState ? (
+                    <span
+                      className={`msg-read-state${readState === 'Read' ? ' is-read' : ' is-unread'}`}
+                      data-testid="msg-read-state"
+                    >
+                      {readState === 'Read' ? '✓ Read' : 'Unread'}
+                    </span>
+                  ) : null}
                 </div>
                 {message.kind === 'voice' ? (
                   <div className="voice-bubble" data-testid="voice-bubble">
@@ -1066,54 +1117,63 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   <div className="v3-bubble-saved">📌 Also saved to Homebook › {saved.category} ({(saved.audience ?? []).map((id) => kindLabel(id)).join(', ') || 'Home'})</div>
                 ) : null}
               </div>
-              {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
-              {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
-              <div className="cluster reaction-row" data-testid="reaction-row">
-                {REACTION_CHOICES.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={`chip-button${message.reactions?.some((row) => row.emoji === emoji) ? ' chip-on' : ''}`}
-                    aria-label={`React ${emoji}`}
-                    onClick={() => reactToMessage(message.id, emoji)}
-                  >
-                    {emoji}{message.reactions?.filter((row) => row.emoji === emoji).length ? ` ${message.reactions.filter((row) => row.emoji === emoji).length}` : ''}
-                  </button>
-                ))}
-                {saved ? (
-                  <Link to={`/knowledge/${saved.id}`} className="chip">
-                    House · {saved.title}
-                  </Link>
-                ) : state.persona === 'customer' ? (
-                  <button
-                    type="button"
-                    className="btn btn-small btn-ghost"
-                    data-testid="save-house-rule"
-                    onClick={() => setHouseRuleFor(message.id)}
-                  >
-                    Save as House Rule
-                  </button>
-                ) : null}
-              {houseRuleFor === message.id ? (
-                <div className="cluster" data-testid="house-rule-audience">
-                  <button type="button" className="btn btn-small" onClick={() => {
-                    const id = saveAsHouseRule(message.id, 'thread');
-                    setHouseRuleFor('');
-                    toast(id ? `Saved for ${provider.name} only.` : 'Already saved.');
-                  }}>Only {provider.name.split(' ')[0]}</button>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => {
-                    const id = saveAsHouseRule(message.id, 'all');
-                    setHouseRuleFor('');
-                    toast(id ? 'Saved as a house rule.' : 'Already saved.');
-                  }}>Every provider</button>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => {
-                    const id = saveAsHouseRule(message.id, 'only_me');
-                    setHouseRuleFor('');
-                    toast(id ? 'Saved for only you.' : 'Already saved.');
-                  }}>Only me</button>
+              {!isSelected && reactionSummary.length > 0 ? (
+                <div className="cluster reaction-summary" data-testid="reaction-summary">
+                  {reactionSummary.map((row) => (
+                    <span key={row.emoji} className="chip">{row.emoji} {row.count}</span>
+                  ))}
                 </div>
               ) : null}
-              </div>
+              {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
+              {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
+              {isSelected ? (
+                <div className="cluster reaction-row" data-testid="reaction-row">
+                  {REACTION_CHOICES.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className={`chip-button${message.reactions?.some((row) => row.emoji === emoji) ? ' chip-on' : ''}`}
+                      aria-label={`React ${emoji}`}
+                      onClick={() => reactToMessage(message.id, emoji)}
+                    >
+                      {emoji}{message.reactions?.filter((row) => row.emoji === emoji).length ? ` ${message.reactions.filter((row) => row.emoji === emoji).length}` : ''}
+                    </button>
+                  ))}
+                  {saved ? (
+                    <Link to={`/knowledge/${saved.id}`} className="chip">
+                      House · {saved.title}
+                    </Link>
+                  ) : state.persona === 'customer' ? (
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost"
+                      data-testid="save-house-rule"
+                      onClick={() => setHouseRuleFor(message.id)}
+                    >
+                      Save to Homebook
+                    </button>
+                  ) : null}
+                  {houseRuleFor === message.id ? (
+                    <div className="cluster" data-testid="house-rule-audience">
+                      <button type="button" className="btn btn-small" onClick={() => {
+                        const id = saveAsHouseRule(message.id, 'thread');
+                        setHouseRuleFor('');
+                        toast(id ? `Saved for ${provider.name} only.` : 'Already saved.');
+                      }}>Only {provider.name.split(' ')[0]}</button>
+                      <button type="button" className="btn btn-small btn-ghost" onClick={() => {
+                        const id = saveAsHouseRule(message.id, 'all');
+                        setHouseRuleFor('');
+                        toast(id ? 'Saved as a house rule.' : 'Already saved.');
+                      }}>Every provider</button>
+                      <button type="button" className="btn btn-small btn-ghost" onClick={() => {
+                        const id = saveAsHouseRule(message.id, 'only_me');
+                        setHouseRuleFor('');
+                        toast(id ? 'Saved for only you.' : 'Already saved.');
+                      }}>Only me</button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {demoJordan ? null : <ProposalCard message={message} />}
               {demoJordan || message.body.startsWith('Confirmation link') || message.id.startsWith('sent-') ? null : <SaveOffer message={message} />}
             </div>

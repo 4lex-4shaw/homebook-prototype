@@ -29,7 +29,7 @@ describe('chat receipts, reactions, and voice clocks', () => {
     expect(sql).toContain('household.message_reads');
     expect(sql).toContain('Apply after 20261223185000_provider_visit_ownership.sql');
     const page = readFileSync(new URL('../pages/messages.tsx', import.meta.url), 'utf8');
-    expect(page).toContain('markThreadReadRemote(threadId)');
+    expect(page).toContain('markThreadReadRemote(threadId');
   });
 
   it('formats a voice clock instead of leaving the player at 0:00', () => {

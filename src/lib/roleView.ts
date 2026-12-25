@@ -2,7 +2,7 @@ import type { AccountHome } from './account';
 import { householdRole } from './coOwner';
 import type { HomeMeta } from './householdCache';
 
-export type HeaderRoleLabel = 'Owner' | 'Co-Owner' | 'Provider' | 'Member';
+export type HeaderRoleLabel = 'Owner' | 'Provider' | 'Member';
 export type RoleSide = 'owner' | 'provider';
 
 const LAST_ROLE_HOME_KEY = 'homebook.lastRoleHome.v1';
@@ -19,7 +19,7 @@ export function headerRoleLabel(input: {
     isOwner: input.meta?.isOwner,
     coOwner: input.meta?.coOwner,
   });
-  if (role === 'co_owner') return 'Co-Owner';
+  if (role === 'co_owner') return 'Owner';
   if (role === 'helper') return 'Provider';
   if (role === 'member') return 'Member';
   return 'Owner';
@@ -31,7 +31,7 @@ export function accountHomeSide(home: Pick<AccountHome, 'role'>): RoleSide {
 
 export function accountHomeLabel(home: Pick<AccountHome, 'role' | 'is_owner'>): HeaderRoleLabel {
   if (home.role === 'provider') return 'Provider';
-  if (home.role === 'co_owner') return 'Co-Owner';
+  if (home.role === 'co_owner') return 'Owner';
   if (home.is_owner === false) return 'Member';
   return 'Owner';
 }

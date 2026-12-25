@@ -352,7 +352,7 @@ export function Onboarding() {
             <div className="splash-hero">
               <div className="splash-mark">H</div>
               <div className="splash-title">Homebook</div>
-              <div className="splash-copy">One living manual for your home, your co-owners, and every trusted person who comes inside.</div>
+              <div className="splash-copy">One living manual for your home, every owner, and every trusted person who comes inside.</div>
             </div>
             <div className="card stack splash-points">
               <div className="splash-point"><span className="splash-check" aria-hidden>✓</span><span className="splash-label"><strong>Portable notes</strong> gated by<br />provider trade</span></div>
@@ -398,7 +398,7 @@ export function Onboarding() {
                 <strong><span aria-hidden>🏠</span> Homeowner / Head of House</strong>
                 {role === 'owner' ? <span className="hb-pill hb-pill-on">Selected</span> : null}
               </div>
-              <div className="role-copy">Build your Homebook, add family & pets, invite co-owners/SPs, schedule visits, and pay via Venmo or Zelle.</div>
+              <div className="role-copy">Build your Homebook, add family & pets, invite owners and providers, schedule visits, and pay via Venmo or Zelle.</div>
             </button>
             <button type="button" className={`card stack role-card${role === 'sp' ? ' is-selected' : ''}`} onClick={() => { setRole('sp'); rememberSignupRole('sp'); }}>
               <div className="role-head">
@@ -408,7 +408,7 @@ export function Onboarding() {
               <div className="muted">View client Homebooks, clock in/out, build multi-session invoices with receipts, and get paid via Venmo/Zelle.</div>
             </button>
             <div className="card role-invite">
-              <p className="muted" style={{ margin: 0 }}><strong>Invited as a Co-owner?</strong> Tap <em>Scan Invite QR</em> or open your owner’s link to join their household.</p>
+              <p className="muted" style={{ margin: 0 }}><strong>Invited as an Owner?</strong> Tap <em>Scan Invite QR</em> or open your owner’s link to join their household.</p>
             </div>
             <div className="v3-bottom-cta">
               <button className="btn btn-block" type="button" onClick={() => { rememberSignupRole(role); setPickedRole(true); setAccountReady(false); }}>
@@ -802,7 +802,7 @@ export function Onboarding() {
                     .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not open that home.'));
                 }}
               >
-                {home.name} · {home.role === 'provider' ? 'Helper' : home.role === 'co_owner' ? 'Co-owner' : 'Owner'}
+                {home.name} · {home.role === 'provider' ? 'Helper' : 'Owner'}
               </button>
             ))}
             {offers.map((offer) => (

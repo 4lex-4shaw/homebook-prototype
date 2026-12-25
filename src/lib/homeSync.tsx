@@ -5,7 +5,7 @@ import { cleanPhone } from './providers';
 import { applyProviderView, collectTombstones, homeSignature, mergeHousehold, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
-import { deliverUnsent, mergeRemoteMessages, pullHomeMessages } from './homeMessages';
+import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
 import { HomeRequestError, homeCreate, homePull, homePush, memberPull, memberPush, providerPull } from './householdRemote';
@@ -473,6 +473,25 @@ export function HomeSync() {
       if (stop) return;
       void syncNow.current();
     };
+    const applyReadBroadcast = (payload: ThreadReadPayload) => {
+      if (stop || !payload?.threadId || !Array.isArray(payload.messageIds) || payload.messageIds.length === 0) return;
+      const idSet = new Set(payload.messageIds);
+      const current = stateRef.current;
+      let changed = false;
+      const messages = current.messages.map((message) => {
+        if (message.threadId !== payload.threadId || !idSet.has(message.id)) return message;
+        if (message.from === payload.readerRole || message.seenAt) return message;
+        changed = true;
+        return { ...message, seenAt: payload.seenAt, seenBy: payload.readerRole };
+      });
+      if (changed) {
+        const next = { ...current, messages };
+        skip.current = true;
+        stateRef.current = next;
+        replaceState(next);
+      }
+      void syncNow.current();
+    };
     void openMessageChannel({
       homeId: homeListen,
       accessToken,
@@ -480,7 +499,7 @@ export function HomeSync() {
       onInsert: apply,
       listen: (filter, onInsert) => {
         const channel = supabase
-          .channel(`home-messages-${homeListen}-${Date.now()}`)
+          .channel(`home-messages-${homeListen}`, { config: { broadcast: { self: false } } })
           .on(
             'postgres_changes',
             { event: 'INSERT', schema: 'household', table: 'home_messages', filter },
@@ -491,10 +510,35 @@ export function HomeSync() {
             { event: 'UPDATE', schema: 'household', table: 'home_messages', filter },
             () => onInsert(),
           )
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'household', table: 'message_reads', filter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'household', table: 'message_reads', filter },
+            () => onInsert(),
+          )
+          .on(
+            'broadcast',
+            { event: 'thread_read' },
+            ({ payload }) => applyReadBroadcast(payload as ThreadReadPayload),
+          )
           .subscribe((status) => {
-            if (status === 'SUBSCRIBED') onInsert();
+            if (status === 'SUBSCRIBED') {
+              registerThreadReadBroadcaster(async (payload) => {
+                await channel.send({ type: 'broadcast', event: 'thread_read', payload });
+              });
+              onInsert();
+            }
           });
-        return { unsubscribe: () => { void supabase.removeChannel(channel); } };
+        return {
+          unsubscribe: () => {
+            registerThreadReadBroadcaster(null);
+            void supabase.removeChannel(channel);
+          },
+        };
       },
     }).then((opened) => {
       if (stop || !opened) {
@@ -505,6 +549,7 @@ export function HomeSync() {
     });
     return () => {
       stop = true;
+      registerThreadReadBroadcaster(null);
       handle?.unsubscribe();
     };
   }, [mode, homeListen, accessToken, replaceState]);

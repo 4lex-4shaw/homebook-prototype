@@ -42,7 +42,7 @@ describe('CoOwnerPanel', () => {
     vi.unstubAllGlobals();
   });
 
-  it('offers Email and WhatsApp on the co-owner invite form', () => {
+  it('offers Email and WhatsApp on the owner invite form', () => {
     const html = renderToStaticMarkup(createElement(CoOwnerPanel, { demo: true }));
     expect(html).toContain('data-testid="co-owner-panel"');
     expect(html).toContain('data-testid="invite-channel-email"');
@@ -53,19 +53,22 @@ describe('CoOwnerPanel', () => {
     expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-qr"'));
     expect(html.indexOf('data-testid="invite-channel-qr"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
     expect(html).toContain('Phone number');
-    expect(html).toContain('Invite co-owner');
+    expect(html).toContain('Invite owner');
     expect(html).toContain('data-testid="co-owner-accepted-list"');
     expect(html).toContain('data-testid="co-owner-pending-list"');
-    expect(html).toContain('Jamie Chen');
+    expect(html).toContain('Alex Chen');
+    expect(html).toContain('Sarah Chen');
     expect(html).toContain('delete or transfer this home');
-    expect(html).toContain('Co-owner');
+    expect(html).toContain('>Owner<');
+    expect(html).not.toContain('Co-owner');
     expect(html).toContain('Pending invites');
   });
 
-  it('keeps accepted demo co-owners visible after a pending invite is stored', () => {
+  it('keeps accepted demo owners visible after a pending invite is stored', () => {
     const html = renderToStaticMarkup(createElement(CoOwnerPanel, { demo: true }));
-    expect(html).toContain('Jamie Chen');
-    expect(html).toContain('jamie@example.com');
+    expect(html).toContain('Alex Chen');
+    expect(html).toContain('Sarah Chen');
+    expect(html).toContain('sarah@chen.io');
     expect(html).toContain('No pending invites.');
   });
 

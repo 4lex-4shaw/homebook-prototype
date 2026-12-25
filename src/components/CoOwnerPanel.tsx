@@ -4,11 +4,14 @@ import { InviteQrReady } from './InviteQrReady';
 import { InviteSmsNotice } from './InviteSmsNotice';
 import { SenderPhoneGate } from './SenderPhoneGate';
 import { ShareActions } from './ShareActions';
+import { PhotoAvatar } from './V3Header';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, listLiveCoOwners, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
-import { coOwnerDisplayContact, coOwnerInviteProblem, demoCoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { coOwnerDisplayContact, coOwnerInviteProblem, demoOwners, formatJoinedDate, inviteCoOwner, mergeAllOwners, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
+import { listHomeMembers } from '../lib/joinHome';
+import { readMeta } from '../lib/householdCache';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
@@ -40,7 +43,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const { name: homeName, leaveHome, phone, savePhone } = useHousehold();
   const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
-  const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoCoOwners() : []));
+  const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoOwners() : []));
   const [name, setName] = useState('');
   const [channel, setChannel] = useState<InviteChannel>('whatsapp');
   const [contact, setContact] = useState('');
@@ -54,9 +57,17 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [shareOpened, setShareOpened] = useState(false);
 
   const loadLive = async () => {
-    const [invites, owners] = await Promise.all([listLiveCoOwnerInvites(), listLiveCoOwners()]);
+    const homeId = readMeta()?.homeId ?? '';
+    const [invites, coOwners, members, userId] = await Promise.all([
+      listLiveCoOwnerInvites(),
+      listLiveCoOwners(),
+      homeId ? listHomeMembers(homeId).catch(() => []) : Promise.resolve([]),
+      sessionUserId().catch(() => ''),
+    ]);
+    const owners = mergeAllOwners(coOwners, members, { userId, phone: senderPhone || phone });
     setPending(invites);
     setAccepted(owners);
+    if (userId) setSelfId(userId);
     return { invites, owners };
   };
 
@@ -77,7 +88,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           }
         })
         .catch((caught: unknown) => {
-          if (!cancelled) setError(caught instanceof Error ? caught.message : 'Co-owners could not be loaded.');
+          if (!cancelled) setError(caught instanceof Error ? caught.message : 'Owners could not be loaded.');
         });
     };
     refresh();
@@ -118,7 +129,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       const result = await finishInviteHandoff(handoff, inviteChannelHref({
         channel,
         contact: inviteContact,
-        subject: 'Homebook co-owner invite',
+        subject: 'Homebook owner invite',
         text: coOwnerInviteShareText(sender),
         url,
       }));
@@ -141,7 +152,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       setBusy(true);
       setError('');
       setPending(readCoOwners());
-      setAccepted(demoCoOwners());
+      setAccepted(demoOwners());
       try {
         const sender = await resolveInviteSender({ demo: true });
         await shareAfterCreate(inviteUrl(`demo-co-${local.id}`), sender, false, '');
@@ -161,7 +172,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       await shareAfterCreate(live.url, sender, live.emailed, live.emailError);
     } catch (caught: unknown) {
       cancelInviteHandoff(handoff);
-      setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be sent.');
+      setError(caught instanceof Error ? caught.message : 'The owner invite could not be sent.');
     } finally {
       setBusy(false);
     }
@@ -169,21 +180,30 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
 
   return (
     <section className="card stack" data-testid="co-owner-panel">
-      <p className="kicker">Co-owners</p>
+      <p className="kicker">Owners</p>
       <h2 style={{ margin: 0 }}>Share the home</h2>
-      <p className="muted" style={{ margin: 0 }}>A co-owner can manage notes, visits, helpers, the vault, guest passes, and inbox threads, and can delete or transfer this home. Helpers stay limited to their own visits.</p>
+      <p className="muted" style={{ margin: 0 }}>Every owner has identical access to manage notes, visits, providers, the vault, guest passes, and inbox threads, and can delete or transfer this home. Providers stay limited to their own visits.</p>
       <div className="stack" data-testid="co-owner-accepted-list">
-        <h3 style={{ margin: 0 }}>Co-owners</h3>
-        {accepted.length === 0 ? <p className="muted" style={{ margin: 0 }}>No co-owners yet.</p> : null}
+        <h3 style={{ margin: 0 }}>Owners</h3>
+        {accepted.length === 0 ? <p className="muted" style={{ margin: 0 }}>No owners yet.</p> : null}
         {accepted.map((row) => (
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-accepted-row">
-            <div>
-              <strong>{row.name}</strong>
-              <div className="muted">{[coOwnerDisplayContact(row), formatJoinedDate(row.joinedAt || row.createdAt)].filter(Boolean).join(' · ')}</div>
+            <div className="person">
+              <PhotoAvatar
+                name={row.name}
+                src={demo && row.id === 'owner-alex' ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined}
+                emoji={demo ? (row.id === 'owner-alex' ? '🧑🏻' : '👩🏻') : undefined}
+                tone="sage"
+                size={36}
+              />
+              <div>
+                <strong>{row.name}</strong>
+                <div className="muted">{[coOwnerDisplayContact(row), formatJoinedDate(row.joinedAt || row.createdAt)].filter(Boolean).join(' · ')}</div>
+              </div>
             </div>
             <div className="cluster co-owner-actions">
-              <span className="chip chip-ok">Co-owner</span>
-              {!demo && row.userId && row.userId === selfId ? (
+              <span className="chip chip-ok">Owner</span>
+              {!demo && !row.isFirstOwner && row.userId && row.userId === selfId && accepted.length > 1 ? (
                 <button
                   type="button"
                   className="btn btn-small btn-ghost co-owner-cancel"
@@ -201,18 +221,18 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
                   Leave home
                 </button>
               ) : null}
-              {!demo && row.userId && row.userId !== selfId ? (
+              {!demo && !row.isFirstOwner && row.userId && row.userId !== selfId ? (
                 <button
                   type="button"
                   className="btn btn-small btn-ghost co-owner-cancel"
                   disabled={removing === row.userId}
                   onClick={() => {
-                    if (!window.confirm(`Remove ${row.name} as a co-owner? They lose access to this home, including door codes.`)) return;
+                    if (!window.confirm(`Remove ${row.name} as an owner? They lose access to this home, including door codes.`)) return;
                     setRemoving(row.userId ?? '');
                     setError('');
                     void removeLiveCoOwner(row.userId ?? '')
                       .then(() => loadLive())
-                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner could not be removed.'))
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The owner could not be removed.'))
                       .finally(() => setRemoving(''));
                   }}
                 >
@@ -242,7 +262,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
                   setError('');
                   void revokeLiveCoOwnerInvite(row.id)
                     .then(() => loadLive())
-                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The co-owner invite could not be cancelled.'))
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The owner invite could not be cancelled.'))
                     .finally(() => setCancelling(''));
                 }}
               >
@@ -280,7 +300,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
         }}
       >
         <label className="field">
-          <span className="field-label">Co-owner name</span>
+          <span className="field-label">Owner name</span>
           <input value={name} onChange={(event) => setName(event.target.value)} required />
         </label>
         <InviteContactField
@@ -295,7 +315,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           onValue={setContact}
         />
         {error ? <p className="notice">{error}</p> : null}
-        <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Invite co-owner'}</button>
+        <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Invite owner'}</button>
       </form>
       )}
       {share ? (
@@ -307,13 +327,13 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
               <InviteSmsNotice phone={share.contact} opened={shareOpened} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
-          {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live co-owner link.</p> : null}
+          {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live owner link.</p> : null}
           {share.contact.startsWith('qr-') ? null : (
             <>
               <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
               <ShareActions
                 contact={share.contact}
-                subject="Homebook co-owner invite"
+                subject="Homebook owner invite"
                 text={share.text}
                 url={share.url}
                 onWhatsApp={() => setShareOpened(true)}
