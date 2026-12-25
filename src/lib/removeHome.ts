@@ -3,9 +3,9 @@ import { listAccountHomes } from './account';
 import { friendlyHomeError } from './household';
 import { homeDeleteById } from './householdRemote';
 import { rememberAccountHomes } from './homeNotice';
-import { pickHomeForSide, currentRoleSide, type RoleSide } from './roleView';
+import { accountHomeSide, pickHomeForSide, currentRoleSide, type RoleSide } from './roleView';
 import { supabase } from './supabaseClient';
-import { readMeta } from './householdCache';
+import { forgetSideMeta, readMeta } from './householdCache';
 
 export const HOMES_CHANGED_EVENT = 'homebook:homes-changed';
 
@@ -55,9 +55,11 @@ async function leaveHomeMembership(homeId: string): Promise<void> {
 export async function removeHomeFromAccount(home: AccountHome): Promise<void> {
   if (homeRemovalKind(home) === 'delete') {
     await homeDeleteById(home.id);
+    forgetSideMeta(home.id);
     return;
   }
   await leaveHomeMembership(home.id);
+  forgetSideMeta(home.id, [accountHomeSide(home)]);
 }
 
 export async function remainingAccountHomes(): Promise<AccountHome[]> {

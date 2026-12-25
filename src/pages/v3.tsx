@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { ProviderProfileSetup } from '../components/ProviderProfileSetup';
+import { RoleSwitch } from '../components/RoleSwitch';
 import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { ProfileHomes } from '../components/ProfileHomes';
 import { useHousehold } from '../lib/householdContext';
@@ -346,7 +348,6 @@ export function ProfilePage() {
   const members = state.householdMembers ?? [];
   const roleLabel = headerRoleLabel({ demo, persona: state.persona, meta: demo ? null : readMeta() });
   const profileRole = demo || roleLabel === 'Owner' ? 'Owner' : roleLabel;
-  const profilePill = profileRole;
   return (
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
@@ -356,7 +357,7 @@ export function ProfilePage() {
         <div>
           <strong className="profile-name">{profile?.name || profileRole}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
-          <span className="hb-pill">{profilePill}</span>
+          <RoleSwitch variant="pill" />
         </div>
       </div>
       <Link to="/home-profile" className="card card-link split profile-row">
@@ -1290,6 +1291,7 @@ export function ReferralsPage() {
 
 export function ProviderProfileSelfPage() {
   const { state, replaceState } = useStore();
+  const { shareCode } = useParams();
   const provider = state.providers.find((row) => row.id === state.activeSpId);
   const [phone, setPhone] = useState(provider?.phone ?? '');
   const [venmo, setVenmo] = useState(provider?.venmo ?? '');
@@ -1309,6 +1311,7 @@ export function ProviderProfileSelfPage() {
       <div className="stack-lg v3-flow-page">
         <HomeTopBar />
         <PageHeader title="Provider Profile" />
+        {!shareCode && state.persona === 'provider' && readMeta()?.unattached ? <ProviderProfileSetup /> : null}
         <ProfileHomes />
       </div>
     );
@@ -1316,7 +1319,7 @@ export function ProviderProfileSelfPage() {
   return (
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
-      <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<span className="hb-pill hb-pill-dark">Provider</span>} />
+      <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<RoleSwitch variant="pill" />} />
       <div className="card person profile-hero">
         <PhotoAvatar name={provider.name} size={48} camera />
         <div>

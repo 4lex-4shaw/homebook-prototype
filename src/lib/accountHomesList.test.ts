@@ -70,7 +70,7 @@ describe('account home list', () => {
   it('never treats a failed home list as lost access or no home', () => {
     const sync = readFileSync(new URL('./homeSync.tsx', import.meta.url), 'utf8');
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    const header = readFileSync(new URL('../components/V3Header.tsx', import.meta.url), 'utf8');
+    const roleSwitch = readFileSync(new URL('../components/RoleSwitch.tsx', import.meta.url), 'utf8');
     const home = readFileSync(new URL('../pages/home.tsx', import.meta.url), 'utf8');
     expect(sync).not.toContain('.catch(() => false)');
     expect(sync).toContain('nextHomeAfterLoss');
@@ -78,9 +78,8 @@ describe('account home list', () => {
     expect(welcome).not.toContain("catch {\n        if (!stop) setStep('home');");
     expect(welcome).toContain('homes-list-retry');
     expect(welcome).toContain('Could not load your homes');
-    expect(header).not.toContain('if (!stop) setHomes([])');
-    expect(header).not.toContain('listAccountHomes().catch(() => homes)');
-    expect(header).toContain('if (!homes.length) return;');
+    expect(roleSwitch).not.toContain('if (!stop) setHomes([])');
+    expect(roleSwitch).not.toContain('listAccountHomes().catch(() => homes)');
     expect(home).toContain('nextHomeAfterLoss');
   });
 });

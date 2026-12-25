@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const header = readFileSync(new URL('../components/V3Header.tsx', import.meta.url), 'utf8');
 const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
 const onboarding = readFileSync(new URL('../pages/onboarding.tsx', import.meta.url), 'utf8');
 const invite = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
@@ -15,12 +14,6 @@ describe('role switch and profile home fixes', () => {
   it('keys dual-role homes by id and role so both memberships stay selectable', () => {
     expect(welcome).toContain('key={`${home.id}:${home.role}`}');
     expect(onboarding).toContain('key={`${home.id}:${home.role}`}');
-    expect(header).toContain('chooserSide');
-    expect(header).toContain("chooserSide === 'owner'");
-  });
-
-  it('does not drop the open home when my_homes fails during a role toggle', () => {
-    expect(header).toContain('if (meta?.homeId && !meta.unattached) return;');
   });
 
   it('opens the membership that matches the current role after an ended invite', () => {

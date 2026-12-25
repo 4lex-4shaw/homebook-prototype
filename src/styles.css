@@ -1104,9 +1104,10 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
 .role-switch {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
   gap: 2px;
-  margin: 0;
-  padding: 0;
+  margin: -8px 0 -8px -12px;
+  padding: 0 12px;
   border: 0;
   background: transparent;
   color: var(--faint);
@@ -1114,9 +1115,15 @@ button:active, .btn:active, .bn-link:active, .side-link:active, .card-link:activ
   font-size: 13px;
   line-height: 1.3;
   cursor: pointer;
-  min-height: 28px;
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
 }
-.role-switch:disabled { opacity: 0.6; }
+.role-switch:disabled, .role-pill:disabled { opacity: 0.6; }
+.role-pill { min-height: 44px; border: 0; cursor: pointer; touch-action: manipulation; }
+.role-switch-error { display: block; margin-top: 8px; font-size: 13px; }
+.provider-services { min-width: 0; margin: 0; padding: 0; border: 0; }
+.provider-services .hb-pill { min-height: 44px; border: 0; cursor: pointer; }
 .v3-avatar {
   width: 32px; height: 32px; border-radius: 999px; background: #165B33; color: #fff;
   display: grid; place-items: center; font-weight: 700; text-decoration: none; border: 2px solid #E6F3EC;

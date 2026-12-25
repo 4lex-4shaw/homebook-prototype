@@ -4,7 +4,7 @@ import { PageHeader } from '../components/ui';
 import { listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
-import { readMeta } from '../lib/householdCache';
+import { forgetSideMeta, readMeta } from '../lib/householdCache';
 import { useHousehold } from '../lib/householdContext';
 import {
   approveJoinRequest,
@@ -67,6 +67,7 @@ export function JoinRequestsPage() {
           if (remaining) {
             try {
               await openAccountHome(remaining);
+              forgetSideMeta(cachedHomeId);
               navigate(remaining.role === 'provider' ? '/sp' : '/');
             } catch {
               /* Keep the current screen if the remaining home cannot be opened yet. */

@@ -13,6 +13,8 @@ export const MODE_KEY = 'homebook.mode';
 export const META_KEY = 'homebook.home.meta.v1';
 export const PROVIDER_WAIT_KEY = 'homebook.providerWait.v1';
 export const OWNER_WAIT_KEY = 'homebook.ownerWait.v1';
+/** The last open home on each side, kept so a role switch can return to it without the network. */
+export const SIDE_META_KEY = 'homebook.sideMeta.v1';
 
 export type HouseholdMode = 'choose' | 'demo' | 'home';
 
@@ -83,47 +85,87 @@ export function writeMode(mode: HouseholdMode) {
 export function readMeta(): HomeMeta | null {
   try {
     const raw = localStorage.getItem(META_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as HomeMeta;
-    if (!parsed || !Array.isArray(parsed.tombstones)) return null;
-    if (typeof parsed.key !== 'string') parsed.key = '';
-    if (parsed.unattached) {
-      parsed.unattached = true;
-      if (typeof parsed.phone !== 'string') parsed.phone = '';
-      if (parsed.role === 'provider') {
-        parsed.isOwner = false;
-        parsed.homeId = parsed.homeId ?? null;
-        parsed.spId = parsed.spId ?? null;
-        return parsed;
-      }
-      parsed.role = 'customer';
-      parsed.isOwner = true;
-      parsed.homeId = null;
-      parsed.spId = null;
-      return parsed;
-    }
-    if (parsed.role === 'co_owner') {
-      parsed.isOwner = false;
-      parsed.coOwner = true;
-    } else if (parsed.isOwner !== false) {
-      parsed.isOwner = parsed.role === 'provider' ? false : true;
-    }
-    if (!parsed.key && parsed.role !== 'provider' && parsed.role !== 'co_owner' && parsed.isOwner !== false) return null;
-    if (!parsed.key && (parsed.isOwner === false || parsed.role === 'co_owner') && !parsed.homeId) return null;
-    if (typeof parsed.phone !== 'string') parsed.phone = '';
-    if (parsed.role !== 'provider' && parsed.role !== 'co_owner') parsed.role = 'customer';
-    return parsed;
+    return raw ? normalizeMeta(JSON.parse(raw) as HomeMeta) : null;
   } catch {
     return null;
   }
+}
+
+function normalizeMeta(parsed: HomeMeta | null | undefined): HomeMeta | null {
+  if (!parsed || !Array.isArray(parsed.tombstones)) return null;
+  if (typeof parsed.key !== 'string') parsed.key = '';
+  if (parsed.unattached) {
+    parsed.unattached = true;
+    if (typeof parsed.phone !== 'string') parsed.phone = '';
+    if (parsed.role === 'provider') {
+      parsed.isOwner = false;
+      parsed.homeId = parsed.homeId ?? null;
+      parsed.spId = parsed.spId ?? null;
+      return parsed;
+    }
+    parsed.role = 'customer';
+    parsed.isOwner = true;
+    parsed.homeId = null;
+    parsed.spId = null;
+    return parsed;
+  }
+  if (parsed.role === 'co_owner') {
+    parsed.isOwner = false;
+    parsed.coOwner = true;
+  } else if (parsed.isOwner !== false) {
+    parsed.isOwner = parsed.role === 'provider' ? false : true;
+  }
+  if (!parsed.key && parsed.role !== 'provider' && parsed.role !== 'co_owner' && parsed.isOwner !== false) return null;
+  if (!parsed.key && (parsed.isOwner === false || parsed.role === 'co_owner') && !parsed.homeId) return null;
+  if (typeof parsed.phone !== 'string') parsed.phone = '';
+  if (parsed.role !== 'provider' && parsed.role !== 'co_owner') parsed.role = 'customer';
+  return parsed;
 }
 
 export function writeMeta(meta: HomeMeta) {
   localStorage.setItem(META_KEY, JSON.stringify(meta));
 }
 
+type SavedSide = 'owner' | 'provider';
+
+function readSideMetas(): Partial<Record<SavedSide, HomeMeta>> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SIDE_META_KEY) ?? '{}') as Partial<Record<SavedSide, HomeMeta>>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keep the home that is about to close, including its recovery key and unsent deletes. */
+export function rememberSideMeta(meta: HomeMeta | null = readMeta()): void {
+  if (!meta || meta.unattached) return;
+  const side: SavedSide = meta.role === 'provider' ? 'provider' : 'owner';
+  try {
+    localStorage.setItem(SIDE_META_KEY, JSON.stringify({ ...readSideMetas(), [side]: meta }));
+  } catch {
+    /* A full phone can refuse this write. The switch still works from the account's home list. */
+  }
+}
+
+export function readSideMeta(side: SavedSide): HomeMeta | null {
+  const meta = normalizeMeta(readSideMetas()[side]);
+  if (!meta || meta.unattached || !metaCanOpen(meta)) return null;
+  return (meta.role === 'provider' ? 'provider' : 'owner') === side ? meta : null;
+}
+
+/** Drop a home this account has lost, on one side or on both, so a switch cannot reopen it from this device. */
+export function forgetSideMeta(homeId: string, sides: SavedSide[] = ['owner', 'provider']): void {
+  const saved = readSideMetas();
+  const lost = sides.filter((side) => saved[side]?.homeId === homeId);
+  if (!lost.length) return;
+  for (const side of lost) delete saved[side];
+  localStorage.setItem(SIDE_META_KEY, JSON.stringify(saved));
+}
+
 export function clearHomeCache() {
   localStorage.removeItem(META_KEY);
+  localStorage.removeItem(SIDE_META_KEY);
   localStorage.removeItem(HOME_STORAGE_KEY);
   localStorage.removeItem(PROVIDER_WAIT_KEY);
   localStorage.removeItem(OWNER_WAIT_KEY);
@@ -202,9 +244,8 @@ export function homeStoreBoot(): { initial: State; storageKey: string } {
   return { initial: loadHomeState(), storageKey: homeStateStorageKey(meta) };
 }
 
-export function loadHomeState(): State {
+export function loadHomeState(meta: HomeMeta | null = readMeta()): State {
   try {
-    const meta = readMeta();
     const namespaced = homeStateStorageKey(meta);
     const raw = localStorage.getItem(namespaced) ?? (namespaced !== HOME_STORAGE_KEY ? localStorage.getItem(HOME_STORAGE_KEY) : null);
     if (!raw) return ensureHomeRepo(emptyHomeState(), false);
