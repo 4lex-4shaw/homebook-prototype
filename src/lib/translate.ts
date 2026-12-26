@@ -87,6 +87,7 @@ export function cacheKey(text: string, from: string, to: string): string {
   return `${from}|${to}|${text}`;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Translation results are cached in localStorage. Native app can keep a server or on-device cache that is not the home source of truth.
 export function readTranslateCache(storage: Pick<Storage, 'getItem'> = localStorage): CacheMap {
   try {
     const parsed = JSON.parse(storage.getItem(TRANSLATE_CACHE_KEY) ?? '{}') as CacheMap;

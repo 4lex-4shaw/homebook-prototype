@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isHomeAdminMeta } from './coOwner';
 import { forgetSideMeta, forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
@@ -162,6 +163,7 @@ export function HomeSync() {
   });
   const seenRemoteVisitIds = useRef(new Set<string>());
   const [accessToken, setAccessToken] = useState('');
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — stateRef guards sync against a stale React render snapshot so a pull cannot clobber newer local writes. Native app should merge against the live store, not a render closure.
   const stateRef = useRef(state);
   const prev = useRef<State>(state);
   const skip = useRef(false);
@@ -190,6 +192,7 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           if (abandoned()) return;
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Member pull reconciles remote records against the local cache using lastPullAt. Native app should use server revisions instead of this cache heuristic.
           let next = convergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? [], readMeta()?.lastPullAt);
           next = await absorbMessages(next);
           next = materializeAcceptedVisits(next);
@@ -206,7 +209,7 @@ export function HomeSync() {
           }
           const current = readMeta() ?? meta;
           if (abandoned()) return;
-          if (current.role === 'co_owner' || current.coOwner) {
+          if (isHomeAdminMeta(current)) {
             const now = new Date().toISOString();
             const tombs = current.tombstones ?? [];
             const built = recordsFromState(stateRef.current, tombs, now);
@@ -256,6 +259,7 @@ export function HomeSync() {
           for (const row of remoteVisits) seenRemoteVisitIds.current.add(row.id);
           next = {
             ...next,
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Keeps provider visits that exist only in local cache until the server has seen them. Native app should queue those writes durably and confirm them from the server.
             visits: keepUnsyncedProviderVisits(stateRef.current.visits, next.visits, stateRef.current.activeSpId, seenRemoteVisitIds.current),
           };
           next = await absorbMessages(next);
@@ -434,6 +438,7 @@ export function HomeSync() {
   useEffect(() => {
     if (mode !== 'home') return;
     void syncNow.current();
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — 12s provider_pull / home pull poll covers missed Realtime events and stale local cache. Native app should rely on a persistent sync channel and drop this browser poll.
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void syncNow.current();
     }, 12_000);
@@ -570,6 +575,46 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'household', table: 'records', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'homes', filter: `id=eq.${homeListen}` },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'visit_live', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'house_issues', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'reimbursements', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'pay_records', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'kb_proposals', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'message_reactions', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'message_media', filter: homeFilter },
             () => onInsert(),
           )
           .on(

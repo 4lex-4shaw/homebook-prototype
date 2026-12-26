@@ -5,6 +5,7 @@ const SEEN_KEY = 'homebook.seenAccountHomes.v1';
 
 export const TRANSFERRED_COPY = 'You transferred this home.';
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Lost-access and seen-home notices are cached in localStorage. Native app should derive access from the server home list.
 export function rememberHomeNotice(message: string) {
   localStorage.setItem(NOTICE_KEY, message);
 }

@@ -39,12 +39,12 @@ export function visitSectionLabel(visit: Visit): string {
 export function checkInVisit(visit: Visit, at = new Date().toISOString()): Visit {
   if (visit.status === 'cancelled' || visit.status === 'completed') return visit;
   const ready = ensureVisitLists(visit);
-  return { ...ready, checkedInAt: ready.checkedInAt ?? at, status: ready.status === 'awaiting' ? 'scheduled' : ready.status };
+  return { ...ready, checkedInAt: ready.checkedInAt ?? at, status: ready.status === 'awaiting' ? 'scheduled' : ready.status, updatedAt: at };
 }
 
 export function checkOutVisit(visit: Visit, at = new Date().toISOString()): Visit {
   if (!visit.checkedInAt) return visit;
-  return { ...ensureVisitLists(visit), checkedOutAt: at, status: 'completed' };
+  return { ...ensureVisitLists(visit), checkedOutAt: at, status: 'completed', updatedAt: at };
 }
 
 export function toggleVisitTask(visit: Visit, taskId: string, leave = false): Visit {
@@ -53,6 +53,7 @@ export function toggleVisitTask(visit: Visit, taskId: string, leave = false): Vi
   const list = ready[key] ?? [];
   return {
     ...ready,
+    updatedAt: new Date().toISOString(),
     [key]: list.map((task) => (task.id === taskId ? { ...task, done: !task.done } : task)),
   };
 }
@@ -62,7 +63,7 @@ export function addVisitProof(visit: Visit, proof: VisitProof): Visit {
   const checklist = proof.taskId
     ? (ready.checklist ?? []).map((task) => (task.id === proof.taskId ? { ...task, done: true, photoSrc: proof.photoSrc, mediaId: proof.mediaId } : task))
     : ready.checklist;
-  return { ...ready, checklist, proof: [...(ready.proof ?? []), proof] };
+  return { ...ready, checklist, proof: [...(ready.proof ?? []), proof], updatedAt: proof.createdAt || new Date().toISOString() };
 }
 
 export function leaveReady(visit: Visit): boolean {
@@ -74,6 +75,7 @@ export function markLeaveChecklistDone(visit: Visit): Visit {
   const ready = ensureVisitLists(visit);
   return {
     ...ready,
+    updatedAt: new Date().toISOString(),
     leaveChecklist: (ready.leaveChecklist ?? []).map((task) => ({ ...task, done: true })),
   };
 }

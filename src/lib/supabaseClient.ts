@@ -35,6 +35,7 @@ if (typeof window !== 'undefined') {
   holdAuthCodeWithoutVerifier({
     href: window.location.href,
     supabaseUrl: url,
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Auth session and PKCE verifier live in browser storage and break across Safari vs Home Screen. Native app should use the platform secure session store.
     storage: window.localStorage,
     session: window.sessionStorage,
     replaceUrl: (next) => window.history.replaceState({}, '', next),

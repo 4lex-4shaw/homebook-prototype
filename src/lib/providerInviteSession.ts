@@ -66,6 +66,7 @@ export function draftFromInviteProfile(
   return draft;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Provider invite handshake sessions are cached in localStorage or memory. Native app should keep the handshake on the server session.
 function storageOrMemory(): Pick<Storage, 'getItem' | 'setItem'> {
   try {
     if (typeof localStorage !== 'undefined') return localStorage;

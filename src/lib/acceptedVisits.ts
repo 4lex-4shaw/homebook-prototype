@@ -52,6 +52,7 @@ export function materializeAcceptedVisits(state: State): State {
   return changed ? { ...state, visits } : state;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Optimistic provider visits stay in local cache until a later pull lists them. Native app should confirm those writes from the server outbox.
 export function keepUnsyncedProviderVisits(local: Visit[], remote: Visit[], activeSpId: string, seenRemoteIds: Set<string>): Visit[] {
   const remoteIds = new Set(remote.map((visit) => visit.id));
   const kept = local.filter((visit) => (

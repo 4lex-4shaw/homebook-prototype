@@ -82,6 +82,7 @@ export function inviteCanBeAccepted(invite: MagicInvite, now = Date.now()): bool
   return inviteIsOpen(invite, now) && !invite.acceptedAt;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Demo/local magic invites are stored in localStorage. Native app should keep invite state on the server.
 export function readMagicInvites(storage: Pick<Storage, 'getItem'> = localStorage): MagicInvite[] {
   try {
     const parsed = JSON.parse(storage.getItem(MAGIC_INVITE_KEY) ?? '[]') as unknown;
