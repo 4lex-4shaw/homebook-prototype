@@ -146,6 +146,7 @@ export interface StoreApi {
   }) => { ok: true; id: string } | { ok: false; reason: string };
   markInvited: (spId: string) => void;
   replaceState: (next: State) => void;
+  updateState: (fn: (current: State) => State) => void;
 }
 
 export interface StoreBoot {
@@ -182,9 +183,11 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
   const bootRef = useRef(boot);
   bootRef.current = boot;
   const [state, setState] = useState<State>(() => normalizeHomeState(ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true)));
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory ref is the optimistic buffer for CTAs before the next home pull. Native app should apply mutations against server-confirmed state.
   const ref = useRef(state);
   ref.current = state;
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — React state is mirrored into localStorage on every change and treated as the working copy. Native app should persist through the platform store and treat the server as authoritative.
   const persisted = useRef(state);
   useEffect(() => {
     const key = bootRef.current?.storageKey ?? STORAGE_KEY;
@@ -274,6 +277,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const safe = normalizeHomeState(next);
         ref.current = safe;
         setState(safe);
+      },
+      updateState: (fn) => {
+        update(fn);
       },
       setPersona: (persona, spId) => {
         update((current) => ({ ...current, persona, activeSpId: spId ?? current.activeSpId }));
@@ -799,7 +805,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         update((current) => ({
           ...current,
           visits: current.visits.map((visit) =>
-            visit.id === visitId && visit.status === 'scheduled' ? { ...visit, status: 'completed' } : visit,
+            visit.id === visitId && visit.status === 'scheduled' ? { ...visit, status: 'completed', updatedAt: new Date().toISOString() } : visit,
           ),
         }));
         const visit = ref.current.visits.find((row) => row.id === visitId);
@@ -816,6 +822,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 ? {
                     ...row,
                     status: 'completed',
+                    updatedAt: new Date().toISOString(),
                     feedback: { ...feedback, createdAt: new Date().toISOString() },
                   }
                 : row,
@@ -840,7 +847,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           return {
             ...current,
             visits: current.visits.map((row) =>
-              row.id === visitId ? { ...row, paymentStatus: row.paymentStatus === 'paid' ? 'paid' : 'requested' } : row,
+              row.id === visitId ? { ...row, paymentStatus: row.paymentStatus === 'paid' ? 'paid' : 'requested', updatedAt: new Date().toISOString() } : row,
             ),
             notifications: pushNote(current, {
               persona: 'customer',
@@ -869,7 +876,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               : current.notifications;
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, paymentStatus: status } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? { ...row, paymentStatus: status, updatedAt: new Date().toISOString() } : row)),
             notifications,
           };
         });
@@ -1104,6 +1111,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             confirmProfile: input.confirmProfile ?? previous?.confirmProfile,
             confirmStatus: input.confirmToken ? 'awaiting' : previous?.confirmStatus,
             feedback: previous?.feedback,
+            checkedInAt: previous?.checkedInAt,
+            checkedOutAt: previous?.checkedOutAt,
+            checklist: previous?.checklist,
+            leaveChecklist: previous?.leaveChecklist,
+            proof: previous?.proof,
+            updatedAt: new Date().toISOString(),
           };
           return {
             ...current,
@@ -1362,6 +1375,8 @@ function makeVisit(
     confirmToken,
     confirmSummary,
     confirmProfile,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }
 

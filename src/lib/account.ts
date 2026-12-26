@@ -281,6 +281,7 @@ export const HOMES_LIST_RETRY_COPY = 'Could not load the homes on this account. 
 export const ACCOUNT_HOMES_CACHE_MS = 30_000;
 export const ACCOUNT_HOMES_FAILURE_MS = 30_000;
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory homes list cache avoids repeat my_homes calls. Native app should keep an account-level server subscription.
 let homesCache: { at: number; homes: AccountHome[] } | null = null;
 let homesFailure: { at: number; error: Error } | null = null;
 let homesInflight: Promise<AccountHome[]> | null = null;

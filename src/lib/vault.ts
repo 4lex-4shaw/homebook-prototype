@@ -40,6 +40,7 @@ export interface StoredVault {
   credentialId?: string;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Vault secrets are cached in localStorage (encrypted for demo). Native app should keep secrets in the platform keystore and server vault.
 export function readStoredVault(storage: Pick<Storage, 'getItem'> = localStorage): StoredVault | null {
   try {
     const parsed = JSON.parse(storage.getItem(VAULT_STORE_KEY) ?? '') as StoredVault;

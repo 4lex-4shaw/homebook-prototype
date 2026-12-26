@@ -48,6 +48,7 @@ export function readEmergencyCache(
   return demo ? demoEmergency() : [];
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Emergency shutoffs are cached in localStorage for offline display. Native app should keep this in the home replica fed by the server.
 export function writeEmergencyCache(rows: EmergencyRecord[], storage: Pick<Storage, 'setItem'> = localStorage): void {
   storage.setItem(EMERGENCY_KEY, JSON.stringify(rows));
 }

@@ -1,6 +1,7 @@
 import { HOME_SCREEN_APP_URL } from './inviteHomeScreen';
 import { needsSafariHomeScreenHandoff } from './install';
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Safari-to-PWA handoff exists because iOS browser storage is isolated from the Home Screen app. Native app should use one install with shared secure storage.
 export const COPY_INVITE_FOR_SAFARI_LABEL = 'Copy invite link for Safari';
 export const COPY_HOMEBOOK_LINK_LABEL = 'Copy Homebook link';
 

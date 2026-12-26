@@ -422,6 +422,7 @@ export function ensureHomeRepo(
   return next;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Legacy room rows are adopted from localStorage into home state. Native app should migrate once on the server-backed store.
 export function adoptLegacyRooms(storage: Pick<Storage, 'getItem' | 'removeItem'> = localStorage): RoomGuide[] {
   const rooms = readRooms(storage, false);
   if (rooms.length) {

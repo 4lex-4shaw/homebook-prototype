@@ -19,6 +19,7 @@ export function SafariHomeScreenHandoff({
   environment?: { userAgent?: string; ios?: boolean; standalone?: boolean; native?: boolean };
   nested?: boolean;
 }) {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — UI asks the user to reopen Homebook in Safari because browser storage will not follow them into the PWA. Native app should remove this handoff.
   const show = needsSafariHomeScreenHandoff(environment);
   const href = inviteUrl ?? (typeof window === 'undefined' ? '' : window.location.href);
   const url = useMemo(() => safariHandoffUrl(phase, href), [href, phase]);

@@ -92,6 +92,7 @@ export function registerThreadReadBroadcaster(
   activeReadBroadcaster = fn;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Unread/seen markers are namespaced in localStorage per viewer. Native app should store read state on the server message_reads table only.
 function seenMessageIds(): Set<string> {
   try {
     const parsed = JSON.parse(localStorage.getItem(SEEN_MESSAGES_KEY) ?? '[]') as unknown;
