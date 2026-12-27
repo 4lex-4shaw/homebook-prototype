@@ -56,6 +56,7 @@ export function allowedAudienceForGroup(group: NoteGroupId): Audience[] {
 
 export function kindAllowedForGroup(kind: SpKind | string | undefined, group: NoteGroupId): boolean {
   if (!kind) return false;
+  if (kind === 'house_manager') return true;
   return NOTE_GROUP_KINDS[group].includes(kind as SpKind);
 }
 

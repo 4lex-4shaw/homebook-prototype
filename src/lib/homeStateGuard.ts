@@ -1,4 +1,5 @@
 import { emptyHomeState } from '../data/load';
+import { isUserHomeNote } from './myHome';
 import type { KbImage, KbItem, Provider, State, Visit } from './types';
 
 function asArray<T>(value: T[] | null | undefined): T[] {
@@ -26,6 +27,8 @@ export function normalizeKbItem(item: Partial<KbItem> | null | undefined, index:
     category: (item?.category ?? 'general') as KbItem['category'],
     noteGroup: item?.noteGroup,
     detail: item?.detail,
+    roomId: typeof item?.roomId === 'string' && item.roomId ? item.roomId : undefined,
+    memberId: typeof item?.memberId === 'string' && item.memberId ? item.memberId : undefined,
     audienceMode: item?.audienceMode === 'override' ? 'override' : 'auto',
     audience: asArray(item?.audience),
     providerIds: item?.providerIds,
@@ -111,7 +114,9 @@ export function normalizeHomeState(input: Partial<State> | null | undefined): St
     version: typeof state.version === 'number' ? state.version : base.version,
     persona: state.persona === 'provider' ? 'provider' : 'customer',
     activeSpId: asText(state.activeSpId),
-    items: asArray(state.items).map((item, index) => normalizeKbItem(item, index)),
+    items: asArray(state.items)
+      .filter((item) => isUserHomeNote(item as { id?: unknown; recordType?: unknown }))
+      .map((item, index) => normalizeKbItem(item, index)),
     threads: asArray(state.threads),
     messages: asArray(state.messages).map((message, index) => ({
       ...message,

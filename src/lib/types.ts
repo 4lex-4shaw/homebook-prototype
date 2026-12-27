@@ -203,6 +203,10 @@ export interface KbItem {
   noteGroup?: 'rooms_large_items' | 'family' | 'pets';
   /** Optional second layer the owner types, such as Kitchen or Miso. */
   detail?: string;
+  /** Room this note was filed under, when it was added from a room. */
+  roomId?: string;
+  /** Family member or pet this note was filed under. */
+  memberId?: string;
   audienceMode: 'auto' | 'override';
   audience: Audience[];
   providerIds?: string[];

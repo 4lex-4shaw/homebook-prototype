@@ -130,7 +130,7 @@ describe('unified home photo and information repository', () => {
     expect(book && roomsInBookGroup(rooms, book).map((room) => room.label)).toEqual(['Office Nook']);
     expect(pets && roomsInBookGroup(rooms, pets)).toEqual([]);
     const source = readFileSync(new URL('../pages/houseHome.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('roomsInBookGroup(rooms, group)');
+    expect(source).toContain('roomsInBookGroup(rooms, roomsGroup)');
     expect(source).toContain('addNamedRoom(next, label)');
     expect(source).not.toContain('? false : group.roomIds.includes(room.id)');
     expect(HOMEBOOK_ROOM_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets']);

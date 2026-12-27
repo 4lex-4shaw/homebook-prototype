@@ -17,10 +17,11 @@ const laundry: KbItem = {
 };
 
 describe('visible to selector', () => {
-  it('silently suggests the cleaner for a laundry note', () => {
+  it('keeps an auto laundry note on trade tags so a cleaner added later still sees it', () => {
     const suggested = suggestVisibleTo(laundry, [maria, jordan]);
-    expect(suggested.mode).toBe('named');
-    expect(suggested.providerIds).toEqual(['sp-maria']);
+    expect(suggested.mode).toBe('everyone');
+    expect(suggested.providerIds).toEqual(['all']);
+    expect(suggested.audience).toContain('cleaner');
   });
 
   it('keeps an only-me note off every helper preview', () => {

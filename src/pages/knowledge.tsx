@@ -19,7 +19,7 @@ import { formatDayTime, uid } from '../lib/time';
 import { CATEGORIES, SP_KINDS, kindLabel, type Audience, type KbItem } from '../lib/types';
 import { applyNoteCategory, isNoteGroupId, noteDetailForItem, noteGroupForCategory, noteGroupForItem } from '../lib/noteCategories';
 import { NoteCategoryFields } from '../components/NoteCategoryFields';
-import { noteAppliesTo } from '../lib/homeNotes';
+import { noteAppliesTo, noteForFutureProviders, tagNoteScope, userHomeNotes } from '../lib/homeNotes';
 import { TranslatedText } from '../components/TranslatedText';
 import { helperLanguageFor } from '../lib/translate';
 import { LEAVE_UNSAVED_PHOTO_COPY, noteHasUnsavedPhotos, prepareNoteSave, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
@@ -39,7 +39,7 @@ export function KnowledgeList({ embedded = false }: { embedded?: boolean }) {
   const [q, setQ] = useState(params.get('q') ?? '');
   const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
   const items = useMemo(() => {
-    return state.items
+    return userHomeNotes(state.items)
       .filter((item) => (!helper || (helperProvider ? noteAppliesTo(item, helperProvider) : false)))
       .filter((item) => (category ? item.category === category : true))
       .filter((item) => {
@@ -182,6 +182,7 @@ export function KnowledgeItem() {
   const [noteParams] = useSearchParams();
   const once = noteParams.get('once') === '1';
   const roomParam = noteParams.get('room') ?? '';
+  const memberParam = noteParams.get('member') ?? '';
   const groupParam = noteParams.get('group') ?? '';
   const isNew = !id || id === 'new';
   const { state, saveItem, deleteItem, replaceState } = useStore();
@@ -210,9 +211,12 @@ export function KnowledgeItem() {
     if (!saved) {
       const next = blank();
       const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
+      const member = memberParam ? (state.householdMembers ?? []).find((row) => row.id === memberParam) : undefined;
       if (room) {
         const group = noteGroupForCategory(room.category);
-        Object.assign(next, applyNoteCategory(next, group, room.label));
+        Object.assign(next, applyNoteCategory(next, group, room.label), { roomId: room.id });
+      } else if (member) {
+        Object.assign(next, applyNoteCategory(next, member.kind === 'pet' ? 'pets' : 'family', member.name), { memberId: member.id });
       } else if (isNoteGroupId(groupParam)) {
         Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
@@ -291,8 +295,11 @@ export function KnowledgeItem() {
       }
       const next = blank();
       const room = roomParam ? (state.rooms ?? []).find((row) => row.id === roomParam) : undefined;
+      const member = memberParam ? (state.householdMembers ?? []).find((row) => row.id === memberParam) : undefined;
       if (room) {
-        Object.assign(next, applyNoteCategory(next, noteGroupForCategory(room.category), room.label));
+        Object.assign(next, applyNoteCategory(next, noteGroupForCategory(room.category), room.label), { roomId: room.id });
+      } else if (member) {
+        Object.assign(next, applyNoteCategory(next, member.kind === 'pet' ? 'pets' : 'family', member.name), { memberId: member.id });
       } else if (isNoteGroupId(groupParam)) {
         Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
@@ -310,7 +317,7 @@ export function KnowledgeItem() {
       loadedUpdatedAt.current = noteStamp(existing);
       setConflictNotice('');
     }
-  }, [isNew, existing?.id, demo, once, roomParam, groupParam]);
+  }, [isNew, existing?.id, demo, once, roomParam, memberParam, groupParam]);
 
   useEffect(() => {
     if (isNew || !existing) return;
@@ -378,7 +385,7 @@ export function KnowledgeItem() {
     }
     const now = new Date().toISOString();
     const grouped = applyNoteCategory(nextDraft, noteGroup, nextDraft.detail ?? '');
-    const item: KbItem = {
+    const item: KbItem = noteForFutureProviders(tagNoteScope({
       ...grouped,
       title: prepared.title,
       body: prepared.body,
@@ -386,7 +393,7 @@ export function KnowledgeItem() {
       audience: grouped.audienceMode === 'auto'
         ? classify(grouped.category, `${prepared.title}\n${prepared.body}\n${liveImages.map((image) => image.caption).join('\n')}`).audience
         : grouped.audience,
-    };
+    }, state.rooms ?? [], state.householdMembers ?? []));
     const nextItems = state.items.some((row) => row.id === item.id)
       ? state.items.map((row) => (row.id === item.id ? item : row))
       : [item, ...state.items];
@@ -553,6 +560,39 @@ export function KnowledgeItem() {
             requiredEmpty={isNew && !draft.noteGroup}
             onChange={(next) => setDraft(next)}
           />
+          <label className="field">
+            <span className="field-label">Tag to a room, item, or family member</span>
+            <select
+              aria-label="Tag to a room, item, or family member"
+              data-testid="note-scope-select"
+              value={draft.memberId ? `member:${draft.memberId}` : draft.roomId ? `room:${draft.roomId}` : ''}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (!value) {
+                  setDraft({ ...draft, roomId: undefined, memberId: undefined });
+                  return;
+                }
+                const [kind, id] = value.split(':');
+                if (kind === 'room') {
+                  const room = (state.rooms ?? []).find((row) => row.id === id);
+                  if (!room) return;
+                  setDraft({ ...applyNoteCategory(draft, noteGroupForCategory(room.category), room.label), roomId: room.id, memberId: undefined });
+                  return;
+                }
+                const member = (state.householdMembers ?? []).find((row) => row.id === id);
+                if (!member) return;
+                setDraft({ ...applyNoteCategory(draft, member.kind === 'pet' ? 'pets' : 'family', member.name), memberId: member.id, roomId: undefined });
+              }}
+            >
+              <option value="">Category only</option>
+              {(state.rooms ?? []).map((room) => (
+                <option key={room.id} value={`room:${room.id}`}>{room.label}</option>
+              ))}
+              {(state.householdMembers ?? []).map((member) => (
+                <option key={member.id} value={`member:${member.id}`}>{member.name}</option>
+              ))}
+            </select>
+          </label>
           <input
             className="note-title"
             value={draft.title}
@@ -596,6 +636,38 @@ export function KnowledgeItem() {
             item={draft}
             onChange={(next) => setDraft(next)}
           />
+          <label className="field">
+            <span className="field-label">Tag to a room, item, or family member</span>
+            <select
+              aria-label="Tag to a room, item, or family member"
+              data-testid="note-scope-select"
+              value={draft.memberId ? `member:${draft.memberId}` : draft.roomId ? `room:${draft.roomId}` : ''}
+              onChange={(event) => {
+                const value = event.target.value;
+                const next = !value
+                  ? { ...draft, roomId: undefined, memberId: undefined }
+                  : value.startsWith('room:')
+                    ? (() => {
+                        const room = (state.rooms ?? []).find((row) => row.id === value.slice(5));
+                        return room ? { ...applyNoteCategory(draft, noteGroupForCategory(room.category), room.label), roomId: room.id, memberId: undefined } : draft;
+                      })()
+                    : (() => {
+                        const member = (state.householdMembers ?? []).find((row) => row.id === value.slice(7));
+                        return member ? { ...applyNoteCategory(draft, member.kind === 'pet' ? 'pets' : 'family', member.name), memberId: member.id, roomId: undefined } : draft;
+                      })();
+                setDraft(next);
+                if (!saveItem(tagNoteScope(next, state.rooms ?? [], state.householdMembers ?? []))) toast(STORAGE_FULL_COPY);
+              }}
+            >
+              <option value="">Category only</option>
+              {(state.rooms ?? []).map((room) => (
+                <option key={room.id} value={`room:${room.id}`}>{room.label}</option>
+              ))}
+              {(state.householdMembers ?? []).map((member) => (
+                <option key={member.id} value={`member:${member.id}`}>{member.name}</option>
+              ))}
+            </select>
+          </label>
           <input type="hidden" aria-label="Title" value={draft.title} readOnly />
           <div className="card stack">
             <textarea

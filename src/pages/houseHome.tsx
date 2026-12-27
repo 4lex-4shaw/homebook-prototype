@@ -15,7 +15,7 @@ import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type HomebookGroupId, type RoomGuide } from '../lib/rooms';
-import { noteAppliesTo } from '../lib/homeNotes';
+import { noteAppliesTo, noteBelongsToMember, noteBelongsToRoom, notesForMember, notesForRoom, userHomeNotes } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
 import { splitPacket } from '../lib/packet';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
@@ -71,6 +71,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const roomId = params.get('room') ?? '';
+  const memberId = params.get('member') ?? '';
   const categoryParam = params.get('category') ?? '';
   const rawTab = params.get('tab') as BookTab | null;
   const tab: BookTab = rawTab && ['book', 'access', 'onetime', 'packets', 'pending'].includes(rawTab) ? rawTab : 'book';
@@ -93,6 +94,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const sheet = state.emergency ?? [];
   const language = helper ? helperLanguageFor(state.activeSpId, state.providers.find((row) => row.id === state.activeSpId)?.language) : 'en';
   const selected = roomId ? roomById(rooms, roomId) : undefined;
+  const selectedMember = memberId ? (state.householdMembers ?? []).find((row) => row.id === memberId) : undefined;
   const photos = useMemo(() => collectHomePhotos(state), [state]);
   const fingerprint = homeRepoFingerprint(state);
   const pending = proposalsWaitingOnHomeowner(state.kbProposals);
@@ -165,7 +167,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   };
 
   const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
-  const notes = state.items.filter((item) => {
+  const notes = userHomeNotes(state.items).filter((item) => {
     if (helper && (!helperProvider || !noteAppliesTo(item, helperProvider))) return false;
     if (categoryParam && item.category !== categoryParam) return false;
     if (query && !`${item.title} ${item.body}`.toLowerCase().includes(query.toLowerCase())) return false;
@@ -199,6 +201,37 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
     }
     setUnlocked(true);
   };
+
+  if (selectedMember) {
+    const memberNotes = notes.filter((item) => noteBelongsToMember(item, selectedMember));
+    const memberGroup = selectedMember.kind === 'pet' ? 'pets' : 'family';
+    return (
+      <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
+        <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
+        <ScreenHeader
+          title={selectedMember.name}
+          sub={`Homebook › ${memberGroup === 'pets' ? 'Pets' : 'Family'} › ${selectedMember.name}`}
+          backTo="/house"
+          right={!helper ? <Link to={`/knowledge/new?member=${selectedMember.id}`} className="hb-pill">+ Sub-note</Link> : null}
+        />
+        <article className="card stack" data-testid="member-card">
+          <strong>{selectedMember.name}</strong>
+          <p className="muted" style={{ margin: 0 }}>{selectedMember.detail || (selectedMember.kind === 'pet' ? 'Pet' : 'Family')}</p>
+        </article>
+        {memberNotes.map((item, index) => (
+          <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link stack" data-testid="scoped-note">
+            <div className="split">
+              <strong>{`${index + 1}. ${item.title}`}</strong>
+              <span className="hb-pill">{item.detail?.trim() || selectedMember.name}</span>
+            </div>
+            <TranslatedText text={item.body} to={language} />
+          </Link>
+        ))}
+        {memberNotes.length === 0 ? <p className="empty">No notes tagged to {selectedMember.name} yet.</p> : null}
+        <div data-testid="my-home-notes" hidden>{state.items.length}</div>
+      </div>
+    );
+  }
 
   if (selected) {
     return (
@@ -318,8 +351,9 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
         {(demo && selected.id === 'kitchen' ? [
           { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Owner) · Permanent' },
           { id: notes.find((item) => item.id === 'kb-trash')?.id ?? 'kb-trash', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'Cleaner', by: '' },
-        ] : notes.filter((item) => item.category === selected.category).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
-          <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack">
+          ...notes.filter((item) => noteBelongsToRoom(item, selected) && item.id !== 'kb-kitchen' && item.id !== 'kb-trash').map((item) => ({ id: item.id, title: item.title, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' })),
+        ] : notes.filter((item) => noteBelongsToRoom(item, selected)).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
+          <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack" data-testid="scoped-note">
             <div className="split">
               <strong>{demo && selected.id === 'kitchen' ? `${index + 1}. ${item.title}` : item.title}</strong>
               <span className={`hb-pill${item.audience === 'All Providers' ? ' hb-pill-dark' : ''}`}>{item.audience}</span>
@@ -393,9 +427,9 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const altDemoProperty = demo && demoPropertyId !== 'demo-chelsea'
     ? DEMO_PROPERTIES.find((prop) => prop.id === demoPropertyId) ?? null
     : null;
-  const homeGroups = helper
-    ? HOMEBOOK_ROOM_GROUPS
-    : HOMEBOOK_ROOM_GROUPS.filter((group) => group.id === 'rooms_large_items');
+  const roomsGroup = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'rooms_large_items') ?? HOMEBOOK_ROOM_GROUPS[0];
+  const petsGroup = HOMEBOOK_ROOM_GROUPS.find((group) => group.id === 'pets') ?? HOMEBOOK_ROOM_GROUPS[2];
+  const noteCountLabel = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`;
 
   return (
     <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
@@ -603,55 +637,113 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
               </button>
             ))}
           </div>
-          <section className="stack" data-testid="room-guide">
-            {homeGroups.map((group) => {
-              const groupRooms = roomsInBookGroup(rooms, group);
-              const shownRooms = demo && group.id === 'rooms_large_items'
-                ? ['kitchen', 'laundry', 'piano'].flatMap((id) => groupRooms.filter((room) => room.id === id))
-                : groupRooms;
-              const groupNotes = notes.filter((item) => noteGroupForItem(item) === group.id);
+          <section className="card stack" data-testid="room-guide">
+            {(() => {
+              const roomRows = roomsInBookGroup(rooms, roomsGroup);
+              const shownRooms = demo
+                ? ['kitchen', 'laundry', 'piano'].flatMap((id) => roomRows.filter((room) => room.id === id))
+                : roomRows;
+              const familyMembers = (state.householdMembers ?? []).filter((member) => member.kind !== 'pet');
+              const petMembers = (state.householdMembers ?? []).filter((member) => member.kind === 'pet');
+              const petRooms = roomsInBookGroup(rooms, petsGroup);
+              const untaggedRooms = notes.filter((item) => noteGroupForItem(item) === 'rooms_large_items' && !shownRooms.some((room) => noteBelongsToRoom(item, room)));
+              const untaggedFamilyPets = notes.filter((item) => {
+                const group = noteGroupForItem(item);
+                if (group !== 'family' && group !== 'pets') return false;
+                if (familyMembers.some((member) => noteBelongsToMember(item, member))) return false;
+                if (petMembers.some((member) => noteBelongsToMember(item, member))) return false;
+                if (petRooms.some((room) => noteBelongsToRoom(item, room))) return false;
+                return true;
+              });
               return (
-                <article key={group.id} className="card stack" data-testid={`homebook-group-${group.id}`}>
-                  <div className="split">
-                    <strong>▾ {group.label}</strong>
-                    {!helper ? (
-                      <Link
-                        to={`/knowledge/new?group=${group.id}`}
-                        className="hb-pill"
-                        data-testid={`add-category-${group.id}`}
-                      >
-                        {CATEGORY_ADD_LABEL[group.id]}
-                      </Link>
-                    ) : null}
-                  </div>
-                  <div className="tree-children">
-                    {altDemoProperty ? (
-                      altDemoProperty.rooms.map((room) => (
-                        <div key={room.id} className="v3-tree-row">
-                          <span><strong>{room.label}</strong> · {room.blurb}</span>
-                          <span className="hb-pill">{room.trade}</span>
+                <>
+                  <article className="stack" data-testid="homebook-group-rooms_large_items">
+                    <div className="split">
+                      <strong>▾ Rooms/Large Items</strong>
+                      {!helper ? (
+                        <Link to="/knowledge/new?group=rooms_large_items" className="hb-pill" data-testid="add-category-rooms_large_items">
+                          {CATEGORY_ADD_LABEL.rooms_large_items}
+                        </Link>
+                      ) : null}
+                    </div>
+                    <div className="tree-children">
+                      {altDemoProperty ? (
+                        altDemoProperty.rooms.map((room) => (
+                          <div key={room.id} className="v3-tree-row">
+                            <span><strong>{room.label}</strong> · {room.blurb}</span>
+                            <span className="hb-pill" data-testid={`note-count-room-${room.id}`}>0 notes</span>
+                          </div>
+                        ))
+                      ) : (
+                        <>
+                          {shownRooms.map((room) => {
+                            const count = notesForRoom(notes, room).length;
+                            return (
+                              <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
+                                <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
+                                <span className="hb-pill" data-testid={`note-count-room-${room.id}`}>{noteCountLabel(count)}</span>
+                              </Link>
+                            );
+                          })}
+                          {untaggedRooms.map((item) => (
+                            <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                              <span><strong>{item.title}</strong></span>
+                            </Link>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                  <article className="stack" data-testid="homebook-group-family_pets">
+                    <div className="split">
+                      <strong>▾ Family/Pets</strong>
+                      {!helper ? (
+                        <div className="cluster">
+                          <Link to="/knowledge/new?group=family" className="hb-pill" data-testid="add-category-family">{CATEGORY_ADD_LABEL.family}</Link>
+                          <Link to="/knowledge/new?group=pets" className="hb-pill" data-testid="add-category-pets">{CATEGORY_ADD_LABEL.pets}</Link>
                         </div>
-                      ))
-                    ) : (
-                      <>
-                        {shownRooms.map((room) => (
+                      ) : null}
+                    </div>
+                    <div className="tree-children" data-testid="homebook-group-family">
+                      {familyMembers.map((member) => {
+                        const count = notesForMember(notes, member).length;
+                        return (
+                          <Link key={member.id} to={`/house?member=${member.id}`} className="v3-tree-row">
+                            <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
+                            <span className="hb-pill" data-testid={`note-count-member-${member.id}`}>{noteCountLabel(count)}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                    <div className="tree-children" data-testid="homebook-group-pets">
+                      {petRooms.map((room) => {
+                        const count = notesForRoom(notes, room).length;
+                        return (
                           <Link key={room.id} to={`/house?room=${room.id}`} className="v3-tree-row">
-                            <span><strong>{demo && room.id === 'piano' ? 'Living' : room.label}</strong> · {demo && room.id === 'piano' ? 'Piano & Plants' : room.blurb}</span>
-                            <span className="hb-pill">{demo && room.id === 'piano' ? 'Cleaner' : kindLabel((room.category === 'pets' ? 'dog_walker' : room.category === 'family' ? 'babysitter' : 'cleaner') as never)}</span>
+                            <span><strong>{room.label}</strong> · {room.blurb}</span>
+                            <span className="hb-pill" data-testid={`note-count-room-${room.id}`}>{noteCountLabel(count)}</span>
                           </Link>
-                        ))}
-                        {groupNotes.map((item) => (
-                          <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                            <span><strong>{item.title}</strong>{item.detail ? ` · ${item.detail}` : ''}</span>
-                            <span className="hb-pill">{item.detail?.trim() || 'Note'}</span>
+                        );
+                      })}
+                      {petMembers.map((member) => {
+                        const count = notesForMember(notes, member).length;
+                        return (
+                          <Link key={member.id} to={`/house?member=${member.id}`} className="v3-tree-row">
+                            <span><strong>{member.name}</strong>{member.detail ? ` · ${member.detail}` : ''}</span>
+                            <span className="hb-pill" data-testid={`note-count-member-${member.id}`}>{noteCountLabel(count)}</span>
                           </Link>
-                        ))}
-                      </>
-                    )}
-                  </div>
-                </article>
+                        );
+                      })}
+                      {untaggedFamilyPets.map((item) => (
+                        <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
+                          <span><strong>{item.title}</strong></span>
+                        </Link>
+                      ))}
+                    </div>
+                  </article>
+                </>
               );
-            })}
+            })()}
           </section>
           <div data-testid="my-home-notes" hidden={demo}>
             {state.items.filter((item) => /laundry/i.test(item.title ?? '')).map((item) => (
