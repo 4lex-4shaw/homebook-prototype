@@ -1,3 +1,4 @@
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Vendor passes are cached in localStorage and merged with the live list. Native app should treat the server pass list as authoritative.
 export const VENDOR_PASS_KEY = 'homebook.vendorPasses.v1';
 
 export interface VendorPassNote {

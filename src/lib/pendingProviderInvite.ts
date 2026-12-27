@@ -15,6 +15,7 @@ export function rememberPendingProviderInvite(
   return next;
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Provider invite capture is cached locally across reloads and browser handoff. Native app should persist the pending invite with the account session.
 export function readPendingProviderInvite(storage: Pick<Storage, 'getItem'> = localStorage): string {
   try {
     return (storage.getItem(PENDING_PROVIDER_INVITE_KEY) ?? '').trim().toLowerCase();

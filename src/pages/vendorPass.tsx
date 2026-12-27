@@ -8,6 +8,8 @@ import { PageHeader, useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
 import { inviteContactProblem, type InviteChannel } from '../lib/inviteContact';
 import { createLiveVendorPass, listLiveVendorPasses, openLiveVendorPass, revokeLiveVendorPass } from '../lib/inviteRemote';
+import { homeIdFilter, watchHomeTables } from '../lib/homeRealtime';
+import { readMeta } from '../lib/householdCache';
 import { randomToken } from '../lib/magicInvite';
 import { useStore } from '../lib/store';
 import {
@@ -130,13 +132,21 @@ export function VendorPassManager() {
   useEffect(() => {
     if (demo) return;
     let stop = false;
-    void listLiveVendorPasses()
-      .then((listed) => {
-        if (!stop) setPasses(mergeListedVendorPasses(listed));
-      })
-      .catch(() => undefined);
+    const refresh = () => {
+      void listLiveVendorPasses()
+        .then((listed) => {
+          if (!stop) setPasses(mergeListedVendorPasses(listed));
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const homeId = readMeta()?.homeId ?? '';
+    const handle = homeId
+      ? watchHomeTables(`vendor-passes-${homeId}`, [{ table: 'vendor_passes', filter: homeIdFilter(homeId) }], refresh)
+      : { unsubscribe: () => undefined };
     return () => {
       stop = true;
+      handle.unsubscribe();
     };
   }, [demo]);
 

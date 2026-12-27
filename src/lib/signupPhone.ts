@@ -22,6 +22,7 @@ export function rememberSignupPhone(value: string): string {
   const problem = signupPhoneProblem(phone);
   if (problem) throw new Error(problem);
   try {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Signup phone is cached locally across the auth redirect. Native app should keep onboarding fields in the account session.
     localStorage.setItem(PHONE_KEY, phone);
   } catch {
     /* Private mode can refuse storage. The in-memory caller still has the number. */

@@ -1,3 +1,4 @@
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Provider payout handles are cached locally so a redacted pull does not blank the helper's own fields. Native app should return the helper's own payout from the server.
 const KEY = 'homebook.ownPayout';
 
 export interface OwnPayout {

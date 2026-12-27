@@ -66,6 +66,7 @@ const client: InsertClient = {
 
 export function readOutbox(): OutboxItem[] {
   try {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Feedback outbox is queued in localStorage until upload. Native app should use a durable background queue.
     const raw = localStorage.getItem(OUTBOX_KEY);
     const parsed = raw ? (JSON.parse(raw) as OutboxItem[]) : [];
     return Array.isArray(parsed) ? parsed : [];

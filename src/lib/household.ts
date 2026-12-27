@@ -11,6 +11,7 @@ import {
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
 import { noteAppliesTo, uniqueNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
+import { mergeVisitRecords, stableVisitStamp } from './visitMerge';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
 
@@ -163,6 +164,7 @@ export function stampList<T extends Stampable>(prev: T[], next: T[], now: string
   });
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — updatedAt stamps exist so a later pull can tell local cache edits from remote rows. Native app should use server-assigned revisions.
 export function stampState(prev: State, next: State, now = new Date().toISOString()): State {
   return {
     ...next,
@@ -306,11 +308,14 @@ function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
   };
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Builds the push payload from the local cache snapshot, including updatedAt fallbacks. Native app should push dirty server-backed records, not a reconstructed cache dump.
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
   const records: RemoteRecord[] = [];
   let skippedLarge = false;
   const push = (kind: RecordKind, row: Stampable, payload: Record<string, unknown>) => {
-    const updated_at = row.updatedAt || now;
+    const updated_at = kind === 'visit'
+      ? stableVisitStamp(row as Visit)
+      : (row.updatedAt || now);
     let body: Record<string, unknown> = { ...payload, id: row.id, updatedAt: updated_at };
     if (payloadBytes(body) > RECORD_BYTE_CAP) {
       skippedLarge = true;
@@ -437,6 +442,9 @@ function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
   return withImages;
 }
 
+export { mergeVisitRecords } from './visitMerge';
+
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Last-write-wins merge of remote records onto the local cache. Native app should apply server-authoritative patches.
 export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones: Tombstone[] = []): State {
   const deletes: RemoteRecord[] = tombstones.map((row) => ({
     kind: row.kind,
@@ -480,10 +488,7 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? [], deletedNoteIds),
-    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => ({
-      ...incoming,
-      confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-    })),
+    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => mergeVisitRecords(prev, incoming)),
     appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => ({
       ...incoming,
       confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
@@ -501,6 +506,7 @@ function keepAfterPull(id: string, updatedAt: string | undefined, ids: Set<strin
   return timeOf(updatedAt) > timeOf(lastPullAt);
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Keeps local cache rows newer than lastPullAt and only then accepts remote. Native app should replace this stale-cache guard with revision-based sync.
 function takeRemoteIfUnchanged<T extends Stampable>(
   localRows: T[],
   remote: RemoteRecord[],
@@ -512,8 +518,12 @@ function takeRemoteIfUnchanged<T extends Stampable>(
   for (const row of remote) {
     if (row.kind !== kind || row.deleted_at) continue;
     const current = map.get(row.id);
-    if (current && timeOf(current.updatedAt) > timeOf(lastPullAt)) continue;
     const incoming = { ...(row.payload as T), id: row.id, updatedAt: row.updated_at };
+    if (kind === 'visit') {
+      map.set(row.id, stitch(current, incoming));
+      continue;
+    }
+    if (current && timeOf(current.updatedAt) > timeOf(lastPullAt)) continue;
     map.set(row.id, stitch(current, incoming));
   }
   return [...map.values()];
@@ -524,6 +534,7 @@ function takeRemoteIfUnchanged<T extends Stampable>(
  * resurrect rows the snapshot no longer lists. Unsynced local edits newer than
  * lastPullAt still win until they are pushed.
  */
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — After a pull, local cache rows missing from the snapshot are dropped unless newer than lastPullAt. Native app should trust the server snapshot plus a durable outbox.
 export function convergeHousehold(
   local: State,
   remote: RemoteRecord[],
@@ -536,10 +547,7 @@ export function convergeHousehold(
       ...merged,
       providers: takeRemoteIfUnchanged(merged.providers, remote, 'provider', lastPullAt, (_prev, incoming) => incoming),
       items: takeRemoteIfUnchanged(merged.items, remote, 'note', lastPullAt, stitchNote),
-      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => ({
-        ...incoming,
-        confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-      })),
+      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => mergeVisitRecords(prev, incoming)),
       appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => ({
         ...incoming,
         confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
@@ -580,8 +588,12 @@ function mergeKind<T extends Stampable>(
       if (!current || localTime <= remoteTime) map.delete(row.id);
       continue;
     }
+    const incoming = { ...(row.payload as T), id: row.id, updatedAt: row.updated_at };
+    if (kind === 'visit' && current) {
+      map.set(row.id, stitch(current, incoming));
+      continue;
+    }
     if (!current || localTime <= remoteTime) {
-      const incoming = { ...(row.payload as T), id: row.id, updatedAt: row.updated_at };
       map.set(row.id, stitch(current, incoming));
     }
   }

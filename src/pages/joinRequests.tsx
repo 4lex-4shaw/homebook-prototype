@@ -5,6 +5,7 @@ import { listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/acc
 import { droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { forgetSideMeta, readMeta } from '../lib/householdCache';
+import { homeIdFilter, watchHomeTables } from '../lib/homeRealtime';
 import { useHousehold } from '../lib/householdContext';
 import {
   approveJoinRequest,
@@ -98,6 +99,14 @@ export function JoinRequestsPage() {
 
   useEffect(() => {
     if (!demo) load();
+  }, [demo, homeId, owner]);
+
+  useEffect(() => {
+    if (demo || !homeId || !owner) return;
+    const handle = watchHomeTables(`join-requests-${homeId}`, [
+      { table: 'home_join_requests', filter: homeIdFilter(homeId) },
+    ], () => load());
+    return () => handle.unsubscribe();
   }, [demo, homeId, owner]);
 
   if (demo) {

@@ -17,6 +17,7 @@ import {
   requestEmailOtp,
   sessionEmail,
   sessionSignedIn,
+  sessionUserId,
   signInAccount,
   signOutAccount,
   requestPasswordReset,
@@ -45,6 +46,7 @@ import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHo
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { magicInviteHasEnded } from '../lib/inviteRemote';
+import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
@@ -305,6 +307,26 @@ export function Onboarding() {
       data.subscription.unsubscribe();
     };
   }, [homesReload]);
+
+  useEffect(() => {
+    if (!session) return;
+    let stop = false;
+    let handle: HomeChannelHandle = { unsubscribe: () => undefined };
+    void sessionUserId().then((userId) => {
+      if (stop || !userId) return;
+      handle = watchHomeTables(`welcome-access-${userId}`, [
+        { table: 'home_transfers' },
+        { table: 'memberships', filter: `user_id=eq.${userId}` },
+        { table: 'home_join_requests', filter: `requester_id=eq.${userId}` },
+      ], () => {
+        if (!stop) setHomesReload((value) => value + 1);
+      });
+    });
+    return () => {
+      stop = true;
+      handle.unsubscribe();
+    };
+  }, [session]);
 
   const signedIn = Boolean(session);
 

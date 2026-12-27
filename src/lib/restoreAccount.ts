@@ -50,6 +50,7 @@ export function shouldOfferAppHandoff(input?: {
 
 export function rememberPendingRestore(pending: PendingRestore): void {
   try {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Pending restore tickets sit in sessionStorage because the email link may open a different browser store. Native app should keep restore in the signed-in app session.
     sessionStorage.setItem(PENDING_RESTORE_KEY, JSON.stringify({
       email: pending.email.trim(),
       kind: pending.kind,

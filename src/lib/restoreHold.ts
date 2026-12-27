@@ -11,6 +11,7 @@ export type RestoreTicket =
   | { kind: 'pkce'; code: string; next: string | null }
   | { kind: 'session'; access_token: string; refresh_token: string; next: string | null };
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Holds auth codes in sessionStorage/localStorage across browser handoff. Native app should complete auth in-process without a storage ticket.
 export function authStorageKey(supabaseUrl: string): string {
   return `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
 }

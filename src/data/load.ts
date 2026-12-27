@@ -326,6 +326,7 @@ function currentProdBuildId(): string {
   }
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Demo/home UI boots from a localStorage snapshot. Native app should load the signed-in home from server state.
 export function loadState(): State {
   try {
     const buildId = currentProdBuildId();

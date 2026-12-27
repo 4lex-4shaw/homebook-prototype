@@ -94,6 +94,7 @@ export function isSafariIosBrowser(userAgent = typeof navigator === 'undefined' 
 }
 
 /** iOS QR and invite links open in the default browser, which may not be Safari. */
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Detects iOS browsers whose storage cannot see the installed PWA session. Native app should remove this browser-isolation workaround.
 export function needsSafariHomeScreenHandoff(input?: {
   userAgent?: string;
   ios?: boolean;

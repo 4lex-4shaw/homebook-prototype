@@ -19,6 +19,7 @@ function queryRole(): SignupRole | null {
 
 export function rememberSignupRole(role: SignupRole): void {
   try {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Signup role is cached locally until the home opens. Native app should store onboarding role with the account.
     localStorage.setItem(ROLE_KEY, role);
   } catch {
     /* Private mode can refuse storage. The in-memory role still applies this session. */

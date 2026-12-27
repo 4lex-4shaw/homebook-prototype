@@ -97,6 +97,7 @@ export function demoRooms(): RoomGuide[] {
   ];
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Room guides have a localStorage cache used before/without a home pull. Native app should load rooms from server home state.
 export function readRooms(storage: Pick<Storage, 'getItem'> = localStorage, demo = false): RoomGuide[] {
   try {
     const parsed = JSON.parse(storage.getItem(ROOMS_KEY) ?? '') as RoomGuide[];

@@ -152,7 +152,7 @@ export function MessagesPage() {
 export function ThreadPage() {
   const { threadId = '' } = useParams();
   const [params] = useSearchParams();
-  const { state, markThreadSeen, replaceState } = useStore();
+  const { state, markThreadSeen, updateState } = useStore();
   const { name, demo } = useHousehold();
   const thread = state.threads.find((row) => row.id === threadId);
   const spId = thread?.spId ?? (threadId.startsWith('thread-') ? threadId.slice('thread-'.length) : '');
@@ -173,7 +173,8 @@ export function ThreadPage() {
     let stop = false;
     void pullPhase4().then((remote) => {
       if (stop || !remote) return;
-      replaceState(mergePhase4(state, remote));
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Thread open still merges a phase4 pull into the local store cache. Native app should read reactions and live visits from the server subscription.
+      updateState((latest) => mergePhase4(latest, remote));
     }).catch(() => undefined);
     return () => {
       stop = true;

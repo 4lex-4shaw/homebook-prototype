@@ -112,6 +112,7 @@ export function currentRoleSide(input: { persona?: string; meta?: Pick<HomeMeta,
   return input.persona === 'provider' || input.meta?.role === 'provider' ? 'provider' : 'owner';
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Owner/provider side choice is remembered in localStorage. Native app should store the active persona with the account session.
 export function rememberRoleHome(
   side: RoleSide,
   homeId: string,

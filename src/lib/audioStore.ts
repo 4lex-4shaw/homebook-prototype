@@ -25,6 +25,7 @@ export function clipFromRecord(row: unknown): StoredClip | null {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Voice clips live in IndexedDB as a device-only cache until upload. Native app should write recordings to app storage and upload from a durable queue.
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);

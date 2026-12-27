@@ -1,3 +1,4 @@
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Invite tokens are cached in localStorage/sessionStorage so a remount or Safari handoff can finish join. Native app should keep the pending invite on the server session.
 export const PENDING_INVITE_KEY = 'homebook.pendingInvite.v1';
 export const JOINED_INVITE_KEY = 'homebook.joinedInvite.v1';
 

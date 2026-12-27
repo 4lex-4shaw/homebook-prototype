@@ -12,6 +12,7 @@ import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { loadLiveHomeOwners, notifyHomeOwnersChanged, watchForeground, watchHomeOwnerMemberships } from '../lib/homeOwners';
 import { readMeta } from '../lib/householdCache';
+import { homeIdFilter, watchHomeTables } from '../lib/homeRealtime';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
@@ -92,10 +93,16 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
     const stopMemberships = watchHomeOwnerMemberships(homeId, () => {
       if (!cancelled) refresh();
     });
+    const stopInvites = homeId
+      ? watchHomeTables(`magic-invites-${homeId}`, [{ table: 'magic_invites', filter: homeIdFilter(homeId) }], () => {
+        if (!cancelled) refresh();
+      })
+      : { unsubscribe: () => undefined };
     return () => {
       cancelled = true;
       stop();
       stopMemberships();
+      stopInvites.unsubscribe();
     };
   }, [demo, epoch, homeId]);
 

@@ -1,5 +1,6 @@
 import { inviteContactProblem, type InviteChannel } from './inviteContact';
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Demo co-owner invites live in localStorage. Native app should list owners from the server membership tables.
 export const CO_OWNER_KEY = 'homebook.coOwners.v1';
 
 export type HouseholdRole = 'owner' | 'co_owner' | 'member' | 'helper';
@@ -40,10 +41,12 @@ export function canTransferOrDelete(role: HouseholdRole): boolean {
   return role === 'owner' || role === 'co_owner';
 }
 
-export function isHomeAdminMeta(meta: { key?: string; homeId?: string | null; role?: string; coOwner?: boolean } | null | undefined): boolean {
+export function isHomeAdminMeta(meta: { key?: string; homeId?: string | null; role?: string; coOwner?: boolean; isOwner?: boolean } | null | undefined): boolean {
   if (!meta || meta.role === 'provider') return false;
   if (meta.key) return true;
-  return Boolean(meta.homeId && (meta.role === 'co_owner' || meta.coOwner));
+  if (meta.homeId && (meta.role === 'co_owner' || meta.coOwner)) return true;
+  // Approved address-join members historically cached as customer + isOwner false.
+  return Boolean(meta.homeId && meta.role !== 'provider' && meta.isOwner === false && !meta.key);
 }
 
 /** A co-owner is joining a home the owner already started, so first-run setup stays with that owner. */

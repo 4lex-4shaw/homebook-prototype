@@ -1,5 +1,6 @@
 import { readMeta } from './householdCache';
 import { supabase } from './supabaseClient';
+import { mergeVisitChecklist } from './visitMerge';
 import type { HouseIssue, KbProposal, PayRecord, Reimbursement, State, Visit } from './types';
 
 function homeId(): string {
@@ -148,6 +149,7 @@ function mergeKbProposals(local: KbProposal[], remote: KbProposal[]): KbProposal
   return [...byId.values()];
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Overlays phase4_pull onto the local visit/issue cache, including checklist timestamps. Native app should subscribe to visit_live and related tables as server state.
 export function mergePhase4(state: State, remote: Record<string, unknown> | null): State {
   if (!remote) return state;
   const issues = Array.isArray(remote.issues) ? remote.issues : [];
@@ -247,13 +249,15 @@ export function mergePhase4(state: State, remote: Record<string, unknown> | null
     visits: state.visits.map((visit) => {
       const live = visitPatch.get(visit.id);
       if (!live) return visit;
+      const remoteAt = text(live.updated_at) || undefined;
       return {
         ...visit,
         checkedInAt: text(live.checked_in_at) || visit.checkedInAt,
         checkedOutAt: text(live.checked_out_at) || visit.checkedOutAt,
-        checklist: tasks(live.checklist) ?? visit.checklist,
-        leaveChecklist: tasks(live.leave_checklist) ?? visit.leaveChecklist,
+        checklist: mergeVisitChecklist(visit.checklist, tasks(live.checklist), visit.updatedAt, remoteAt) ?? visit.checklist,
+        leaveChecklist: mergeVisitChecklist(visit.leaveChecklist, tasks(live.leave_checklist), visit.updatedAt, remoteAt) ?? visit.leaveChecklist,
         proof: proofs(live.proof) ?? visit.proof,
+        updatedAt: remoteAt && (!visit.updatedAt || remoteAt > visit.updatedAt) ? remoteAt : visit.updatedAt,
       };
     }),
   };

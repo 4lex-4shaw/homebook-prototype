@@ -9,6 +9,7 @@ import { ensureHomeRepo } from './myHome';
 import { normalizeHomeState } from './homeStateGuard';
 import type { State } from './types';
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Home mode, meta, tombstones, and per-home State live in localStorage as the offline source of truth. Native app should keep this in a server-backed store with a durable local replica.
 export const MODE_KEY = 'homebook.mode';
 export const META_KEY = 'homebook.home.meta.v1';
 export const PROVIDER_WAIT_KEY = 'homebook.providerWait.v1';
@@ -34,6 +35,7 @@ export interface HomeMeta {
   spId?: string | null;
   /** True when this signed-in account is viewing a role it does not yet hold on a home. */
   unattached?: boolean;
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — lastPullAt is a local heuristic used to keep unsynced cache rows. Native sync should use server revision tokens instead of a device clock.
   /** ISO time of the last successful pull for this home. Used to drop stale cache rows. */
   lastPullAt?: string;
 }
@@ -244,6 +246,7 @@ export function homeStoreBoot(): { initial: State; storageKey: string } {
   return { initial: loadHomeState(), storageKey: homeStateStorageKey(meta) };
 }
 
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Bootstraps the open home from the last localStorage snapshot before the next pull. Native app should hydrate from the server session cache, then reconcile.
 export function loadHomeState(meta: HomeMeta | null = readMeta()): State {
   try {
     const namespaced = homeStateStorageKey(meta);

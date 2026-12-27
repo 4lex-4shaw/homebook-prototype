@@ -63,6 +63,7 @@ function openDb(): Promise<IDBDatabase> {
       reject(new Error('Could not open media cache.'));
       return;
     }
+// TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Photo bytes are cached in IndexedDB and only durable storage paths go to localStorage. Native app should use filesystem storage plus server media IDs.
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
