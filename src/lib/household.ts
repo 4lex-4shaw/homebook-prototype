@@ -2,14 +2,16 @@ import { cleanPhone } from './providers';
 import {
   emergencyRecordPayload,
   isEmergencyRecord,
+  isHomeRepoRecord,
   isRoomRecord,
+  isVoiceRecord,
   mergeRepoRows,
   roomRecordId,
   roomRecordPayload,
   splitHomeRepoItems,
 } from './myHome';
 import type { Appointment, Client, KbItem, Provider, State, Visit } from './types';
-import { noteAppliesTo, uniqueNotes } from './homeNotes';
+import { noteAppliesTo, uniqueNotes, userHomeNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 import { mergeVisitRecords, stableVisitStamp } from './visitMerge';
 
@@ -430,6 +432,11 @@ function timeOf(value: string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function isInstructionNote(payload: { recordType?: unknown } | undefined): boolean {
+  if (!payload) return true;
+  return !isHomeRepoRecord(payload) && !isVoiceRecord(payload);
+}
+
 function stitchNote(prev: KbItem | undefined, incoming: KbItem): KbItem {
   const images = Array.isArray(incoming.images) ? incoming.images : [];
   const withImages = {
@@ -517,6 +524,7 @@ function takeRemoteIfUnchanged<T extends Stampable>(
   const map = new Map(localRows.map((row) => [row.id, row]));
   for (const row of remote) {
     if (row.kind !== kind || row.deleted_at) continue;
+    if (kind === 'note' && !isInstructionNote(row.payload as { recordType?: unknown })) continue;
     const current = map.get(row.id);
     const incoming = { ...(row.payload as T), id: row.id, updatedAt: row.updated_at };
     if (kind === 'visit') {
@@ -554,6 +562,7 @@ export function convergeHousehold(
       })),
     };
   }
+  const split = splitHomeRepoItems((merged.items ?? []) as Array<KbItem & { recordType?: string }>);
   const providerIds = snapshotIds(remote, 'provider');
   const noteIds = snapshotIds(remote, 'note');
   const visitIds = snapshotIds(remote, 'visit');
@@ -561,14 +570,14 @@ export function convergeHousehold(
   return {
     ...merged,
     providers: (merged.providers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
-    items: (merged.items ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    items: split.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     visits: (merged.visits ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
     appointments: (merged.appointments ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
-    rooms: (merged.rooms ?? []).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
-    emergency: (merged.emergency ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    rooms: mergeRepoRows(merged.rooms ?? [], split.rooms, undefined).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
+    emergency: mergeRepoRows(merged.emergency ?? [], split.emergency, undefined).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     householdMembers: (merged.householdMembers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     oneTimeNotes: (merged.oneTimeNotes ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
-    voiceNotes: (merged.voiceNotes ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
+    voiceNotes: mergeRepoRows(merged.voiceNotes ?? [], split.voiceNotes ?? [], undefined).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
   };
 }
 
@@ -642,9 +651,10 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
   const localOwn = local.providers.find((provider) => provider.id === (helper?.id || local.activeSpId));
   const merged = mergeHousehold({ ...local, providers: [], items: [], visits: [], appointments: [] }, remote);
   const viewer = helper ?? merged.providers.find((provider) => provider.id === local.activeSpId) ?? localOwn;
+  const notes = userHomeNotes(merged.items);
   const visible = viewer
-    ? merged.items.filter((item) => noteAppliesTo(item, viewer))
-    : merged.items.filter((item) => !(item.providerIds && item.providerIds.length === 0));
+    ? notes.filter((item) => noteAppliesTo(item, viewer))
+    : notes.filter((item) => !(item.providerIds && item.providerIds.length === 0));
   return {
     ...merged,
     providers: merged.providers.map((provider) => {

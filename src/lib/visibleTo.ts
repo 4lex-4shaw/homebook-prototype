@@ -13,16 +13,14 @@ export interface VisibleToValue {
   audienceMode: 'auto' | 'override';
 }
 
-export function suggestVisibleTo(item: Pick<KbItem, 'category' | 'title' | 'body' | 'images' | 'noteGroup'>, providers: Provider[]): VisibleToValue {
+export function suggestVisibleTo(item: Pick<KbItem, 'category' | 'title' | 'body' | 'images' | 'noteGroup'>, providers: Provider[] = []): VisibleToValue {
+  void providers;
   const group = noteGroupForItem(item);
   const guessed = classify(item.category, itemText(item as KbItem));
   const audience = guessed.audience.length ? guessed.audience : allowedAudienceForGroup(group);
-  const named = providers
-    .filter((provider) => !provider.removedAt && providerMatchesKinds(provider, audience))
-    .map((provider) => provider.id);
   return {
-    mode: named.length ? 'named' : 'everyone',
-    providerIds: named.length ? named : ['all'],
+    mode: 'everyone',
+    providerIds: ['all'],
     audience,
     audienceMode: 'auto',
   };

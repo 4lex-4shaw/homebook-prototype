@@ -53,6 +53,20 @@ export function isHomeRepoRecord(payload: { recordType?: unknown }): boolean {
   return isRoomRecord(payload) || isEmergencyRecord(payload) || isV3Record(payload);
 }
 
+const SYSTEM_NOTE_IDS = new Set(['owner-profile', 'notify-prefs', 'referrals']);
+
+/** Household file rows that travel as kind=note but are not user Homebook notes. */
+export function isSystemNoteRecord(payload: { id?: unknown; recordType?: unknown }): boolean {
+  const id = typeof payload.id === 'string' ? payload.id : '';
+  if (SYSTEM_NOTE_IDS.has(id)) return true;
+  if (id.startsWith(ROOM_RECORD_PREFIX) || id.startsWith('mem-') || id.startsWith('otn-') || id.startsWith('voice-')) return true;
+  return isHomeRepoRecord(payload) || isVoiceRecord(payload);
+}
+
+export function isUserHomeNote(payload: { id?: unknown; recordType?: unknown }): boolean {
+  return !isSystemNoteRecord(payload);
+}
+
 export function roomFromPayload(payload: Record<string, unknown>, fallbackId: string): RoomGuide {
   const rawId = typeof payload.roomId === 'string' && payload.roomId
     ? payload.roomId
@@ -346,6 +360,7 @@ export function splitHomeRepoItems(items: Array<KbItem & { recordType?: string }
       });
       continue;
     }
+    if (!isUserHomeNote({ ...payload, id: item.id })) continue;
     notes.push(item);
   }
   return { items: notes, rooms, emergency, voiceNotes };

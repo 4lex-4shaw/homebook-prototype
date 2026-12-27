@@ -66,10 +66,10 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     vi.unstubAllGlobals();
   });
 
-  it('condenses the Homebook home page, removes Coming up/Emergency/Fix Queue/Photos/Family/Pets, puts hero property toggle & tabs above Providers, and aligns Providers header actions', () => {
+  it('condenses the Homebook home page, removes Coming up/Emergency/Fix Queue/Photos, keeps Family/Pets note groups, puts hero property toggle & tabs above Providers, and aligns Providers header actions', () => {
     const html = renderRoute('/house');
 
-    // No Emergency button, no Fix Queue, no Coming up section, no Home photos, no Family/Pets sections on Homebook home
+    // No Emergency button, no Fix Queue, no Coming up section, no Home photos. Family/Pets note groups stay so category notes can surface.
     expect(html).not.toContain('>Emergency<');
     expect(html).not.toContain('data-testid="fix-queue"');
     expect(html).not.toContain('Fix Queue');
@@ -78,8 +78,10 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(html).not.toContain('data-testid="home-photos"');
     expect(html).not.toContain('Home photos');
     expect(html).not.toContain('class="grid-2"');
-    expect(html).not.toContain('data-testid="homebook-group-family"');
-    expect(html).not.toContain('data-testid="homebook-group-pets"');
+    expect(html).toContain('data-testid="homebook-group-family_pets"');
+    expect(html).toContain('data-testid="homebook-group-family"');
+    expect(html).toContain('data-testid="homebook-group-pets"');
+    expect(html).toContain('Family/Pets');
 
     // Hero includes property switcher dropdown when multiple properties exist
     expect(html).toContain('data-testid="hero-home-switcher"');
@@ -202,6 +204,7 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     const providerHouseHtml = renderRoute('/house', asProvider);
     expect(providerHouseHtml).not.toContain('data-testid="hero-home-switcher"');
     expect(providerHouseHtml).toContain('data-testid="homebook-group-rooms_large_items"');
+    expect(providerHouseHtml).toContain('data-testid="homebook-group-family_pets"');
     expect(providerHouseHtml).toContain('data-testid="homebook-group-pets"');
 
     const providerScheduleHtml = renderRoute('/sp/schedule', asProvider);

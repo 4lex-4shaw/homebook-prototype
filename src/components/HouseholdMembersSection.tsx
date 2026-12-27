@@ -150,8 +150,8 @@ export function HouseholdMembersSection({
               </div>
               <div className="pet-member-actions">
                 <Link className="hb-pill" to={`/photo?member=${row.id}`}>📷 Edit</Link>
-                <Link className="pet-notes" to="/house?room=pets">
-                  <span>{state.items.filter((item) => item.category === 'pets').length}</span>
+                <Link className="pet-notes" to={`/house?member=${row.id}`}>
+                  <span>{state.items.filter((item) => item.memberId === row.id || item.detail?.trim().toLowerCase() === row.name.trim().toLowerCase()).length}</span>
                   <span>Notes</span>
                 </Link>
                 {canRemove ? (

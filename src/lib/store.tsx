@@ -12,6 +12,7 @@ import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
 import { noteReadyToSave, residentLabelNow, stampState } from './household';
+import { noteForFutureProviders } from './homeNotes';
 import { overlapProblem, travelProblem } from './schedule';
 import { cachedBusySlotProblem } from './providerBusy';
 import { visitsWithBusySlots } from './providerIdentity';
@@ -299,7 +300,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             : item.audienceMode === 'auto'
               ? classify(item.category, itemText(item)).audience
               : normalizeAudience(item.audience);
-          const nextItem = noteReadyToSave({ ...item, audience });
+          const nextItem = noteReadyToSave(noteForFutureProviders({ ...item, audience }));
           const exists = current.items.some((row) => row.id === item.id);
           return {
             ...current,

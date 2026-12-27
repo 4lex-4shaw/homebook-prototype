@@ -50,19 +50,22 @@ describe('Homebook family and pet navigation', () => {
     localStorage.clear();
   });
 
-  it('keeps Family and Pets sections off the Homebook home page', () => {
+  it('shows Family and Pets note groups and member pages on the Homebook home page', () => {
     renderHomebook();
 
-    expect(screen.queryByTestId('homebook-group-family')).toBeNull();
-    expect(screen.queryByTestId('homebook-group-pets')).toBeNull();
-    expect(screen.queryByRole('link', { name: /Aidan/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Freddy/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Pepper/ })).toBeNull();
+    expect(screen.getByTestId('homebook-group-family_pets')).toBeTruthy();
+    expect(screen.getByTestId('homebook-group-family')).toBeTruthy();
+    expect(screen.getByTestId('homebook-group-pets')).toBeTruthy();
+    expect(screen.getByTestId('room-guide').contains(screen.getByTestId('homebook-group-rooms_large_items'))).toBe(true);
+    expect(screen.getByTestId('room-guide').contains(screen.getByTestId('homebook-group-family_pets'))).toBe(true);
+    expect(screen.getByRole('link', { name: /Aidan/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Freddy/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Pepper/ })).toBeTruthy();
     expect(screen.getByTestId('homebook-group-rooms_large_items')).toBeTruthy();
   });
 
-  it('keeps the Pets room guide off the Homebook home page', () => {
+  it('keeps the Pets room guide on the Homebook home page so pet notes have a room', () => {
     renderHomebook();
-    expect(screen.queryByRole('link', { name: /Pets ·/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Pets ·/ })).toBeTruthy();
   });
 });
