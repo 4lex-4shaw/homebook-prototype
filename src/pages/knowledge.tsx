@@ -184,6 +184,7 @@ export function KnowledgeItem() {
   const roomParam = noteParams.get('room') ?? '';
   const memberParam = noteParams.get('member') ?? '';
   const groupParam = noteParams.get('group') ?? '';
+  const familyPetsPick = groupParam === 'family_pets';
   const isNew = !id || id === 'new';
   const { state, saveItem, deleteItem, replaceState } = useStore();
   const { demo } = useHousehold();
@@ -359,7 +360,11 @@ export function KnowledgeItem() {
     }
     const noteGroup = nextDraft.noteGroup;
     if (!isNoteGroupId(noteGroup)) {
-      toast('Choose Rooms/Large Items, Family, or Pets.');
+      toast(familyPetsPick ? 'Choose Family or Pets.' : 'Choose Rooms/Large Items, Family, or Pets.');
+      return false;
+    }
+    if (familyPetsPick && noteGroup !== 'family' && noteGroup !== 'pets') {
+      toast('Choose Family or Pets.');
       return false;
     }
     if (!isNew && existing) {
@@ -555,15 +560,17 @@ export function KnowledgeItem() {
             <Link to="/knowledge/new?once=1" className="hb-seg-item">⏱ 1-Time Visit</Link>
           </div>
           <p className="note-permanent-hint">Saved permanently for all current & future providers in selected trades.</p>
+          {familyPetsPick ? <p className="muted" data-testid="family-pets-choice-hint">Choose Family or Pets, then save the note.</p> : null}
           <NoteCategoryFields
             item={draft}
             requiredEmpty={isNew && !draft.noteGroup}
+            allowedGroups={familyPetsPick ? ['family', 'pets'] : undefined}
             onChange={(next) => setDraft(next)}
           />
           <label className="field">
-            <span className="field-label">Tag to a room, item, or family member</span>
+            <span className="field-label">{familyPetsPick ? 'Tag to a family member or pet' : 'Tag to a room, item, or family member'}</span>
             <select
-              aria-label="Tag to a room, item, or family member"
+              aria-label={familyPetsPick ? 'Tag to a family member or pet' : 'Tag to a room, item, or family member'}
               data-testid="note-scope-select"
               value={draft.memberId ? `member:${draft.memberId}` : draft.roomId ? `room:${draft.roomId}` : ''}
               onChange={(event) => {
@@ -585,10 +592,12 @@ export function KnowledgeItem() {
               }}
             >
               <option value="">Category only</option>
-              {(state.rooms ?? []).map((room) => (
+              {familyPetsPick ? null : (state.rooms ?? []).map((room) => (
                 <option key={room.id} value={`room:${room.id}`}>{room.label}</option>
               ))}
-              {(state.householdMembers ?? []).map((member) => (
+              {(state.householdMembers ?? [])
+                .filter((member) => !familyPetsPick || (draft.noteGroup === 'pets' ? member.kind === 'pet' : draft.noteGroup === 'family' ? member.kind !== 'pet' : true))
+                .map((member) => (
                 <option key={member.id} value={`member:${member.id}`}>{member.name}</option>
               ))}
             </select>

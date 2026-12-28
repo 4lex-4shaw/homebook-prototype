@@ -1,18 +1,26 @@
 import { effective } from './packet';
-import { providerKinds, providerAllowedForNote, providerMatchesKinds } from './noteCategories';
+import { houseManagerSeesSharedNote, providerKinds, providerAllowedForNote, providerMatchesKinds } from './noteCategories';
 import type { KbItem, Provider } from './types';
 import type { RoomGuide } from './rooms';
 import type { HouseholdMember } from './v3State';
 import { isUserHomeNote } from './myHome';
 
-/** Named people win. "All" follows the trade tags. An empty list stays with the owner. Category is a hard gate. House managers see every non-private note. */
+/** Named people win. "All" follows the trade tags. An empty list stays with the owner. Category is a hard gate. A house manager is a cleaner who also covers family and pets, not a senior viewer. */
 export function noteAppliesTo(item: KbItem, provider: Provider): boolean {
   if (item.providerIds && item.providerIds.length === 0) return false;
-  if (providerKinds(provider).includes('house_manager')) return true;
-  if (!providerAllowedForNote(provider, item)) return false;
   const raw = item.providerIds?.filter(Boolean) ?? [];
   const named = raw.filter((id) => id !== 'all');
-  if (named.length > 0) return named.includes(provider.id);
+  const manager = providerKinds(provider).includes('house_manager');
+  if (named.length > 0) {
+    if (!named.includes(provider.id)) return false;
+    if (manager) return true;
+    return providerAllowedForNote(provider, item);
+  }
+  if (manager) {
+    const shared = { ...item, audience: item.audience?.length ? item.audience : effective(item).audience };
+    if (houseManagerSeesSharedNote(shared)) return true;
+  }
+  if (!providerAllowedForNote(provider, item)) return false;
   const audience = item.audience?.length ? item.audience : effective(item).audience;
   if (audience.includes('all')) return true;
   return providerMatchesKinds(provider, audience);
