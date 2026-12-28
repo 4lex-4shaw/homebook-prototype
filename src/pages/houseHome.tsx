@@ -14,7 +14,7 @@ import { useHousehold } from '../lib/householdContext';
 import { cacheMedia, mediaSrc, resolveDisplaySrc } from '../lib/media';
 import { PhotoImg } from '../components/PhotoImg';
 import { HomePhotoAdd } from '../components/HomePhotoAdd';
-import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type HomebookGroupId, type RoomGuide } from '../lib/rooms';
+import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
 import { noteAppliesTo, noteBelongsToMember, noteBelongsToRoom, notesForMember, notesForRoom, userHomeNotes } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
 import { splitPacket } from '../lib/packet';
@@ -58,11 +58,9 @@ function RoomClipPlayer({ mediaId }: { mediaId: string }) {
 
 type BookTab = 'book' | 'access' | 'onetime' | 'packets' | 'pending';
 
-const CATEGORY_ADD_LABEL: Record<HomebookGroupId, string> = {
+const CATEGORY_ADD_LABEL = {
   rooms_large_items: 'Add Room/Item',
-  family: 'Add Family',
-  pets: 'Add Pet',
-};
+} as const;
 
 export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const { state, saveRooms, removeRoom, removeOneTimeNote } = useStore();
@@ -348,18 +346,13 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
             </button>
           ) : null}
         </article>
-        {(demo && selected.id === 'kitchen' ? [
-          { id: notes.find((item) => item.id === 'kb-kitchen')?.id ?? 'kb-kitchen', title: 'Espresso Machine Descale', body: 'Only wipe steam wand with damp microfiber cloth — never put portafilter in dishwasher.', audience: 'Cleaner', by: 'Updated by Sarah (Owner) · Permanent' },
-          { id: notes.find((item) => item.id === 'kb-trash')?.id ?? 'kb-trash', title: 'Trash & Compost Bins', body: 'Under-sink right bin is compost. Chute is down the hall by elevator B.', audience: 'Cleaner', by: '' },
-          ...notes.filter((item) => noteBelongsToRoom(item, selected) && item.id !== 'kb-kitchen' && item.id !== 'kb-trash').map((item) => ({ id: item.id, title: item.title, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' })),
-        ] : notes.filter((item) => noteBelongsToRoom(item, selected)).map((item, index) => ({ id: item.id, title: `${index + 1}. ${item.title}`, body: item.body, audience: item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · '), by: '' }))).map((item, index) => (
-          <Link key={`${item.id}-${index}`} to={`/knowledge/${item.id}`} className="card card-link stack" data-testid="scoped-note">
+        {notes.filter((item) => noteBelongsToRoom(item, selected)).map((item, index) => (
+          <Link key={item.id} to={`/knowledge/${item.id}`} className="card card-link stack" data-testid="scoped-note">
             <div className="split">
-              <strong>{demo && selected.id === 'kitchen' ? `${index + 1}. ${item.title}` : item.title}</strong>
-              <span className={`hb-pill${item.audience === 'All Providers' ? ' hb-pill-dark' : ''}`}>{item.audience}</span>
+              <strong>{`${index + 1}. ${item.title}`}</strong>
+              <span className={`hb-pill${item.audience.includes('all') ? ' hb-pill-dark' : ''}`}>{item.audience.includes('all') ? 'All Providers' : item.audience.map((id) => kindLabel(id)).join(' · ')}</span>
             </div>
-            {demo && selected.id === 'kitchen' ? <p style={{ margin: 0 }}>{item.body}</p> : <TranslatedText text={item.body} to={language} />}
-            {item.by ? <div className="muted">{item.by}</div> : null}
+            <TranslatedText text={item.body} to={language} />
           </Link>
         ))}
         <div data-testid="my-home-notes" hidden>{state.items.length}</div>
@@ -698,10 +691,9 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                     <div className="split">
                       <strong>▾ Family/Pets</strong>
                       {!helper ? (
-                        <div className="cluster">
-                          <Link to="/knowledge/new?group=family" className="hb-pill" data-testid="add-category-family">{CATEGORY_ADD_LABEL.family}</Link>
-                          <Link to="/knowledge/new?group=pets" className="hb-pill" data-testid="add-category-pets">{CATEGORY_ADD_LABEL.pets}</Link>
-                        </div>
+                        <Link to="/knowledge/new?group=family_pets" className="hb-pill" data-testid="add-category-family-pets">
+                          Add Family/Pet
+                        </Link>
                       ) : null}
                     </div>
                     <div className="tree-children" data-testid="homebook-group-family">

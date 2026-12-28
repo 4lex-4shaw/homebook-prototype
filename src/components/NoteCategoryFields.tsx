@@ -4,14 +4,17 @@ import type { KbItem } from '../lib/types';
 export function NoteCategoryFields({
   item,
   requiredEmpty,
+  allowedGroups,
   onChange,
 }: {
   item: KbItem;
   requiredEmpty?: boolean;
+  allowedGroups?: NoteGroupId[];
   onChange: (next: KbItem) => void;
 }) {
   const selected = item.noteGroup ?? (requiredEmpty ? '' : noteGroupForItem(item));
   const detail = item.detail ?? (requiredEmpty && !item.noteGroup ? '' : noteDetailForItem(item));
+  const groups = allowedGroups?.length ? NOTE_GROUPS.filter((group) => allowedGroups.includes(group.id)) : NOTE_GROUPS;
 
   const setGroup = (group: NoteGroupId) => {
     onChange(applyNoteCategory({ ...item, detail }, group, detail));
@@ -22,7 +25,7 @@ export function NoteCategoryFields({
       <fieldset className="note-category-fieldset">
         <legend className="field-label">Category</legend>
         <div className="cluster" role="radiogroup" aria-label="Category" aria-required="true">
-          {NOTE_GROUPS.map((group) => {
+          {groups.map((group) => {
             const on = selected === group.id;
             return (
               <button

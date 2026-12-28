@@ -109,8 +109,10 @@ describe('note categories and provider gating', () => {
     expect(sql).toContain("'cleaner', 'plumber', 'electrician', 'hvac', 'handyman'");
     expect(sql).toContain('unnest(v_kinds)');
     expect(sql).toContain('Apply after merge. Do not run this from the coding agent against production.');
-    const managerSql = readFileSync(new URL('../../supabase/migrations/20261227210000_house_manager_note_visibility.sql', import.meta.url), 'utf8');
+    const managerSql = readFileSync(new URL('../../supabase/migrations/20261228010000_narrow_house_manager_note_visibility.sql', import.meta.url), 'utf8');
     expect(managerSql).toContain("p_kind, '') = 'house_manager'");
     expect(managerSql).toContain('household.note_visible_to_provider');
+    expect(managerSql).toContain('household.house_manager_audience_matches');
+    expect(managerSql).not.toContain("when coalesce(p_kind, '') = 'house_manager'\n      then true");
   });
 });

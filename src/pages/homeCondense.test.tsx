@@ -108,6 +108,13 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(html).toContain('data-testid="add-category-rooms_large_items"');
     expect(html).toContain('>Add Room/Item<');
     expect(html).toContain('href="/knowledge/new?group=rooms_large_items"');
+    expect(html).toContain('data-testid="add-category-family-pets"');
+    expect(html).toContain('>Add Family/Pet<');
+    expect(html).toContain('href="/knowledge/new?group=family_pets"');
+    expect(html).not.toContain('>Add Family<');
+    expect(html).not.toContain('>Add Pet<');
+    expect(html).not.toContain('data-testid="add-category-family"');
+    expect(html).not.toContain('data-testid="add-category-pets"');
 
     // No item/note count pills on category headers
     expect(html).not.toContain('hb-pill-muted');
@@ -122,6 +129,14 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
 
     const petsHtml = renderRoute('/knowledge/new?group=pets');
     expect(petsHtml).toContain('aria-checked="true" class="hb-pill hb-pill-dark" data-testid="note-group-pets"');
+
+    const familyPetsHtml = renderRoute('/knowledge/new?group=family_pets');
+    expect(familyPetsHtml).toContain('data-testid="family-pets-choice-hint"');
+    expect(familyPetsHtml).toContain('data-testid="note-group-family"');
+    expect(familyPetsHtml).toContain('data-testid="note-group-pets"');
+    expect(familyPetsHtml).not.toContain('data-testid="note-group-rooms_large_items"');
+    expect(familyPetsHtml).not.toContain('aria-checked="true" class="hb-pill hb-pill-dark" data-testid="note-group-family"');
+    expect(familyPetsHtml).not.toContain('aria-checked="true" class="hb-pill hb-pill-dark" data-testid="note-group-pets"');
   });
 
   it('renders People directory with Providers, Family & Pets, and Owners subtabs in order', () => {
@@ -206,6 +221,8 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(providerHouseHtml).toContain('data-testid="homebook-group-rooms_large_items"');
     expect(providerHouseHtml).toContain('data-testid="homebook-group-family_pets"');
     expect(providerHouseHtml).toContain('data-testid="homebook-group-pets"');
+    expect(providerHouseHtml).not.toContain('data-testid="add-category-family-pets"');
+    expect(providerHouseHtml).not.toContain('>Add Family/Pet<');
 
     const providerScheduleHtml = renderRoute('/sp/schedule', asProvider);
     expect(providerScheduleHtml).toContain('data-testid="schedule-view-toggle"');

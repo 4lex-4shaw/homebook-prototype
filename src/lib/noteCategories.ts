@@ -17,6 +17,17 @@ export const NOTE_GROUP_KINDS: Record<NoteGroupId, SpKind[]> = {
 const TEACHER_KINDS = new Set<SpKind>(['teacher', 'piano_teacher', 'music_teacher']);
 const TUTOR_KINDS = new Set<SpKind>(['tutor', 'language_tutor']);
 
+/** House managers are cleaners who also cover errands, family, and pets. They are not senior to other providers. */
+export const HOUSE_MANAGER_DOMAIN_KINDS: SpKind[] = [
+  'house_manager',
+  'cleaner',
+  'dog_walker',
+  'pet_sitter',
+  'babysitter',
+  'teacher',
+  'nurse',
+];
+
 export function isNoteGroupId(value: unknown): value is NoteGroupId {
   return value === 'rooms_large_items' || value === 'family' || value === 'pets';
 }
@@ -56,8 +67,20 @@ export function allowedAudienceForGroup(group: NoteGroupId): Audience[] {
 
 export function kindAllowedForGroup(kind: SpKind | string | undefined, group: NoteGroupId): boolean {
   if (!kind) return false;
-  if (kind === 'house_manager') return true;
+  if (kind === 'house_manager') return group === 'rooms_large_items' || group === 'family' || group === 'pets';
   return NOTE_GROUP_KINDS[group].includes(kind as SpKind);
+}
+
+export function houseManagerAudienceMatches(audience: readonly string[] | undefined): boolean {
+  const tags = (audience ?? []).filter(Boolean);
+  if (tags.includes('all')) return true;
+  return tags.some((kind) => HOUSE_MANAGER_DOMAIN_KINDS.includes(kind as SpKind));
+}
+
+export function houseManagerSeesSharedNote(item: Pick<KbItem, 'audience' | 'category' | 'noteGroup'>): boolean {
+  const audience = item.audience?.length ? item.audience : [];
+  if (!audience.length) return kindAllowedForGroup('house_manager', noteGroupForItem(item));
+  return houseManagerAudienceMatches(audience);
 }
 
 export function providerKinds(provider: Pick<Provider, 'kind' | 'kinds'>): SpKind[] {
@@ -69,7 +92,9 @@ export function providerKinds(provider: Pick<Provider, 'kind' | 'kinds'>): SpKin
 
 export function providerMatchesKinds(provider: Pick<Provider, 'kind' | 'kinds'>, kinds: readonly string[]): boolean {
   const mine = providerKinds(provider);
-  return mine.some((kind) => kinds.includes(kind));
+  if (mine.some((kind) => kinds.includes(kind))) return true;
+  if (mine.includes('house_manager') && houseManagerAudienceMatches(kinds)) return true;
+  return false;
 }
 
 export function providerAllowedForGroup(provider: Pick<Provider, 'kind' | 'kinds'>, group: NoteGroupId): boolean {
