@@ -68,6 +68,17 @@ describe('event request confirmation', () => {
     expect(sql).toContain('grant select on table household.event_requests to authenticated');
     expect(sql).toContain('replica identity full');
     expect(sql).toContain('Do not apply this from the coding agent against production');
+    expect(sql).toContain('household.caller_is_home_admin(p_home_id)');
+    expect(sql).toContain("tg_op is distinct from 'INSERT'");
     expect(sql).not.toContain('to anon');
+  });
+
+  it('does not treat an older awaiting visit as a new confirmation request', () => {
+    expect(eventRequestStatusOf({
+      ...visit,
+      eventStatus: undefined,
+      confirmStatus: 'awaiting',
+      status: 'awaiting',
+    })).toBeNull();
   });
 });

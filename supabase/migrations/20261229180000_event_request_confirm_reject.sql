@@ -72,18 +72,23 @@ $$;
 
 revoke all on function household.event_request_message_id(text) from public, anon, authenticated;
 
-create or replace function household.is_owner_created_event(p_payload jsonb)
+drop function if exists household.is_owner_created_event(jsonb);
+
+create or replace function household.is_owner_created_event(p_home_id uuid, p_payload jsonb)
 returns boolean
 language sql
-immutable
+stable
+security definer
 set search_path = ''
 as $$
-  select p_payload is not null
+  select p_home_id is not null
+    and p_payload is not null
+    and household.caller_is_home_admin(p_home_id)
     and nullif(btrim(coalesce(p_payload->>'title', '')), '') is not null
     and coalesce(p_payload->>'kind', '') = any (array['adhoc', 'booking', 'recurring']::text[]);
 $$;
 
-revoke all on function household.is_owner_created_event(jsonb) from public, anon, authenticated;
+revoke all on function household.is_owner_created_event(uuid, jsonb) from public, anon, authenticated;
 
 create or replace function household.stamp_visit_event_status(p_payload jsonb, p_status text)
 returns jsonb
@@ -145,7 +150,7 @@ begin
   if p_home_id is null or p_visit_id is null or p_payload is null then
     return;
   end if;
-  if not household.is_owner_created_event(p_payload) then
+  if not household.is_owner_created_event(p_home_id, p_payload) then
     return;
   end if;
   v_sp := nullif(btrim(coalesce(p_payload->>'spId', '')), '');
@@ -254,6 +259,12 @@ begin
     return new;
   end if;
 
+  -- Existing visits have no request row. Later edits, check-in, check-out,
+  -- and sync writes must not create one or restamp status.
+  if tg_op is distinct from 'INSERT' then
+    return new;
+  end if;
+
   perform household.ensure_event_request(new.home_id, new.record_id, new.payload);
   return new;
 end;
@@ -267,6 +278,9 @@ after insert or update of payload, deleted_at
 on household.records
 for each row
 execute function household.sync_event_request_from_visit();
+
+comment on function household.sync_event_request_from_visit() is
+  'Creates one confirmation request only when a home admin inserts a new titled event with a provider. Updates never create a request. Recurring series are one visit row, so they get one request.';
 
 create or replace function public.respond_event_request(
   p_home_id uuid,

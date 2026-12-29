@@ -19,10 +19,6 @@ export function eventRequestStatusOf(visit: Pick<Visit, 'eventStatus' | 'confirm
   if (visit.eventStatus === 'pending' || visit.eventStatus === 'confirmed' || visit.eventStatus === 'rejected') {
     return visit.eventStatus;
   }
-  if (!isOwnerCreatedEvent(visit) || !visit.spId) return null;
-  if (visit.confirmStatus === 'yes') return 'confirmed';
-  if (visit.confirmStatus === 'no') return 'rejected';
-  if (visit.confirmStatus === 'awaiting' || visit.status === 'awaiting') return 'pending';
   return null;
 }
 

@@ -1141,7 +1141,11 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               ? (previous?.status === 'completed' ? 'completed' : 'scheduled')
               : needsConfirm || (assigned && input.confirmToken)
                 ? 'awaiting'
-                : previous?.status === 'completed' ? 'completed' : 'scheduled',
+                : previous?.status === 'completed'
+                  ? 'completed'
+                  : previous?.status === 'awaiting'
+                    ? 'awaiting'
+                    : 'scheduled',
             paymentStatus: previous?.paymentStatus ?? 'unpaid',
             amount: previous?.amount ?? 0,
             title: built.value.title,
