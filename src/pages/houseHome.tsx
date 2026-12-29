@@ -452,7 +452,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                 style={{ background: '#F7F6F1', color: '#165B33' }}
                 onClick={() => setBookingOpen(true)}
               >
-                Book a visit
+                Request a visit
               </button>
               <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
               <Link to="/messages" className="btn btn-ghost">Message</Link>

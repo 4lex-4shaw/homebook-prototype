@@ -49,6 +49,11 @@ export function weekDays(anchor: Date): Date[] {
   return Array.from({ length: 7 }, (_, index) => addDays(start, index));
 }
 
+/** Empty, missing, and blank ids mean the event has no provider. */
+export function assignedProviderId(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function dateKey(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
@@ -109,7 +114,7 @@ export function appointmentEvents(appointments: Appointment[], rangeStart: Date,
         title: appointment.title,
         start: atTime(day, appointment.startTime),
         end: atTime(day, appointment.endTime),
-        providerId: appointment.providerId,
+        providerId: assignedProviderId(appointment.providerId),
         location: appointment.location,
         notes: appointment.confirmStatus === 'awaiting' ? 'Waiting on confirmation' : appointment.notes,
         recurrence: appointment.recurrence,
@@ -137,7 +142,7 @@ export function visitEvents(visits: Visit[], names: (id: string) => string, rang
       date: visitDateKey(visit),
       startTime: visitClock(visit.start),
       endTime: visitClock(visit.end),
-      providerId: visit.spId,
+      providerId: assignedProviderId(visit.spId),
       location: visit.location ?? '',
       notes: visit.notes ?? '',
       recurrence,
@@ -162,7 +167,7 @@ function visitToEvent(visit: Visit, names: (id: string) => string, start: Date, 
     title: visit.title || names(visit.spId) || 'Visit',
     start,
     end,
-    providerId: visit.spId,
+    providerId: assignedProviderId(visit.spId),
     location: visit.location ?? '',
     notes: visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
     waiting: visit.status === 'awaiting',
@@ -197,7 +202,7 @@ export function validateAppointment(input: {
       date: input.date,
       startTime: input.startTime,
       endTime: input.endTime,
-      providerId: input.providerId,
+      providerId: assignedProviderId(input.providerId),
       location: input.location.trim(),
       notes: input.notes.trim(),
       recurrence: input.recurrence,

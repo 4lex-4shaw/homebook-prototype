@@ -1094,7 +1094,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const end = new Date(`${built.value.date}T${built.value.endTime}:00`).toISOString();
           const row: Visit = {
             id,
-            spId: built.value.providerId,
+            spId: built.value.providerId || '',
             clientId: clientId(),
             start,
             end,
@@ -1107,10 +1107,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             recurrence: built.value.recurrence,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
-            confirmToken: input.confirmToken ?? previous?.confirmToken,
-            confirmSummary: input.confirmSummary ?? previous?.confirmSummary,
-            confirmProfile: input.confirmProfile ?? previous?.confirmProfile,
-            confirmStatus: input.confirmToken ? 'awaiting' : previous?.confirmStatus,
+            confirmToken: built.value.providerId ? (input.confirmToken ?? previous?.confirmToken) : undefined,
+            confirmSummary: built.value.providerId ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
+            confirmProfile: built.value.providerId ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
+            confirmStatus: built.value.providerId ? (input.confirmToken ? 'awaiting' : previous?.confirmStatus) : undefined,
             feedback: previous?.feedback,
             checkedInAt: previous?.checkedInAt,
             checkedOutAt: previous?.checkedOutAt,
