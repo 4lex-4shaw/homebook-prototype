@@ -18,6 +18,7 @@ import { URBAN_KMH } from '../lib/travel';
 import { kindLabel } from '../lib/types';
 import { IssueSheet } from '../components/IssueSheet';
 import { liveVisitLabel } from '../lib/visitLive';
+import { visitsOnDay } from '../lib/recurrence';
 import { HomeTopBar, ScreenHeader } from '../components/V3Header';
 import { RoleHomes } from '../components/RoleHomes';
 import { readMeta } from '../lib/householdCache';
@@ -55,9 +56,10 @@ export function SpToday() {
   const [day, setDay] = useState(() => startOfDay(new Date()));
   const [flagOpen, setFlagOpen] = useState(false);
   if (!provider) return <UnattachedProviderToday />;
-  const visits = state.visits
-    .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && visit.status !== 'completed' && !visit.checkedOutAt && sameDay(visit.start, day))
-    .sort((a, b) => +new Date(a.start) - +new Date(b.start));
+  const visits = visitsOnDay(
+    state.visits.filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && visit.status !== 'completed' && !visit.checkedOutAt),
+    day,
+  );
   const legs = dayLegs(visits, clients);
   const points = visits.flatMap((visit) => {
     const client = clientById(visit.clientId) ?? { name: name || 'This home', address: address || 'Address on the home', neighborhood: '', lat: 0, lng: 0 };
@@ -142,7 +144,7 @@ export function SpToday() {
             const client = clientById(visit.clientId) ?? { name: name || 'This home', address: address || 'Address on the home', neighborhood: '', lat: 0, lng: 0 };
             const leg = legs.find((row) => row.toId === visit.id);
             return (
-              <div key={visit.id} className="stack">
+              <div key={visit.occurrenceKey} className="stack">
                 {leg ? <div className={leg.conflict ? 'leg leg-bad' : 'leg'}>{leg.summary}</div> : null}
                 <Link to={`/visits/${visit.id}`} className="card card-link job">
                   <span className={leg?.conflict ? 'job-num bad' : 'job-num'}>{index + 1}</span>
@@ -231,9 +233,10 @@ export function SpSchedule() {
       ) : null}
       <div className="week" tabIndex={0} aria-label="Next seven days">
         {days.map((day) => {
-          const visits = state.visits
-            .filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled' && sameDay(visit.start, day))
-            .sort((a, b) => +new Date(a.start) - +new Date(b.start));
+          const visits = visitsOnDay(
+            state.visits.filter((visit) => visit.spId === provider.id && visit.status !== 'cancelled'),
+            day,
+          );
           const conflict = dayLegs(visits, clients).some((leg) => leg.conflict);
           return (
             <section key={day.toISOString()} className="day-col" style={conflict ? { borderColor: '#e4b7b0' } : undefined}>
@@ -243,7 +246,7 @@ export function SpSchedule() {
               {visits.map((visit) => {
                 const client = clientById(visit.clientId);
                 return (
-                  <Link key={visit.id} to={`/visits/${visit.id}`} className="slot">
+                  <Link key={visit.occurrenceKey} to={`/visits/${visit.id}`} className="slot">
                     <div>{formatTime(visit.start)}</div>
                     <div className="faint">{client?.shortName} · {liveVisitLabel(visit)}</div>
                   </Link>

@@ -14,6 +14,7 @@ import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposa
 import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { noteForFutureProviders } from './homeNotes';
 import { overlapProblem, travelProblem } from './schedule';
+import { addLocalDays, expandVisit, parseLocalDate, seriesBounds, stampSchedule } from './recurrence';
 import { cachedBusySlotProblem } from './providerBusy';
 import { visitsWithBusySlots } from './providerIdentity';
 import { providerBusySlotsFor } from './providerBusy';
@@ -1088,16 +1089,40 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const built = validateAppointment(input);
         if (!built.ok) return built;
         const id = input.id || uid('visit');
+        const bounds = seriesBounds(
+          built.value.date,
+          built.value.startTime,
+          built.value.endTime,
+          built.value.recurrence,
+          built.value.recurrenceSlots ?? [],
+        );
+        const stamp = stampSchedule(bounds.scheduleDate);
+        if (built.value.providerId) {
+          const draft = {
+            id,
+            start: bounds.start,
+            end: bounds.end,
+            recurrence: built.value.recurrence,
+            recurrenceSlots: built.value.recurrenceSlots,
+            scheduleDate: stamp.scheduleDate,
+            status: 'scheduled' as const,
+          };
+          const horizonEnd = addLocalDays(parseLocalDate(built.value.date), built.value.recurrence === 'none' ? 1 : 112);
+          const occurrences = expandVisit(draft, parseLocalDate(built.value.date), horizonEnd);
+          const providerVisits = ref.current.visits.filter((visit) => visit.spId === built.value.providerId);
+          for (const occurrence of occurrences) {
+            const problem = scheduleProblem(providerVisits, occurrence.start, occurrence.end, id, built.value.providerId);
+            if (problem) return { ok: false, reason: problem };
+          }
+        }
         update((current) => {
           const previous = current.visits.find((row) => row.id === id);
-          const start = new Date(`${built.value.date}T${built.value.startTime}:00`).toISOString();
-          const end = new Date(`${built.value.date}T${built.value.endTime}:00`).toISOString();
           const row: Visit = {
             id,
             spId: built.value.providerId || '',
             clientId: clientId(),
-            start,
-            end,
+            start: bounds.start,
+            end: bounds.end,
             status: input.confirmToken ? 'awaiting' : previous?.status === 'completed' ? 'completed' : 'scheduled',
             paymentStatus: previous?.paymentStatus ?? 'unpaid',
             amount: previous?.amount ?? 0,
@@ -1105,6 +1130,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             location: built.value.location,
             notes: built.value.notes,
             recurrence: built.value.recurrence,
+            recurrenceSlots: built.value.recurrence === 'none' ? undefined : built.value.recurrenceSlots,
+            scheduleDate: stamp.scheduleDate,
+            tzOffsetMinutes: stamp.tzOffsetMinutes,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
             confirmToken: built.value.providerId ? (input.confirmToken ?? previous?.confirmToken) : undefined,

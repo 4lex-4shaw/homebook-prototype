@@ -750,6 +750,21 @@ input, textarea, select, [contenteditable="true"] {
   text-align: center; font-weight: 700; letter-spacing: 0.04em; padding: 8px 12px;
 }
 .cal-scroll { overflow-x: auto; }
+.recurrence-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.recurrence-slot .btn { grid-column: 1 / -1; }
+.recurrence-slot .faint { grid-column: 1 / -1; font-size: 12px; }
+@media (max-width: 420px) {
+  .recurrence-slot { grid-template-columns: 1fr; }
+}
 .schedule-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .schedule-view-seg { grid-template-columns: 1fr 1fr; width: min(220px, 100%); }
 .schedule-range-seg { grid-template-columns: 1fr 1fr; width: min(260px, 100%); }

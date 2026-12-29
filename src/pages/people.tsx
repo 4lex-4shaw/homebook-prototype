@@ -16,6 +16,7 @@ import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { useStore } from '../lib/store';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 import { kindLabel } from '../lib/types';
+import { nextOccurrenceForProvider } from '../lib/recurrence';
 import { MagicInviteSheet } from '../components/MagicInviteSheet';
 import { CoOwnerPanel } from '../components/CoOwnerPanel';
 import { HelperInvitesPanel } from '../components/HelperInvitesPanel';
@@ -117,9 +118,10 @@ export function ProvidersPage() {
         </p>
       ) : null}
       {tab === 'providers' ? listed.map((provider) => {
-        const next = state.visits
-          .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true) && visit.status === 'scheduled')
-          .sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
+        const next = nextOccurrenceForProvider(
+          state.visits.filter((visit) => (demo ? visit.clientId === ALEX_ID : true)),
+          provider.id,
+        );
         const live = state.visits.find((visit) => visit.spId === provider.id && visit.checkedInAt && !visit.checkedOutAt);
         const demoCopy = demo ? demoDirectoryCopy(provider.id) : null;
         const photo = DEMO_PROVIDER_PHOTOS[provider.id];
