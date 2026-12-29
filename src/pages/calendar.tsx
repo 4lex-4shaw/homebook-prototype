@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
-import { PageHeader, useToast } from '../components/ui';
+import { Modal, PageHeader, useToast } from '../components/ui';
 import { HomeTopBar } from '../components/V3Header';
 import { BookVisitModal } from '../components/BookVisitModal';
 import { ALEX_ID } from '../data/load';
@@ -178,65 +178,69 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       </PageHeader>
 
       {editScope ? (
-        <section className="card stack" data-testid="edit-scope">
-          <h2 style={{ margin: 0 }}>Edit repeating event</h2>
-          <p className="muted" style={{ margin: 0 }}>Change only this day, or every event in the series.</p>
-          <button
-            type="button"
-            className="btn"
-            data-testid="edit-this-event"
-            onClick={() => {
-              setEditing({
-                id: editScope.id,
-                date: editScope.occurrenceDate,
-                slotId: editScope.slotId,
-                occurrenceDate: editScope.occurrenceDate,
-              });
-              setEditScope(null);
-            }}
-          >
-            This event only
-          </button>
-          <button
-            type="button"
-            className="btn"
-            data-testid="edit-all-events"
-            onClick={() => {
-              setEditing({ id: editScope.id, date: editScope.date });
-              setEditScope(null);
-            }}
-          >
-            All events in series
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setEditScope(null)}>Close</button>
-        </section>
+        <Modal title="Edit repeating event" onClose={() => setEditScope(null)}>
+          <section className="stack" data-testid="edit-scope">
+            <h2 style={{ margin: 0 }}>Edit repeating event</h2>
+            <p className="muted" style={{ margin: 0 }}>Change only this day, or every event in the series.</p>
+            <button
+              type="button"
+              className="btn"
+              data-testid="edit-this-event"
+              onClick={() => {
+                setEditing({
+                  id: editScope.id,
+                  date: editScope.occurrenceDate,
+                  slotId: editScope.slotId,
+                  occurrenceDate: editScope.occurrenceDate,
+                });
+                setEditScope(null);
+              }}
+            >
+              This event only
+            </button>
+            <button
+              type="button"
+              className="btn"
+              data-testid="edit-all-events"
+              onClick={() => {
+                setEditing({ id: editScope.id, date: editScope.date });
+                setEditScope(null);
+              }}
+            >
+              All events in series
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setEditScope(null)}>Close</button>
+          </section>
+        </Modal>
       ) : null}
       {editing?.slotId && editing.occurrenceDate && editing.id ? (
-        <OccurrenceForm
-          visitId={editing.id}
-          date={editing.occurrenceDate}
-          slotId={editing.slotId}
-          onClose={() => setEditing(null)}
-          onSave={(input) => {
-            const result = saveOccurrence(input);
-            if (!result.ok) {
-              toast(result.reason);
-              return;
-            }
-            toast('This event updated');
-            setEditing(null);
-            setSelected(new Date(`${input.startDate}T12:00:00`));
-          }}
-          onCancelDay={() => {
-            const result = cancelOccurrence(editing.id!, editing.occurrenceDate!, editing.slotId!);
-            if (!result.ok) {
-              toast(result.reason);
-              return;
-            }
-            toast('This event cancelled');
-            setEditing(null);
-          }}
-        />
+        <Modal title="This event only" onClose={() => setEditing(null)}>
+          <OccurrenceForm
+            visitId={editing.id}
+            date={editing.occurrenceDate}
+            slotId={editing.slotId}
+            onClose={() => setEditing(null)}
+            onSave={(input) => {
+              const result = saveOccurrence(input);
+              if (!result.ok) {
+                toast(result.reason);
+                return;
+              }
+              toast('This event updated');
+              setEditing(null);
+              setSelected(new Date(`${input.startDate}T12:00:00`));
+            }}
+            onCancelDay={() => {
+              const result = cancelOccurrence(editing.id!, editing.occurrenceDate!, editing.slotId!);
+              if (!result.ok) {
+                toast(result.reason);
+                return;
+              }
+              toast('This event cancelled');
+              setEditing(null);
+            }}
+          />
+        </Modal>
       ) : null}
 
       <div className="schedule-toolbar">
@@ -456,6 +460,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}
       {editing && !editing.slotId ? (
+        <Modal title={editing.id ? 'Edit event' : 'New event'} onClose={() => setEditing(null)}>
         <AppointmentForm
           key={editing.id ?? editing.date}
           id={editing.id}
@@ -527,6 +532,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             setEditing(null);
           }}
         />
+        </Modal>
       ) : null}
     </div>
   );
@@ -626,7 +632,7 @@ function AppointmentForm({
   };
   return (
     <form
-      className="card stack"
+      className="stack"
       data-testid="appointment-form"
       onKeyDown={onFormKeyDown}
       onSubmit={(event) => {
@@ -647,7 +653,7 @@ function AppointmentForm({
         });
       }}
     >
-      <div className="split">
+      <div className="split appointment-form-head">
         <h2 style={{ margin: 0 }}>{id ? 'Edit event' : 'New event'}</h2>
         <button type="button" className="btn btn-small btn-ghost" onClick={onClose}>Close</button>
       </div>
@@ -819,7 +825,7 @@ function OccurrenceForm({
   if (!visit) return null;
   return (
     <form
-      className="card stack"
+      className="stack"
       data-testid="occurrence-form"
       onKeyDown={onFormKeyDown}
       onSubmit={(event) => {
@@ -827,7 +833,7 @@ function OccurrenceForm({
         onSave({ visitId, date, slotId, startDate, startTime, endTime, providerId: person });
       }}
     >
-      <div className="split">
+      <div className="split appointment-form-head">
         <h2 style={{ margin: 0 }}>This event only</h2>
         <button type="button" className="btn btn-small btn-ghost" onClick={onClose}>Close</button>
       </div>
