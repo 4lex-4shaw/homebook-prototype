@@ -98,6 +98,7 @@ function normalizeVisit(visit: Partial<Visit> | null | undefined, index: number)
     confirmSummary: visit?.confirmSummary,
     confirmProfile: visit?.confirmProfile,
     confirmStatus: visit?.confirmStatus,
+    eventStatus: visit?.eventStatus === 'pending' || visit?.eventStatus === 'confirmed' || visit?.eventStatus === 'rejected' ? visit.eventStatus : undefined,
     feedback: visit?.feedback,
     updatedAt: visit?.updatedAt,
     checkedInAt: visit?.checkedInAt,

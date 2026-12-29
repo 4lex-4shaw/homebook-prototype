@@ -74,8 +74,9 @@ export type IssueUrgency = 'soon' | 'today' | 'urgent';
 export type IssueStatus = 'open' | 'ordered' | 'restocked' | 'resolved';
 export type ReimburseStatus = 'submitted' | 'approved' | 'paid' | 'declined';
 export type PayMethod = 'venmo' | 'zelle' | 'apple_cash';
-export type ProposalKind = 'booking' | 'reschedule';
+export type ProposalKind = 'booking' | 'reschedule' | 'event_request';
 export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined';
+export type EventRequestStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface LatLng {
   lat: number;
@@ -354,7 +355,8 @@ export interface Visit {
   confirmToken?: string;
   confirmSummary?: string;
   confirmProfile?: InviteProfile;
-  confirmStatus?: 'awaiting' | 'yes';
+  confirmStatus?: 'awaiting' | 'yes' | 'no';
+  eventStatus?: EventRequestStatus;
   title?: string;
   location?: string;
   notes?: string;

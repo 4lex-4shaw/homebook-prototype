@@ -61,6 +61,12 @@ import { readMode } from './householdCache';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
+import {
+  applyEventRequestDecision,
+  localEventRequestMessage,
+  publishEventVisit,
+  respondEventRequestRemote,
+} from './eventRequest';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
 import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
 
@@ -141,6 +147,7 @@ export interface StoreApi {
   saveOccurrence: (input: { visitId: string; date: string; slotId: string; startDate: string; startTime: string; endTime: string; providerId: string }) => { ok: true } | { ok: false; reason: string };
   cancelOccurrence: (visitId: string, date: string, slotId: string) => { ok: true } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
+  respondToEventRequest: (visitId: string, action: 'confirm' | 'reject') => Promise<{ ok: true; status: 'pending' | 'confirmed' | 'rejected' } | { ok: false; reason: string }>;
   saveVisit: (input: {
     spId: string;
     start: string;
@@ -1120,13 +1127,21 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }
         update((current) => {
           const previous = current.visits.find((row) => row.id === id);
+          const assigned = Boolean(built.value.providerId);
+          const creating = !previous;
+          const needsConfirm = creating && assigned;
+          const decided = previous?.eventStatus === 'confirmed' || previous?.eventStatus === 'rejected';
           const row: Visit = {
             id,
             spId: built.value.providerId || '',
             clientId: clientId(),
             start: bounds.start,
             end: bounds.end,
-            status: input.confirmToken ? 'awaiting' : previous?.status === 'completed' ? 'completed' : 'scheduled',
+            status: decided
+              ? (previous?.status === 'completed' ? 'completed' : 'scheduled')
+              : needsConfirm || (assigned && input.confirmToken)
+                ? 'awaiting'
+                : previous?.status === 'completed' ? 'completed' : 'scheduled',
             paymentStatus: previous?.paymentStatus ?? 'unpaid',
             amount: previous?.amount ?? 0,
             title: built.value.title,
@@ -1139,10 +1154,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             occurrenceExceptions: previous?.occurrenceExceptions,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
-            confirmToken: built.value.providerId ? (input.confirmToken ?? previous?.confirmToken) : undefined,
-            confirmSummary: built.value.providerId ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
-            confirmProfile: built.value.providerId ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
-            confirmStatus: built.value.providerId ? (input.confirmToken ? 'awaiting' : previous?.confirmStatus) : undefined,
+            confirmToken: assigned ? (input.confirmToken ?? previous?.confirmToken) : undefined,
+            confirmSummary: assigned ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
+            confirmProfile: assigned ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
+            confirmStatus: assigned
+              ? (decided ? previous?.confirmStatus : needsConfirm || input.confirmToken ? 'awaiting' : previous?.confirmStatus)
+              : undefined,
+            eventStatus: assigned ? (creating ? (needsConfirm ? 'pending' : undefined) : previous?.eventStatus) : undefined,
             feedback: previous?.feedback,
             checkedInAt: previous?.checkedInAt,
             checkedOutAt: previous?.checkedOutAt,
@@ -1158,6 +1176,24 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           };
         });
         if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
+        const saved = ref.current.visits.find((row) => row.id === id);
+        if (saved?.spId && saved.eventStatus === 'pending' && !input.id) {
+          if (readMode() !== 'home') {
+            update((current) => {
+              const ensured = ensureThread(current, saved.spId);
+              if (current.messages.some((message) => message.id === `er-${saved.id}`)) {
+                return { ...current, threads: ensured.threads };
+              }
+              return {
+                ...current,
+                threads: ensured.threads,
+                messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id)],
+              };
+            });
+          } else {
+            void publishEventVisit(saved).catch(() => undefined);
+          }
+        }
         return { ok: true, id };
       },
       saveOccurrence: (input) => {
@@ -1203,6 +1239,28 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           } : row),
         }));
         return { ok: true };
+      },
+      respondToEventRequest: async (visitId, action) => {
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (!visit) return { ok: false, reason: 'That event is not on this calendar.' };
+        if (ref.current.persona !== 'provider' || visit.spId !== ref.current.activeSpId) {
+          return { ok: false, reason: 'Only the assigned provider can confirm or reject this event.' };
+        }
+        const nextStatus = action === 'confirm' ? 'confirmed' as const : 'rejected' as const;
+        if (visit.eventStatus === 'confirmed' || visit.eventStatus === 'rejected') {
+          return { ok: true, status: visit.eventStatus };
+        }
+        if (readMode() === 'home') {
+          try {
+            const result = await respondEventRequestRemote(visitId, action, true);
+            update((current) => applyEventRequestDecision(current, visitId, result.status));
+            return { ok: true, status: result.status };
+          } catch (caught) {
+            return { ok: false, reason: caught instanceof Error ? caught.message : 'Could not update that event.' };
+          }
+        }
+        update((current) => applyEventRequestDecision(current, visitId, nextStatus));
+        return { ok: true, status: nextStatus };
       },
       deleteAppointment: (id) => {
         if (!canRemoveHomeEntries(ref.current.persona)) return;

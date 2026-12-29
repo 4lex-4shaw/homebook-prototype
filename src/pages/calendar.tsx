@@ -37,6 +37,8 @@ import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
+import { eventRequestLabel, eventRequestStatusOf } from '../lib/eventRequest';
+import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
@@ -618,6 +620,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
   const { state } = useStore();
   const toast = useToast();
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === visitIdFromEventId(event.id)) : undefined;
+  const requestStatus = visit ? eventRequestStatusOf(visit) : null;
   const download = () => {
     const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
@@ -632,7 +635,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{requestStatus ? eventRequestLabel(requestStatus) : event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       {visit && visit.recurrence && visit.recurrence !== 'none' ? (
         <p className="muted" style={{ margin: 0 }} data-testid="recurrence-summary">{recurrenceSummary(visit)}</p>
@@ -643,6 +646,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
+      {visit && requestStatus ? <EventRequestActions visit={visit} hideStatus /> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
         {canEdit ? <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button> : null}

@@ -11,6 +11,7 @@ import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, share
 import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
 import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
 import { PhotoConfirmCard } from './PhotoConfirmCard';
+import { EventRequestActions } from './EventRequestActions';
 import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
@@ -620,6 +621,26 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
   );
 }
 
+function EventRequestMessageCard({ message }: { message: Message }) {
+  const { state } = useStore();
+  const visitId = message.proposal?.visitId ?? '';
+  const visit = visitId ? state.visits.find((row) => row.id === visitId) : undefined;
+  const slot = message.proposal?.slots[0];
+  return (
+    <div className="proposal" data-testid="event-request-card">
+      <strong>Event request</strong>
+      <p style={{ margin: 0 }}>{visit?.title || message.body}</p>
+      {slot ? <p className="muted" style={{ margin: 0 }}>{formatRange(slot.start, slot.end)}</p> : null}
+      <EventRequestActions visit={visit} message={message} />
+      {visitId ? (
+        <Link className="btn btn-small btn-ghost" to={`/visits/${visitId}`}>
+          Open event
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProposalCard({ message }: { message: Message }) {
   const { state, acceptSlot, declineProposal, proposeSlots, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
@@ -627,6 +648,9 @@ export function ProposalCard({ message }: { message: Message }) {
   const navigate = useNavigate();
   const proposal = message.proposal;
   if (!proposal) return null;
+  if (proposal.kind === 'event_request') {
+    return <EventRequestMessageCard message={message} />;
+  }
   const thread = state.threads.find((row) => row.id === message.threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
   const chosen = proposal.chosen != null ? proposal.slots[proposal.chosen] : undefined;

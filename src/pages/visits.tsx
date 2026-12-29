@@ -22,6 +22,7 @@ import { recurrenceSummary, upcomingOccurrences } from '../lib/recurrence';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
+import { EventRequestActions } from '../components/EventRequestActions';
 import { voiceRemovalSummary } from '../lib/homeRemoval';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 
@@ -242,8 +243,9 @@ export function VisitPage() {
             </Link>
           ) : null}
         </div>
-        {visit.status === 'awaiting' ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
-        {visit.status === 'awaiting' && visit.confirmToken && state.persona === 'provider' ? (
+        {visit.eventStatus ? <EventRequestActions visit={visit} /> : null}
+        {visit.status === 'awaiting' && !visit.eventStatus ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
+        {visit.status === 'awaiting' && visit.confirmToken && !visit.eventStatus && state.persona === 'provider' ? (
           <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>
         ) : null}
         {visit.status === 'scheduled' || visit.status === 'awaiting' ? (

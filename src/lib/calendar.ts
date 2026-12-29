@@ -156,8 +156,14 @@ function visitToEvent(visit: Visit, names: (id: string) => string, start: Date, 
     end,
     providerId: assignedProviderId(visit.spId),
     location: visit.location ?? '',
-    notes: visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
-    waiting: visit.status === 'awaiting',
+    notes: visit.eventStatus === 'rejected' || visit.confirmStatus === 'no'
+      ? (visit.notes || '')
+      : visit.eventStatus === 'pending'
+        ? (visit.notes || '')
+        : visit.status === 'awaiting'
+          ? 'Waiting on confirmation'
+          : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
+    waiting: visit.eventStatus === 'pending' || visit.status === 'awaiting',
     href: `/visits/${visit.id}`,
     recurrence: visit.recurrence,
   };
