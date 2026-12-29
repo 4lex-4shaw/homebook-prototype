@@ -199,7 +199,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           </button>
           <button
             type="button"
-            className="btn btn-soft"
+            className="btn"
             data-testid="edit-all-events"
             onClick={() => {
               setEditing({ id: editScope.id, date: editScope.date });
