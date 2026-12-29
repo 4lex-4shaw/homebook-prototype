@@ -1,6 +1,8 @@
 -- One recurring visit can hold several weekly slots, such as Monday 1-3 PM,
 -- Wednesday 2-4 PM, and Friday 1:30-3:30 PM. Existing single-slot series keep
--- working after a backfill. Apply after 20261228010000_narrow_house_manager_note_visibility.sql.
+-- working after a backfill. Apply after 20261229180234_no_provider_event_privacy.sql.
+-- Provider schedule and busy-slot functions keep household.assigned_event_provider
+-- so events with no provider stay hidden from providers.
 -- Do not apply this from the coding agent against production.
 
 create table if not exists household.visit_recurrence_slots (
@@ -354,6 +356,8 @@ begin
   end if;
 end $$;
 
+-- One-time visits keep the live window: stored start/end, 30 minutes on each side.
+-- Recurring visits also open that window on each expanded occurrence.
 create or replace function household.helper_in_visit_window(p_home_id uuid, p_sp_id text, p_now timestamptz default now())
 returns boolean
 language sql
@@ -363,18 +367,33 @@ as $$
   select exists (
     select 1
     from household.records r
-    cross join lateral household.expand_visit_windows(
-      r.payload,
-      p_now - interval '8 days',
-      p_now + interval '8 days'
-    ) w
     where r.home_id = p_home_id
       and r.kind = 'visit'
       and r.deleted_at is null
-      and r.payload->>'spId' = p_sp_id
+      and household.assigned_event_provider('visit', r.payload) = p_sp_id
       and coalesce(r.payload->>'status', '') <> 'cancelled'
-      and p_now >= (w.occurrence_start - interval '30 minutes')
-      and p_now <= (w.occurrence_end + interval '30 minutes')
+      and (
+        (
+          coalesce(nullif(r.payload->>'recurrence', ''), 'none') = 'none'
+          and r.payload->>'start' is not null
+          and r.payload->>'end' is not null
+          and p_now >= ((r.payload->>'start')::timestamptz - interval '30 minutes')
+          and p_now <= ((r.payload->>'end')::timestamptz + interval '30 minutes')
+        )
+        or (
+          coalesce(nullif(r.payload->>'recurrence', ''), 'none') <> 'none'
+          and exists (
+            select 1
+            from household.expand_visit_windows(
+              r.payload,
+              p_now - interval '8 days',
+              p_now + interval '8 days'
+            ) w
+            where p_now >= (w.occurrence_start - interval '30 minutes')
+              and p_now <= (w.occurrence_end + interval '30 minutes')
+          )
+        )
+      )
   );
 $$;
 
@@ -419,7 +438,7 @@ begin
           where r.home_id = h.id
             and r.kind = 'visit'
             and r.deleted_at is null
-            and r.payload->>'spId' = roles.sp_id
+            and household.assigned_event_provider('visit', r.payload) = roles.sp_id
             and coalesce(r.payload->>'status', '') is distinct from 'cancelled'
         ), '[]'::jsonb),
         'appointments', coalesce((
@@ -435,7 +454,7 @@ begin
           where r.home_id = h.id
             and r.kind = 'appointment'
             and r.deleted_at is null
-            and r.payload->>'providerId' = roles.sp_id
+            and household.assigned_event_provider('appointment', r.payload) = roles.sp_id
         ), '[]'::jsonb)
       ) as home_row
       from (
@@ -529,7 +548,7 @@ begin
         on r.home_id = roles.home_id
        and r.kind = 'visit'
        and r.deleted_at is null
-       and r.payload->>'spId' = roles.sp_id
+       and household.assigned_event_provider('visit', r.payload) = roles.sp_id
       cross join lateral household.expand_visit_windows(
         r.payload,
         now() - interval '7 days',

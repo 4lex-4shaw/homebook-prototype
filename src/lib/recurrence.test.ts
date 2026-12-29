@@ -75,7 +75,7 @@ describe('multi-slot recurrence', () => {
   });
 
   it('ships a local-only migration that stores slots on one visit', () => {
-    const sql = readFileSync(new URL('../../supabase/migrations/20261229180000_multi_slot_recurrence.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(new URL('../../supabase/migrations/20261229190000_multi_slot_recurrence.sql', import.meta.url), 'utf8');
     expect(sql).toContain('create table if not exists household.visit_recurrence_slots');
     expect(sql).toContain('household.expand_visit_windows');
     expect(sql).toContain('grant select on table household.visit_recurrence_slots to authenticated');
@@ -83,5 +83,7 @@ describe('multi-slot recurrence', () => {
     expect(sql).toContain('replica identity full');
     expect(sql).toContain('Do not apply this from the coding agent against production');
     expect(sql).toContain('provider_busy_slots');
+    expect(sql).toContain('household.assigned_event_provider');
+    expect(sql).not.toContain('20261127000000_feedback_baseline');
   });
 });

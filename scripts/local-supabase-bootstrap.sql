@@ -1,7 +1,7 @@
--- Local stacks start empty. The live project already has these feedback tables,
--- so every statement is safe to re-run. Later migrations alter ticket_events and
--- grant access to feedback_tickets.
--- Do not apply this from the coding agent against production.
+-- Local-only bootstrap for an empty Supabase stack.
+-- Live already has these feedback tables. Keep this file outside supabase/migrations
+-- and do not apply it to the live project.
+-- Later migration 20261215142303_accounts.sql replaces public.is_reviewer().
 
 create table if not exists public.feedback_tickets (
   id uuid primary key,
