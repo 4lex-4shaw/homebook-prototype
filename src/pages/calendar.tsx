@@ -27,6 +27,7 @@ import {
   parseLocalDate,
   recurrenceSummary,
   slotsOf,
+  occurrenceFromEventId,
   visitIdFromEventId,
   weekdayOfDateKey,
 } from '../lib/recurrence';
@@ -50,7 +51,7 @@ function startOfDay(date: Date): Date {
 }
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, deleteAppointment, markInvited, logSentText } = useStore();
+  const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited, logSentText } = useStore();
   const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -59,9 +60,10 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const calendarRange: CalendarRange = params.get('range') === '30d' ? '30d' : '7d';
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(() => startOfDay(new Date()));
-  const [editing, setEditing] = useState<null | { id?: string; date: string }>(null);
+  const [editing, setEditing] = useState<null | { id?: string; date: string; slotId?: string; occurrenceDate?: string }>(null);
+  const [editScope, setEditScope] = useState<null | { id: string; date: string; slotId: string; occurrenceDate: string }>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
-  useOverlayStep(editing ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
+  useOverlayStep(editing || editScope ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
 
   const setView = (nextView: ScheduleView) => {
     const next = new URLSearchParams(params);
@@ -99,7 +101,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 
   const scopedVisits = useMemo(() => {
     const viewerSpId = assignedProviderId(providerId) || (state.persona === 'provider' ? assignedProviderId(state.activeSpId) : '');
-    if (viewerSpId) return state.visits.filter((visit) => assignedProviderId(visit.spId) === viewerSpId);
+    if (viewerSpId) {
+      return state.visits.filter((visit) => (
+        assignedProviderId(visit.spId) === viewerSpId
+        || (visit.occurrenceExceptions ?? []).some((row) => assignedProviderId(row.spId) === viewerSpId && !row.cancelled)
+      ));
+    }
     if (state.persona === 'customer' && demo) {
       return state.visits.filter((visit) => visit.clientId === ALEX_ID);
     }
@@ -131,7 +138,17 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     const visit = state.visits.find((row) => row.id === id);
     if (!visit) return;
     if (!visit.title && visit.kind !== 'adhoc' && visit.kind !== 'recurring') return;
-    setEditing({ id: visit.id, date: visitDateKey(visit) });
+    const occurrence = occurrenceFromEventId(event.id);
+    if (visit.recurrence && visit.recurrence !== 'none' && occurrence.date && occurrence.slotId) {
+      setEditScope({
+        id: visit.id,
+        date: visit.scheduleDate || visitDateKey(visit),
+        slotId: occurrence.slotId,
+        occurrenceDate: occurrence.date,
+      });
+      return;
+    }
+    setEditing({ id: visit.id, date: visit.scheduleDate || visitDateKey(visit) });
   };
 
   const rangeLabel = `${rangeStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
@@ -159,6 +176,68 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
           ) : null}
         </div>
       </PageHeader>
+
+      {editScope ? (
+        <section className="card stack" data-testid="edit-scope">
+          <h2 style={{ margin: 0 }}>Edit repeating event</h2>
+          <p className="muted" style={{ margin: 0 }}>Change only this day, or every event in the series.</p>
+          <button
+            type="button"
+            className="btn"
+            data-testid="edit-this-event"
+            onClick={() => {
+              setEditing({
+                id: editScope.id,
+                date: editScope.occurrenceDate,
+                slotId: editScope.slotId,
+                occurrenceDate: editScope.occurrenceDate,
+              });
+              setEditScope(null);
+            }}
+          >
+            This event only
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft"
+            data-testid="edit-all-events"
+            onClick={() => {
+              setEditing({ id: editScope.id, date: editScope.date });
+              setEditScope(null);
+            }}
+          >
+            All events in series
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setEditScope(null)}>Close</button>
+        </section>
+      ) : null}
+      {editing?.slotId && editing.occurrenceDate && editing.id ? (
+        <OccurrenceForm
+          visitId={editing.id}
+          date={editing.occurrenceDate}
+          slotId={editing.slotId}
+          onClose={() => setEditing(null)}
+          onSave={(input) => {
+            const result = saveOccurrence(input);
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            toast('This event updated');
+            setEditing(null);
+            setSelected(new Date(`${input.startDate}T12:00:00`));
+          }}
+          onCancelDay={() => {
+            const result = cancelOccurrence(editing.id!, editing.occurrenceDate!, editing.slotId!);
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            toast('This event cancelled');
+            setEditing(null);
+          }}
+        />
+      ) : null}
 
       <div className="schedule-toolbar">
         <div className="hb-seg schedule-view-seg" data-testid="schedule-view-toggle">
@@ -376,7 +455,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       {bookingOpen ? (
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}
-      {editing ? (
+      {editing && !editing.slotId ? (
         <AppointmentForm
           key={editing.id ?? editing.date}
           id={editing.id}
@@ -707,6 +786,78 @@ function AppointmentForm({
       <div className="cluster">
         <FormActions label={id ? 'Save event' : 'Add event'} />
         {id ? <button type="button" className="btn btn-danger" onClick={() => onDelete(id)}>Delete</button> : null}
+      </div>
+    </form>
+  );
+}
+
+function OccurrenceForm({
+  visitId,
+  date,
+  slotId,
+  onClose,
+  onSave,
+  onCancelDay,
+}: {
+  visitId: string;
+  date: string;
+  slotId: string;
+  onClose: () => void;
+  onSave: (input: { visitId: string; date: string; slotId: string; startDate: string; startTime: string; endTime: string; providerId: string }) => void;
+  onCancelDay: () => void;
+}) {
+  const { state } = useStore();
+  const visit = state.visits.find((row) => row.id === visitId);
+  const occurrence = visit
+    ? expandVisit(visit, parseLocalDate(date), parseLocalDate(date)).find((row) => row.originalDate === date && row.slotId === slotId)
+      ?? expandVisit(visit, addLocalDays(parseLocalDate(date), -14), addLocalDays(parseLocalDate(date), 14)).find((row) => row.originalDate === date && row.slotId === slotId)
+    : undefined;
+  const [startDate, setStartDate] = useState(occurrence?.date ?? date);
+  const [startTime, setStartTime] = useState(occurrence ? visitClock(occurrence.start) : '09:00');
+  const [endTime, setEndTime] = useState(occurrence ? visitClock(occurrence.end) : '10:00');
+  const [person, setPerson] = useState(occurrence?.spId ?? visit?.spId ?? '');
+  if (!visit) return null;
+  return (
+    <form
+      className="card stack"
+      data-testid="occurrence-form"
+      onKeyDown={onFormKeyDown}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave({ visitId, date, slotId, startDate, startTime, endTime, providerId: person });
+      }}
+    >
+      <div className="split">
+        <h2 style={{ margin: 0 }}>This event only</h2>
+        <button type="button" className="btn btn-small btn-ghost" onClick={onClose}>Close</button>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>The rest of {visit.title || 'this series'} stays the same.</p>
+      <label className="field">
+        <span className="field-label">Date</span>
+        <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+      </label>
+      <div className="cluster">
+        <label className="field">
+          <span className="field-label">Start</span>
+          <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">End</span>
+          <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+        </label>
+      </div>
+      <label className="field">
+        <span className="field-label">Provider</span>
+        <select value={person} onChange={(event) => setPerson(event.target.value)}>
+          <option value="">No provider</option>
+          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+            <option key={provider.id} value={provider.id}>{provider.name}</option>
+          ))}
+        </select>
+      </label>
+      <div className="cluster">
+        <FormActions label="Save this event" />
+        <button type="button" className="btn btn-danger" data-testid="cancel-this-event" onClick={onCancelDay}>Cancel this day</button>
       </div>
     </form>
   );

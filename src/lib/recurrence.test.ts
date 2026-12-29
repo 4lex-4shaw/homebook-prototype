@@ -74,6 +74,34 @@ describe('multi-slot recurrence', () => {
     expect(recurrenceSummary(series)).toContain('Fri 1:30 PM');
   });
 
+  it('moves only the edited Wednesday occurrence', () => {
+    const moved: Visit = {
+      ...series,
+      occurrenceExceptions: [{
+        date: '2026-12-30',
+        slotId: 'wed',
+        start: new Date('2026-12-31T16:00:00').toISOString(),
+        end: new Date('2026-12-31T18:00:00').toISOString(),
+      }],
+    };
+    const rows = expandVisit(moved, new Date(2026, 11, 28), new Date(2027, 0, 3));
+    expect(rows.map((row) => `${row.date} ${row.slotId}`)).toEqual([
+      '2026-12-28 mon',
+      '2026-12-31 wed',
+      '2027-01-01 fri',
+    ]);
+    expect(rows.find((row) => row.slotId === 'mon')?.date).toBe('2026-12-28');
+  });
+
+  it('hides a cancelled Wednesday and leaves the other slots', () => {
+    const cancelled: Visit = {
+      ...series,
+      occurrenceExceptions: [{ date: '2026-12-30', slotId: 'wed', cancelled: true }],
+    };
+    const rows = expandVisit(cancelled, new Date(2026, 11, 28), new Date(2027, 0, 3));
+    expect(rows.map((row) => row.slotId)).toEqual(['mon', 'fri']);
+  });
+
   it('ships a local-only migration that stores slots on one visit', () => {
     const sql = readFileSync(new URL('../../supabase/migrations/20261229190000_multi_slot_recurrence.sql', import.meta.url), 'utf8');
     expect(sql).toContain('create table if not exists household.visit_recurrence_slots');
@@ -85,5 +113,14 @@ describe('multi-slot recurrence', () => {
     expect(sql).toContain('provider_busy_slots');
     expect(sql).toContain('household.assigned_event_provider');
     expect(sql).not.toContain('20261127000000_feedback_baseline');
+  });
+
+  it('ships a local-only migration for one-occurrence exceptions', () => {
+    const sql = readFileSync(new URL('../../supabase/migrations/20261229193000_visit_occurrence_exceptions.sql', import.meta.url), 'utf8');
+    expect(sql).toContain('create table if not exists household.visit_occurrence_exceptions');
+    expect(sql).toContain('grant select on table household.visit_occurrence_exceptions to authenticated');
+    expect(sql).toContain('alter publication supabase_realtime add table household.visit_occurrence_exceptions');
+    expect(sql).toContain('Do not apply this from the coding agent against production');
+    expect(sql).toContain('household.assigned_event_provider');
   });
 });
