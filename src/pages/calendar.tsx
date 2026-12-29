@@ -650,7 +650,7 @@ function AppointmentForm({
           ))}
           <button
             type="button"
-            className="btn btn-small btn-soft"
+            className="btn btn-small"
             data-testid="add-recurrence-slot"
             onClick={() => setSlots((current) => [
               ...current,
