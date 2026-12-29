@@ -7,6 +7,7 @@ import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { providerById } from '../data/load';
 import { conversationFor } from '../lib/inbox';
 import { richPreview } from '../lib/inboxRich';
+import { sessionUserId } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { MESSAGES_SEEN_EVENT, markMessagesSeen, markThreadReadRemote, threadUnreadCount } from '../lib/homeMessages';
@@ -54,6 +55,16 @@ export function MessagesPage() {
   const { name, demo } = useHousehold();
   const [query, setQuery] = useState('');
   const [seenTick, setSeenTick] = useState(0);
+  const [viewerUserId, setViewerUserId] = useState<string | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void sessionUserId().then((id) => {
+      if (!stop) setViewerUserId(id);
+    });
+    return () => {
+      stop = true;
+    };
+  }, []);
   useEffect(() => {
     const onSeen = () => setSeenTick((value) => value + 1);
     window.addEventListener(MESSAGES_SEEN_EVENT, onSeen);
@@ -103,7 +114,7 @@ export function MessagesPage() {
           void seenTick;
           const { threadId, messages } = conversationFor(state, provider.id);
           const last = messages[messages.length - 1];
-          const unreadCount = threadUnreadCount(messages, state.persona, !demo);
+          const unreadCount = threadUnreadCount(messages, state.persona, !demo, viewerUserId);
           const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
           const preview = demoRow?.preview
             ?? (last?.savedAsKbItemId ? 'Added to Homebook ✓' : last ? richPreview(last) : 'No texts yet.');
@@ -160,7 +171,7 @@ export function ThreadPage() {
   usePageTitle(state.persona === 'provider' ? (name || 'Home') : provider ? provider.name : 'Message');
   useEffect(() => {
     const incomingIds = state.messages
-      .filter((message) => message.threadId === threadId && message.from !== state.persona)
+      .filter((message) => message.threadId === threadId)
       .map((message) => message.id);
     markMessagesSeen(incomingIds, state.persona);
     markThreadSeen(threadId);

@@ -304,6 +304,8 @@ export interface Message {
   reactions?: MessageReaction[];
   seenAt?: string;
   seenBy?: 'customer' | 'provider';
+  /** True when the signed-in viewer has a server read receipt for this message. */
+  readByMe?: boolean;
   card?: MessageCard;
 }
 

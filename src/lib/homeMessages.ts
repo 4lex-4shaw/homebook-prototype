@@ -1,4 +1,5 @@
 import { readMeta, readMode, writeMeta } from './householdCache';
+import { notifyUnreadBadgeChanged } from './unreadBadge';
 import { linkProviderAccount } from './providerIdentityRemote';
 import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
@@ -68,7 +69,11 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
         merged.proposal = existing.proposal;
       }
       if (!merged.seenAt && existing.seenAt) merged.seenAt = existing.seenAt;
+      if (typeof message.readByMe !== 'boolean' && typeof existing.readByMe === 'boolean') {
+        merged.readByMe = existing.readByMe;
+      }
     }
+    if (typeof message.readByMe === 'boolean') merged.readByMe = message.readByMe;
     return merged;
   });
   return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
@@ -129,18 +134,33 @@ function isLocallySeen(id: string, viewer: Message['from']): boolean {
   return seen.has(seenKey(id, viewer)) || seen.has(id);
 }
 
-export function messageIsUnread(message: Message, viewer: Message['from'], homeMode = true): boolean {
-  if (message.from === viewer) return false;
+export function messageIsUnread(
+  message: Message,
+  viewer: Message['from'],
+  homeMode = true,
+  viewerUserId?: string | null,
+): boolean {
   if (message.id.startsWith('sent-')) return false;
   if (homeMode ? message.pending !== false : message.pending === true) return false;
-  if (message.seenAt) return false;
+  if (viewerUserId && message.authorUserId) {
+    if (message.authorUserId === viewerUserId) return false;
+  } else if (message.from === viewer) {
+    return false;
+  }
+  if (homeMode && typeof message.readByMe === 'boolean') return !message.readByMe;
+  if (!homeMode && message.seenAt) return false;
   return !isLocallySeen(message.id, viewer);
 }
 
-export function threadUnreadCount(messages: Message[], viewer: Message['from'], homeMode = true): number {
+export function threadUnreadCount(
+  messages: Message[],
+  viewer: Message['from'],
+  homeMode = true,
+  viewerUserId?: string | null,
+): number {
   let total = 0;
   for (const message of messages) {
-    if (messageIsUnread(message, viewer, homeMode)) total += 1;
+    if (messageIsUnread(message, viewer, homeMode, viewerUserId)) total += 1;
   }
   return total;
 }
@@ -148,11 +168,12 @@ export function threadUnreadCount(messages: Message[], viewer: Message['from'], 
 export function unreadMessageCount(
   state: Pick<State, 'persona' | 'activeSpId' | 'providers' | 'threads' | 'messages' | 'visits' | 'appointments'>,
   homeMode = true,
+  viewerUserId?: string | null,
 ): number {
   const viewer: Message['from'] = state.persona === 'provider' ? 'provider' : 'customer';
   if (viewer === 'provider') {
     if (!state.activeSpId) return 0;
-    return threadUnreadCount(conversationFor(state, state.activeSpId).messages, 'provider', homeMode);
+    return threadUnreadCount(conversationFor(state, state.activeSpId).messages, 'provider', homeMode, viewerUserId);
   }
   const seenThreadIds = new Set<string>();
   let total = 0;
@@ -160,7 +181,7 @@ export function unreadMessageCount(
     const { threadId, messages } = conversationFor(state, provider.id);
     if (seenThreadIds.has(threadId)) continue;
     seenThreadIds.add(threadId);
-    total += threadUnreadCount(messages, 'customer', homeMode);
+    total += threadUnreadCount(messages, 'customer', homeMode, viewerUserId);
   }
   return total;
 }
@@ -363,6 +384,7 @@ export async function markThreadReadRemote(
       p_as_provider: effectiveAsProvider,
     });
     if (!error) {
+      notifyUnreadBadgeChanged();
       if (activeReadBroadcaster && messageIds.length > 0) {
         const readerRole: Message['from'] = effectiveAsProvider ? 'provider' : 'customer';
         try {
