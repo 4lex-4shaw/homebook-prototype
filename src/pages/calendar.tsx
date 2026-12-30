@@ -8,6 +8,7 @@ import { BookVisitModal } from '../components/BookVisitModal';
 import { ALEX_ID } from '../data/load';
 import {
   addDays,
+  assignedProviderId,
   dateKey,
   eventIcs,
   icsFilename,
@@ -19,6 +20,18 @@ import {
 import { useStore } from '../lib/store';
 import { askForYes } from '../lib/confirmVisit';
 import { visitClock, visitDateKey } from '../lib/visit';
+import {
+  WEEKDAY_OPTIONS,
+  addLocalDays,
+  expandVisit,
+  parseLocalDate,
+  recurrenceSummary,
+  slotsOf,
+  occurrenceFromEventId,
+  visitIdFromEventId,
+  weekdayOfDateKey,
+} from '../lib/recurrence';
+import type { RecurrenceSlot } from '../lib/types';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
@@ -38,7 +51,7 @@ function startOfDay(date: Date): Date {
 }
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, deleteAppointment, markInvited, logSentText } = useStore();
+  const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited, logSentText } = useStore();
   const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -47,9 +60,10 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const calendarRange: CalendarRange = params.get('range') === '7d' ? '7d' : '30d';
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(() => startOfDay(new Date()));
-  const [editing, setEditing] = useState<null | { id?: string; date: string }>(null);
+  const [editing, setEditing] = useState<null | { id?: string; date: string; slotId?: string; occurrenceDate?: string }>(null);
+  const [editScope, setEditScope] = useState<null | { id: string; date: string; slotId: string; occurrenceDate: string }>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
-  useOverlayStep(editing ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
+  useOverlayStep(editing || editScope ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
 
   const setView = (nextView: ScheduleView) => {
     const next = new URLSearchParams(params);
@@ -86,12 +100,18 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const rangeEnd = view === 'calendar' ? addDays(anchor, rangeCount - 1) : addDays(today, 29);
 
   const scopedVisits = useMemo(() => {
-    if (providerId) return state.visits.filter((visit) => visit.spId === providerId);
+    const viewerSpId = assignedProviderId(providerId) || (state.persona === 'provider' ? assignedProviderId(state.activeSpId) : '');
+    if (viewerSpId) {
+      return state.visits.filter((visit) => (
+        assignedProviderId(visit.spId) === viewerSpId
+        || (visit.occurrenceExceptions ?? []).some((row) => assignedProviderId(row.spId) === viewerSpId && !row.cancelled)
+      ));
+    }
     if (state.persona === 'customer' && demo) {
       return state.visits.filter((visit) => visit.clientId === ALEX_ID);
     }
     return state.visits;
-  }, [state.visits, state.persona, demo, providerId]);
+  }, [state.visits, state.persona, state.activeSpId, demo, providerId]);
 
   const events = useMemo(() => {
     return visitEvents(scopedVisits, names, addDays(rangeStart, -7), addDays(rangeEnd, 7)).filter(
@@ -108,17 +128,27 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const openNew = (day: Date) => setEditing({ date: dateKey(day) });
   const canEditEvent = (event: CalendarEvent) => {
     if (!maintain) return false;
-    const id = event.id.split('::')[0];
+    const id = visitIdFromEventId(event.id);
     const visit = state.visits.find((row) => row.id === id);
     if (!visit) return false;
     return Boolean(visit.title || visit.kind === 'adhoc' || visit.kind === 'recurring');
   };
   const openExisting = (event: CalendarEvent) => {
-    const id = event.id.split('::')[0];
+    const id = visitIdFromEventId(event.id);
     const visit = state.visits.find((row) => row.id === id);
     if (!visit) return;
     if (!visit.title && visit.kind !== 'adhoc' && visit.kind !== 'recurring') return;
-    setEditing({ id: visit.id, date: visitDateKey(visit) });
+    const occurrence = occurrenceFromEventId(event.id);
+    if (visit.recurrence && visit.recurrence !== 'none' && occurrence.date && occurrence.slotId) {
+      setEditScope({
+        id: visit.id,
+        date: visit.scheduleDate || visitDateKey(visit),
+        slotId: occurrence.slotId,
+        occurrenceDate: occurrence.date,
+      });
+      return;
+    }
+    setEditing({ id: visit.id, date: visit.scheduleDate || visitDateKey(visit) });
   };
 
   const rangeLabel = `${rangeStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
@@ -135,17 +165,79 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       >
         <div className="cluster">
           {maintain && state.persona === 'customer' ? (
-            <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-              + Book a visit
+            <button type="button" className="btn btn-small" data-testid="schedule-request-visit" onClick={() => setBookingOpen(true)}>
+              Request a visit
             </button>
           ) : null}
-          {maintain ? (
-            <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>
+          {maintain && state.persona === 'customer' ? (
+            <button type="button" className="btn btn-small" data-testid="schedule-new-event" onClick={() => openNew(selected)}>
               New event
             </button>
           ) : null}
         </div>
       </PageHeader>
+
+      {editScope ? (
+        <section className="card stack" data-testid="edit-scope">
+          <h2 style={{ margin: 0 }}>Edit repeating event</h2>
+          <p className="muted" style={{ margin: 0 }}>Change only this day, or every event in the series.</p>
+          <button
+            type="button"
+            className="btn"
+            data-testid="edit-this-event"
+            onClick={() => {
+              setEditing({
+                id: editScope.id,
+                date: editScope.occurrenceDate,
+                slotId: editScope.slotId,
+                occurrenceDate: editScope.occurrenceDate,
+              });
+              setEditScope(null);
+            }}
+          >
+            This event only
+          </button>
+          <button
+            type="button"
+            className="btn"
+            data-testid="edit-all-events"
+            onClick={() => {
+              setEditing({ id: editScope.id, date: editScope.date });
+              setEditScope(null);
+            }}
+          >
+            All events in series
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setEditScope(null)}>Close</button>
+        </section>
+      ) : null}
+      {editing?.slotId && editing.occurrenceDate && editing.id ? (
+        <OccurrenceForm
+          visitId={editing.id}
+          date={editing.occurrenceDate}
+          slotId={editing.slotId}
+          onClose={() => setEditing(null)}
+          onSave={(input) => {
+            const result = saveOccurrence(input);
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            toast('This event updated');
+            setEditing(null);
+            setSelected(new Date(`${input.startDate}T12:00:00`));
+          }}
+          onCancelDay={() => {
+            const result = cancelOccurrence(editing.id!, editing.occurrenceDate!, editing.slotId!);
+            if (!result.ok) {
+              toast(result.reason);
+              return;
+            }
+            toast('This event cancelled');
+            setEditing(null);
+          }}
+        />
+      ) : null}
 
       <div className="schedule-toolbar">
         <div className="hb-seg schedule-view-seg" data-testid="schedule-view-toggle">
@@ -197,9 +289,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             <div className="card stack">
               <p className="muted" style={{ margin: 0 }}>No upcoming visits scheduled in the next 30 days.</p>
               {maintain && state.persona === 'customer' ? (
-                <div>
+                <div className="cluster">
                   <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-                    Book a visit
+                    Request a visit
+                  </button>
+                  <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
+                    New event
                   </button>
                 </div>
               ) : null}
@@ -336,9 +431,11 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               </h2>
               <div className="cluster">
                 {maintain && state.persona === 'customer' ? (
-                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Book</button>
+                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Request a visit</button>
                 ) : null}
-                {maintain ? <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>Add</button> : null}
+                {maintain && state.persona === 'customer' ? (
+                  <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>New event</button>
+                ) : null}
               </div>
             </div>
             {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
@@ -358,7 +455,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       {bookingOpen ? (
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}
-      {editing ? (
+      {editing && !editing.slotId ? (
         <AppointmentForm
           key={editing.id ?? editing.date}
           id={editing.id}
@@ -372,11 +469,23 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               visitDateKey(previous) !== input.date ||
               visitClock(previous.start) !== input.startTime ||
               visitClock(previous.end) !== input.endTime ||
-              previous.spId !== input.providerId;
+              previous.spId !== input.providerId ||
+              previous.recurrence !== input.recurrence ||
+              JSON.stringify(previous.recurrenceSlots ?? []) !== JSON.stringify(input.recurrenceSlots ?? []);
             if (input.providerId && timeChanged) {
               const provider = state.providers.find((person) => person.id === input.providerId);
-              const start = new Date(`${input.date}T${input.startTime}`);
-              const end = new Date(`${input.date}T${input.endTime}`);
+              const seriesStart = parseLocalDate(input.date);
+              const first = expandVisit({
+                id: input.id || 'draft',
+                start: new Date(`${input.date}T${input.startTime}`).toISOString(),
+                end: new Date(`${input.date}T${input.endTime}`).toISOString(),
+                recurrence: input.recurrence,
+                recurrenceSlots: input.recurrenceSlots,
+                scheduleDate: input.date,
+                status: 'scheduled',
+              }, seriesStart, addLocalDays(seriesStart, 62))[0];
+              const start = first ? new Date(first.start) : new Date(`${input.date}T${input.startTime}`);
+              const end = first ? new Date(first.end) : new Date(`${input.date}T${input.endTime}`);
               const profile = provider ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: input.location || homeAddress }) : undefined;
               const ask = askForYes({
                 provider,
@@ -426,7 +535,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEvent; providerName: string; canEdit: boolean; onEdit: () => void }) {
   const { state } = useStore();
   const toast = useToast();
-  const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === event.id.split('::')[0]) : undefined;
+  const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === visitIdFromEventId(event.id)) : undefined;
   const download = () => {
     const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
@@ -443,9 +552,12 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         <strong>{event.title}</strong>
         <span className="chip">{event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
+      {visit && visit.recurrence && visit.recurrence !== 'none' ? (
+        <p className="muted" style={{ margin: 0 }} data-testid="recurrence-summary">{recurrenceSummary(visit)}</p>
+      ) : null}
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}
-        {providerName ? ` · ${providerName}` : ''}
+        {providerName ? ` · ${providerName}` : ' · No provider'}
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
@@ -480,6 +592,7 @@ function AppointmentForm({
     location: string;
     notes: string;
     recurrence: AppointmentRecurrence;
+    recurrenceSlots?: RecurrenceSlot[];
   }) => void;
   onDelete: (id: string) => void;
 }) {
@@ -487,20 +600,51 @@ function AppointmentForm({
   const { demo, address } = useHousehold();
   const existing = id ? state.visits.find((row) => row.id === id) : undefined;
   const [title, setTitle] = useState(existing?.title ?? '');
-  const [day, setDay] = useState(existing ? visitDateKey(existing) : date);
+  const [day, setDay] = useState(existing ? (existing.scheduleDate || visitDateKey(existing)) : date);
   const [startTime, setStartTime] = useState(existing ? visitClock(existing.start) : '09:00');
   const [endTime, setEndTime] = useState(existing ? visitClock(existing.end) : '10:00');
   const [person, setPerson] = useState(existing?.spId ?? providerId);
   const [location, setLocation] = useState(existing?.location ?? (demo ? '412 West 22nd Street, Apt 4B' : address));
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(existing?.recurrence ?? 'none');
+  const [slots, setSlots] = useState<RecurrenceSlot[]>(() => (
+    existing && existing.recurrence && existing.recurrence !== 'none'
+      ? slotsOf(existing)
+      : [{ id: 'slot-1', weekday: weekdayOfDateKey(date), startTime: '09:00', endTime: '10:00' }]
+  ));
+  const multiSlot = recurrence === 'weekly' || recurrence === 'biweekly';
+  const changeRecurrence = (next: AppointmentRecurrence) => {
+    setRecurrence(next);
+    if (next === 'weekly' || next === 'biweekly') {
+      setSlots((current) => current.length ? current : [{
+        id: 'slot-1',
+        weekday: weekdayOfDateKey(day),
+        startTime,
+        endTime,
+      }]);
+    }
+  };
   return (
     <form
       className="card stack"
+      data-testid="appointment-form"
       onKeyDown={onFormKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
-        onSave({ id, title, date: day, startTime, endTime, providerId: person, location, notes, recurrence });
+        const nextSlots = multiSlot ? slots : undefined;
+        const first = nextSlots?.[0];
+        onSave({
+          id,
+          title,
+          date: day,
+          startTime: first?.startTime ?? startTime,
+          endTime: first?.endTime ?? endTime,
+          providerId: person,
+          location,
+          notes,
+          recurrence,
+          recurrenceSlots: nextSlots,
+        });
       }}
     >
       <div className="split">
@@ -512,8 +656,185 @@ function AppointmentForm({
         <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Boiler check" />
       </label>
       <label className="field">
+        <span className="field-label">{multiSlot ? 'Series starts' : 'Date'}</span>
+        <input
+          type="date"
+          value={day}
+          onChange={(event) => {
+            const nextDay = event.target.value;
+            const previousWeekday = weekdayOfDateKey(day);
+            setDay(nextDay);
+            if (multiSlot && nextDay) {
+              const nextWeekday = weekdayOfDateKey(nextDay);
+              setSlots((current) => current.map((slot, index) => (
+                index === 0 && slot.weekday === previousWeekday ? { ...slot, weekday: nextWeekday } : slot
+              )));
+            }
+          }}
+        />
+      </label>
+      {multiSlot ? (
+        <div className="stack" data-testid="recurrence-slots">
+          <span className="field-label">Repeating times</span>
+          <p className="muted" style={{ margin: 0 }}>Add every weekday and time that belongs to this one series.</p>
+          {slots.map((slot, index) => (
+            <div key={slot.id} className="recurrence-slot" data-testid="recurrence-slot">
+              <label className="field">
+                <span className="field-label">Day</span>
+                <select
+                  value={slot.weekday}
+                  onChange={(event) => {
+                    const weekday = Number(event.target.value);
+                    setSlots((current) => current.map((row) => row.id === slot.id ? { ...row, weekday } : row));
+                  }}
+                >
+                  {WEEKDAY_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Start</span>
+                <input
+                  type="time"
+                  value={slot.startTime}
+                  onChange={(event) => {
+                    const startTime = event.target.value;
+                    setSlots((current) => current.map((row) => row.id === slot.id ? { ...row, startTime } : row));
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">End</span>
+                <input
+                  type="time"
+                  value={slot.endTime}
+                  onChange={(event) => {
+                    const endTime = event.target.value;
+                    setSlots((current) => current.map((row) => row.id === slot.id ? { ...row, endTime } : row));
+                  }}
+                />
+              </label>
+              {slots.length > 1 ? (
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost"
+                  onClick={() => setSlots((current) => current.filter((row) => row.id !== slot.id))}
+                >
+                  Remove
+                </button>
+              ) : null}
+              <span className="faint">Time {index + 1}</span>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-small"
+            data-testid="add-recurrence-slot"
+            onClick={() => setSlots((current) => [
+              ...current,
+              {
+                id: `slot-${current.length + 1}-${Date.now().toString(36)}`,
+                weekday: (current[current.length - 1]?.weekday ?? weekdayOfDateKey(day) + 2) % 7,
+                startTime: current[current.length - 1]?.startTime ?? startTime,
+                endTime: current[current.length - 1]?.endTime ?? endTime,
+              },
+            ])}
+          >
+            Add another time
+          </button>
+        </div>
+      ) : (
+        <div className="cluster">
+          <label className="field">
+            <span className="field-label">Start</span>
+            <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">End</span>
+            <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+          </label>
+        </div>
+      )}
+      <label className="field">
+        <span className="field-label">Provider</span>
+        <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
+          <option value="">No provider</option>
+          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+            <option key={provider.id} value={provider.id}>{provider.name}</option>
+          ))}
+        </select>
+        {!person ? <span className="faint">Owners only. This note stays with the home, not a provider.</span> : null}
+      </label>
+      <label className="field">
+        <span className="field-label">Location</span>
+        <input value={location} onChange={(event) => setLocation(event.target.value)} />
+      </label>
+      <label className="field">
+        <span className="field-label">Notes</span>
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
+      </label>
+      <label className="field">
+        <span className="field-label">Repeats</span>
+        <select value={recurrence} onChange={(event) => changeRecurrence(event.target.value as AppointmentRecurrence)}>
+          <option value="none">Does not repeat</option>
+          <option value="weekly">Weekly</option>
+          <option value="biweekly">Every two weeks</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </label>
+      <div className="cluster">
+        <FormActions label={id ? 'Save event' : 'Add event'} />
+        {id ? <button type="button" className="btn btn-danger" onClick={() => onDelete(id)}>Delete</button> : null}
+      </div>
+    </form>
+  );
+}
+
+function OccurrenceForm({
+  visitId,
+  date,
+  slotId,
+  onClose,
+  onSave,
+  onCancelDay,
+}: {
+  visitId: string;
+  date: string;
+  slotId: string;
+  onClose: () => void;
+  onSave: (input: { visitId: string; date: string; slotId: string; startDate: string; startTime: string; endTime: string; providerId: string }) => void;
+  onCancelDay: () => void;
+}) {
+  const { state } = useStore();
+  const visit = state.visits.find((row) => row.id === visitId);
+  const occurrence = visit
+    ? expandVisit(visit, parseLocalDate(date), parseLocalDate(date)).find((row) => row.originalDate === date && row.slotId === slotId)
+      ?? expandVisit(visit, addLocalDays(parseLocalDate(date), -14), addLocalDays(parseLocalDate(date), 14)).find((row) => row.originalDate === date && row.slotId === slotId)
+    : undefined;
+  const [startDate, setStartDate] = useState(occurrence?.date ?? date);
+  const [startTime, setStartTime] = useState(occurrence ? visitClock(occurrence.start) : '09:00');
+  const [endTime, setEndTime] = useState(occurrence ? visitClock(occurrence.end) : '10:00');
+  const [person, setPerson] = useState(occurrence?.spId ?? visit?.spId ?? '');
+  if (!visit) return null;
+  return (
+    <form
+      className="card stack"
+      data-testid="occurrence-form"
+      onKeyDown={onFormKeyDown}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave({ visitId, date, slotId, startDate, startTime, endTime, providerId: person });
+      }}
+    >
+      <div className="split">
+        <h2 style={{ margin: 0 }}>This event only</h2>
+        <button type="button" className="btn btn-small btn-ghost" onClick={onClose}>Close</button>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>The rest of {visit.title || 'this series'} stays the same.</p>
+      <label className="field">
         <span className="field-label">Date</span>
-        <input type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+        <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
       </label>
       <div className="cluster">
         <label className="field">
@@ -534,26 +855,9 @@ function AppointmentForm({
           ))}
         </select>
       </label>
-      <label className="field">
-        <span className="field-label">Location</span>
-        <input value={location} onChange={(event) => setLocation(event.target.value)} />
-      </label>
-      <label className="field">
-        <span className="field-label">Notes</span>
-        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
-      </label>
-      <label className="field">
-        <span className="field-label">Repeats</span>
-        <select value={recurrence} onChange={(event) => setRecurrence(event.target.value as AppointmentRecurrence)}>
-          <option value="none">Does not repeat</option>
-          <option value="weekly">Weekly</option>
-          <option value="biweekly">Every two weeks</option>
-          <option value="monthly">Monthly</option>
-        </select>
-      </label>
       <div className="cluster">
-        <FormActions label={id ? 'Save event' : 'Add event'} />
-        {id ? <button type="button" className="btn btn-danger" onClick={() => onDelete(id)}>Delete</button> : null}
+        <FormActions label="Save this event" />
+        <button type="button" className="btn btn-danger" data-testid="cancel-this-event" onClick={onCancelDay}>Cancel this day</button>
       </div>
     </form>
   );

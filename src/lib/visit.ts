@@ -1,3 +1,4 @@
+import { slotsOf } from './recurrence';
 import type { Appointment, State, Visit, VisitRecurrence } from './types';
 
 export function appointmentToVisit(appointment: Appointment, clientId: string): Visit {
@@ -17,6 +18,8 @@ export function appointmentToVisit(appointment: Appointment, clientId: string): 
     location: appointment.location,
     notes: appointment.notes,
     recurrence: appointment.recurrence ?? 'none',
+    recurrenceSlots: appointment.recurrenceSlots,
+    scheduleDate: appointment.date,
     kind: appointment.recurrence && appointment.recurrence !== 'none' ? 'recurring' : 'adhoc',
     confirmToken: appointment.confirmToken,
     confirmSummary: appointment.confirmSummary,
@@ -45,11 +48,17 @@ export function migrateAppointments(state: State, clientId: string): State {
 }
 
 export function normalizeVisit(visit: Visit): Visit {
-  return {
+  const recurrence = visit.recurrence ?? 'none';
+  const next: Visit = {
     ...visit,
-    recurrence: visit.recurrence ?? 'none',
-    kind: visit.kind ?? (visit.recurrence && visit.recurrence !== 'none' ? 'recurring' : visit.spId ? 'booking' : 'adhoc'),
+    recurrence,
+    kind: visit.kind ?? (recurrence !== 'none' ? 'recurring' : visit.spId ? 'booking' : 'adhoc'),
   };
+  if (recurrence !== 'none') {
+    next.recurrenceSlots = slotsOf(next);
+    next.scheduleDate = visit.scheduleDate || visitDateKey(visit);
+  }
+  return next;
 }
 
 export function visitDateKey(visit: Visit): string {

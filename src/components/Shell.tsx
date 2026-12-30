@@ -24,7 +24,7 @@ import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
 import { MY_HOME_PATH } from '../lib/myHome';
-import { MESSAGES_SEEN_EVENT, unreadMessageCount } from '../lib/homeMessages';
+import { useUnreadBadge } from '../lib/useUnreadBadge';
 import { syncAppBadge } from '../lib/appBadge';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { AppFeedback } from './AppFeedback';
@@ -67,16 +67,7 @@ function ShellFrame() {
   const { demo, name, address, syncLabel, leaveDemo } = useHousehold();
   const navigate = useNavigate();
   const location = useLocation();
-  const [seenTick, setSeenTick] = useState(0);
-  useEffect(() => {
-    const onSeen = () => setSeenTick((value) => value + 1);
-    window.addEventListener(MESSAGES_SEEN_EVENT, onSeen);
-    return () => window.removeEventListener(MESSAGES_SEEN_EVENT, onSeen);
-  }, []);
-  const unreadInbox = (() => {
-    void seenTick;
-    return unreadMessageCount(state, !demo);
-  })();
+  const unreadInbox = useUnreadBadge(state, demo);
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector('.main')?.scrollTo(0, 0);

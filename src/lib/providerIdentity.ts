@@ -1,6 +1,7 @@
 import { emailOk, phoneDigits, phoneProblem, tradeFromKind, type ProviderDraft } from './providers';
 import { overlaps } from './time';
-import type { SlotTemplate, TradeId, Visit } from './types';
+import { expandVisit } from './recurrence';
+import type { RecurrenceSlot, SlotTemplate, TradeId, Visit } from './types';
 import { TRADES } from './types';
 
 export const PROVIDER_QR_PREFIX = 'homebook-provider:';
@@ -49,6 +50,9 @@ export interface ProviderHomeVisit {
   status: string;
   title: string;
   kind?: string;
+  recurrence?: string;
+  recurrenceSlots?: RecurrenceSlot[];
+  scheduleDate?: string;
   checkedInAt?: string;
   checkedOutAt?: string;
 }
@@ -275,19 +279,34 @@ export function consolidateProviderSchedule(
   for (const home of homes) {
     for (const visit of home.visits) {
       if (!visit.start || !visit.end || visit.status === 'cancelled') continue;
-      jobs.push({
-        id: `${home.homeId}:${visit.id}`,
-        homeId: home.homeId,
-        homeName: home.homeName,
-        homeAddress: home.homeAddress,
-        spId: home.spId,
-        start: visit.start,
-        end: visit.end,
-        title: visit.title || 'Visit',
-        status: visit.status || 'scheduled',
-        source: 'visit',
-        currentHome: home.homeId === currentHomeId,
-      });
+      const rangeStart = new Date(Date.now() - 86_400_000);
+      const rangeEnd = new Date(Date.now() + 60 * 86_400_000);
+      const occurrences = visit.recurrence && visit.recurrence !== 'none'
+        ? expandVisit({
+          id: visit.id,
+          start: visit.start,
+          end: visit.end,
+          recurrence: visit.recurrence as Visit['recurrence'],
+          recurrenceSlots: visit.recurrenceSlots,
+          scheduleDate: visit.scheduleDate,
+          status: visit.status as Visit['status'],
+        }, rangeStart, rangeEnd)
+        : [{ visitId: visit.id, slotId: 'once', date: '', start: visit.start, end: visit.end }];
+      for (const occurrence of occurrences) {
+        jobs.push({
+          id: `${home.homeId}:${visit.id}:${occurrence.start}`,
+          homeId: home.homeId,
+          homeName: home.homeName,
+          homeAddress: home.homeAddress,
+          spId: home.spId,
+          start: occurrence.start,
+          end: occurrence.end,
+          title: visit.title || 'Visit',
+          status: visit.status || 'scheduled',
+          source: 'visit',
+          currentHome: home.homeId === currentHomeId,
+        });
+      }
     }
     for (const appointment of home.appointments) {
       const range = appointmentRange(appointment);
@@ -330,6 +349,9 @@ export function homesFromUnknown(raw: unknown): ProviderHomeSchedule[] {
         status: typeof entry.status === 'string' ? entry.status : 'scheduled',
         title: typeof entry.title === 'string' ? entry.title : '',
         kind: typeof entry.kind === 'string' ? entry.kind : undefined,
+        recurrence: typeof entry.recurrence === 'string' ? entry.recurrence : undefined,
+        recurrenceSlots: Array.isArray(entry.recurrenceSlots) ? entry.recurrenceSlots as RecurrenceSlot[] : undefined,
+        scheduleDate: typeof entry.scheduleDate === 'string' ? entry.scheduleDate : undefined,
         checkedInAt: typeof entry.checkedInAt === 'string' ? entry.checkedInAt : undefined,
         checkedOutAt: typeof entry.checkedOutAt === 'string' ? entry.checkedOutAt : undefined,
       }];

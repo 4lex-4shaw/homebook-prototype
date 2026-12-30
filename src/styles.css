@@ -136,7 +136,7 @@ img, video, canvas, svg { max-width: 100%; }
 .bn-link { flex-direction: column; gap: 2px; min-height: var(--nav-h); justify-content: center; border-radius: 16px; font-size: 11px; font-weight: 600; margin: 6px 4px; }
 .bn-link.active { background: var(--accent-soft); color: var(--accent); }
 .bn-icon { position: relative; display: grid; place-items: center; }
-.nav-badge { position: absolute; top: -6px; right: -10px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--clay); color: white; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+.nav-badge { position: absolute; top: -6px; right: -10px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--clay); color: white; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; box-shadow: 0 0 0 2px #fff; }
 .side-link .nav-badge { position: static; margin-left: auto; min-width: 20px; height: 20px; font-size: 11px; }
 
 @media (max-width: 959px) {
@@ -750,6 +750,21 @@ input, textarea, select, [contenteditable="true"] {
   text-align: center; font-weight: 700; letter-spacing: 0.04em; padding: 8px 12px;
 }
 .cal-scroll { overflow-x: auto; }
+.recurrence-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.recurrence-slot .btn { grid-column: 1 / -1; }
+.recurrence-slot .faint { grid-column: 1 / -1; font-size: 12px; }
+@media (max-width: 420px) {
+  .recurrence-slot { grid-template-columns: 1fr; }
+}
 .schedule-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .schedule-view-seg { grid-template-columns: 1fr 1fr; width: min(220px, 100%); }
 .schedule-range-seg { grid-template-columns: 1fr 1fr; width: min(260px, 100%); }

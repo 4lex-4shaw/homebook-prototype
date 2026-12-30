@@ -159,6 +159,24 @@ export type AppointmentRecurrence = 'none' | 'weekly' | 'biweekly' | 'monthly';
 export type VisitRecurrence = AppointmentRecurrence;
 export type VisitKind = 'booking' | 'recurring' | 'adhoc';
 
+/** One weekly time inside a unified recurrence. Weekday matches Date.getDay() (0 = Sunday). */
+export interface RecurrenceSlot {
+  id: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+}
+
+/** A change that applies to one occurrence of a series, not the rest of the series. */
+export interface OccurrenceException {
+  date: string;
+  slotId: string;
+  cancelled?: boolean;
+  start?: string;
+  end?: string;
+  spId?: string;
+}
+
 export interface Appointment {
   id: string;
   title: string;
@@ -169,6 +187,7 @@ export interface Appointment {
   location: string;
   notes: string;
   recurrence: AppointmentRecurrence;
+  recurrenceSlots?: RecurrenceSlot[];
   createdAt: string;
   confirmToken?: string;
   confirmSummary?: string;
@@ -304,6 +323,8 @@ export interface Message {
   reactions?: MessageReaction[];
   seenAt?: string;
   seenBy?: 'customer' | 'provider';
+  /** True when the signed-in viewer has a server read receipt for this message. */
+  readByMe?: boolean;
   card?: MessageCard;
 }
 
@@ -338,6 +359,14 @@ export interface Visit {
   location?: string;
   notes?: string;
   recurrence?: VisitRecurrence;
+  /** Multiple weekly times that belong to this one series. */
+  recurrenceSlots?: RecurrenceSlot[];
+  /** Local calendar date the series starts on (YYYY-MM-DD). */
+  scheduleDate?: string;
+  /** Browser timezone offset at save, used when expanding the series. */
+  tzOffsetMinutes?: number;
+  /** Per-occurrence edits and cancellations for this series. */
+  occurrenceExceptions?: OccurrenceException[];
   kind?: VisitKind;
   createdAt?: string;
   updatedAt?: string;

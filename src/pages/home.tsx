@@ -243,7 +243,7 @@ function OwnHome() {
           <button className="btn" type="button" onClick={leaveToSignIn}>Sign in</button>
         ) : null}
         <div className="quick-actions">
-          <button type="button" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }} onClick={() => setBookingOpen(true)}>Book a visit</button>
+          <button type="button" className="btn" style={{ background: '#F7F6F1', color: '#165B33' }} onClick={() => setBookingOpen(true)}>Request a visit</button>
           <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
           <Link to="/messages" className="btn btn-ghost">Message</Link>
         </div>
