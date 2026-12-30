@@ -127,4 +127,134 @@ describe('local event request booking', () => {
     `);
     expect(sql(`select status from household.event_requests where home_id = '${homeId}' and visit_id = '${requestVisit}'`)).toBe('rejected');
   }, 60_000);
+
+  it('leaves an existing visit unchanged and copies the provider rate and client id', async () => {
+    const stamp = Date.now().toString(36);
+    const owner = await signUp(`owner-dup-${stamp}@example.test`, 'Password123!');
+    const provider = await signUp(`provider-dup-${stamp}@example.test`, 'Password123!');
+    const ownerId = (await owner.auth.getUser()).data.user?.id;
+    const providerId = (await provider.auth.getUser()).data.user?.id;
+    if (!ownerId || !providerId) throw new Error('Local users were not created.');
+    const homeId = sql(`
+      insert into household.homes (id, key_hash, name, address, phone)
+      values (gen_random_uuid(), 'local-dup-${stamp}', 'Dup Home ${stamp}', '${stamp} Dup Street, New York, NY 10038', '2125550100')
+      returning id
+    `);
+    const visitId = `visit-dup-${stamp}`;
+    const start = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString();
+    const end = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000).toISOString();
+    sql(`
+      insert into household.memberships (home_id, user_id, role, is_owner)
+      values ('${homeId}', '${ownerId}', 'customer', true);
+      insert into household.records (home_id, kind, record_id, payload, updated_at)
+      values
+        ('${homeId}', 'provider', 'sp-clean', '{"id":"sp-clean","name":"Riley Chen","kind":"cleaner","phone":"2125550199","email":"riley@example.test","rate":55,"clientId":"self"}'::jsonb, now()),
+        ('${homeId}', 'note', 'owner-profile', '{"id":"owner-profile","recordType":"owner_profile","name":"Alex Owner"}'::jsonb, now()),
+        ('${homeId}', 'visit', '${visitId}', '{"id":"${visitId}","spId":"sp-clean","clientId":"self","start":"${start}","end":"${end}","status":"scheduled","amount":55,"confirmStatus":"yes"}'::jsonb, now());
+      insert into household.provider_memberships (home_id, user_id, sp_id)
+      values ('${homeId}', '${providerId}', 'sp-clean');
+    `);
+    await owner.rpc('save_my_person_name', { p_home_id: homeId, p_name: 'Alex Owner' });
+
+    const duplicate = await owner.rpc('request_provider_time', {
+      p_home_id: homeId,
+      p_sp_id: 'sp-clean',
+      p_start: start,
+      p_end: end,
+      p_note: 'Should not overwrite',
+      p_visit_id: visitId,
+    });
+    expect(duplicate.error).toBeNull();
+    expect((duplicate.data as { unchanged?: boolean }).unchanged).toBe(true);
+    expect(sql(`select payload->>'status' from household.records where home_id = '${homeId}' and record_id = '${visitId}'`)).toBe('scheduled');
+    expect(sql(`select payload->>'confirmStatus' from household.records where home_id = '${homeId}' and record_id = '${visitId}'`)).toBe('yes');
+    expect(sql(`select deleted_at is null from household.records where home_id = '${homeId}' and record_id = '${visitId}'`)).toBe('t');
+
+    sql(`update household.records set deleted_at = now() where home_id = '${homeId}' and record_id = '${visitId}'`);
+    const revived = await owner.rpc('request_provider_time', {
+      p_home_id: homeId,
+      p_sp_id: 'sp-clean',
+      p_start: start,
+      p_end: end,
+      p_note: 'Should not revive',
+      p_visit_id: visitId,
+    });
+    expect(revived.error).toBeNull();
+    expect(sql(`select deleted_at is not null from household.records where home_id = '${homeId}' and record_id = '${visitId}'`)).toBe('t');
+
+    const freshId = `visit-fresh-${stamp}`;
+    const created = await owner.rpc('request_provider_time', {
+      p_home_id: homeId,
+      p_sp_id: 'sp-clean',
+      p_start: start,
+      p_end: end,
+      p_note: 'New request',
+      p_visit_id: freshId,
+    });
+    expect(created.error).toBeNull();
+    expect(sql(`select payload->>'amount' from household.records where home_id = '${homeId}' and record_id = '${freshId}'`)).toBe('55');
+    expect(sql(`select payload->>'clientId' from household.records where home_id = '${homeId}' and record_id = '${freshId}'`)).toBe('self');
+  }, 60_000);
+
+  it('sets confirmStatus no only when the provider declines', async () => {
+    const stamp = Date.now().toString(36);
+    const owner = await signUp(`owner-revoke-${stamp}@example.test`, 'Password123!');
+    const provider = await signUp(`provider-revoke-${stamp}@example.test`, 'Password123!');
+    const ownerId = (await owner.auth.getUser()).data.user?.id;
+    const providerId = (await provider.auth.getUser()).data.user?.id;
+    if (!ownerId || !providerId) throw new Error('Local users were not created.');
+    const homeId = sql(`
+      insert into household.homes (id, key_hash, name, address, phone)
+      values (gen_random_uuid(), 'local-revoke-${stamp}', 'Revoke Home ${stamp}', '${stamp} Revoke Street, New York, NY 10038', '2125550100')
+      returning id
+    `);
+    const ownerVisit = `visit-owner-${stamp}`;
+    const providerVisit = `visit-prov-${stamp}`;
+    const start = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    const end = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000).toISOString();
+    sql(`
+      insert into household.memberships (home_id, user_id, role, is_owner)
+      values ('${homeId}', '${ownerId}', 'customer', true);
+      insert into household.records (home_id, kind, record_id, payload, updated_at)
+      values
+        ('${homeId}', 'provider', 'sp-clean', '{"id":"sp-clean","name":"Riley Chen","kind":"cleaner","phone":"2125550199","email":"riley@example.test","rate":40}'::jsonb, now()),
+        ('${homeId}', 'note', 'owner-profile', '{"id":"owner-profile","recordType":"owner_profile","name":"Alex Owner"}'::jsonb, now()),
+        ('${homeId}', 'visit', '${ownerVisit}', '{"id":"${ownerVisit}","spId":"sp-clean","start":"${start}","end":"${end}","status":"awaiting","confirmStatus":"awaiting"}'::jsonb, now()),
+        ('${homeId}', 'visit', '${providerVisit}', '{"id":"${providerVisit}","spId":"sp-clean","start":"${start}","end":"${end}","status":"awaiting","confirmStatus":"awaiting"}'::jsonb, now());
+      insert into household.provider_memberships (home_id, user_id, sp_id)
+      values ('${homeId}', '${providerId}', 'sp-clean');
+      insert into household.confirmations (home_id, visit_id, token_hash, summary, status)
+      values
+        ('${homeId}', '${ownerVisit}', 'owner-token-${stamp}', 'Owner cancel', 'pending'),
+        ('${homeId}', '${providerVisit}', 'provider-token-${stamp}', 'Provider decline', 'pending');
+    `);
+
+    const ownerRevoke = await owner.rpc('confirmation_revoke', {
+      p_key: '',
+      p_visit_id: ownerVisit,
+      p_home_id: homeId,
+    });
+    expect(ownerRevoke.error).toBeNull();
+    expect(sql(`select payload->>'confirmStatus' from household.records where home_id = '${homeId}' and record_id = '${ownerVisit}'`)).toBe('awaiting');
+    expect(sql(`select status from household.confirmations where home_id = '${homeId}' and visit_id = '${ownerVisit}'`)).toBe('canceled');
+
+    const providerRevoke = await provider.rpc('confirmation_revoke', {
+      p_key: '',
+      p_visit_id: providerVisit,
+      p_home_id: homeId,
+    });
+    expect(providerRevoke.error).toBeNull();
+    expect(sql(`select payload->>'confirmStatus' from household.records where home_id = '${homeId}' and record_id = '${providerVisit}'`)).toBe('no');
+
+    const lockOrder = sql(`
+      select (
+        position('lock_home_for_event_decision' in def) > 0
+        and position('lock_home_for_event_decision' in def) < position('from household.records' in def)
+        and position('from household.records' in def) < position('from household.event_requests' in def)
+        and position('from household.event_requests' in def) < position('from household.confirmations' in def)
+      )
+      from (select pg_get_functiondef('public.confirmation_revoke(text,text,uuid)'::regprocedure) as def) s
+    `);
+    expect(lockOrder).toBe('t');
+  }, 60_000);
 });

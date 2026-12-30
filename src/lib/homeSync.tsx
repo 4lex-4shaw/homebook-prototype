@@ -372,18 +372,11 @@ export function HomeSync() {
           }
           forgetTombstones(tombs);
         }
-        let settled = stateRef.current;
-        try {
-          settled = await settleConfirmations(latest.key, stateRef.current);
-        } catch (confirmCaught) {
-          const confirmMessage = confirmCaught instanceof Error ? confirmCaught.message : '';
-          setSync('offline', confirmationStatusErrorCopy(confirmMessage));
-          return;
-        }
-        if (settled !== stateRef.current) {
-          stateRef.current = settled;
+        const settled = await settleConfirmations(latest.key, stateRef.current);
+        if (settled.state !== stateRef.current) {
+          stateRef.current = settled.state;
           skip.current = true;
-          replaceState(settled);
+          replaceState(settled.state);
         }
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
@@ -407,8 +400,10 @@ export function HomeSync() {
           writeMeta({ ...current, homeId: pulled.home.id, lastPullAt: new Date().toISOString() });
         }
         setSync(
-          'backed-up',
-          published.failed ? PHOTO_SYNC_FAILED_COPY : built.skippedLarge ? 'A very long note could not sync yet.' : '',
+          settled.error ? 'offline' : 'backed-up',
+          settled.error
+            ? confirmationStatusErrorCopy(settled.error)
+            : published.failed ? PHOTO_SYNC_FAILED_COPY : built.skippedLarge ? 'A very long note could not sync yet.' : '',
         );
       } while (again.current);
     } catch (caught) {

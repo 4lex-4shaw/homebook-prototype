@@ -449,8 +449,7 @@ begin
     );
   end if;
 
-  perform household.stamp_visit_confirm_no(p_home_id, p_visit_id);
-  perform household.revoke_visit_phone_links(p_home_id, p_visit_id);
+  perform household.finish_visit_reply_without_request(p_home_id, p_visit_id, 'reject', p_actor);
   return jsonb_build_object(
     'visitId', p_visit_id,
     'status', 'rejected',
@@ -487,9 +486,6 @@ begin
       return new;
     end if;
     perform household.cancel_event_request(new.home_id, new.record_id);
-    if coalesce(new.payload->>'status', '') = 'cancelled' then
-      perform household.stamp_visit_confirm_no(new.home_id, new.record_id);
-    end if;
     return new;
   end if;
 
@@ -532,7 +528,13 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    perform household.ensure_event_request(new.home_id, new.record_id, new.payload);
+    -- A visit saved directly as scheduled is already on the calendar.
+    -- Only an awaiting booking asks the provider to confirm.
+    if coalesce(new.payload->>'status', '') = 'awaiting'
+       or coalesce(new.payload->>'eventStatus', '') = 'pending'
+       or coalesce(new.payload->>'confirmStatus', '') = 'awaiting' then
+      perform household.ensure_event_request(new.home_id, new.record_id, new.payload);
+    end if;
     return new;
   end if;
 
@@ -565,6 +567,103 @@ execute function household.sync_event_request_from_visit();
 
 comment on function household.sync_event_request_from_visit() is
   'Creates one confirmation request when a home admin inserts a visit with a provider, or when an update first makes a future awaiting visit eligible. Never reopens scheduled or accepted visits.';
+
+create or replace function household.finish_visit_reply_without_request(
+  p_home_id uuid,
+  p_visit_id text,
+  p_action text,
+  p_actor uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_visit household.records;
+  v_payload jsonb;
+  v_sp text;
+  v_status text;
+  v_decision_id text;
+  v_body text;
+  v_provider text;
+begin
+  perform household.lock_home_for_event_decision(p_home_id);
+  select * into v_visit
+  from household.records
+  where home_id = p_home_id
+    and kind in ('visit', 'appointment')
+    and record_id = p_visit_id
+  for update;
+  if not found or v_visit.deleted_at is not null then
+    raise exception 'visit not found';
+  end if;
+  perform 1
+  from household.event_requests
+  where home_id = p_home_id and visit_id = p_visit_id
+  for update;
+  perform 1
+  from household.confirmations
+  where home_id = p_home_id and visit_id = p_visit_id
+  for update;
+
+  v_payload := household.stamp_home_timezone(p_home_id, v_visit.payload);
+  v_sp := nullif(btrim(coalesce(v_payload->>'spId', '')), '');
+  if p_actor is not null then
+    if household.provider_sp_id(p_home_id, p_actor) is distinct from v_sp
+       and household.caller_sp_id(p_home_id) is distinct from v_sp then
+      raise exception 'not allowed';
+    end if;
+  end if;
+  if coalesce(v_payload->>'eventStatus', '') in ('confirmed', 'rejected')
+     or coalesce(v_payload->>'confirmStatus', '') in ('yes', 'no') then
+    return;
+  end if;
+
+  v_status := case when p_action = 'confirm' then 'confirmed' else 'rejected' end;
+  update household.records
+  set payload = household.stamp_visit_event_status(v_payload, v_status),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind in ('visit', 'appointment')
+    and record_id = p_visit_id
+    and deleted_at is null;
+
+  update household.confirmations
+  set status = case when v_status = 'confirmed' then 'yes' else 'no' end,
+      answered_at = now()
+  where home_id = p_home_id
+    and visit_id = p_visit_id
+    and status = 'pending';
+
+  v_provider := household.event_request_provider_name(p_home_id, v_sp);
+  v_decision_id := left('ed-' || p_visit_id, 80);
+  v_body := left(
+    household.event_request_first_name(v_provider)
+    || case when v_status = 'confirmed' then ' confirmed the ' else ' rejected the ' end
+    || case when coalesce(v_payload->>'recurrence', 'none') in ('', 'none') then 'one-time' else 'recurring' end
+    || ' appointment for '
+    || household.event_request_when_label(v_payload)
+    || '.',
+    4000
+  );
+  insert into household.home_messages (
+    home_id, id, thread_id, sp_id, author_role, author_user_id, body
+  )
+  values (
+    p_home_id,
+    v_decision_id,
+    'thread-' || v_sp,
+    v_sp,
+    'customer',
+    null,
+    v_body
+  )
+  on conflict (home_id, id) do nothing;
+end;
+$$;
+
+revoke all on function household.finish_visit_reply_without_request(uuid, text, text, uuid) from public, anon, authenticated;
 
 -- Live apply_event_reply_from_message. A typed YES/NO still works when no request row exists.
 create or replace function household.apply_event_reply_from_message()
@@ -719,16 +818,8 @@ begin
     where home_id = new.home_id and visit_id = v_visit_id
   ) then
     perform household.finish_event_request_decision(new.home_id, v_visit_id, v_action, new.author_user_id);
-  elsif v_action = 'reject' then
-    perform household.provider_decline_visit(new.home_id, v_visit_id, new.author_user_id);
   else
-    update household.records
-    set payload = household.stamp_visit_event_status(payload, 'confirmed'),
-        updated_at = now()
-    where home_id = new.home_id
-      and kind in ('visit', 'appointment')
-      and record_id = v_visit_id
-      and deleted_at is null;
+    perform household.finish_visit_reply_without_request(new.home_id, v_visit_id, v_action, new.author_user_id);
   end if;
   return new;
 exception
@@ -768,27 +859,38 @@ begin
     raise exception 'home not found';
   end if;
   perform household.lock_home_for_event_decision(v_home);
+  perform 1
+  from household.records
+  where home_id = v_home
+    and kind in ('visit', 'appointment')
+    and record_id = p_visit_id
+  for update;
+  perform 1
+  from household.event_requests
+  where home_id = v_home
+    and visit_id = p_visit_id
+  for update;
+  perform 1
+  from household.confirmations
+  where home_id = v_home
+    and visit_id = p_visit_id
+  for update;
   update household.confirmations
   set status = 'canceled', answered_at = pg_catalog.now()
   where home_id = v_home
     and visit_id = p_visit_id
     and status = 'pending';
-  update household.records
-  set payload = case
-        when coalesce(payload->>'status', '') = 'cancelled'
-          or (
-            household.caller_sp_id(v_home) is not null
-            and not household.caller_is_home_admin(v_home)
-          )
-        then coalesce(payload, '{}'::jsonb) || jsonb_build_object('confirmStatus', 'no')
-        else payload
-      end,
-      updated_at = now()
-  where home_id = v_home
-    and kind in ('visit', 'appointment')
-    and record_id = p_visit_id
-    and deleted_at is null
-    and coalesce(payload->>'confirmStatus', '') is distinct from 'yes';
+  if household.caller_sp_id(v_home) is not null
+     and not household.caller_is_home_admin(v_home) then
+    update household.records
+    set payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object('confirmStatus', 'no'),
+        updated_at = now()
+    where home_id = v_home
+      and kind in ('visit', 'appointment')
+      and record_id = p_visit_id
+      and deleted_at is null
+      and coalesce(payload->>'confirmStatus', '') is distinct from 'yes';
+  end if;
 end;
 $function$;
 
@@ -896,6 +998,10 @@ declare
   v_visit_id text;
   v_payload jsonb;
   v_now timestamptz := now();
+  v_existing household.records;
+  v_provider jsonb;
+  v_rate numeric := 0;
+  v_client text;
 begin
   if v_uid is null then
     raise exception 'sign in first';
@@ -914,9 +1020,56 @@ begin
   if v_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
     raise exception 'invalid visit';
   end if;
+  select * into v_existing
+  from household.records
+  where home_id = p_home_id
+    and kind = 'visit'
+    and record_id = v_visit_id
+  for update;
+  if found then
+    return jsonb_build_object(
+      'visitId', v_visit_id,
+      'messageId', coalesce(
+        (select message_id from household.event_requests where home_id = p_home_id and visit_id = v_visit_id),
+        household.event_request_message_id(v_visit_id)
+      ),
+      'unchanged', true
+    );
+  end if;
+  select payload into v_provider
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+  if v_provider is null then
+    raise exception 'invalid provider';
+  end if;
+  begin
+    v_rate := coalesce((v_provider->>'rate')::numeric, 0);
+  exception
+    when others then
+      v_rate := 0;
+  end;
+  v_client := nullif(btrim(coalesce(v_provider->>'clientId', '')), '');
+  if v_client is null then
+    select nullif(btrim(coalesce(payload->>'clientId', '')), '')
+      into v_client
+    from household.records
+    where home_id = p_home_id
+      and kind = 'visit'
+      and deleted_at is null
+      and nullif(btrim(coalesce(payload->>'clientId', '')), '') is not null
+    order by updated_at desc
+    limit 1;
+  end if;
+  if v_client is null then
+    v_client := 'self';
+  end if;
   v_payload := household.stamp_home_timezone(p_home_id, jsonb_build_object(
     'id', v_visit_id,
     'spId', p_sp_id,
+    'clientId', v_client,
     'start', p_start,
     'end', p_end,
     'status', 'awaiting',
@@ -924,22 +1077,19 @@ begin
     'eventStatus', 'pending',
     'confirmStatus', 'awaiting',
     'paymentStatus', 'unpaid',
-    'amount', 0,
+    'amount', v_rate,
     'notes', left(coalesce(p_note, ''), 2000),
     'createdAt', v_now,
     'updatedAt', v_now
   ));
   perform household.assert_new_booking_allowed(p_home_id, 'visit', v_visit_id, v_payload, null);
   insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
-  values (p_home_id, 'visit', v_visit_id, v_payload, v_now, null)
-  on conflict (home_id, kind, record_id) do update
-    set payload = excluded.payload,
-        updated_at = excluded.updated_at,
-        deleted_at = null;
+  values (p_home_id, 'visit', v_visit_id, v_payload, v_now, null);
   perform household.ensure_event_request(p_home_id, v_visit_id, v_payload);
   return jsonb_build_object(
     'visitId', v_visit_id,
-    'messageId', household.event_request_message_id(v_visit_id)
+    'messageId', household.event_request_message_id(v_visit_id),
+    'unchanged', false
   );
 end;
 $$;
@@ -971,6 +1121,83 @@ $$;
 
 revoke all on function public.provider_decline_visit(uuid, text, boolean) from public, anon;
 grant execute on function public.provider_decline_visit(uuid, text, boolean) to authenticated;
+
+-- Live home_create. New homes store the time zone resolved from the address.
+CREATE OR REPLACE FUNCTION public.home_create(p_key text, p_name text, p_address text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_hash text;
+  v_home household.homes;
+  v_name text;
+  v_address text;
+  v_count integer;
+begin
+  v_hash := household.key_hash(p_key);
+  select * into v_home from household.homes where key_hash = v_hash;
+  if found then
+    perform household.require_owner(v_home.id);
+    return pg_catalog.jsonb_build_object(
+      'id', v_home.id,
+      'name', v_home.name,
+      'address', v_home.address,
+      'phone', v_home.phone,
+      'updated_at', v_home.updated_at
+    );
+  end if;
+
+  perform household.hit_limit('create:global', 240, interval '1 hour');
+  perform household.hit_limit('create:' || household.client_ip(), 40, interval '1 hour');
+
+  v_name := left(btrim(coalesce(p_name, '')), 120);
+  v_address := left(btrim(coalesce(p_address, '')), 240);
+  if v_name = '' and v_address = '' then
+    raise exception 'name or address required';
+  end if;
+  if v_name = '' then
+    v_name := left(v_address, 120);
+  end if;
+  if household.address_is_owned(household.normalize_address(v_address), null::uuid) then
+    raise exception 'address_owned';
+  end if;
+
+  select home_count into v_count from household.stats where id for update;
+  if coalesce(v_count, 0) >= 4000 then
+    raise exception 'storage is full';
+  end if;
+
+  insert into household.homes (key_hash, name, address)
+  values (v_hash, v_name, v_address)
+  returning * into v_home;
+
+  update household.homes
+  set timezone = household.home_timezone(v_home.id)
+  where id = v_home.id
+  returning * into v_home;
+
+  update household.stats
+  set home_count = home_count + 1
+  where id;
+
+  return pg_catalog.jsonb_build_object(
+    'id', v_home.id,
+    'name', v_home.name,
+    'address', v_home.address,
+    'phone', v_home.phone,
+    'updated_at', v_home.updated_at
+  );
+end;
+$function$;
+
+revoke all on function public.home_create(text, text, text) from public;
+grant execute on function public.home_create(text, text, text) to anon, authenticated, service_role;
+
+update household.homes
+set timezone = household.home_timezone(id)
+where timezone is null or btrim(timezone) = '';
 
 -- Backfill future awaiting visits that have a provider and no request.
 -- Scheduled, accepted, past, and cancelled visits stay unchanged.

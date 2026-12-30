@@ -122,7 +122,7 @@ export interface StoreApi {
     confirmProfile?: InviteProfile;
   }) => { ok: true; visitId: string } | { ok: false; reason: string };
   requestTime: (input: { spId: string; start: string; end: string; note: string }) => Promise<string | null>;
-  retryVisitSave: (visitId: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  retryVisitSave: () => Promise<{ ok: true } | { ok: false; reason: string }>;
   visitSaveError: string;
   requestReschedule: (visitId: string, note: string) => string | null;
   proposeSlots: (messageId: string, slots: { start: string; end: string }[]) => boolean;
@@ -203,7 +203,11 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
   bootRef.current = boot;
   const [state, setState] = useState<State>(() => normalizeHomeState(ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true)));
   const [visitSaveError, setVisitSaveError] = useState('');
-  const lastFailedVisitId = useRef('');
+  const failedSave = useRef<
+    | { kind: 'visit'; visitId: string }
+    | { kind: 'request'; visitId: string; input: { spId: string; start: string; end: string; note: string } }
+    | null
+  >(null);
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory ref is the optimistic buffer for CTAs before the next home pull. Native app should apply mutations against server-confirmed state.
   const ref = useRef(state);
   ref.current = state;
@@ -611,7 +615,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 setVisitSaveError('');
                 if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
               }).catch((caught: unknown) => {
-                lastFailedVisitId.current = saved.id;
+                failedSave.current = { kind: 'visit', visitId: saved.id };
                 setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
               });
             }
@@ -652,7 +656,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (readMode() === 'home') {
           const meta = readMeta();
           if (!meta?.homeId) {
+            failedSave.current = { kind: 'request', visitId: visit.id, input };
             setVisitSaveError('The home backup has not finished. Try again.');
+            update((current) => ({
+              ...current,
+              messages: current.messages.map((message) => (
+                message.id === `er-${visit.id}`
+                  ? { ...message, pending: true, sendError: 'Could not send that request. Try again.' }
+                  : message
+              )),
+            }));
             return null;
           }
           const { supabase } = await import('./supabaseClient');
@@ -665,10 +678,26 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             p_visit_id: visit.id,
           });
           if (error) {
+            failedSave.current = { kind: 'request', visitId: visit.id, input };
             setVisitSaveError(error.message || 'Could not send that request. Try again.');
+            update((current) => ({
+              ...current,
+              messages: current.messages.map((message) => (
+                message.id === `er-${visit.id}`
+                  ? { ...message, pending: true, sendError: error.message || 'Could not send that request. Try again.' }
+                  : message
+              )),
+            }));
             return null;
           }
+          failedSave.current = null;
           setVisitSaveError('');
+          update((current) => ({
+            ...current,
+            messages: current.messages.map((message) => (
+              message.id === `er-${visit.id}` ? { ...message, pending: false, sendError: undefined } : message
+            )),
+          }));
           const row = data as { messageId?: string } | null;
           return row?.messageId ?? `er-${visit.id}`;
         }
@@ -883,7 +912,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               row.id === visitId
                 ? providerDecline
                   ? { ...row, eventStatus: 'rejected' as const, confirmStatus: 'no' as const, status: row.status === 'completed' ? row.status : 'scheduled', updatedAt: new Date().toISOString() }
-                  : visitAfterWholeCancel({ ...row, confirmStatus: 'no' }, new Date().toISOString())
+                  : visitAfterWholeCancel(row, new Date().toISOString())
                 : row
             )),
             notifications: pushNote(current, note),
@@ -1302,6 +1331,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             setVisitSaveError('');
             if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
           }).catch((caught: unknown) => {
+            failedSave.current = { kind: 'visit', visitId: saved.id };
             setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
           });
         }
@@ -1323,6 +1353,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               setVisitSaveError('');
               if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
             }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'visit', visitId: saved.id };
               setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
             });
           }
@@ -1627,6 +1658,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             setVisitSaveError('');
             if (refused.length) update((current) => markAccessRefused(current, refused, { [visit.id]: visitRefusalKey(visit) }));
           }).catch((caught: unknown) => {
+            failedSave.current = { kind: 'visit', visitId: visit.id };
             setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
           });
         } else if (visit.spId && visit.eventStatus === 'pending') {
@@ -1644,8 +1676,40 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }
         return { ok: true, id: visit.id };
       },
-      retryVisitSave: async (visitId) => {
-        const visit = ref.current.visits.find((row) => row.id === visitId);
+      retryVisitSave: async () => {
+        const failed = failedSave.current;
+        if (!failed) return { ok: false, reason: 'Nothing is waiting to retry.' };
+        if (failed.kind === 'request') {
+          const meta = readMeta();
+          if (!meta?.homeId) {
+            setVisitSaveError('The home backup has not finished. Try again.');
+            return { ok: false, reason: 'The home backup has not finished. Try again.' };
+          }
+          const { supabase } = await import('./supabaseClient');
+          const { data, error } = await supabase.rpc('request_provider_time', {
+            p_home_id: meta.homeId,
+            p_sp_id: failed.input.spId,
+            p_start: failed.input.start,
+            p_end: failed.input.end,
+            p_note: failed.input.note,
+            p_visit_id: failed.visitId,
+          });
+          if (error) {
+            setVisitSaveError(error.message || 'Could not send that request. Try again.');
+            return { ok: false, reason: error.message || 'Could not send that request. Try again.' };
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
+          update((current) => ({
+            ...current,
+            messages: current.messages.map((message) => (
+              message.id === `er-${failed.visitId}` ? { ...message, pending: false, sendError: undefined } : message
+            )),
+          }));
+          void data;
+          return { ok: true };
+        }
+        const visit = ref.current.visits.find((row) => row.id === failed.visitId);
         if (!visit) return { ok: false, reason: 'That visit is no longer on the schedule.' };
         try {
           const refused = await publishEventVisit(visit);
@@ -1653,6 +1717,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             update((current) => markAccessRefused(current, refused, { [visit.id]: visitRefusalKey(visit) }));
             return { ok: false, reason: 'That provider cannot be booked.' };
           }
+          failedSave.current = null;
           setVisitSaveError('');
           return { ok: true };
         } catch (caught) {

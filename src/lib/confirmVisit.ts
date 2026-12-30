@@ -157,7 +157,7 @@ export async function confirmationRevoke(visitId: string): Promise<void> {
 export const CONFIRM_STATUS_RETRY_COPY = 'Could not check visit confirmations. Try again.';
 const CONFIRM_STATUS_BACKOFF_START_MS = 15_000;
 const CONFIRM_STATUS_BACKOFF_MAX_MS = 5 * 60_000;
-let confirmStatusFailure: { at: number; waitMs: number; tries: number; error: Error } | null = null;
+const confirmStatusFailures = new Map<string, { at: number; waitMs: number; tries: number; error: Error }>();
 
 export function confirmStatusWaitMs(tries: number): number {
   return Math.min(CONFIRM_STATUS_BACKOFF_MAX_MS, CONFIRM_STATUS_BACKOFF_START_MS * 2 ** Math.max(0, tries - 1));
@@ -171,37 +171,43 @@ export function confirmationStatusErrorCopy(message: string): string {
 }
 
 export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'canceled' | 'missing'> {
-  if (confirmStatusFailure && Date.now() - confirmStatusFailure.at < confirmStatusFailure.waitMs) {
-    throw confirmStatusFailure.error;
+  const failure = confirmStatusFailures.get(token);
+  if (failure && Date.now() - failure.at < failure.waitMs) {
+    throw failure.error;
   }
   const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
   if (error) {
-    const tries = (confirmStatusFailure?.tries ?? 0) + 1;
+    const tries = (failure?.tries ?? 0) + 1;
     const wrapped = new Error(error.message);
-    confirmStatusFailure = { at: Date.now(), waitMs: confirmStatusWaitMs(tries), tries, error: wrapped };
+    confirmStatusFailures.set(token, { at: Date.now(), waitMs: confirmStatusWaitMs(tries), tries, error: wrapped });
     throw wrapped;
   }
-  confirmStatusFailure = null;
+  confirmStatusFailures.delete(token);
   if (data === 'yes' || data === 'no' || data === 'pending' || data === 'canceled' || data === 'missing') return data;
   return 'missing';
 }
 
-export async function settleConfirmations(key: string, state: State): Promise<State> {
+export async function settleConfirmations(key: string, state: State): Promise<{ state: State; error: string }> {
   const waiting = [
     ...state.visits.filter((visit) => visit.status === 'awaiting' && visit.confirmToken && visit.confirmSummary),
     ...state.appointments.filter((row) => row.confirmStatus === 'awaiting' && row.confirmToken && row.confirmSummary),
   ];
   let next = state;
+  let error = '';
   for (const item of waiting) {
     const token = item.confirmToken!;
     const summary = item.confirmSummary!;
-    let status = await confirmationStatus(key, token);
-    if (status === 'canceled' || status === 'no') continue;
-    if (status === 'missing') {
-      await confirmationCreate(key, token, item.id, summary, item.confirmProfile);
-      status = 'pending';
+    try {
+      let status = await confirmationStatus(key, token);
+      if (status === 'canceled' || status === 'no') continue;
+      if (status === 'missing') {
+        await confirmationCreate(key, token, item.id, summary, item.confirmProfile);
+        status = 'pending';
+      }
+      if (status === 'yes') next = applyYes(next, token);
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : CONFIRM_STATUS_RETRY_COPY;
     }
-    if (status === 'yes') next = applyYes(next, token);
   }
-  return next;
+  return { state: next, error };
 }

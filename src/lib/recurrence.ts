@@ -119,7 +119,7 @@ export function homeTimeZone(address?: string | null): string {
 }
 
 export function stampSchedule(date: string, now = new Date()): { scheduleDate: string; tzOffsetMinutes: number; timezone: string } {
-  return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset(), timezone: browserTimeZone() };
+  return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset(), timezone: homeTimeZone() };
 }
 
 export function validateSlots(slots: RecurrenceSlot[]): { ok: true; value: RecurrenceSlot[] } | { ok: false; reason: string } {

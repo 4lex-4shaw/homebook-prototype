@@ -216,17 +216,14 @@ function InviteArrival() {
 }
 
 function VisitSaveNotice() {
-  const { visitSaveError, retryVisitSave, state } = useStore();
+  const { visitSaveError, retryVisitSave } = useStore();
   if (!visitSaveError) return null;
-  const visitId = [...state.visits].reverse().find((visit) => visit.spId)?.id;
   return (
     <div className="notice notice-bad" role="alert" data-testid="visit-save-retry">
       <p style={{ margin: 0 }}>{visitSaveError}</p>
-      {visitId ? (
-        <button type="button" className="btn btn-small" onClick={() => void retryVisitSave(visitId)}>
-          Try again
-        </button>
-      ) : null}
+      <button type="button" className="btn btn-small" onClick={() => void retryVisitSave()}>
+        Try again
+      </button>
     </div>
   );
 }
