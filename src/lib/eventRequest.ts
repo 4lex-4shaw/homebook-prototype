@@ -151,7 +151,7 @@ export function localEventRequestMessage(visit: Visit, threadId: string, provide
 }
 
 export async function publishEventVisit(visit: Visit): Promise<string[]> {
-  if (readMode() !== 'home') return [];
+  if (readMode() !== 'home' || visit.requestFailed) return [];
   const meta = readMeta();
   if (!meta) return [];
   const now = visit.updatedAt || new Date().toISOString();

@@ -27,12 +27,12 @@ export function visitDeclined(visit: Pick<Visit, 'eventStatus' | 'confirmStatus'
 export function liveVisitLabel(visit: Visit): string {
   if (visit.checkedOutAt || visit.status === 'completed') return 'Checked out';
   if (visit.checkedInAt) return 'Here now';
+  if (visit.status === 'cancelled') return 'Cancelled';
   if (visitDeclined(visit)) return 'Rejected';
   if (visit.eventStatus === 'confirmed') return 'Confirmed';
   if (visit.status === 'scheduled') return 'Scheduled';
   if (visit.eventStatus === 'pending') return 'Pending';
   if (visit.status === 'awaiting') return 'Waiting';
-  if (visit.status === 'cancelled') return 'Cancelled';
   return visit.status;
 }
 

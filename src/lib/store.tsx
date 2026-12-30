@@ -206,8 +206,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
   const failedSave = useRef<
     | { kind: 'visit'; visitId: string }
     | { kind: 'request'; visitId: string; input: { spId: string; start: string; end: string; note: string } }
+    | { kind: 'decline'; visitId: string }
     | null
   >(null);
+  const clearSaveError = () => {
+    if (!failedSave.current) setVisitSaveError('');
+  };
+  const homeZone = () => homeTimeZone(readMeta()?.address, readMeta()?.timezone);
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory ref is the optimistic buffer for CTAs before the next home pull. Native app should apply mutations against server-confirmed state.
   const ref = useRef(state);
   ref.current = state;
@@ -577,8 +582,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             eventStatus: 'pending' as const,
             confirmStatus: 'awaiting' as const,
             status: 'awaiting' as const,
-            tzOffsetMinutes: new Date().getTimezoneOffset(),
-            timezone: homeTimeZone(readMeta()?.address),
+            tzOffsetMinutes: stampSchedule('', new Date(), homeZone()).tzOffsetMinutes,
+            timezone: homeZone(),
             scheduleDate: `${new Date(input.start).getFullYear()}-${`${new Date(input.start).getMonth() + 1}`.padStart(2, '0')}-${`${new Date(input.start).getDate()}`.padStart(2, '0')}`,
           };
           result = { ok: true, visitId: visit.id };
@@ -612,7 +617,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               });
             } else {
               void publishEventVisit(saved).then((refused) => {
-                setVisitSaveError('');
+                clearSaveError();
                 if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
               }).catch((caught: unknown) => {
                 failedSave.current = { kind: 'visit', visitId: saved.id };
@@ -660,9 +665,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             setVisitSaveError('The home backup has not finished. Try again.');
             update((current) => ({
               ...current,
+              visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: true } : row)),
               messages: current.messages.map((message) => (
                 message.id === `er-${visit.id}`
-                  ? { ...message, pending: true, sendError: 'Could not send that request. Try again.' }
+                  ? { ...message, pending: false, sendError: 'Could not send that request. Try again.' }
                   : message
               )),
             }));
@@ -682,9 +688,10 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             setVisitSaveError(error.message || 'Could not send that request. Try again.');
             update((current) => ({
               ...current,
+              visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: true } : row)),
               messages: current.messages.map((message) => (
                 message.id === `er-${visit.id}`
-                  ? { ...message, pending: true, sendError: error.message || 'Could not send that request. Try again.' }
+                  ? { ...message, pending: false, sendError: error.message || 'Could not send that request. Try again.' }
                   : message
               )),
             }));
@@ -694,6 +701,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           setVisitSaveError('');
           update((current) => ({
             ...current,
+            visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: undefined } : row)),
             messages: current.messages.map((message) => (
               message.id === `er-${visit.id}` ? { ...message, pending: false, sendError: undefined } : message
             )),
@@ -927,11 +935,22 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               p_visit_id: visitId,
               p_as_provider: true,
             })).then(({ error }) => {
-              if (error) setVisitSaveError(error.message || 'Could not record that decline. Try again.');
-              else setVisitSaveError('');
+              if (error) {
+                failedSave.current = { kind: 'decline', visitId };
+                setVisitSaveError(error.message || 'Could not record that decline. Try again.');
+              } else if (failedSave.current?.kind === 'decline' && failedSave.current.visitId === visitId) {
+                failedSave.current = null;
+                setVisitSaveError('');
+              } else {
+                clearSaveError();
+              }
+            }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'decline', visitId };
+              setVisitSaveError(caught instanceof Error ? caught.message : 'Could not record that decline. Try again.');
             });
           } else {
             void saveProviderVisit({ ...visit, status: 'cancelled' }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'visit', visitId };
               setVisitSaveError(caught instanceof Error ? caught.message : 'Could not cancel that visit. Try again.');
             });
             void confirmationRevoke(visitId).catch((caught: unknown) => {
@@ -1241,7 +1260,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           built.value.recurrence,
           built.value.recurrenceSlots ?? [],
         );
-        const stamp = stampSchedule(bounds.scheduleDate);
+        const stamp = stampSchedule(bounds.scheduleDate, new Date(), homeZone());
         if (built.value.providerId) {
           const draft = {
             id,
@@ -1298,7 +1317,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             recurrenceSlots: built.value.recurrence === 'none' ? undefined : built.value.recurrenceSlots,
             scheduleDate: stamp.scheduleDate,
             tzOffsetMinutes: stamp.tzOffsetMinutes,
-            timezone: homeTimeZone(readMeta()?.address) || stamp.timezone,
+            timezone: homeZone() || stamp.timezone,
             occurrenceExceptions: previous?.occurrenceExceptions,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
@@ -1330,7 +1349,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const saved = ref.current.visits.find((row) => row.id === id);
         if (saved && readMode() === 'home') {
           void publishEventVisit(saved).then((refused) => {
-            setVisitSaveError('');
+            clearSaveError();
             if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
           }).catch((caught: unknown) => {
             failedSave.current = { kind: 'visit', visitId: saved.id };
@@ -1352,7 +1371,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             });
           } else {
             void publishEventVisit(saved).then((refused) => {
-              setVisitSaveError('');
+              clearSaveError();
               if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
             }).catch((caught: unknown) => {
               failedSave.current = { kind: 'visit', visitId: saved.id };
@@ -1657,7 +1676,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         update((current) => ({ ...current, visits: [...current.visits, visit] }));
         if (readMode() === 'home') {
           void publishEventVisit(visit).then((refused) => {
-            setVisitSaveError('');
+            clearSaveError();
             if (refused.length) update((current) => markAccessRefused(current, refused, { [visit.id]: visitRefusalKey(visit) }));
           }).catch((caught: unknown) => {
             failedSave.current = { kind: 'visit', visitId: visit.id };
@@ -1704,11 +1723,32 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           setVisitSaveError('');
           update((current) => ({
             ...current,
+            visits: current.visits.map((row) => (row.id === failed.visitId ? { ...row, requestFailed: undefined } : row)),
             messages: current.messages.map((message) => (
               message.id === `er-${failed.visitId}` ? { ...message, pending: false, sendError: undefined } : message
             )),
           }));
           void data;
+          return { ok: true };
+        }
+        if (failed.kind === 'decline') {
+          const meta = readMeta();
+          if (!meta?.homeId) {
+            setVisitSaveError('The home backup has not finished. Try again.');
+            return { ok: false, reason: 'The home backup has not finished. Try again.' };
+          }
+          const { supabase } = await import('./supabaseClient');
+          const { error } = await supabase.rpc('provider_decline_visit', {
+            p_home_id: meta.homeId,
+            p_visit_id: failed.visitId,
+            p_as_provider: true,
+          });
+          if (error) {
+            setVisitSaveError(error.message || 'Could not record that decline. Try again.');
+            return { ok: false, reason: error.message || 'Could not record that decline. Try again.' };
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
           return { ok: true };
         }
         const visit = ref.current.visits.find((row) => row.id === failed.visitId);
@@ -1765,8 +1805,8 @@ function makeVisit(
     confirmToken,
     confirmSummary,
     confirmProfile,
-    tzOffsetMinutes: new Date().getTimezoneOffset(),
-    timezone: homeTimeZone(readMeta()?.address),
+    tzOffsetMinutes: stampSchedule('', new Date(), homeTimeZone(readMeta()?.address, readMeta()?.timezone)).tzOffsetMinutes,
+    timezone: homeTimeZone(readMeta()?.address, readMeta()?.timezone),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

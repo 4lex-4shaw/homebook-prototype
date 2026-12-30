@@ -179,7 +179,7 @@ describe('local event request booking', () => {
       p_note: 'Should not revive',
       p_visit_id: visitId,
     });
-    expect(revived.error).toBeNull();
+    expect(revived.error?.message).toMatch(/visit was deleted/);
     expect(sql(`select deleted_at is not null from household.records where home_id = '${homeId}' and record_id = '${visitId}'`)).toBe('t');
 
     const freshId = `visit-fresh-${stamp}`;
@@ -194,6 +194,17 @@ describe('local event request booking', () => {
     expect(created.error).toBeNull();
     expect(sql(`select payload->>'amount' from household.records where home_id = '${homeId}' and record_id = '${freshId}'`)).toBe('55');
     expect(sql(`select payload->>'clientId' from household.records where home_id = '${homeId}' and record_id = '${freshId}'`)).toBe('self');
+
+    const refused = await owner.rpc('post_home_message', {
+      p_key: '',
+      p_id: `er-${freshId}`,
+      p_thread_id: 'thread-sp-clean',
+      p_sp_id: 'sp-clean',
+      p_role: 'customer',
+      p_body: 'Riley, Alex Owner has requested a one-time appointment. Please reply YES to confirm, or NO to reject.',
+      p_home_id: homeId,
+    });
+    expect(refused.error?.message).toMatch(/invalid record id/);
   }, 60_000);
 
   it('sets confirmStatus no only when the provider declines', async () => {

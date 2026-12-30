@@ -43,8 +43,9 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
   const localById = new Map(local.map((message) => [message.id, message]));
   const remoteIds = new Set(remote.map((message) => message.id));
   const unsent = local
-    .filter((message) => !remoteIds.has(message.id) && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && !(message.proposal?.kind === 'event_request' && message.pending !== true))
+    .filter((message) => !remoteIds.has(message.id) && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && !message.id.startsWith('er-') && !(message.proposal?.kind === 'event_request' && message.pending !== true))
     .map((message) => ({ ...message, pending: true }));
+  const failedRequests = local.filter((message) => message.id.startsWith('er-') && Boolean(message.sendError) && !remoteIds.has(message.id));
   const delivered = remote.map((message) => {
     const existing = localById.get(message.id);
     const merged: Message = { ...message, pending: false, sendError: undefined };
@@ -82,7 +83,7 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
     if (typeof message.readByMe === 'boolean') merged.readByMe = message.readByMe;
     return merged;
   });
-  return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
+  return [...delivered, ...unsent, ...failedRequests].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 const SEEN_MESSAGES_KEY = 'homebook.seenMessages.v1';
@@ -570,7 +571,7 @@ export async function deliverUnsent(input: {
   messages: Message[];
   resend?: boolean;
 }): Promise<{ notice: string; updates: DeliveryUpdate[]; gate: ThreadGate }> {
-  const waiting = input.messages.filter((message) => !message.id.startsWith('sent-') && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && message.pending !== false);
+  const waiting = input.messages.filter((message) => !message.id.startsWith('sent-') && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && !message.id.startsWith('er-') && !message.sendError && message.pending !== false);
   if (readMode() !== 'home') return { notice: '', updates: [], gate: { ...EMPTY_GATE, code: 'ok' } };
   let gate = await loadThreadGate(input.provider.id);
   if (gate.code === 'failed' && /not on the server/i.test(gate.emailError) && input.provider.email) {

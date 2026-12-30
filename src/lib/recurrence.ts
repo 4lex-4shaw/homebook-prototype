@@ -109,8 +109,26 @@ export function browserTimeZone(): string {
   }
 }
 
-/** Home address zone. Request and log text use this, not the booking device zone. */
-export function homeTimeZone(address?: string | null): string {
+function validTimeZone(zone: string): boolean {
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: zone }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Minutes west of UTC for an IANA zone, matching Date#getTimezoneOffset. */
+export function zoneOffsetMinutes(timeZone: string, now = new Date()): number {
+  const utc = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+  const zoned = new Date(now.toLocaleString('en-US', { timeZone }));
+  return Math.round((utc.getTime() - zoned.getTime()) / 60000);
+}
+
+/** Home zone from the pulled homes.timezone, then the address guess. */
+export function homeTimeZone(address?: string | null, timezone?: string | null): string {
+  const stored = timezone?.trim() ?? '';
+  if (stored && validTimeZone(stored)) return stored;
   const text = address ?? '';
   if (/(denver|colorado|\bCO\b)/i.test(text)) return 'America/Denver';
   if (/(los angeles|california|\bCA\b|san francisco)/i.test(text)) return 'America/Los_Angeles';
@@ -118,8 +136,12 @@ export function homeTimeZone(address?: string | null): string {
   return 'America/New_York';
 }
 
-export function stampSchedule(date: string, now = new Date()): { scheduleDate: string; tzOffsetMinutes: number; timezone: string } {
-  return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset(), timezone: homeTimeZone() };
+export function stampSchedule(
+  date: string,
+  now = new Date(),
+  zone = homeTimeZone(),
+): { scheduleDate: string; tzOffsetMinutes: number; timezone: string } {
+  return { scheduleDate: date, tzOffsetMinutes: zoneOffsetMinutes(zone, now), timezone: zone };
 }
 
 export function validateSlots(slots: RecurrenceSlot[]): { ok: true; value: RecurrenceSlot[] } | { ok: false; reason: string } {

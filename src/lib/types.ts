@@ -399,6 +399,8 @@ export interface Visit {
   checklist?: VisitTask[];
   leaveChecklist?: VisitTask[];
   proof?: VisitProof[];
+  /** Local only. The time request did not save, so this visit is not on the home yet. */
+  requestFailed?: boolean;
   /** Local only. The server refused this booking because the provider does not have access. */
   accessRefused?: boolean;
   /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */

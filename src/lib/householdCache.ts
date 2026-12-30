@@ -25,6 +25,8 @@ export interface HomeMeta {
   name: string;
   address: string;
   phone: string;
+  /** IANA zone returned by the home pull. */
+  timezone?: string;
   profileUpdatedAt: string;
   tombstones: Tombstone[];
   /** Customer homes sync with the recovery key. Provider homes sync by membership. */

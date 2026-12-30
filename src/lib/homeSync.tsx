@@ -125,7 +125,7 @@ async function deliverPending(state: State): Promise<State> {
   let next = state;
   const groups = new Map<string, State['messages']>();
   for (const message of next.messages) {
-    if (message.pending === false || message.id.startsWith('sent-') || message.id.startsWith('ed-') || message.id.startsWith('ep-')) continue;
+    if (message.pending === false || message.sendError || message.id.startsWith('sent-') || message.id.startsWith('ed-') || message.id.startsWith('ep-') || message.id.startsWith('er-')) continue;
     const thread = next.threads.find((row) => row.id === message.threadId);
     if (!thread) continue;
     const list = groups.get(thread.spId) ?? [];
@@ -247,6 +247,7 @@ export function HomeSync() {
             name: pulled.home.name,
             address: pulled.home.address,
             phone: adopted.phone,
+            timezone: pulled.home.timezone || current.timezone,
             profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
             lastPullAt: new Date().toISOString(),
           });
@@ -302,6 +303,7 @@ export function HomeSync() {
             name: pulled.home.name,
             address: pulled.home.address,
             phone: adopted.phone,
+            timezone: pulled.home.timezone || current.timezone,
             profileUpdatedAt: adopted.useRemoteProfile ? pulled.home.updated_at : current.profileUpdatedAt,
             lastPullAt: new Date().toISOString(),
           });
@@ -389,15 +391,16 @@ export function HomeSync() {
             name: pulled.home.name,
             address: pulled.home.address,
             phone: adopted.phone,
+            timezone: pulled.home.timezone || current.timezone,
             profileUpdatedAt: pulled.home.updated_at,
             lastPullAt: new Date().toISOString(),
           });
           setProfile(pulled.home.name, pulled.home.address, adopted.phone);
         } else if (adopted.phone !== cleanPhone(current.phone ?? '')) {
-          writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone, lastPullAt: new Date().toISOString() });
+          writeMeta({ ...current, homeId: pulled.home.id, phone: adopted.phone, timezone: pulled.home.timezone || current.timezone, lastPullAt: new Date().toISOString() });
           setProfile(current.name, current.address, adopted.phone);
         } else {
-          writeMeta({ ...current, homeId: pulled.home.id, lastPullAt: new Date().toISOString() });
+          writeMeta({ ...current, homeId: pulled.home.id, timezone: pulled.home.timezone || current.timezone, lastPullAt: new Date().toISOString() });
         }
         setSync(
           settled.error ? 'offline' : 'backed-up',

@@ -1027,6 +1027,9 @@ begin
     and record_id = v_visit_id
   for update;
   if found then
+    if v_existing.deleted_at is not null then
+      raise exception 'visit was deleted';
+    end if;
     return jsonb_build_object(
       'visitId', v_visit_id,
       'messageId', coalesce(
@@ -1224,3 +1227,357 @@ begin
     perform household.ensure_event_request(v_row.home_id, v_row.record_id, v_row.payload);
   end loop;
 end $$;
+
+-- Live post_home_message. Request, decision, and proposal ids are server-owned.
+CREATE OR REPLACE FUNCTION public.post_home_message(p_key text, p_id text, p_thread_id text, p_sp_id text, p_role text, p_body text, p_home_id uuid DEFAULT NULL::uuid, p_kind text DEFAULT NULL::text, p_media jsonb DEFAULT NULL::jsonb, p_proposal jsonb DEFAULT NULL::jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_home uuid;
+  v_role text;
+  v_author_role text;
+  v_sp text;
+  v_provider_sp text;
+  v_body text;
+  v_email text;
+  v_added integer;
+  v_home_bytes bigint;
+  v_global bigint;
+  v_kind text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('message:' || v_uid::text, 120, interval '1 hour');
+  perform household.hit_limit('message:global', 2000, interval '1 hour');
+  if p_id is null or p_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_id like 'er-%' or p_id like 'ed-%' or p_id like 'ep-%' then
+    raise exception 'invalid record id';
+  end if;
+  if p_thread_id is null or p_thread_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_sp_id is null or p_sp_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+  if p_thread_id is distinct from ('thread-' || p_sp_id) then
+    raise exception 'thread mismatch';
+  end if;
+  v_body := regexp_replace(coalesce(p_body, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g');
+  if v_body = '' then
+    raise exception 'empty message';
+  end if;
+  if char_length(v_body) > 4000 then
+    raise exception 'invalid message';
+  end if;
+  if p_proposal is not null and (jsonb_typeof(p_proposal) <> 'object' or octet_length(p_proposal::text) > 4000) then
+    raise exception 'invalid message';
+  end if;
+  if p_home_id is not null then
+    v_home := p_home_id;
+  elsif p_key is not null and p_key <> '' then
+    select id into v_home from household.homes where key_hash = household.key_hash(p_key);
+  end if;
+  if v_home is null then
+    raise exception 'home not found';
+  end if;
+  perform 1 from household.homes where id = v_home for update;
+  select role, sp_id into v_role, v_sp
+  from household.memberships
+  where home_id = v_home and user_id = v_uid;
+  v_provider_sp := household.provider_sp_id(v_home, v_uid);
+  if v_role is null and v_provider_sp is null then
+    raise exception 'not a member';
+  end if;
+  if p_role = 'provider' and v_provider_sp is not null then
+    v_role := 'provider';
+    v_sp := v_provider_sp;
+  elsif v_role is null then
+    v_role := 'provider';
+    v_sp := v_provider_sp;
+  end if;
+  if v_role = 'provider' and (v_sp is null or v_sp <> p_sp_id) then
+    raise exception 'not allowed';
+  end if;
+  v_author_role := case
+    when v_role = 'provider' then 'provider'
+    when v_role = 'co_owner' then 'customer'
+    else v_role
+  end;
+  if v_role in ('customer', 'co_owner') and not exists (
+    select 1
+    from household.memberships m
+    where m.home_id = v_home and m.role = 'provider' and m.sp_id = p_sp_id
+  ) and not exists (
+    select 1
+    from household.provider_memberships m
+    where m.home_id = v_home and m.sp_id = p_sp_id
+  ) then
+    if not exists (
+      select 1
+      from household.records r
+      where r.home_id = v_home
+        and r.kind = 'provider'
+        and r.record_id = p_sp_id
+        and r.deleted_at is null
+    ) then
+      raise exception 'provider not found';
+    end if;
+    if not household.provider_has_helper_invite(v_home, p_sp_id) then
+      select lower(btrim(coalesce(r.payload->>'email', ''))) into v_email
+      from household.records r
+      where r.home_id = v_home
+        and r.kind = 'provider'
+        and r.record_id = p_sp_id
+        and r.deleted_at is null;
+      if v_email = '' then
+        raise exception 'provider has no email';
+      end if;
+      if not exists (
+        select 1
+        from household.invites i
+        where i.home_id = v_home
+          and i.email_sent_at is not null
+          and (i.sp_id = p_sp_id or i.email = v_email)
+      ) then
+        raise exception 'provider not invited';
+      end if;
+    end if;
+  end if;
+  select coalesce(sum(pg_catalog.octet_length(body)), 0)
+  into v_home_bytes
+  from household.home_messages
+  where home_id = v_home;
+  if v_home_bytes + pg_catalog.octet_length(v_body) > 2 * 1024 * 1024 then
+    raise exception 'household storage limit reached';
+  end if;
+  select payload_bytes into v_global from household.stats where id for update;
+  if coalesce(v_global, 0) + pg_catalog.octet_length(v_body) > 350 * 1024 * 1024 then
+    raise exception 'storage is full';
+  end if;
+  v_kind := nullif(btrim(coalesce(p_kind, '')), '');
+  insert into household.home_messages (home_id, id, thread_id, sp_id, author_role, author_user_id, body, kind, media, proposal)
+  values (v_home, p_id, p_thread_id, p_sp_id, v_author_role, v_uid, v_body, v_kind, p_media, p_proposal)
+  on conflict (home_id, id) do nothing;
+  get diagnostics v_added = row_count;
+  if v_added > 0 then
+    update household.stats
+    set payload_bytes = payload_bytes + pg_catalog.octet_length(v_body)
+    where id;
+    if p_media is not null and jsonb_typeof(p_media) = 'object' then
+      insert into household.message_media (home_id, message_id, kind, media_path, mime_type, transcript)
+      values (
+        v_home,
+        p_id,
+        case when v_kind in ('voice', 'photo', 'markup') then v_kind else 'photo' end,
+        coalesce(p_media->>'mediaPath', p_media->>'photoSrc', ''),
+        coalesce(p_media->>'mimeType', 'image/jpeg'),
+        p_media->>'transcript'
+      );
+    end if;
+  end if;
+end;
+$function$;
+
+revoke all on function public.post_home_message(text, text, text, text, text, text, uuid, text, jsonb, jsonb) from public, anon;
+grant execute on function public.post_home_message(text, text, text, text, text, text, uuid, text, jsonb, jsonb) to authenticated, service_role;
+
+-- Live home_pull. Returns the stored home time zone.
+CREATE OR REPLACE FUNCTION public.home_pull(p_key text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_home household.homes;
+  v_records jsonb;
+begin
+  perform household.hit_limit('pull:' || household.client_ip(), 600, interval '1 hour');
+  select * into v_home from household.homes where key_hash = household.key_hash(p_key);
+  if not found then
+    raise exception 'home not found';
+  end if;
+  perform household.require_owner(v_home.id);
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'kind', r.kind,
+    'id', r.record_id,
+    'payload', r.payload,
+    'updated_at', r.updated_at,
+    'deleted_at', r.deleted_at
+  ) order by r.updated_at), '[]'::jsonb)
+  into v_records
+  from household.records r
+  where r.home_id = v_home.id;
+  return pg_catalog.jsonb_build_object(
+    'home', pg_catalog.jsonb_build_object(
+      'id', v_home.id,
+      'name', v_home.name,
+      'address', v_home.address,
+      'phone', v_home.phone,
+      'timezone', v_home.timezone,
+      'updated_at', v_home.updated_at
+    ),
+    'records', v_records
+  );
+end;
+$function$
+;
+
+revoke all on function public.home_pull(text) from public;
+grant execute on function public.home_pull(text) to anon, authenticated, service_role;
+
+-- Live member_pull. Returns the stored home time zone.
+CREATE OR REPLACE FUNCTION public.member_pull(p_home_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_home household.homes;
+  v_records jsonb;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('member-pull:' || v_uid::text, 600, interval '1 hour');
+  if p_home_id is null or not exists (
+    select 1 from household.memberships
+    where home_id = p_home_id
+      and user_id = v_uid
+      and role in ('customer', 'co_owner')
+  ) then
+    raise exception 'not allowed';
+  end if;
+  select * into v_home from household.homes where id = p_home_id;
+  if not found then
+    raise exception 'home not found';
+  end if;
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'kind', r.kind,
+    'id', r.record_id,
+    'payload', r.payload,
+    'updated_at', r.updated_at,
+    'deleted_at', r.deleted_at
+  ) order by r.updated_at), '[]'::jsonb)
+  into v_records
+  from household.records r
+  where r.home_id = v_home.id;
+  return pg_catalog.jsonb_build_object(
+    'home', pg_catalog.jsonb_build_object(
+      'id', v_home.id,
+      'name', v_home.name,
+      'address', v_home.address,
+      'phone', v_home.phone,
+      'timezone', v_home.timezone,
+      'updated_at', v_home.updated_at
+    ),
+    'records', v_records
+  );
+end;
+$function$
+;
+
+revoke all on function public.member_pull(uuid) from public, anon;
+grant execute on function public.member_pull(uuid) to authenticated, service_role;
+
+-- Live provider_pull. Returns the stored home time zone.
+CREATE OR REPLACE FUNCTION public.provider_pull(p_home_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_sp text;
+  v_kind text;
+  v_provider jsonb;
+  v_kinds text[];
+  v_home household.homes;
+  v_records jsonb;
+  v_lock boolean := true;
+  v_open boolean := false;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('provider-pull:' || v_uid::text, 600, interval '1 hour');
+  v_sp := household.provider_sp_id(p_home_id, v_uid);
+  if v_sp is null then
+    raise exception 'not a member';
+  end if;
+  select * into v_home from household.homes where id = p_home_id;
+  if not found then
+    raise exception 'home not found';
+  end if;
+  select payload into v_provider
+  from household.records
+  where home_id = p_home_id and kind = 'provider' and record_id = v_sp and deleted_at is null;
+  v_kind := v_provider->>'kind';
+  v_kinds := household.provider_kind_list(coalesce(v_provider, '{}'::jsonb));
+  if coalesce(array_length(v_kinds, 1), 0) = 0 and v_kind is not null then
+    v_kinds := array[v_kind];
+  end if;
+  select visit_window_lock into v_lock
+  from household.vault_settings
+  where home_id = p_home_id;
+  v_open := (not coalesce(v_lock, true)) or household.helper_in_visit_window(p_home_id, v_sp);
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'kind', r.kind,
+    'id', r.record_id,
+    'payload', case
+      when r.kind = 'provider' then r.payload - 'notes'
+      when r.kind = 'visit' then (r.payload - 'confirmProfile')
+      when r.kind = 'appointment' then (r.payload - 'confirmProfile')
+      when r.kind = 'note'
+        and coalesce(r.payload->>'category', '') in ('apartment_access', 'wifi')
+        and not v_open
+      then jsonb_set(r.payload, '{body}', '""'::jsonb, true)
+      else r.payload
+    end,
+    'updated_at', r.updated_at,
+    'deleted_at', r.deleted_at
+  ) order by r.updated_at), '[]'::jsonb)
+  into v_records
+  from household.records r
+  where r.home_id = p_home_id
+    and r.deleted_at is null
+    and (
+      (r.kind = 'provider' and r.record_id = v_sp)
+      or (r.kind = 'visit' and household.visit_visible_to_provider(r.payload, v_sp))
+      or (r.kind = 'appointment' and household.assigned_event_provider('appointment', r.payload) = v_sp)
+      or (
+        r.kind = 'note'
+        and exists (
+          select 1
+          from unnest(v_kinds) as allowed(kind)
+          where household.note_visible_to_provider(r.payload, v_sp, allowed.kind)
+        )
+      )
+    );
+  return pg_catalog.jsonb_build_object(
+    'home', pg_catalog.jsonb_build_object(
+      'id', v_home.id,
+      'name', v_home.name,
+      'address', v_home.address,
+      'phone', v_home.phone,
+      'timezone', v_home.timezone,
+      'updated_at', v_home.updated_at
+    ),
+    'records', v_records
+  );
+end;
+$function$
+;
+
+revoke all on function public.provider_pull(uuid) from public, anon;
+grant execute on function public.provider_pull(uuid) to authenticated, service_role;

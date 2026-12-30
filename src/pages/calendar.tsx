@@ -631,7 +631,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                   recurrenceSlots: input.recurrenceSlots,
                   scheduleDate: input.date,
                   kind: input.recurrence !== 'none' ? 'recurring' : 'booking',
-                  timezone: homeTimeZone(readMeta()?.address),
+                  timezone: homeTimeZone(readMeta()?.address, readMeta()?.timezone),
                 },
               });
               const ask = askForYes({
