@@ -131,44 +131,105 @@ delete from household.memberships where home_id = '${HOME}' and user_id = '${GAI
 insert into household.provider_access_revocations (home_id, sp_id, revoked_at, reason)
 values ('${HOME}', 'sp-gail', now(), 'left')
 on conflict (home_id, sp_id) do update set reason = 'left', revoked_at = now();
-do $$
-begin
-  perform public.member_push(
-    '${HOME}',
-    '[{"kind":"visit","id":"visit-new-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"visit-new-gail","spId":"sp-gail","status":"scheduled"}}]'::jsonb,
-    null
-  );
-  raise exception 'new visit was saved';
-exception
-  when others then
-    if sqlerrm = 'new visit was saved' then raise; end if;
-end $$;
-do $$
-begin
-  perform public.member_push(
-    '${HOME}',
-    '[{"kind":"appointment","id":"appt-new-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"appt-new-gail","providerId":"sp-gail","status":"scheduled"}}]'::jsonb,
-    null
-  );
-  raise exception 'new appointment was saved';
-exception
-  when others then
-    if sqlerrm = 'new appointment was saved' then raise; end if;
-end $$;
+select public.member_push(
+  '${HOME}',
+  '[
+    {"kind":"note","id":"note-unrelated","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"note-unrelated","title":"Keep this","body":"Saved with the batch"}},
+    {"kind":"visit","id":"visit-new-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"visit-new-gail","spId":"sp-gail","status":"scheduled"}},
+    {"kind":"appointment","id":"appt-new-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"appt-new-gail","providerId":"sp-gail","status":"scheduled"}}
+  ]'::jsonb,
+  null
+)::text;
 select public.member_push(
   '${HOME}',
   '[{"kind":"visit","id":"visit-existing-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"visit-existing-gail","spId":"sp-gail","status":"cancelled"}}]'::jsonb,
   null
 ) ->> 'ok';
 select case when exists (
+  select 1 from household.records where home_id = '${HOME}' and record_id = 'note-unrelated' and deleted_at is null
+) then 'note-saved' else 'note-missing' end;
+select case when exists (
   select 1 from household.records where home_id = '${HOME}' and record_id = 'visit-new-gail'
 ) then 'created' else 'blocked' end;
+select case when exists (
+  select 1 from household.records where home_id = '${HOME}' and record_id = 'appt-new-gail'
+) then 'appt-created' else 'appt-blocked' end;
 rollback;
 `);
+    expect(out).toContain('visit-new-gail');
+    expect(out).toContain('appt-new-gail');
     expect(out).toContain('true');
+    expect(out).toContain('note-saved');
     expect(out).toContain('blocked');
-    expect(out).not.toContain('new visit was saved');
-    expect(out).not.toContain('new appointment was saved');
+    expect(out).toContain('appt-blocked');
+    expect(out).not.toContain('note-missing');
+  });
+
+  it('refuses a per-occurrence provider change when that provider is not active', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+insert into household.records (home_id, kind, record_id, payload, updated_at)
+values (
+  '${HOME}', 'visit', 'visit-series-active',
+  '{"id":"visit-series-active","spId":null,"status":"scheduled","recurrence":"weekly","occurrenceExceptions":[]}'::jsonb,
+  now()
+);
+delete from household.memberships where home_id = '${HOME}' and user_id = '${GAIL}';
+insert into household.provider_access_revocations (home_id, sp_id, revoked_at, reason)
+values ('${HOME}', 'sp-gail', now(), 'removed')
+on conflict (home_id, sp_id) do update set reason = 'removed', revoked_at = now();
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T00:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select household.provider_access_status('${HOME}', 'sp-gail');
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"visit","id":"visit-series-active","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"visit-series-active","spId":null,"status":"scheduled","recurrence":"weekly","occurrenceExceptions":[{"date":"2026-12-31","slotId":"slot-1","spId":"sp-gail"}]}}]'::jsonb,
+  null
+)::text;
+select case when exists (
+  select 1 from household.records
+  where home_id = '${HOME}'
+    and record_id = 'visit-series-active'
+    and payload->'occurrenceExceptions' @> '[{"spId":"sp-gail"}]'::jsonb
+) then 'occurrence-saved' else 'occurrence-blocked' end;
+rollback;
+`);
+    expect(out).toContain('no_access');
+    expect(out).toContain('visit-series-active');
+    expect(out).toContain('occurrence-blocked');
+    expect(out).not.toContain('occurrence-saved');
+  });
+
+  it('reads Left after a provider leave and No access after an owner revocation', () => {
+    const left = sql(`
+begin;
+${restoreGailMembership()}
+${asGail()}
+select public.leave_home('${HOME}');
+select household.provider_access_status('${HOME}', 'sp-gail');
+rollback;
+`);
+    expect(left).toContain('left');
+    expect(left).not.toContain('no_access');
+
+    const revoked = sql(`
+begin;
+${restoreGailMembership()}
+delete from household.memberships where home_id = '${HOME}' and user_id = '${GAIL}';
+insert into household.provider_access_revocations (home_id, sp_id, revoked_at, reason)
+values ('${HOME}', 'sp-gail', now(), 'removed')
+on conflict (home_id, sp_id) do update set reason = 'removed', revoked_at = now();
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T00:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select household.provider_access_status('${HOME}', 'sp-gail');
+rollback;
+`);
+    expect(revoked).toContain('no_access');
+    expect(revoked).not.toMatch(/(^|\n)left(\n|$)/);
   });
 
   it('rolls relink back when the provider account is missing, and restores access when the account exists', () => {

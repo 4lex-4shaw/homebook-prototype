@@ -30,4 +30,18 @@ describe('provider leave and access migration', () => {
     expect(MIGRATION).not.toContain('create or replace function household.note_visible_to_provider');
     expect(MIGRATION).not.toContain('create or replace function household.drop_provider_home_access');
   });
+
+  it('locks the home before the magic invite row', () => {
+    const accept = MIGRATION.slice(MIGRATION.indexOf('create or replace function public.accept_magic_invite'));
+    const lockAt = accept.indexOf('lock_home_for_event_decision');
+    const inviteLockAt = accept.indexOf('for update');
+    expect(lockAt).toBeGreaterThan(-1);
+    expect(inviteLockAt).toBeGreaterThan(lockAt);
+  });
+
+  it('skips a refused booking and reports the record id', () => {
+    expect(MIGRATION).toContain("'refused', v_refused");
+    expect(MIGRATION).toContain("sqlerrm is distinct from 'provider does not have access'");
+    expect(MIGRATION).toContain("occurrenceExceptions");
+  });
 });

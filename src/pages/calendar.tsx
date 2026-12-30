@@ -717,6 +717,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
+      {visit?.accessRefused ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
       {visit && requestStatus ? <EventRequestActions visit={visit} hideStatus /> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
@@ -980,9 +981,9 @@ function AppointmentForm({
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
-        {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
         {!person ? <span className="faint">Owners only. This note stays with the home, not a provider.</span> : null}
       </label>
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
       <label className="field">
         <span className="field-label">Location</span>
         <input value={location} onChange={(event) => setLocation(event.target.value)} />
@@ -1090,9 +1091,9 @@ function OccurrenceForm({
           {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
-          {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
         </select>
       </label>
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
       <div className="cluster">
         <FormActions label="Save this event" showDone={false} />
         <button type="button" className="btn btn-danger" data-testid="cancel-this-event" onClick={onCancelDay}>Cancel this day</button>

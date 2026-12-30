@@ -305,7 +305,7 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
-  const { confirmProfile: _confirmProfile, ...rest } = visit;
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, ...rest } = visit;
   const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
@@ -353,9 +353,13 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
       images: [],
     });
   }
-  for (const visit of state.visits) push('visit', visit, visitPayload(visit));
+  for (const visit of state.visits) {
+    if (visit.accessRefused) continue;
+    push('visit', visit, visitPayload(visit));
+  }
   for (const appointment of state.appointments) {
-    const { confirmProfile: _confirmProfile, ...rest } = appointment;
+    if (appointment.accessRefused) continue;
+    const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, ...rest } = appointment;
     const providerId = assignedProviderId(appointment.providerId);
     push('appointment', appointment, { ...rest, providerId: providerId || null });
   }
@@ -505,11 +509,33 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? [], deletedNoteIds),
-    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => mergeVisitRecords(prev, incoming)),
-    appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => ({
-      ...incoming,
-      confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-    })),
+    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => keepRefusedVisit(prev, incoming)),
+    appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => keepRefusedAppointment(prev, incoming)),
+  };
+}
+
+export const PROVIDER_ACCESS_REFUSED_COPY = "The provider doesn't have access.";
+
+export function markAccessRefused(state: State, ids: string[]): State {
+  if (!ids.length) return state;
+  const refused = new Set(ids);
+  return {
+    ...state,
+    visits: (state.visits ?? []).map((row) => (refused.has(row.id) ? { ...row, accessRefused: true } : row)),
+    appointments: (state.appointments ?? []).map((row) => (refused.has(row.id) ? { ...row, accessRefused: true } : row)),
+  };
+}
+
+function keepRefusedVisit(prev: Visit | undefined, incoming: Visit): Visit {
+  if (prev?.accessRefused) return { ...prev, accessRefused: true };
+  return mergeVisitRecords(prev, incoming);
+}
+
+function keepRefusedAppointment(prev: Appointment | undefined, incoming: Appointment): Appointment {
+  if (prev?.accessRefused) return { ...prev, accessRefused: true };
+  return {
+    ...incoming,
+    confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
   };
 }
 
@@ -565,11 +591,8 @@ export function convergeHousehold(
       ...merged,
       providers: takeRemoteIfUnchanged(merged.providers, remote, 'provider', lastPullAt, (_prev, incoming) => incoming),
       items: takeRemoteIfUnchanged(merged.items, remote, 'note', lastPullAt, stitchNote),
-      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => mergeVisitRecords(prev, incoming)),
-      appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => ({
-        ...incoming,
-        confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-      })),
+      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => keepRefusedVisit(prev, incoming)),
+      appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => keepRefusedAppointment(prev, incoming)),
     };
   }
   const split = splitHomeRepoItems((merged.items ?? []) as Array<KbItem & { recordType?: string }>);
@@ -581,8 +604,8 @@ export function convergeHousehold(
     ...merged,
     providers: (merged.providers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
     items: split.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
-    visits: (merged.visits ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
-    appointments: (merged.appointments ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
+    visits: (merged.visits ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
+    appointments: (merged.appointments ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
     rooms: mergeRepoRows(merged.rooms ?? [], split.rooms, undefined).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
     emergency: mergeRepoRows(merged.emergency ?? [], split.emergency, undefined).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     householdMembers: (merged.householdMembers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),

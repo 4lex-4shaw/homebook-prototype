@@ -1313,6 +1313,7 @@ export function VisitSummary({ visit }: { visit: Visit }) {
           <span className="muted" style={{ display: 'block' }}>
             {client.shortName} · {client.neighborhood} · {money(visit.amount)} · {labelPay(visit.paymentStatus)}
           </span>
+          {visit.accessRefused ? <span className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</span> : null}
         </span>
       </div>
     </Link>

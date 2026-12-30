@@ -1165,6 +1165,10 @@ declare
   v_sp text;
   v_old jsonb;
   v_old_sp text;
+  v_exc jsonb;
+  v_old_exc jsonb;
+  v_new_occ text;
+  v_old_occ text;
 begin
   if p_deleted is not null then
     return;
@@ -1173,9 +1177,6 @@ begin
     return;
   end if;
   v_sp := nullif(btrim(coalesce(p_payload->>'spId', p_payload->>'providerId', '')), '');
-  if v_sp is null then
-    return;
-  end if;
   select payload into v_old
   from household.records
   where home_id = p_home_id
@@ -1184,13 +1185,47 @@ begin
     and deleted_at is null;
   if found then
     v_old_sp := nullif(btrim(coalesce(v_old->>'spId', v_old->>'providerId', '')), '');
-    if v_old_sp is not distinct from v_sp then
-      return;
-    end if;
   end if;
-  if household.provider_access_status(p_home_id, v_sp) is distinct from 'active' then
+  if v_sp is not null
+     and (not found or v_old_sp is distinct from v_sp)
+     and household.provider_access_status(p_home_id, v_sp) is distinct from 'active' then
     raise exception 'provider does not have access';
   end if;
+  if p_kind is distinct from 'visit'
+     or pg_catalog.jsonb_typeof(p_payload->'occurrenceExceptions') is distinct from 'array' then
+    return;
+  end if;
+  for v_exc in
+    select value from pg_catalog.jsonb_array_elements(p_payload->'occurrenceExceptions')
+  loop
+    if coalesce((v_exc->>'cancelled')::boolean, false) then
+      continue;
+    end if;
+    v_new_occ := nullif(btrim(coalesce(v_exc->>'spId', '')), '');
+    if v_new_occ is null then
+      continue;
+    end if;
+    v_old_occ := null;
+    if v_old is not null then
+      v_old_exc := null;
+      select value into v_old_exc
+      from pg_catalog.jsonb_array_elements(coalesce(v_old->'occurrenceExceptions', '[]'::jsonb))
+      where value->>'date' = v_exc->>'date'
+        and value->>'slotId' = v_exc->>'slotId'
+      limit 1;
+      if v_old_exc is not null then
+        v_old_occ := nullif(btrim(coalesce(v_old_exc->>'spId', v_old->>'spId', '')), '');
+      else
+        v_old_occ := v_old_sp;
+      end if;
+    end if;
+    if v_old_occ is not distinct from v_new_occ then
+      continue;
+    end if;
+    if household.provider_access_status(p_home_id, v_new_occ) is distinct from 'active' then
+      raise exception 'provider does not have access';
+    end if;
+  end loop;
 end;
 $$;
 
@@ -1206,6 +1241,7 @@ set search_path TO ''
 as $function$
 declare
   v_uid uuid := auth.uid();
+  v_home uuid;
   v_row household.magic_invites;
   v_member household.memberships;
   v_provider_sp text;
@@ -1219,16 +1255,25 @@ begin
   if p_token is null or length(trim(p_token)) < 8 then
     raise exception 'invite ended';
   end if;
+  select home_id into v_home
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+    and revoked_at is null
+    and expires_at > now();
+  if not found then
+    raise exception 'invite ended';
+  end if;
+  perform household.lock_home_for_event_decision(v_home);
   select * into v_row
   from household.magic_invites
   where token_hash = household.token_hash(p_token)
+    and home_id = v_home
     and revoked_at is null
     and expires_at > now()
   for update;
   if not found then
     raise exception 'invite ended';
   end if;
-  perform household.lock_home_for_event_decision(v_row.home_id);
   if v_row.role_label = 'co_owner' then
     raise exception 'sign in first';
   end if;
@@ -1340,6 +1385,7 @@ declare
   v_deleted timestamptz;
   v_existing_at timestamptz;
   v_payload jsonb;
+  v_refused jsonb := '[]'::jsonb;
 begin
   if v_uid is null then
     raise exception 'sign in first';
@@ -1384,7 +1430,16 @@ begin
       if v_existing_at is not null and v_existing_at >= v_updated then
         continue;
       end if;
-      perform household.assert_new_booking_allowed(p_home_id, v_kind, v_id, v_payload, v_deleted);
+      begin
+        perform household.assert_new_booking_allowed(p_home_id, v_kind, v_id, v_payload, v_deleted);
+      exception
+        when others then
+          if sqlerrm is distinct from 'provider does not have access' then
+            raise;
+          end if;
+          v_refused := v_refused || pg_catalog.to_jsonb(v_id);
+          continue;
+      end;
       insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
       values (p_home_id, v_kind, v_id, v_payload, v_updated, v_deleted)
       on conflict (home_id, kind, record_id) do update
@@ -1393,7 +1448,7 @@ begin
             deleted_at = excluded.deleted_at;
     end loop;
   end if;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'refused', v_refused);
 end;
 $function$;
 
@@ -1424,6 +1479,7 @@ declare
   v_cap integer;
   v_accepted integer := 0;
   v_skipped integer := 0;
+  v_refused jsonb := '[]'::jsonb;
   v_seen integer := 0;
   v_profile_at timestamptz;
   v_profile_name text;
@@ -1529,7 +1585,16 @@ begin
       v_skipped := v_skipped + 1;
       continue;
     end if;
-    perform household.assert_new_booking_allowed(v_home.id, v_kind, v_id, v_payload, v_deleted);
+    begin
+      perform household.assert_new_booking_allowed(v_home.id, v_kind, v_id, v_payload, v_deleted);
+    exception
+      when others then
+        if sqlerrm is distinct from 'provider does not have access' then
+          raise;
+        end if;
+        v_refused := v_refused || pg_catalog.to_jsonb(v_id);
+        continue;
+    end;
     if v_home_bytes - coalesce(v_old, 0) + v_new > 1500 * 1024 then
       raise exception 'household storage limit reached';
     end if;
@@ -1604,7 +1669,7 @@ begin
     end if;
   end if;
 
-  return pg_catalog.jsonb_build_object('ok', true, 'accepted', v_accepted, 'skipped', v_skipped);
+  return pg_catalog.jsonb_build_object('ok', true, 'accepted', v_accepted, 'skipped', v_skipped, 'refused', v_refused);
 end;
 $function$;
 

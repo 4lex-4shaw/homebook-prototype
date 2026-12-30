@@ -3,7 +3,7 @@ import { isHomeAdminMeta } from './coOwner';
 import { forgetSideMeta, forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
+import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, markAccessRefused, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
@@ -223,12 +223,18 @@ export function HomeSync() {
               remote: pulled.home,
             });
             if (memberPlan.push) {
-              await memberPush(meta.homeId, built.records, profileForPush({
+              const refused = await memberPush(meta.homeId, built.records, profileForPush({
                 name: current.name,
                 address: current.address,
                 updated_at: current.profileUpdatedAt || now,
                 ...(memberPlan.phone ? { phone: memberPlan.phone } : {}),
               }));
+              if (refused.length) {
+                const marked = markAccessRefused(stateRef.current, refused);
+                skip.current = true;
+                stateRef.current = marked;
+                replaceState(marked);
+              }
               forgetTombstones(tombs);
             }
           }
@@ -343,6 +349,7 @@ export function HomeSync() {
           remote: pulled.home,
         });
         if (plan.push) {
+          const refused: string[] = [];
           for (const chunk of privacyPushBatches(stamped)) {
             const current = readMeta() ?? latest;
             const chunkPlan = planHomePush({
@@ -350,12 +357,18 @@ export function HomeSync() {
               local: current,
               remote: pulled.home,
             });
-            await homePush(latest.key, chunk, {
+            refused.push(...await homePush(latest.key, chunk, {
               name: current.name,
               address: current.address,
               updated_at: current.profileUpdatedAt,
               ...(chunkPlan.phone ? { phone: chunkPlan.phone } : {}),
-            });
+            }));
+          }
+          if (refused.length) {
+            const marked = markAccessRefused(stateRef.current, refused);
+            skip.current = true;
+            stateRef.current = marked;
+            replaceState(marked);
           }
           forgetTombstones(tombs);
         }

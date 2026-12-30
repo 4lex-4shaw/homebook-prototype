@@ -201,6 +201,8 @@ export interface Appointment {
   confirmProfile?: InviteProfile;
   confirmStatus?: 'awaiting' | 'yes';
   updatedAt?: string;
+  /** Local only. The server refused this booking because the provider does not have access. */
+  accessRefused?: boolean;
 }
 
 export interface KbImage {
@@ -395,6 +397,8 @@ export interface Visit {
   checklist?: VisitTask[];
   leaveChecklist?: VisitTask[];
   proof?: VisitProof[];
+  /** Local only. The server refused this booking because the provider does not have access. */
+  accessRefused?: boolean;
 }
 
 export interface VisitTask {

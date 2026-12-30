@@ -113,6 +113,7 @@ function normalizeVisit(visit: Partial<Visit> | null | undefined, index: number)
     checklist: visit?.checklist,
     leaveChecklist: visit?.leaveChecklist,
     proof: visit?.proof,
+    accessRefused: visit?.accessRefused === true ? true : undefined,
   };
 }
 
