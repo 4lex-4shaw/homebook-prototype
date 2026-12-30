@@ -7,6 +7,7 @@ export function InviteContactField({
   onValue,
   optional = false,
   includeQr = false,
+  includeLink = false,
   qrHint = 'They scan the code with their phone camera. No phone number or email is needed.',
 }: {
   channel: InviteChannel;
@@ -15,10 +16,12 @@ export function InviteContactField({
   onValue: (value: string) => void;
   optional?: boolean;
   includeQr?: boolean;
+  includeLink?: boolean;
   qrHint?: string;
 }) {
   const email = channel === 'email';
   const qr = channel === 'qr';
+  const link = channel === 'link';
   return (
     <div className="stack" data-testid="invite-contact-field">
       <div className="channel-toggle" role="radiogroup" aria-label="Invite channel">
@@ -44,6 +47,18 @@ export function InviteContactField({
             QR Code
           </button>
         ) : null}
+        {includeLink ? (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={link}
+            className={`chip-button${link ? ' chip-on' : ''}`}
+            data-testid="invite-channel-link"
+            onClick={() => onChannel('link')}
+          >
+            Share link
+          </button>
+        ) : null}
         <button
           type="button"
           role="radio"
@@ -55,8 +70,8 @@ export function InviteContactField({
           Email
         </button>
       </div>
-      {qr ? (
-        <p className="muted" data-testid="invite-qr-hint">{qrHint}</p>
+      {qr || link ? (
+        <p className="muted" data-testid="invite-qr-hint">{link ? 'They open the link on any phone. No phone number or email is needed.' : qrHint}</p>
       ) : (
         <label className="field">
           <span className="field-label">{email ? 'Email Address' : 'Phone number'}{optional ? ' (optional)' : ''}</span>

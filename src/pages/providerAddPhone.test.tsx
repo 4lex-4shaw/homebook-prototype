@@ -58,6 +58,7 @@ function renderApp(path: string, initial: State = homeWith()) {
               <Route path="/providers/:spId/edit" element={<ProviderFormPage />} />
               <Route path="/invite-qr" element={<p>Invite QR</p>} />
               <Route path="/invite-hub" element={<InviteHubPage />} />
+              <Route path="/invite-person" element={<InviteHubPage />} />
               <Route path="/messages" element={<MessagesPage />} />
               <Route
                 path="/invite-sheet"
@@ -279,20 +280,24 @@ describe('other add-provider entry points', () => {
     const user = userEvent.setup();
     renderApp('/people');
     await user.click(screen.getByRole('button', { name: '+ Invite' }));
-    expect(await screen.findByText('Add Service Provider')).toBeTruthy();
-    expect(screen.getByLabelText('Phone number')).toHaveProperty('required', false);
+    expect(await screen.findByTestId('invite-person-page')).toBeTruthy();
+    expect(screen.queryByLabelText('Hourly Rate')).toBeNull();
 
     cleanup();
     renderApp('/');
+    expect(screen.getByRole('link', { name: 'Invite someone' }).getAttribute('href')).toBe('/invite-person');
     expect(screen.getByRole('link', { name: 'Add a provider' }).getAttribute('href')).toBe('/providers/new');
 
     cleanup();
     renderApp('/messages');
+    expect(screen.getByRole('link', { name: 'Invite someone' }).getAttribute('href')).toBe('/invite-person');
     expect(screen.getByRole('link', { name: 'Add a provider' }).getAttribute('href')).toBe('/providers/new');
 
     cleanup();
     renderApp('/invite-hub');
-    expect(screen.getByRole('link', { name: 'Send via SMS / WhatsApp / Email' }).getAttribute('href')).toBe('/people?invite=1');
+    expect(screen.getByTestId('invite-person-page')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Owner' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Co-Owner' })).toBeNull();
 
     cleanup();
     render(

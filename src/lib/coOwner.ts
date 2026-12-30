@@ -9,6 +9,7 @@ export interface CoOwnerInvite {
   id: string;
   name: string;
   contact: string;
+  delivery?: 'email' | 'sms' | 'whatsapp' | 'qr' | 'link';
   status: 'pending' | 'active';
   createdAt: string;
   email?: string;
@@ -83,9 +84,9 @@ export function writeCoOwners(rows: CoOwnerInvite[], storage: Pick<Storage, 'set
 export function coOwnerInviteProblem(input: { name: string; contact: string; channel?: InviteChannel }): string | null {
   const name = input.name.trim();
   const contact = input.contact.trim();
+  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.startsWith('link-') ? 'link' : contact.includes('@') ? 'email' : 'whatsapp');
+  if (channel === 'qr' || channel === 'link') return null;
   if (name.length < 2) return 'Add their name.';
-  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
-  if (channel === 'qr') return null;
   return inviteContactProblem(channel, contact);
 }
 
@@ -94,8 +95,9 @@ export function inviteCoOwner(input: { name: string; contact: string; channel?: 
   if (problem) return problem;
   const row: CoOwnerInvite = {
     id: `co-${Date.now().toString(36)}`,
-    name: input.name.trim(),
+    name: input.name.trim() || 'Owner',
     contact: input.contact.trim(),
+    delivery: input.channel === 'qr' || input.channel === 'link' || input.channel === 'email' || input.channel === 'whatsapp' ? input.channel : undefined,
     status: 'pending',
     createdAt: new Date().toISOString(),
   };
@@ -142,6 +144,9 @@ export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {
     id,
     name: remoteText(record.name) || 'Owner',
     contact: remoteText(record.contact),
+    delivery: remoteText(record.delivery) === 'qr' || remoteText(record.delivery) === 'link' || remoteText(record.delivery) === 'email' || remoteText(record.delivery) === 'sms' || remoteText(record.delivery) === 'whatsapp'
+      ? remoteText(record.delivery) as CoOwnerInvite['delivery']
+      : undefined,
     status: 'pending',
     createdAt: remoteText(record.created_at) || new Date().toISOString(),
   };

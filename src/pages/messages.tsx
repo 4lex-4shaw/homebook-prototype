@@ -152,7 +152,7 @@ export function MessagesPage() {
           <p className="empty">
             {state.persona === 'provider'
               ? 'Ask a homeowner to invite this account. Their home opens after you accept.'
-              : <>Add a provider, then the texts you send them show up here. <Link to="/providers/new">Add a provider</Link></>}
+              : <>Invite someone, then the texts you send them show up here. <Link to="/invite-person">Invite someone</Link> · <Link to="/providers/new">Add a provider</Link></>}
           </p>
         ) : null}
       </div>

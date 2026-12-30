@@ -27,6 +27,7 @@ import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from '
 import { cleanPhone, phoneProblem } from './providers';
 import { persistAccountPhone, readSignupPhone, rememberSignupPhone } from './signupPhone';
 import { withOwnPayout } from './ownPayout';
+import { ownerSetupHeld, refreshOwnerSetupPending } from './ownerSetup';
 
 export type SyncPhase = 'local' | 'syncing' | 'backed-up' | 'offline' | 'blocked';
 
@@ -182,6 +183,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openKey = useCallback(
     async (raw: string, fallbackPhone = '') => {
+      if (readMode() !== 'demo' && await refreshOwnerSetupPending()) {
+        throw new Error('Create your home first.');
+      }
       const key = normalizeKey(raw);
       if (!keyOk(key)) throw new Error('That recovery code doesn’t look right.');
       const pulled = await homePull(key);
@@ -223,6 +227,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openAccountHome = useCallback(
     async (home: AccountHome) => {
+      if (readMode() !== 'demo' && home.role !== 'co_owner' && await refreshOwnerSetupPending()) {
+        throw new Error('Create your home first.');
+      }
       const alreadyOpen = () => {
         const meta = readMeta();
         if (readMode() !== 'home' || !meta?.homeId || meta.homeId !== home.id) return false;
@@ -351,6 +358,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const resumeRole = useCallback(
     (side: RoleSide) => {
+      if (ownerSetupHeld()) return false;
       const saved = readSideMeta(side);
       if (!saved) return false;
       rememberSideMeta();

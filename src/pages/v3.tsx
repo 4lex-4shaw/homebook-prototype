@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, useToast } from '../components/ui';
 import { HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { ProviderProfileSetup } from '../components/ProviderProfileSetup';
+import { InvitePersonPage } from './invitePerson';
 import { RoleSwitch } from '../components/RoleSwitch';
 import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { ProfileHomes } from '../components/ProfileHomes';
@@ -11,7 +12,7 @@ import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
 import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
-import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
+import { tradeFromKind, tradeLabel } from '../lib/providers';
 import { activeHomeName } from '../lib/honest';
 import { isTask } from '../lib/tasks';
 import { NOTE_CATEGORIES, kindLabel } from '../lib/types';
@@ -19,7 +20,6 @@ import { tradeSeesCategory } from '../lib/v3State';
 import { MY_HOME_PATH } from '../lib/myHome';
 import { readMeta, writeMeta } from '../lib/householdCache';
 import { headerRoleLabel } from '../lib/roleView';
-import { instructionsFor } from '../lib/homeNotes';
 import { messagePath } from '../lib/inbox';
 import { telHref } from '../lib/providers';
 import { createLiveMagicInvite, lookupMagicInvite } from '../lib/inviteRemote';
@@ -39,7 +39,6 @@ import { previewObjectUrl, revokePreviewUrl } from '../lib/photoConfirm';
 import { capturePhoto } from '../lib/native';
 import { fileToJpegBlob } from '../lib/images';
 import { PhotoImg } from '../components/PhotoImg';
-import { VendorPassManager } from './vendorPass';
 
 function cash(amount: number): string {
   return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -141,82 +140,7 @@ export function ScanInvitePage() {
 }
 
 export function InviteHubPage() {
-  const { state } = useStore();
-  const { name, demo } = useHousehold();
-  if (!demo && (state.persona === 'provider' || readMeta()?.unattached)) {
-    return (
-      <PageHeader
-        title={state.persona === 'provider' ? 'Only the homeowner can invite someone' : 'Start a home first'}
-        lede={state.persona === 'provider' ? 'A provider cannot change another owner\'s providers.' : 'Add your home before inviting providers for it.'}
-        back={{ to: state.persona === 'provider' ? '/sp' : '/', label: 'Today' }}
-      />
-    );
-  }
-  const [params, setParams] = useSearchParams();
-  const role = params.get('role') === 'coowner' ? 'coowner' : params.get('role') === 'pass' ? 'pass' : 'provider';
-  const listed = state.providers.filter(isListedProvider);
-  const [spId, setSpId] = useState(listed[0]?.id ?? '');
-  const provider = listed.find((row) => row.id === spId) ?? listed[0];
-  const packet = provider ? instructionsFor(state.items, provider) : [];
-  return (
-    <div className="stack-lg v3-flow-page">
-      <ScreenHeader
-        title={role === 'coowner' ? 'Invite an Owner' : `Invite to ${demo ? 'Chelsea Apt 4B' : name || 'your home'}`}
-        sub={role === 'coowner' ? 'Share full household management' : 'Choose who is joining your household'}
-        backTo={role === 'coowner' ? '/invite-hub' : '/people'}
-      />
-      <div className="hb-seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
-        <button type="button" className={`hb-seg-item${role === 'provider' ? ' on' : ''}`} onClick={() => setParams({ role: 'provider' })}>Provider</button>
-        <button type="button" className={`hb-seg-item${role === 'coowner' ? ' on' : ''}`} onClick={() => setParams({ role: 'coowner' })}>Owner</button>
-        <button type="button" className={`hb-seg-item${role === 'pass' ? ' on' : ''}`} onClick={() => setParams({ role: 'pass' })}>1-Time Pass</button>
-      </div>
-      {role === 'provider' ? (
-        <>
-          <label className="field">
-            <span className="field-label">Service Provider Type</span>
-            <select value={provider?.id ?? ''} onChange={(event) => setSpId(event.target.value)}>
-              {listed.map((row) => <option key={row.id} value={row.id}>{tradeLabel(row.trade ?? tradeFromKind(row.kind))} · {row.name}</option>)}
-            </select>
-          </label>
-          <div className="hb-card-sage stack">
-            <strong>Auto-Gated Homebook Preview</strong>
-            <p style={{ margin: 0 }}>{demo && provider?.id === 'sp-maria' ? 'Maria sees 9 notes: 5 Universal (Door, Wi-Fi, Rules) + 4 Cleaner-only (Laundry, Kitchen, Supplies).' : provider ? `${provider.name} sees ${packet.length} notes for this trade.` : 'Add a provider first.'}</p>
-            <p className="invite-lock" style={{ margin: 0 }}>Door codes and Wi-Fi are shared with this provider.</p>
-          </div>
-          <div className="card split">
-            <div>
-              <strong>Rate & Invoicing</strong>
-              <div className="muted">{provider ? `${money(demo && provider.id === 'sp-maria' ? 45 : provider.rate)}/hr · Venmo/Zelle invoice` : 'Add a provider first'}</div>
-            </div>
-            {provider ? <Link className="hb-pill" to={`/providers/${provider.id}/edit`}>Edit</Link> : null}
-          </div>
-          <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to={provider ? `/invite-qr?sp=${encodeURIComponent(provider.id)}` : '/invite-qr'}>⊞ Show QR Code (In-Person)</Link>
-            <Link className="btn btn-ghost btn-block" to="/people?invite=1">Send via SMS / WhatsApp / Email</Link>
-          </div>
-        </>
-      ) : null}
-      {role === 'coowner' ? (
-        <>
-          <label className="field">
-            <span className="field-label">Owner Name</span>
-            <input defaultValue={demo ? 'Sarah Chen (Partner)' : ''} placeholder="Owner name" />
-          </label>
-          <div className="card stack">
-            <strong>Owner Permissions</strong>
-            <div className="split"><span>Edit Homebook & 1-time notes</span><span className="hb-toggle" /></div>
-            <div className="split"><span>Add / remove service providers</span><span className="hb-toggle" /></div>
-            <div className="split"><span>Schedule & pay invoices</span><span className="hb-toggle" /></div>
-            <div className="split"><span>Delete / transfer home</span><span className="hb-toggle" /></div>
-          </div>
-          <div className="v3-bottom-cta">
-            <Link className="btn btn-block" to="/invite-qr?role=coowner">⊞ Generate Owner QR & Link</Link>
-          </div>
-        </>
-      ) : null}
-      {role === 'pass' ? <VendorPassManager /> : null}
-    </div>
-  );
+  return <InvitePersonPage />;
 }
 
 export function InviteQrPage() {

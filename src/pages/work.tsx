@@ -43,6 +43,7 @@ function UnattachedProviderToday() {
         <h1 className="page-title">Today</h1>
         <p className="lede">Ask a homeowner to invite this account. Their home opens after you accept.</p>
         <Link className="btn" to="/sp/profile">Your provider profile and QR</Link>
+        <Link className="btn btn-ghost" to="/invite-person">Invite someone</Link>
       </section>
       <RoleHomes side="provider" />
     </div>
@@ -112,6 +113,7 @@ export function SpToday() {
       ) : null}
       <div className="cluster" data-testid="helper-flags">
         <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
+        <Link className="btn btn-ghost" to="/invite-person">Invite someone</Link>
       </div>
       {flagOpen ? <IssueSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
       <ProviderTasks provider={provider} />

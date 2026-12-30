@@ -12,10 +12,13 @@ import { acceptInvites, listAccountHomes, pickInvitedProviderHome } from './lib/
 import { clearStaleDeletedUserSession } from './lib/staleSession';
 import { magicInviteHasEnded } from './lib/inviteRemote';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
+import { OwnerSetupGate } from './components/OwnerSetupGate';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
+import { clearEndedSavedProviderInvite, peekSavedProviderInvite } from './lib/pendingProviderInviteCheck';
+import { refreshOwnerSetupPending } from './lib/ownerSetup';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider, useStore } from './lib/store';
@@ -23,6 +26,7 @@ import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { RestoreHandoffPage } from './pages/restoreHandoff';
 import { AddHomePage } from './pages/welcome';
+import { InvitePersonPage } from './pages/invitePerson';
 import {
   HomeProfilePage,
   HouseholdPage,
@@ -120,6 +124,7 @@ export default function App() {
   return (
     <HashRouter>
       <HouseholdProvider>
+        <OwnerSetupGate />
         <AppRoutes />
       </HouseholdProvider>
     </HashRouter>
@@ -143,7 +148,7 @@ function clearInviteFlag() {
   window.history.replaceState({}, '', `${url.pathname}${url.search}${hash}`);
 }
 
-function InviteArrival() {
+export function InviteArrival() {
   const { openAccountHome, mode } = useHousehold();
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,9 +162,23 @@ function InviteArrival() {
         await clearStaleDeletedUserSession();
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
-        if (pendingProvider && !location.pathname.startsWith('/provider-invite/')) {
-          navigate(pendingProviderInvitePath(pendingProvider), { replace: true });
-          return;
+        if (pendingProvider) {
+          const checked = await peekSavedProviderInvite(pendingProvider);
+          if (cancel) return;
+          if (checked?.ended) {
+            await clearEndedSavedProviderInvite();
+          }
+          const stillPending = readPendingProviderInvite();
+          const confirmed = stillPending ? await peekSavedProviderInvite(stillPending) : null;
+          if (cancel) return;
+          if (!stillPending || !confirmed?.valid || (confirmed.expiresAt != null && Date.now() >= confirmed.expiresAt)) {
+            /* Wait for a confirmed, unexpired QR result before opening the capture page. */
+          } else if (await refreshOwnerSetupPending().catch(() => false)) {
+            return;
+          } else if (!location.pathname.startsWith('/provider-invite/')) {
+            navigate(pendingProviderInvitePath(stillPending), { replace: true });
+            return;
+          }
         }
         if (pending) {
           if (inviteAlreadyJoined(pending)) {
@@ -308,6 +327,7 @@ function AppRoutes() {
             <Route path="/home-profile" element={<HomeProfilePage />} />
             <Route path="/photo" element={<PhotoPickerPage />} />
             <Route path="/invite-hub" element={<InviteHubPage />} />
+            <Route path="/invite-person" element={<InvitePersonPage />} />
             <Route path="/invite-qr" element={<InviteQrPage />} />
             <Route path="/visibility" element={<VisibilityPage />} />
             <Route path="/wallet" element={<WalletPage />} />

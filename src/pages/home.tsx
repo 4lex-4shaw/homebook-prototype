@@ -23,6 +23,7 @@ import { generateHouseholdKey } from '../lib/household';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import { homeNameFromAddress } from '../lib/onboarding';
 import { emptyPostalAddress, formatPostalAddress, requiredPostalAddressError } from '../lib/address';
+import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { useEffect, useState } from 'react';
@@ -91,6 +92,7 @@ function UnattachedOwnerHome() {
       await homeCreate(key, label, stored);
       await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
+      rememberOwnerSetupPending(false);
       forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
@@ -271,7 +273,8 @@ function OwnHome() {
           <h2 style={{ margin: 0 }}>Nothing here yet</h2>
           <p className="muted">Nothing saved yet. Sample data stays in the demo.</p>
           <div className="cluster">
-            <Link className="btn" to="/providers/new">Add a provider</Link>
+            <Link className="btn" to="/invite-person">Invite someone</Link>
+            <Link className="btn btn-soft" to="/providers/new">Add a provider</Link>
             <Link className="btn btn-soft" to={MY_HOME_PATH} data-testid="open-my-home">{OPEN_MY_HOME_LABEL}</Link>
             <Link className="btn btn-ghost" to="/schedule">Schedule</Link>
           </div>

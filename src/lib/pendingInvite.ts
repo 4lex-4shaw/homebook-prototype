@@ -1,4 +1,6 @@
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Invite tokens are cached in localStorage/sessionStorage so a remount or Safari handoff can finish join. Native app should keep the pending invite on the server session.
+import { publicInviteOrigin } from './magicInvite';
+
 export const PENDING_INVITE_KEY = 'homebook.pendingInvite.v1';
 export const JOINED_INVITE_KEY = 'homebook.joinedInvite.v1';
 
@@ -84,7 +86,7 @@ export function pendingInvitePath(token = readPendingInvite()): string {
   return token ? `/invite/${token}` : '/invite';
 }
 
-export function inviteAuthRedirect(token: string, origin = typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${window.location.pathname}`): string {
+export function inviteAuthRedirect(token: string, origin = publicInviteOrigin()): string {
   const base = origin.endsWith('/') ? origin : `${origin}/`;
   const next = token.trim();
   return next ? `${base}#/invite/${next}` : base;

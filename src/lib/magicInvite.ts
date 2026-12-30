@@ -18,6 +18,10 @@ export interface MagicInvite {
   acceptedAt?: string;
   spId?: string;
   homeId?: string;
+  inviteKind?: 'owner' | 'co_owner' | 'provider';
+  inviteeEmail?: string;
+  inviteePhone?: string;
+  delivery?: 'email' | 'sms' | 'whatsapp' | 'qr' | 'link';
 }
 
 export function randomToken(bytes = 18): string {
@@ -26,7 +30,23 @@ export function randomToken(bytes = 18): string {
   return [...buffer].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-export function inviteUrl(token: string, origin = typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${window.location.pathname}`): string {
+export const PUBLIC_INVITE_ORIGIN = 'https://4lex-4shaw.github.io/homebook-prototype/';
+
+/** Public invite links must open on GitHub Pages or the installed app, never a Capacitor localhost shell. */
+export function publicInviteOrigin(
+  location: Pick<Location, 'origin' | 'pathname' | 'protocol' | 'hostname'> | null = typeof window === 'undefined' ? null : window.location,
+): string {
+  if (!location) return PUBLIC_INVITE_ORIGIN;
+  const host = location.hostname.toLowerCase();
+  const native = location.protocol === 'capacitor:' || location.protocol === 'ionic:' || host === 'localhost' || host === '127.0.0.1';
+  const capacitor = typeof window !== 'undefined' && Boolean((window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+  if (native && capacitor) return PUBLIC_INVITE_ORIGIN;
+  if (location.protocol === 'capacitor:' || location.protocol === 'ionic:') return PUBLIC_INVITE_ORIGIN;
+  const path = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
+  return `${location.origin}${path === '//' ? '/' : path}`;
+}
+
+export function inviteUrl(token: string, origin = publicInviteOrigin()): string {
   const base = origin.endsWith('/') ? origin : `${origin}/`;
   return `${base}#/invite/${token}`;
 }
@@ -53,6 +73,10 @@ export function makeMagicInvite(input: {
   expiresAt?: string;
   spId?: string;
   homeId?: string;
+  inviteKind?: 'owner' | 'co_owner' | 'provider';
+  inviteeEmail?: string;
+  inviteePhone?: string;
+  delivery?: MagicInvite['delivery'];
 }): MagicInvite {
   const now = input.now ?? Date.now();
   const language = isHelperLanguage(input.language) ? input.language : 'en';
@@ -70,7 +94,18 @@ export function makeMagicInvite(input: {
     expiresAt,
     ...(input.spId ? { spId: input.spId } : {}),
     ...(input.homeId ? { homeId: input.homeId } : {}),
+    ...(input.inviteKind ? { inviteKind: input.inviteKind } : {}),
+    ...(input.inviteeEmail ? { inviteeEmail: input.inviteeEmail } : {}),
+    ...(input.inviteePhone ? { inviteePhone: input.inviteePhone } : {}),
+    ...(input.delivery ? { delivery: input.delivery } : {}),
   };
+}
+
+export function inviteKindOf(invite: Pick<MagicInvite, 'role' | 'inviteKind' | 'homeId'> | null | undefined): 'owner' | 'co_owner' | 'provider' {
+  if (!invite) return 'provider';
+  if (invite.inviteKind === 'owner' || invite.role === 'owner') return 'owner';
+  if (invite.inviteKind === 'co_owner' || invite.role === 'co_owner') return 'co_owner';
+  return 'provider';
 }
 
 export function inviteIsOpen(invite: MagicInvite, now = Date.now()): boolean {

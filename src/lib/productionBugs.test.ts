@@ -7,6 +7,13 @@ describe('co-owner magic invite', () => {
     expect(isCoOwnerInvite({ role: 'co_owner', contact: 'jamie@example.com' })).toBe(true);
     expect(isCoOwnerInvite({ kind: 'co-owner', contact: 'jamie@example.com' })).toBe(true);
     expect(magicInviteCall({
+      kind: 'owner',
+      role: 'owner',
+      email: 'new.owner@example.com',
+      phone: '5083082958',
+      contact: 'new.owner@example.com',
+    }).rpc).toBe('create_account_invite');
+    expect(magicInviteCall({
       homeId: 'home-1',
       helperName: 'Jamie Chen',
       role: 'co_owner',
@@ -18,6 +25,7 @@ describe('co-owner magic invite', () => {
         p_home_id: 'home-1',
         p_email: 'jamie@example.com',
         p_name: 'Jamie Chen',
+        p_delivery: null,
       },
     });
     const source = readFileSync(new URL('../../supabase/functions/magic-invite/index.ts', import.meta.url), 'utf8');

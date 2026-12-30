@@ -32,6 +32,17 @@ export function clearPendingProviderInvite(storage: Pick<Storage, 'removeItem'> 
   }
 }
 
+/** Drop the saved QR token only when it is still the token that was checked. */
+export function clearPendingProviderInviteIf(
+  token: string,
+  storage: Pick<Storage, 'getItem' | 'removeItem'> = localStorage,
+): boolean {
+  const expected = token.trim().toLowerCase();
+  if (!expected || readPendingProviderInvite(storage) !== expected) return false;
+  clearPendingProviderInvite(storage);
+  return true;
+}
+
 export function pendingProviderInvitePath(token = readPendingProviderInvite()): string {
   return token ? `/provider-invite/${token}` : '/provider-invite';
 }
