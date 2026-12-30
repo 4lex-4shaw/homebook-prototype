@@ -182,7 +182,7 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(merged.map((row) => row.name)).toEqual(['Alex Chen', 'Sarah Chen']);
   });
 
-  it('defaults Schedule to List view and switches to Calendar view with Next 7 days and Next 30 days toggles', () => {
+  it('defaults Schedule to List view and opens Calendar on the next 30 days unless 7 days is chosen', () => {
     const listHtml = renderRoute('/schedule');
     expect(listHtml).toContain('data-testid="schedule-view-toggle"');
     expect(listHtml).toContain('data-testid="schedule-list"');
@@ -195,11 +195,16 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(listHtml).not.toContain('data-testid="schedule-calendar"');
     expect(listHtml).not.toContain('data-testid="calendar-range-toggle"');
 
-    const cal7Html = renderRoute('/schedule?view=calendar');
-    expect(cal7Html).toContain('data-testid="schedule-calendar"');
-    expect(cal7Html).toContain('data-testid="calendar-range-toggle"');
-    expect(cal7Html).toContain('>Next 7 days<');
-    expect(cal7Html).toContain('>Next 30 days<');
+    const calDefaultHtml = renderRoute('/schedule?view=calendar');
+    expect(calDefaultHtml).toContain('data-testid="schedule-calendar"');
+    expect(calDefaultHtml).toContain('data-testid="calendar-range-toggle"');
+    expect(calDefaultHtml).toContain('>Next 7 days<');
+    expect(calDefaultHtml).toContain('>Next 30 days<');
+    expect(calDefaultHtml).toContain('data-testid="calendar-30d"');
+    expect(calDefaultHtml).not.toContain('data-testid="calendar-7d"');
+    expect(calDefaultHtml.match(/data-testid="calendar-day-cell"/g)?.length).toBe(30);
+
+    const cal7Html = renderRoute('/schedule?view=calendar&range=7d');
     expect(cal7Html).toContain('data-testid="calendar-7d"');
     expect(cal7Html.match(/data-testid="calendar-day-cell"/g)?.length).toBe(7);
 
@@ -233,5 +238,10 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     const providerScheduleHtml = renderRoute('/sp/schedule', asProvider);
     expect(providerScheduleHtml).toContain('data-testid="schedule-view-toggle"');
     expect(providerScheduleHtml).toContain('data-testid="schedule-list"');
+
+    const providerCalendarHtml = renderRoute('/sp/schedule?view=calendar', asProvider);
+    expect(providerCalendarHtml).toContain('data-testid="calendar-30d"');
+    expect(providerCalendarHtml).not.toContain('data-testid="calendar-7d"');
+    expect(providerCalendarHtml.match(/data-testid="calendar-day-cell"/g)?.length).toBe(30);
   });
 });

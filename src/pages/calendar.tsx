@@ -57,7 +57,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const [params, setParams] = useSearchParams();
   const today = useMemo(() => startOfDay(new Date()), []);
   const view: ScheduleView = params.get('view') === 'calendar' ? 'calendar' : 'list';
-  const calendarRange: CalendarRange = params.get('range') === '30d' ? '30d' : '7d';
+  const calendarRange: CalendarRange = params.get('range') === '7d' ? '7d' : '30d';
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(() => startOfDay(new Date()));
   const [editing, setEditing] = useState<null | { id?: string; date: string; slotId?: string; occurrenceDate?: string }>(null);
