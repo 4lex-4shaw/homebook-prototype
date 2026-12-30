@@ -19,4 +19,21 @@ describe('auth SMS hook delivery', () => {
     expect(body.to).toBe('+19175550100');
     expect(body.message).toContain('123456');
   });
+
+  it('fails over from Pingram to Twilio', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (String(url).includes('pingram')) return new Response(JSON.stringify({ message: 'no' }), { status: 500 });
+      return new Response(JSON.stringify({ sid: 'SM123' }), { status: 200 });
+    });
+    const env = readSmsEnv((key) => {
+      if (key === 'PINGRAM_API_KEY') return 'pk_test';
+      if (key === 'TWILIO_ACCOUNT_SID') return 'ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+      if (key === 'TWILIO_AUTH_TOKEN') return 'token';
+      if (key === 'TWILIO_FROM_NUMBER') return '+15551234567';
+      return undefined;
+    });
+    const sent = await deliverAuthSms({ to: '+19175550100', otp: '123456', env, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(sent.ok).toBe(true);
+    if (sent.ok) expect(sent.provider).toBe('twilio');
+  });
 });

@@ -125,7 +125,7 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
   if (code === 'otp_expired' || code === 'flow_state_expired' || /email link is invalid|has expired/i.test(message)) {
     return 'That code or link has expired. Request a new one.';
   }
-  if (/sign in with email, then add this phone/i.test(message)) {
+  if (/linked to an existing Homebook account/i.test(message) || /sign in with email, then add this phone/i.test(message)) {
     return PHONE_LINK_EMAIL_COPY;
   }
   if (code === 'phone_exists' || /phone.*(already|registered|exists)/i.test(message)) {
@@ -210,20 +210,7 @@ export async function verifyRecoveryOtp(email: string, token: string): Promise<v
   throw authFailure(recovery.error ?? signIn.error ?? { message: RECOVERY_CODE_FAILED_COPY });
 }
 
-async function preparePhoneSignIn(phone: string): Promise<void> {
-  const result = await supabase.functions.invoke('prepare-phone-sign-in', {
-    body: { phone: phone.trim() },
-  });
-  if (result.error) {
-    const status = (result.error as { context?: { status?: number } }).context?.status;
-    if (status === 429) throw new AccountAuthError('Too many attempts. Please try again in a little while.');
-  }
-  const payload = result.data && typeof result.data === 'object' ? result.data as { ok?: boolean; error?: string } : {};
-  if (payload.ok === false && payload.error) throw new AccountAuthError(payload.error);
-}
-
 export async function requestPhoneOtp(phone: string): Promise<void> {
-  await preparePhoneSignIn(phone);
   const { error } = await supabase.auth.signInWithOtp({
     phone: phone.trim(),
     options: { shouldCreateUser: true },
@@ -238,7 +225,23 @@ export async function verifyPhoneOtp(phone: string, token: string): Promise<void
 
 export async function sessionAuthPhone(): Promise<string> {
   const { data } = await supabase.auth.getSession();
-  return (data.session?.user.phone ?? '').trim();
+  const user = data.session?.user;
+  if (!user?.phone || !user.phone_confirmed_at) return '';
+  return user.phone.trim();
+}
+
+export async function sessionVerifiedEmail(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  const email = (user?.email ?? '').trim();
+  if (!email || email.toLowerCase().endsWith('@invite.homebook.local')) return '';
+  if (!user?.email_confirmed_at) return '';
+  return email;
+}
+
+export async function requestAccountEmail(email: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ email: email.trim() });
+  if (error) throw authFailure(error);
 }
 
 export async function requestPhoneChange(phone: string): Promise<void> {

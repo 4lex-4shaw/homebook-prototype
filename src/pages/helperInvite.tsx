@@ -10,7 +10,8 @@ import { findMagicInvite, inviteCanBeAccepted, inviteKindOf, saveMagicInvite, ty
 import { acceptLiveCoOwner, acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
 import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { rememberSignupRole } from '../lib/signupRole';
-import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
+import { listAccountHomes, requestEmailOtp, sessionAuthPhone, sessionSignedIn, verifyEmailOtp } from '../lib/account';
+import { supabase } from '../lib/supabaseClient';
 import { acceptOneTapCoOwner, INVITE_USED_COPY, verifyInviteSession } from '../lib/oneTapInvite';
 import { clearStaleDeletedUserSession } from '../lib/staleSession';
 import { readMeta } from '../lib/householdCache';
@@ -112,8 +113,13 @@ export function HelperInvitePage() {
       .finally(() => {
         if (!stop) setSessionReady(true);
       });
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      if (!stop) setSessionReady(true);
+      setSignedIn(true);
+    });
     return () => {
       stop = true;
+      data.subscription.unsubscribe();
     };
   }, [closeHome]);
 
@@ -187,9 +193,14 @@ export function HelperInvitePage() {
   const requireSignupContacts = (): { email: string; phone: string } | null => {
     const contacts = currentContacts();
     const problem = signupContactsProblem(contacts);
-    if (problem) {
+    if (problem && !(contacts.phone && !contacts.email)) {
       setError(problem);
       setAcceptError(problem);
+      return null;
+    }
+    if (!contacts.phone) {
+      setError(problem || 'Add your phone number.');
+      setAcceptError(problem || 'Add your phone number.');
       return null;
     }
     return contacts;
@@ -202,16 +213,17 @@ export function HelperInvitePage() {
     setAcceptError('');
     try {
       if (!current.token.startsWith('demo-') && !inDemo) {
-        const signed = await sessionEmail();
+        const signed = await sessionSignedIn();
         if (!signed) {
           rememberPendingInvite(current.token);
-          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          if (contacts?.email) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
           setLinkSent(true);
           setError('Sign-in email sent. Open it in this browser, then continue.');
           return;
         }
       }
-      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (contacts?.email && contacts.phone) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      else if (contacts?.phone) await persistAccountPhone(contacts.phone).catch(() => undefined);
       const accepted = current.token.startsWith('demo-') || inDemo
         ? { needsOwnerSetup: true }
         : await acceptLiveOwnerInvite(current.token, contacts ?? undefined);
@@ -244,16 +256,17 @@ export function HelperInvitePage() {
     setAcceptError('');
     try {
       if (!current.token.startsWith('demo-') && !inDemo) {
-        const signed = await sessionEmail();
+        const signed = await sessionSignedIn();
         if (!signed) {
           rememberPendingInvite(current.token);
-          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          if (contacts?.email) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
           setLinkSent(true);
           setError('Sign-in email sent. Open it in this browser, then continue.');
           return;
         }
       }
-      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (contacts?.email && contacts.phone) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      else if (contacts?.phone) await persistAccountPhone(contacts.phone).catch(() => undefined);
       if (!current.token.startsWith('demo-') && !inDemo) await acceptLiveUnattachedProviderInvite(current.token, contacts ?? undefined);
       markInviteJoined(current.token);
       acceptLocked.current = true;
@@ -276,12 +289,13 @@ export function HelperInvitePage() {
     setAcceptError('');
     setUsedInvite(false);
     try {
-      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (contacts?.email && contacts.phone) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      else if (contacts?.phone) await persistAccountPhone(contacts.phone).catch(() => undefined);
       if (openLink && !current.token.startsWith('demo-') && !inDemo) {
-        const signed = await sessionEmail();
+        const signed = await sessionSignedIn();
         if (!signed) {
           rememberPendingInvite(current.token);
-          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          if (contacts?.email) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
           setLinkSent(true);
           setError('Sign in or create an account, then return to this invite to join the home.');
           return;
@@ -377,9 +391,9 @@ export function HelperInvitePage() {
         setEndedStay(true);
         return;
       }
-      const email = await sessionEmail().catch(() => null);
+      const signed = await sessionSignedIn().catch(() => false);
       if (stop) return;
-      if (!email) {
+      if (!signed) {
         setEndedStay(true);
         return;
       }
@@ -434,25 +448,21 @@ export function HelperInvitePage() {
     if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || isOwnerAccountInvite(invite) || isUnattachedProviderInvite(invite) || loading) return;
     if (inviteLocked(invite.token) || joinedHome || opened) return;
     let stop = false;
-    void sessionEmail().then((email) => {
+    void sessionSignedIn().then((signed) => {
       if (stop) return;
-      setSignedIn(Boolean(email));
-      if (email) {
+      setSignedIn(signed);
+      if (signed) {
         void listAccountHomes().then((homes) => {
           if (!stop) setOtherHomes(homes.filter((home) => home.id !== invite.homeId).length);
         }).catch(() => {
           if (!stop) setOtherHomes(null);
         });
-        // A signed-in provider joins after both email and phone are on the account.
-        void Promise.all([sessionAccountEmail(), sessionAccountPhone()]).then(([sessionMail, sessionPhone]) => {
+        void Promise.all([sessionAccountEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([sessionMail, sessionPhone, authPhone]) => {
           if (stop) return;
           if (sessionMail) setEmail((current) => current || sessionMail);
-          if (sessionPhone) setSignupPhone((current) => current || sessionPhone);
-          const ready = signupContactsReady({
-            email: sessionMail || email || invite.inviteeEmail || '',
-            phone: sessionPhone || signupPhone || invite.inviteePhone || '',
-          });
-          if (!ready) return;
+          if (sessionPhone || authPhone) setSignupPhone((current) => current || sessionPhone || authPhone);
+          const phoneReady = Boolean(sessionPhone || authPhone || signupPhone || invite.inviteePhone);
+          if (!phoneReady) return;
           if (autoAcceptStarted.current === invite.token) return;
           autoAcceptStarted.current = invite.token;
           void enterHelperHome('home');
@@ -464,23 +474,20 @@ export function HelperInvitePage() {
     };
     // After the email link signs the helper in, join the home instead of asking them to open the packet again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading, sessionReady]);
+  }, [invite?.token, loading, sessionReady, signedIn]);
 
   useEffect(() => {
     if (!sessionReady || !invite || invite.token.startsWith('demo-') || loading) return;
     if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite) && !(isCoOwnerInvite(invite) && (invite.delivery === 'qr' || invite.delivery === 'link'))) return;
     if (inviteLocked(invite.token) || joinedHome) return;
     let stop = false;
-    void sessionEmail().then((sessionMail) => {
-      if (stop || !sessionMail) return;
-      void Promise.all([sessionAccountEmail(), sessionAccountPhone()]).then(([mail, phone]) => {
+    void sessionSignedIn().then((signed) => {
+      if (stop || !signed) return;
+      void Promise.all([sessionAccountEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([mail, phone, authPhone]) => {
         if (stop) return;
         if (mail) setEmail((current) => current || mail);
-        if (phone) setSignupPhone((current) => current || phone);
-        const ready = signupContactsReady({
-          email: mail || email || invite.inviteeEmail || '',
-          phone: phone || signupPhone || invite.inviteePhone || '',
-        });
+        if (phone || authPhone) setSignupPhone((current) => current || phone || authPhone);
+        const ready = Boolean(phone || authPhone || signupPhone || invite.inviteePhone);
         if (!ready) return;
         if (autoAcceptStarted.current === invite.token) return;
         autoAcceptStarted.current = invite.token;
@@ -493,7 +500,7 @@ export function HelperInvitePage() {
       stop = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite?.token, loading, sessionReady]);
+  }, [invite?.token, loading, sessionReady, signedIn]);
 
   if (joinedHome || (inviteLocked() && !opened)) {
     const ownerJoin = isCoOwnerInvite(invite);
@@ -577,10 +584,10 @@ export function HelperInvitePage() {
     setBusy(true);
     setAcceptError('');
     try {
-      const signedIn = await sessionEmail();
+      const signedIn = await sessionSignedIn();
       if (!signedIn) {
         setOpened(false);
-        setError('Verify your email above so Homebook can open this home for you.');
+        setError('Sign in with your phone or email, then open this home.');
         return;
       }
       const contacts = requireSignupContacts();
@@ -588,7 +595,8 @@ export function HelperInvitePage() {
         setBusy(false);
         return;
       }
-      await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (contacts.email) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      else await persistAccountPhone(contacts.phone).catch(() => undefined);
       const accepted = await acceptLiveHelperInvite(invite.token, contacts);
       markInviteJoined(invite.token);
       acceptLocked.current = true;
@@ -619,13 +627,14 @@ export function HelperInvitePage() {
       const contacts = requireSignupContacts();
       if (!contacts) return;
       if (!demo) {
-        const signedIn = await sessionEmail();
+        const signedIn = await sessionSignedIn();
         if (!signedIn) {
-          setError('Check your email and tap the sign-in link, then open the packet.');
+          setError('Sign in with your phone or email, then open the packet.');
           return;
         }
         try {
-          await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+          if (contacts.email) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+          else await persistAccountPhone(contacts.phone).catch(() => undefined);
           await acceptLiveHelperInvite(invite.token, contacts);
           markInviteJoined(invite.token);
           acceptLocked.current = true;

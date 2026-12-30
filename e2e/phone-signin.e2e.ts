@@ -6,7 +6,7 @@ async function mockPhoneAuth(page: import('@playwright/test').Page) {
   await page.route('**/*', async (route) => {
     const url = route.request().url();
     const method = route.request().method();
-    if (method === 'OPTIONS' && (url.includes('prepare-phone-sign-in') || url.includes('/auth/v1/'))) {
+    if (method === 'OPTIONS' && url.includes('/auth/v1/')) {
       await route.fulfill({
         status: 204,
         headers: {
@@ -14,15 +14,6 @@ async function mockPhoneAuth(page: import('@playwright/test').Page) {
           'access-control-allow-headers': '*',
           'access-control-allow-methods': 'POST, OPTIONS',
         },
-      });
-      return;
-    }
-    if (url.includes('prepare-phone-sign-in')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify({ ok: true }),
       });
       return;
     }

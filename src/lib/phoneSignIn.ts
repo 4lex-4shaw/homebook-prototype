@@ -3,7 +3,7 @@ import { cleanPhone, phoneDigits } from './providers';
 
 export const DEFAULT_COUNTRY_CODE = '+1';
 export const PHONE_CODE_SENT_COPY = 'If this number can receive texts, we sent a 6-digit code.';
-export const PHONE_LINK_EMAIL_COPY = 'Sign in with email, then add this phone in Account settings.';
+export const PHONE_LINK_EMAIL_COPY = 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.';
 export const PHONE_SIGN_IN_LABEL = 'Use a phone number';
 export const EMAIL_SIGN_IN_LABEL = 'Use email instead';
 

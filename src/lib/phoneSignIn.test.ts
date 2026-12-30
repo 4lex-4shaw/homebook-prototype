@@ -22,5 +22,17 @@ describe('phone sign-in helpers', () => {
     expect(welcome).toContain('Paste restore ticket');
     expect(welcome).toContain('PhoneSignInPanel');
     expect(welcome).toContain('welcome-phone-signin');
+    expect(welcome).toContain('needsAccountEmail');
+    expect(welcome).not.toContain('prepare-phone-sign-in');
+  });
+
+  it('treats invite acceptance as signed-in for a phone session', () => {
+    const invite = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
+    const qr = readFileSync(new URL('../pages/providerInviteCapture.tsx', import.meta.url), 'utf8');
+    expect(invite).toContain('sessionSignedIn');
+    expect(invite).toContain('onAuthStateChange');
+    expect(invite).not.toContain('prepare-phone-sign-in');
+    expect(qr).toContain('sessionSignedIn');
+    expect(qr).toContain('onAuthStateChange');
   });
 });

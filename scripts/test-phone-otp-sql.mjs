@@ -17,7 +17,14 @@ if (created.status !== 0) throw new Error(created.stderr || created.stdout);
 
 psql('create extension if not exists pgcrypto;');
 psql(setup);
-psql(migration);
+psql(`
+  create or replace function household.signup_email_ok(p_email text) returns boolean language sql immutable as $$ select position('@' in coalesce(p_email,'')) > 1 $$;
+  create or replace function household.signup_phone_ok(p_phone text) returns boolean language sql immutable as $$ select char_length(household.normalize_phone_digits(p_phone)) between 7 and 15 $$;
+  create or replace function household.normalize_email(p_email text) returns text language sql immutable as $$ select lower(btrim(coalesce(p_email,''))) $$;
+  create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+`);
+const helpers = migration.split('create or replace function public.accept_magic_invite')[0];
+psql(helpers);
 
 const owner = '11111111-1111-1111-1111-111111111111';
 const provider = '22222222-2222-2222-2222-222222222222';
@@ -36,37 +43,37 @@ psql(`
 `);
 
 function decision(phone) {
-  return JSON.parse(psql(`select public.phone_signin_decision('${phone}')`));
+  return JSON.parse(psql(`select household.phone_signin_decision('${phone}')`));
 }
 
 const unique = decision('+19175550100');
-if (unique.decision !== 'attach' || unique.user_id !== owner) throw new Error(`unique attach failed: ${JSON.stringify(unique)}`);
+if (unique.decision !== 'blocked') throw new Error(`stored phone must not attach: ${JSON.stringify(unique)}`);
 
 const providerMatch = decision('9175550148');
-if (providerMatch.decision !== 'attach' || providerMatch.user_id !== provider) throw new Error(`provider attach failed: ${JSON.stringify(providerMatch)}`);
+if (providerMatch.decision !== 'blocked') throw new Error(`provider stored phone must not attach: ${JSON.stringify(providerMatch)}`);
 
 const fresh = decision('+19175550111');
 if (fresh.decision !== 'create') throw new Error(`new phone should create: ${JSON.stringify(fresh)}`);
 
 const shared = decision('9175550199');
-if (shared.decision !== 'ambiguous') throw new Error(`shared phone should be ambiguous: ${JSON.stringify(shared)}`);
+if (shared.decision !== 'blocked') throw new Error(`shared phone should be blocked: ${JSON.stringify(shared)}`);
 
-psql(`update auth.users set phone = '19175550100' where id = '${owner}'`);
+psql(`update auth.users set phone = '19175550100', phone_confirmed_at = now() where id = '${owner}'`);
 const existing = decision('+1 917-555-0100');
-if (existing.decision !== 'existing_auth' || existing.user_id !== owner) throw new Error(`auth phone match failed: ${JSON.stringify(existing)}`);
+if (existing.decision !== 'existing_auth' || existing.user_id !== owner) throw new Error(`verified auth phone match failed: ${JSON.stringify(existing)}`);
 
 const blocked = JSON.parse(psql(`select household.before_user_created_phone_guard('{"user":{"phone":"19175550148"}}'::jsonb)`));
-if (!blocked.error) throw new Error('hook should block a stored provider phone');
+if (!blocked.error || !String(blocked.error.message).includes('linked to an existing Homebook account')) {
+  throw new Error('hook should block a stored provider phone');
+}
 
 const allowed = JSON.parse(psql(`select household.before_user_created_phone_guard('{"user":{"phone":"19175550111"}}'::jsonb)`));
 if (allowed.error) throw new Error('hook should allow a new phone');
 
-const grants = psql(`
-  select count(*) from information_schema.routine_privileges
-  where routine_schema = 'public'
-    and routine_name in ('phone_signin_decision', 'phone_otp_prepare_allowed')
-    and grantee in ('anon', 'authenticated', 'PUBLIC');
-`);
-if (grants !== '0') throw new Error(`public helpers leaked grants: ${grants}`);
+if (migration.includes("'attach'") || migration.includes('phone_otp_prepare') || migration.includes('updateUserById')) {
+  throw new Error('migration still contains the attach or prepare path');
+}
+if (!migration.includes('caller_verified_auth_phone')) throw new Error('accept path must read the verified Auth phone');
+if (!migration.includes('require_invite_contacts')) throw new Error('invite accept must allow a verified phone-only session');
 
 console.log('phone otp sql tests passed');

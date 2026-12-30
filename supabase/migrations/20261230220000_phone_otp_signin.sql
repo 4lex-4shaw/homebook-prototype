@@ -1,8 +1,9 @@
--- Phone OTP sign-in: match a verified number to one existing account, and
--- refuse a second Auth user when that number is already stored.
--- Apply after 20261230211855. If 20261230213000_hide_departed_providers is
--- applied first, this file still sorts after it.
--- Do not apply this from the coding agent against production in this change.
+-- Phone OTP sign-in: only a phone the user verified in Auth can sign in.
+-- Stored phones (metadata, invites, home phones, provider records) never attach
+-- automatically. If a stored phone matches an existing account, Before User
+-- Created blocks a second Auth user.
+-- Apply after live 20261230213959_hide_departed_providers.
+-- This file sorts after that version. Do not apply it from this pull request.
 
 create or replace function household.normalize_phone_e164(p_phone text)
 returns text
@@ -21,6 +22,26 @@ as $$
 $$;
 
 revoke all on function household.normalize_phone_e164(text) from public, anon, authenticated;
+
+create or replace function household.caller_verified_auth_phone()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (
+      select nullif(household.normalize_phone_digits(u.phone), '')
+      from auth.users u
+      where u.id = (select auth.uid())
+        and u.phone_confirmed_at is not null
+    ),
+    ''
+  );
+$$;
+
+revoke all on function household.caller_verified_auth_phone() from public, anon, authenticated;
 
 create or replace function household.phone_signin_user_ids(p_phone text)
 returns table(user_id uuid)
@@ -97,8 +118,6 @@ declare
   v_e164 text := nullif(household.normalize_phone_e164(p_phone), '');
   v_ids uuid[];
   v_auth uuid;
-  v_target uuid;
-  v_target_phone text;
 begin
   if v_digits is null or v_e164 is null then
     return jsonb_build_object('decision', 'invalid');
@@ -108,12 +127,14 @@ begin
     into v_auth
   from auth.users u
   where household.normalize_phone_digits(u.phone) = v_digits
+    and u.phone_confirmed_at is not null
   limit 2;
 
   if v_auth is not null then
     if (
       select count(*) from auth.users u
       where household.normalize_phone_digits(u.phone) = v_digits
+        and u.phone_confirmed_at is not null
     ) > 1 then
       return jsonb_build_object('decision', 'ambiguous');
     end if;
@@ -128,72 +149,11 @@ begin
     return jsonb_build_object('decision', 'create', 'e164', v_e164);
   end if;
 
-  if array_length(v_ids, 1) > 1 then
-    return jsonb_build_object('decision', 'ambiguous');
-  end if;
-
-  v_target := v_ids[1];
-  select nullif(household.normalize_phone_digits(u.phone), '')
-    into v_target_phone
-  from auth.users u
-  where u.id = v_target;
-
-  if v_target_phone is not null and v_target_phone <> v_digits then
-    return jsonb_build_object('decision', 'ambiguous');
-  end if;
-
-  return jsonb_build_object('decision', 'attach', 'user_id', v_target, 'e164', v_e164);
+  return jsonb_build_object('decision', 'blocked');
 end;
 $$;
 
 revoke all on function household.phone_signin_decision(text) from public, anon, authenticated;
-grant execute on function household.phone_signin_decision(text) to service_role;
-
-create table if not exists household.phone_otp_prepare (
-  id bigint generated always as identity primary key,
-  phone_digits text not null,
-  requested_at timestamptz not null default now()
-);
-
-alter table household.phone_otp_prepare enable row level security;
-revoke all on table household.phone_otp_prepare from public, anon, authenticated;
-grant select, insert, delete on table household.phone_otp_prepare to service_role;
-grant usage, select on sequence household.phone_otp_prepare_id_seq to service_role;
-
-create index if not exists phone_otp_prepare_digits_requested_idx
-  on household.phone_otp_prepare (phone_digits, requested_at desc);
-
-create or replace function household.phone_otp_prepare_allowed(p_phone text)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  v_digits text := nullif(household.normalize_phone_digits(p_phone), '');
-  v_recent integer;
-begin
-  if v_digits is null then
-    return false;
-  end if;
-  delete from household.phone_otp_prepare
-  where requested_at < now() - interval '1 day';
-  select count(*)
-    into v_recent
-  from household.phone_otp_prepare
-  where phone_digits = v_digits
-    and requested_at > now() - interval '10 minutes';
-  if v_recent >= 5 then
-    return false;
-  end if;
-  insert into household.phone_otp_prepare (phone_digits) values (v_digits);
-  return true;
-end;
-$$;
-
-revoke all on function household.phone_otp_prepare_allowed(text) from public, anon, authenticated;
-grant execute on function household.phone_otp_prepare_allowed(text) to service_role;
 
 create or replace function household.before_user_created_phone_guard(event jsonb)
 returns jsonb
@@ -212,11 +172,11 @@ begin
   end if;
   v_decision := household.phone_signin_decision(v_phone);
   v_kind := v_decision ->> 'decision';
-  if v_kind in ('attach', 'existing_auth', 'ambiguous') then
+  if v_kind in ('blocked', 'existing_auth', 'ambiguous') then
     return jsonb_build_object(
       'error', jsonb_build_object(
         'http_code', 400,
-        'message', 'Sign in with email, then add this phone in Account settings.'
+        'message', 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.'
       )
     );
   end if;
@@ -228,28 +188,468 @@ revoke all on function household.before_user_created_phone_guard(jsonb) from pub
 grant execute on function household.before_user_created_phone_guard(jsonb) to supabase_auth_admin;
 grant usage on schema household to supabase_auth_admin;
 
--- PostgREST exposes public, not household. These wrappers stay service-role only.
-create or replace function public.phone_signin_decision(p_phone text)
-returns jsonb
-language sql
+create or replace function household.require_invite_contacts(p_email text, p_phone text)
+returns void
+language plpgsql
 stable
-security definer
 set search_path = ''
 as $$
-  select household.phone_signin_decision(p_phone);
+begin
+  if household.signup_email_ok(p_email) and household.signup_phone_ok(p_phone) then
+    return;
+  end if;
+  if household.signup_phone_ok(p_phone)
+     and household.caller_verified_auth_phone() <> ''
+     and household.normalize_phone_digits(p_phone) = household.caller_verified_auth_phone() then
+    return;
+  end if;
+  raise exception 'Add both your email address and phone number.';
+end;
 $$;
 
-create or replace function public.phone_otp_prepare_allowed(p_phone text)
-returns boolean
-language sql
-volatile
+revoke all on function household.require_invite_contacts(text, text) from public, anon, authenticated;
+
+-- Rebuilt from live pg_get_functiondef after 20261230213959.
+create or replace function public.accept_magic_invite(p_token text, p_email text default '', p_phone text default '')
+returns jsonb
+language plpgsql
 security definer
 set search_path = ''
-as $$
-  select household.phone_otp_prepare_allowed(p_phone);
-$$;
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_home uuid;
+  v_row household.magic_invites;
+  v_member household.memberships;
+  v_provider_sp text;
+  v_account household.provider_accounts;
+  v_email text;
+  v_phone text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_token is null or length(trim(p_token)) < 8 then
+    raise exception 'invite ended';
+  end if;
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+    and revoked_at is null
+    and expires_at > now();
+  if not found then
+    raise exception 'invite ended';
+  end if;
+  if v_row.invite_kind = 'owner' or v_row.role_label = 'owner' then
+    return public.accept_owner_invite(p_token, p_email, p_phone);
+  end if;
+  if v_row.invite_kind = 'provider' and v_row.home_id is null then
+    return public.accept_unattached_provider_invite(p_token, p_email, p_phone);
+  end if;
+  v_home := v_row.home_id;
+  if v_home is null then
+    raise exception 'invite ended';
+  end if;
+  perform household.lock_home_for_event_decision(v_home);
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+    and home_id = v_home
+    and revoked_at is null
+    and expires_at > now()
+  for update;
+  if not found then
+    raise exception 'invite ended';
+  end if;
+  if v_row.role_label = 'co_owner' then
+    raise exception 'sign in first';
+  end if;
+  if v_row.sp_id is not null and household.provider_is_removed(v_row.home_id, v_row.sp_id) then
+    raise exception 'invite ended';
+  end if;
+  if v_row.sp_id is not null
+     and not household.provider_invite_is_current(v_row.home_id, v_row.sp_id, v_row.created_at) then
+    raise exception 'invite ended';
+  end if;
 
-revoke all on function public.phone_signin_decision(text) from public, anon, authenticated;
-revoke all on function public.phone_otp_prepare_allowed(text) from public, anon, authenticated;
-grant execute on function public.phone_signin_decision(text) to service_role;
-grant execute on function public.phone_otp_prepare_allowed(text) to service_role;
+  select * into v_account from household.provider_accounts where user_id = v_uid;
+  v_email := coalesce(
+    nullif(household.normalize_email(p_email), ''),
+    nullif(household.normalize_email(auth.jwt() ->> 'email'), ''),
+    nullif(v_account.email, ''),
+    ''
+  );
+  v_phone := coalesce(
+    nullif(household.normalize_phone_digits(p_phone), ''),
+    nullif(household.caller_verified_auth_phone(), ''),
+    nullif(household.normalize_phone_digits(auth.jwt() -> 'user_metadata' ->> 'phone'), ''),
+    nullif(v_account.phone_digits, ''),
+    ''
+  );
+  household.require_invite_contacts(v_email, v_phone);
+
+  select * into v_member
+  from household.memberships
+  where home_id = v_row.home_id
+    and user_id = v_uid;
+  v_provider_sp := household.provider_sp_id(v_row.home_id, v_uid);
+
+  if v_row.accepted_at is not null
+     and v_row.accepted_by is distinct from v_uid
+     and not (
+       v_provider_sp is not null
+       and (v_row.sp_id is null or v_provider_sp is not distinct from v_row.sp_id)
+     ) then
+    raise exception 'invite ended';
+  end if;
+
+  if v_row.sp_id is not null
+     and household.provider_departure_at(v_row.home_id, v_row.sp_id) is not null
+     and household.provider_invite_is_current(v_row.home_id, v_row.sp_id, v_row.created_at) then
+    perform household.clear_provider_departure(v_row.home_id, v_row.sp_id);
+  end if;
+
+  if v_row.sp_id is not null then
+    delete from household.provider_access_revocations
+    where home_id = v_row.home_id
+      and sp_id = v_row.sp_id;
+  end if;
+
+  perform household.remember_provider_role(v_row.home_id, v_uid, v_row.sp_id);
+
+  update household.magic_invites
+  set accepted_at = coalesce(accepted_at, now()),
+      accepted_by = coalesce(accepted_by, v_uid)
+  where home_id = v_row.home_id
+    and revoked_at is null
+    and role_label is distinct from 'co_owner'
+    and invite_kind = 'provider'
+    and (
+      id = v_row.id
+      or (v_row.contact is not null and contact is not null and lower(contact) = lower(v_row.contact))
+      or (v_row.sp_id is not null and sp_id = v_row.sp_id)
+    );
+
+  if household.provider_sp_id(v_row.home_id, v_uid) is null
+     or (v_row.sp_id is not null and household.provider_sp_id(v_row.home_id, v_uid) is distinct from v_row.sp_id) then
+    raise exception 'provider join failed';
+  end if;
+
+  perform household.upsert_provider_account(
+    v_uid,
+    v_phone,
+    v_email,
+    jsonb_build_object('email', v_email, 'phone', v_phone)
+  );
+  perform household.ensure_account_from_membership(v_uid);
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'accepted',
+    'home_id', v_row.home_id,
+    'sp_id', v_row.sp_id
+  );
+end;
+$function$;
+
+create or replace function public.accept_owner_invite(p_token text, p_email text default '', p_phone text default '')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.magic_invites;
+  v_email text;
+  v_phone text;
+  v_self_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token);
+  if not found
+     or v_row.invite_kind is distinct from 'owner' then
+    raise exception 'invite ended';
+  end if;
+  v_email := coalesce(
+    nullif(household.normalize_email(p_email), ''),
+    nullif(household.normalize_email(v_self_email), ''),
+    nullif(v_row.invitee_email, ''),
+    ''
+  );
+  v_phone := coalesce(
+    nullif(household.normalize_phone_digits(p_phone), ''),
+    nullif(household.caller_verified_auth_phone(), ''),
+    nullif(v_row.invitee_phone, ''),
+    ''
+  );
+  household.require_invite_contacts(v_email, v_phone);
+  perform household.lock_invite_contacts(v_email, v_phone);
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+  for update;
+  if not found
+     or v_row.invite_kind is distinct from 'owner'
+     or v_row.revoked_at is not null
+     or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
+  if v_row.invitee_email is not null and v_email is distinct from v_row.invitee_email then
+    raise exception 'Sign in with the invited email address.';
+  end if;
+  if v_row.accepted_at is not null then
+    if v_row.accepted_by is not distinct from v_uid then
+      if not household.caller_owns_home() then
+        insert into household.owner_setup_pending (user_id)
+        values (v_uid)
+        on conflict (user_id) do nothing;
+      end if;
+      return jsonb_build_object(
+        'ok', true,
+        'status', 'accepted',
+        'invite_kind', 'owner',
+        'home_id', null,
+        'needs_owner_setup', not household.caller_owns_home()
+      );
+    end if;
+    raise exception 'invite ended';
+  end if;
+  update household.magic_invites
+  set accepted_at = now(),
+      accepted_by = v_uid
+  where id = v_row.id
+    and accepted_at is null
+    and revoked_at is null;
+  if not found then
+    raise exception 'invite ended';
+  end if;
+  perform household.close_sibling_account_invites(v_row.id, 'owner', v_email, v_phone);
+  if not household.caller_owns_home() then
+    insert into household.owner_setup_pending (user_id)
+    values (v_uid)
+    on conflict (user_id) do nothing;
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'accepted',
+    'invite_kind', 'owner',
+    'home_id', null,
+    'needs_owner_setup', not household.caller_owns_home()
+  );
+end;
+$function$;
+
+create or replace function public.accept_unattached_provider_invite(p_token text, p_email text default '', p_phone text default '')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.magic_invites;
+  v_account household.provider_accounts;
+  v_email text;
+  v_phone text;
+  v_trade_id text;
+  v_existing_trade text;
+  v_kinds jsonb;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token);
+  if not found
+     or v_row.invite_kind is distinct from 'provider'
+     or v_row.home_id is not null then
+    raise exception 'invite ended';
+  end if;
+
+  select * into v_account from household.provider_accounts where user_id = v_uid;
+  v_email := coalesce(
+    nullif(household.normalize_email(p_email), ''),
+    nullif(household.normalize_email(auth.jwt() ->> 'email'), ''),
+    nullif(v_account.email, ''),
+    nullif(v_row.invitee_email, ''),
+    ''
+  );
+  v_phone := coalesce(
+    nullif(household.normalize_phone_digits(p_phone), ''),
+    nullif(household.caller_verified_auth_phone(), ''),
+    nullif(v_account.phone_digits, ''),
+    nullif(v_row.invitee_phone, ''),
+    ''
+  );
+  household.require_invite_contacts(v_email, v_phone);
+  perform household.lock_invite_contacts(v_email, v_phone);
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+  for update;
+  if not found
+     or v_row.invite_kind is distinct from 'provider'
+     or v_row.home_id is not null
+     or v_row.revoked_at is not null
+     or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
+  select * into v_account from household.provider_accounts where user_id = v_uid;
+
+  if v_row.accepted_at is not null then
+    if v_row.accepted_by is not distinct from v_uid then
+      return jsonb_build_object(
+        'ok', true,
+        'status', 'accepted',
+        'invite_kind', 'provider',
+        'home_id', null,
+        'role_label', v_row.role_label,
+        'trade', household.invite_trade_id(v_row.role_label)
+      );
+    end if;
+    raise exception 'invite ended';
+  end if;
+
+  v_trade_id := household.invite_trade_id(v_row.role_label);
+  if v_trade_id is null then
+    raise exception 'Choose a provider type.';
+  end if;
+  v_existing_trade := household.invite_trade_id(coalesce(v_account.profile ->> 'trade', v_account.profile ->> 'kind', ''));
+  v_kinds := coalesce(v_account.profile -> 'kinds', '[]'::jsonb);
+  if jsonb_typeof(v_kinds) is distinct from 'array' then
+    v_kinds := '[]'::jsonb;
+  end if;
+  if v_existing_trade is not null and not (v_kinds ? v_existing_trade) then
+    v_kinds := v_kinds || jsonb_build_array(v_existing_trade);
+  end if;
+  if not (v_kinds ? v_trade_id) then
+    v_kinds := v_kinds || jsonb_build_array(v_trade_id);
+  end if;
+
+  perform household.upsert_provider_account(
+    v_uid,
+    v_phone,
+    v_email,
+    jsonb_build_object(
+      'email', v_email,
+      'phone', v_phone,
+      'trade', coalesce(v_existing_trade, v_trade_id),
+      'kind', coalesce(v_existing_trade, v_trade_id),
+      'kinds', v_kinds
+    )
+  );
+
+  update household.magic_invites
+  set accepted_at = now(),
+      accepted_by = v_uid
+  where id = v_row.id
+    and accepted_at is null
+    and revoked_at is null;
+  if not found then
+    raise exception 'invite ended';
+  end if;
+  perform household.close_sibling_account_invites(v_row.id, 'provider', v_email, v_phone);
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'accepted',
+    'invite_kind', 'provider',
+    'home_id', null,
+    'role_label', v_row.role_label,
+    'trade', v_trade_id
+  );
+end;
+$function$;
+
+create or replace function public.capture_provider_invite_session(p_token text, p_profile jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_token text := lower(btrim(coalesce(p_token, '')));
+  v_row household.provider_invite_sessions;
+  v_account household.provider_accounts;
+  v_profile jsonb;
+  v_phone text;
+  v_email text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if v_token = '' or v_token !~ '^[a-z0-9]{24,80}$' then
+    raise exception 'invalid invite';
+  end if;
+  perform household.hit_limit('provider-invite-capture:' || v_uid::text, 40, interval '1 hour');
+  perform household.expire_provider_invite_sessions();
+  select * into v_row from household.provider_invite_sessions where token = v_token for update;
+  if not found then
+    raise exception 'invalid invite';
+  end if;
+  if v_row.status = 'expired' or v_row.expires_at <= now() then
+    update household.provider_invite_sessions set status = 'expired' where id = v_row.id;
+    raise exception 'This invite QR has expired.';
+  end if;
+  if v_row.status <> 'open' then
+    raise exception 'This invite QR was already used.';
+  end if;
+  if household.caller_is_home_admin(v_row.home_id) and not exists (
+    select 1 from household.provider_memberships where user_id = v_uid
+    union
+    select 1 from household.memberships where user_id = v_uid and role = 'provider'
+  ) then
+    raise exception 'Open this QR on the provider’s device.';
+  end if;
+
+  v_account := household.ensure_account_from_membership(v_uid);
+  v_phone := coalesce(nullif(p_profile->>'phone', ''), nullif(household.caller_verified_auth_phone(), ''), v_account.phone_digits, '');
+  v_email := coalesce(nullif(p_profile->>'email', ''), v_account.email, auth.jwt() ->> 'email', '');
+  household.require_invite_contacts(v_email, v_phone);
+  v_account := household.upsert_provider_account(
+    v_uid,
+    v_phone,
+    v_email,
+    household.provider_share_profile(coalesce(v_account.profile, '{}'::jsonb) || coalesce(p_profile, '{}'::jsonb))
+  );
+  v_profile := household.provider_share_profile(
+    coalesce(v_account.profile, '{}'::jsonb)
+    || jsonb_build_object(
+      'phone', coalesce(nullif(v_account.phone_digits, ''), v_phone),
+      'email', coalesce(nullif(v_account.email, ''), v_email)
+    )
+  );
+  if coalesce(v_profile->>'name', '') = '' then
+    raise exception 'Add your name on your Provider profile, then scan again.';
+  end if;
+  if not household.signup_phone_ok(v_profile->>'phone') then
+    raise exception 'Add both a valid email address and a valid phone number on your Provider profile, then scan again.';
+  end if;
+  if not household.signup_email_ok(v_profile->>'email')
+     and household.caller_verified_auth_phone() = '' then
+    raise exception 'Add both a valid email address and a valid phone number on your Provider profile, then scan again.';
+  end if;
+
+  update household.provider_invite_sessions
+  set status = 'captured',
+      profile = v_profile,
+      provider_user_id = v_uid,
+      captured_at = now()
+  where id = v_row.id
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', v_row.status,
+    'home_id', v_row.home_id,
+    'profile', v_profile
+  );
+end;
+$function$;

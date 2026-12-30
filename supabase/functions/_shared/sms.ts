@@ -133,7 +133,7 @@ export function authOtpSmsBody(otp: string): string {
   return `Your Homebook sign-in code is ${otp}. It expires in 5 minutes.`;
 }
 
-/** Send one Auth OTP text with Pingram or Twilio. */
+/** Send one Auth OTP text. Prefer Pingram, then fail over to Twilio. */
 export async function deliverAuthSms(input: {
   to: string;
   otp: string;
@@ -141,10 +141,12 @@ export async function deliverAuthSms(input: {
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: true; provider: SmsProviderName; sid: string | null } | { ok: false; error: string }> {
   if (!input.env) return { ok: false, error: 'SMS is not configured.' };
-  const provider = selectSmsProvider(input.env);
-  if (!provider) return { ok: false, error: 'SMS is not configured.' };
   const message = authOtpSmsBody(input.otp);
-  if (provider === 'pingram') {
+  const preferTwilio = input.env.provider === 'twilio';
+  const errors: string[] = [];
+
+  const tryPingram = async () => {
+    if (!input.env?.pingramApiKey) return false;
     const sent = await sendPingramSms({
       apiKey: input.env.pingramApiKey,
       to: input.to,
@@ -152,16 +154,34 @@ export async function deliverAuthSms(input: {
       type: 'homebook_otp',
       fetchImpl: input.fetchImpl,
     });
-    if (sent.ok) return { ok: true, provider, sid: sent.sid };
-    return { ok: false, error: sent.error };
+    if (sent.ok) return { ok: true as const, provider: 'pingram' as const, sid: sent.sid };
+    errors.push(sent.error);
+    return false;
+  };
+
+  const tryTwilio = async () => {
+    if (!input.env?.twilio) return false;
+    const sent = await sendTwilioSms({
+      env: input.env.twilio,
+      to: input.to,
+      body: message,
+      fetchImpl: input.fetchImpl,
+    });
+    if (sent.ok) return { ok: true as const, provider: 'twilio' as const, sid: sent.sid };
+    errors.push(sent.error);
+    return false;
+  };
+
+  if (preferTwilio) {
+    const twilio = await tryTwilio();
+    if (twilio) return twilio;
+    const pingram = await tryPingram();
+    if (pingram) return pingram;
+  } else {
+    const pingram = await tryPingram();
+    if (pingram) return pingram;
+    const twilio = await tryTwilio();
+    if (twilio) return twilio;
   }
-  if (!input.env.twilio) return { ok: false, error: 'Twilio is not configured.' };
-  const sent = await sendTwilioSms({
-    env: input.env.twilio,
-    to: input.to,
-    body: message,
-    fetchImpl: input.fetchImpl,
-  });
-  if (sent.ok) return { ok: true, provider, sid: sent.sid };
-  return { ok: false, error: sent.error };
+  return { ok: false, error: errors[0] || 'SMS is not configured.' };
 }

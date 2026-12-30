@@ -17,12 +17,15 @@ import {
   listAccountHomes,
   nextHomeAfterLoss,
   requestEmailOtp,
+  requestAccountEmail,
   sessionEmail,
   sessionSignedIn,
+  sessionVerifiedEmail,
   sessionUserId,
   signInAccount,
   signOutAccount,
   requestPasswordReset,
+  CONFIRM_EMAIL_COPY,
   EMAIL_CONFIRMED_COPY,
   SIGN_IN_EMAIL_COPY,
   type AccountHome,
@@ -166,6 +169,7 @@ export function Onboarding() {
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [signupEmail, setSignupEmail] = useState(() => readPendingRestore()?.email ?? '');
+  const [accountEmail, setAccountEmail] = useState('');
   const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
   const [accountPhone, setAccountPhone] = useState(() => readSignupPhone());
   const [phoneReady, setPhoneReady] = useState(() => Boolean(readSignupPhone()));
@@ -209,13 +213,17 @@ export function Onboarding() {
       setSession(who);
       if (who) {
         const pendingPhone = readSignupPhone();
-        if (pendingPhone) {
+        const verifiedPhone = await sessionAccountPhone();
+        if (pendingPhone && (!verifiedPhone || pendingPhone.replace(/\D/g, '') === verifiedPhone.replace(/\D/g, ''))) {
           void persistAccountPhone(pendingPhone).catch(() => undefined);
         }
-        const known = await sessionAccountPhone();
+        const known = verifiedPhone || await sessionAccountPhone();
         if (!stop && known) setAccountPhone(known);
-        const knownEmail = await sessionAccountEmail();
-        if (!stop && knownEmail) setSignupEmail(knownEmail);
+        const knownEmail = (await sessionVerifiedEmail()) || await sessionAccountEmail();
+        if (!stop && knownEmail) {
+          setSignupEmail(knownEmail);
+          setAccountEmail(knownEmail);
+        }
         if (!stop) setPhoneReady(true);
       } else if (!stop) {
         setPhoneReady(true);
@@ -400,12 +408,13 @@ export function Onboarding() {
   const needsOwnerHome = ownerSetupPending && !ownsHome;
   const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
   const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
-  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsOwnerHome && (
+  const needsAccountEmail = signedIn && phoneReady && !homesLoading && !needsAccountPhone && !accountEmail;
+  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsAccountEmail && !needsOwnerHome && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)
   );
-  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
+  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail) || (!signedIn && !splash && pickedRole && !accountReady);
+  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
 
   return (
     <div className="onboard onboard-flow">
@@ -832,6 +841,41 @@ export function Onboarding() {
             >
               Forgot password
             </button>
+          </form>
+        ) : null}
+
+        {needsAccountEmail ? (
+          <form
+            className="card stack"
+            data-testid="signup-email-step"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const emailIssue = signupEmailProblem(signupEmail);
+              if (emailIssue) {
+                setError(emailIssue);
+                return;
+              }
+              setBusy(true);
+              setError('');
+              void requestAccountEmail(signupEmail)
+                .then(() => persistAccountContacts({ email: signupEmail, phone: accountPhone || signupPhone }))
+                .then(() => {
+                  setAccountEmail(signupEmail.trim());
+                  setNotice(CONFIRM_EMAIL_COPY);
+                })
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The email address could not be saved.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Your email</h2>
+            <p className="muted" style={{ margin: 0 }}>Add and verify an email address before finishing setup.</p>
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input type="email" value={signupEmail} onChange={(event) => setSignupEmail(event.target.value)} data-testid="signup-email-verify" />
+            </label>
+            {notice ? <p className="notice">{notice}</p> : null}
+            {error ? <p className="notice">{error}</p> : null}
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save email'}</button>
           </form>
         ) : null}
 
