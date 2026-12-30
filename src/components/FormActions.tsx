@@ -27,7 +27,17 @@ export function onFormKeyDown(event: React.KeyboardEvent<HTMLFormElement>) {
   else event.currentTarget.requestSubmit();
 }
 
-export function FormActions({ label, disabled = false, onDone }: { label: string; disabled?: boolean; onDone?: () => void }) {
+export function FormActions({
+  label,
+  disabled = false,
+  onDone,
+  showDone = true,
+}: {
+  label: string;
+  disabled?: boolean;
+  onDone?: () => void;
+  showDone?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const form = ref.current?.closest('form');
@@ -39,16 +49,18 @@ export function FormActions({ label, disabled = false, onDone }: { label: string
   }, [label]);
   return (
     <div className="form-actions" ref={ref}>
-      <button
-        type="button"
-        className="btn btn-ghost"
-        onClick={() => {
-          dismissKeyboard();
-          onDone?.();
-        }}
-      >
-        Done
-      </button>
+      {showDone ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            dismissKeyboard();
+            onDone?.();
+          }}
+        >
+          Done
+        </button>
+      ) : null}
       <button className="btn" type="submit" disabled={disabled}>
         {label}
       </button>

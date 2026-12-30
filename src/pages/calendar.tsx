@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
@@ -40,6 +40,22 @@ import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
+import { readMeta } from '../lib/householdCache';
+import {
+  clearOccurrenceDraft,
+  clearScheduleDraft,
+  readOccurrenceDraft,
+  readScheduleDraft,
+  readScheduleEditScope,
+  readScheduleFormOpen,
+  scheduleDraftScope,
+  writeOccurrenceDraft,
+  writeScheduleDraft,
+  writeScheduleEditScope,
+  writeScheduleFormOpen,
+  type ScheduleEventDraft,
+  type ScheduleOccurrenceDraft,
+} from '../lib/scheduleDraft';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -60,10 +76,22 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const calendarRange: CalendarRange = params.get('range') === '7d' ? '7d' : '30d';
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [selected, setSelected] = useState(() => startOfDay(new Date()));
-  const [editing, setEditing] = useState<null | { id?: string; date: string; slotId?: string; occurrenceDate?: string }>(null);
-  const [editScope, setEditScope] = useState<null | { id: string; date: string; slotId: string; occurrenceDate: string }>(null);
+  const draftScope = scheduleDraftScope({
+    demo,
+    persona: state.persona,
+    activeSpId: state.activeSpId,
+    homeId: readMeta()?.homeId,
+    role: readMeta()?.role,
+  });
+  const [editing, setEditing] = useState<null | { id?: string; date: string; slotId?: string; occurrenceDate?: string }>(() => readScheduleFormOpen(draftScope));
+  const [editScope, setEditScope] = useState<null | { id: string; date: string; slotId: string; occurrenceDate: string }>(() => readScheduleEditScope(draftScope));
   const [bookingOpen, setBookingOpen] = useState(false);
   useOverlayStep(editing || editScope ? 'appointment-form' : bookingOpen ? 'book-confirm' : null);
+
+  useEffect(() => {
+    setEditing(readScheduleFormOpen(draftScope));
+    setEditScope(readScheduleEditScope(draftScope));
+  }, [draftScope]);
 
   const setView = (nextView: ScheduleView) => {
     const next = new URLSearchParams(params);
@@ -125,7 +153,13 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       .filter((group) => group.events.length > 0);
   }, [listDays, events]);
 
-  const openNew = (day: Date) => setEditing({ date: dateKey(day) });
+  const openNew = (day: Date) => {
+    const next = { date: dateKey(day) };
+    writeScheduleEditScope(draftScope, null);
+    writeScheduleFormOpen(draftScope, next);
+    setEditScope(null);
+    setEditing(next);
+  };
   const canEditEvent = (event: CalendarEvent) => {
     if (!maintain) return false;
     const id = visitIdFromEventId(event.id);
@@ -140,15 +174,23 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
     if (!visit.title && visit.kind !== 'adhoc' && visit.kind !== 'recurring') return;
     const occurrence = occurrenceFromEventId(event.id);
     if (visit.recurrence && visit.recurrence !== 'none' && occurrence.date && occurrence.slotId) {
-      setEditScope({
+      const nextScope = {
         id: visit.id,
         date: visit.scheduleDate || visitDateKey(visit),
         slotId: occurrence.slotId,
         occurrenceDate: occurrence.date,
-      });
+      };
+      writeScheduleFormOpen(draftScope, null);
+      writeScheduleEditScope(draftScope, nextScope);
+      setEditing(null);
+      setEditScope(nextScope);
       return;
     }
-    setEditing({ id: visit.id, date: visit.scheduleDate || visitDateKey(visit) });
+    const next = { id: visit.id, date: visit.scheduleDate || visitDateKey(visit) };
+    writeScheduleEditScope(draftScope, null);
+    writeScheduleFormOpen(draftScope, next);
+    setEditScope(null);
+    setEditing(next);
   };
 
   const rangeLabel = `${rangeStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${rangeEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
@@ -178,7 +220,10 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       </PageHeader>
 
       {editScope ? (
-        <Modal title="Edit repeating event" onClose={() => setEditScope(null)}>
+        <Modal title="Edit repeating event" onClose={() => {
+          writeScheduleEditScope(draftScope, null);
+          setEditScope(null);
+        }}>
           <section className="stack" data-testid="edit-scope">
             <h2 style={{ margin: 0 }}>Edit repeating event</h2>
             <p className="muted" style={{ margin: 0 }}>Change only this day, or every event in the series.</p>
@@ -187,12 +232,15 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               className="btn"
               data-testid="edit-this-event"
               onClick={() => {
-                setEditing({
+                const next = {
                   id: editScope.id,
                   date: editScope.occurrenceDate,
                   slotId: editScope.slotId,
                   occurrenceDate: editScope.occurrenceDate,
-                });
+                };
+                writeScheduleEditScope(draftScope, null);
+                writeScheduleFormOpen(draftScope, next);
+                setEditing(next);
                 setEditScope(null);
               }}
             >
@@ -203,29 +251,44 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               className="btn"
               data-testid="edit-all-events"
               onClick={() => {
-                setEditing({ id: editScope.id, date: editScope.date });
+                const next = { id: editScope.id, date: editScope.date };
+                writeScheduleEditScope(draftScope, null);
+                writeScheduleFormOpen(draftScope, next);
+                setEditing(next);
                 setEditScope(null);
               }}
             >
               All events in series
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setEditScope(null)}>Close</button>
+            <button type="button" className="btn btn-ghost" onClick={() => {
+              writeScheduleEditScope(draftScope, null);
+              setEditScope(null);
+            }}>Close</button>
           </section>
         </Modal>
       ) : null}
       {editing?.slotId && editing.occurrenceDate && editing.id ? (
-        <Modal title="This event only" onClose={() => setEditing(null)}>
+        <Modal title="This event only" onClose={() => {
+          writeScheduleFormOpen(draftScope, null);
+          setEditing(null);
+        }}>
           <OccurrenceForm
             visitId={editing.id}
             date={editing.occurrenceDate}
             slotId={editing.slotId}
-            onClose={() => setEditing(null)}
+            draftScope={draftScope}
+            onClose={() => {
+              writeScheduleFormOpen(draftScope, null);
+              setEditing(null);
+            }}
             onSave={(input) => {
               const result = saveOccurrence(input);
               if (!result.ok) {
                 toast(result.reason);
                 return;
               }
+              clearOccurrenceDraft(draftScope, input.visitId, input.date, input.slotId);
+              writeScheduleFormOpen(draftScope, null);
               toast('This event updated');
               setEditing(null);
               setSelected(new Date(`${input.startDate}T12:00:00`));
@@ -236,6 +299,8 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 toast(result.reason);
                 return;
               }
+              clearOccurrenceDraft(draftScope, editing.id!, editing.occurrenceDate!, editing.slotId!);
+              writeScheduleFormOpen(draftScope, null);
               toast('This event cancelled');
               setEditing(null);
             }}
@@ -460,13 +525,20 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}
       {editing && !editing.slotId ? (
-        <Modal title={editing.id ? 'Edit event' : 'New event'} onClose={() => setEditing(null)}>
+        <Modal title={editing.id ? 'Edit event' : 'New event'} onClose={() => {
+          writeScheduleFormOpen(draftScope, null);
+          setEditing(null);
+        }}>
         <AppointmentForm
           key={editing.id ?? editing.date}
           id={editing.id}
           date={editing.date}
           providerId={providerId}
-          onClose={() => setEditing(null)}
+          draftScope={draftScope}
+          onClose={() => {
+            writeScheduleFormOpen(draftScope, null);
+            setEditing(null);
+          }}
           onSave={(input) => {
             const previous = state.visits.find((row) => row.id === input.id);
             const timeChanged =
@@ -523,11 +595,15 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               }
               toast(input.id ? 'Event updated' : 'Event added');
             }
+            clearScheduleDraft(draftScope, input.id);
+            writeScheduleFormOpen(draftScope, null);
             setEditing(null);
             setSelected(new Date(`${input.date}T12:00:00`));
           }}
           onDelete={(id) => {
             deleteAppointment(id);
+            clearScheduleDraft(draftScope, id);
+            writeScheduleFormOpen(draftScope, null);
             toast('Event deleted');
             setEditing(null);
           }}
@@ -580,6 +656,7 @@ function AppointmentForm({
   id,
   date,
   providerId,
+  draftScope,
   onClose,
   onSave,
   onDelete,
@@ -587,6 +664,7 @@ function AppointmentForm({
   id?: string;
   date: string;
   providerId: string;
+  draftScope: string;
   onClose: () => void;
   onSave: (input: {
     id?: string;
@@ -605,19 +683,47 @@ function AppointmentForm({
   const { state } = useStore();
   const { demo, address } = useHousehold();
   const existing = id ? state.visits.find((row) => row.id === id) : undefined;
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [day, setDay] = useState(existing ? (existing.scheduleDate || visitDateKey(existing)) : date);
-  const [startTime, setStartTime] = useState(existing ? visitClock(existing.start) : '09:00');
-  const [endTime, setEndTime] = useState(existing ? visitClock(existing.end) : '10:00');
-  const [person, setPerson] = useState(existing?.spId ?? providerId);
-  const [location, setLocation] = useState(existing?.location ?? (demo ? '412 West 22nd Street, Apt 4B' : address));
-  const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(existing?.recurrence ?? 'none');
-  const [slots, setSlots] = useState<RecurrenceSlot[]>(() => (
-    existing && existing.recurrence && existing.recurrence !== 'none'
-      ? slotsOf(existing)
-      : [{ id: 'slot-1', weekday: weekdayOfDateKey(date), startTime: '09:00', endTime: '10:00' }]
-  ));
+  const baselineSlots = existing && existing.recurrence && existing.recurrence !== 'none'
+    ? slotsOf(existing)
+    : [{ id: 'slot-1', weekday: weekdayOfDateKey(date), startTime: '09:00', endTime: '10:00' }];
+  const baseline: ScheduleEventDraft = {
+    id,
+    title: existing?.title ?? '',
+    date: existing ? (existing.scheduleDate || visitDateKey(existing)) : date,
+    startTime: existing ? visitClock(existing.start) : '09:00',
+    endTime: existing ? visitClock(existing.end) : '10:00',
+    providerId: existing?.spId ?? providerId,
+    location: existing?.location ?? (demo ? '412 West 22nd Street, Apt 4B' : address),
+    notes: existing?.notes ?? '',
+    recurrence: existing?.recurrence ?? 'none',
+    recurrenceSlots: baselineSlots,
+  };
+  const restored = readScheduleDraft(draftScope, id);
+  const [title, setTitle] = useState(restored?.title ?? baseline.title);
+  const [day, setDay] = useState(restored?.date ?? baseline.date);
+  const [startTime, setStartTime] = useState(restored?.startTime ?? baseline.startTime);
+  const [endTime, setEndTime] = useState(restored?.endTime ?? baseline.endTime);
+  const [person, setPerson] = useState(restored?.providerId ?? baseline.providerId);
+  const [location, setLocation] = useState(restored?.location ?? baseline.location);
+  const [notes, setNotes] = useState(restored?.notes ?? baseline.notes);
+  const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(restored?.recurrence ?? baseline.recurrence);
+  const [slots, setSlots] = useState<RecurrenceSlot[]>(() => restored?.recurrenceSlots ?? baselineSlots);
+  const draft: ScheduleEventDraft = {
+    id,
+    title,
+    date: day,
+    startTime,
+    endTime,
+    providerId: person,
+    location,
+    notes,
+    recurrence,
+    recurrenceSlots: slots,
+  };
+
+  useEffect(() => {
+    writeScheduleDraft(draftScope, draft, baseline);
+  }, [draftScope, draft.title, draft.date, draft.startTime, draft.endTime, draft.providerId, draft.location, draft.notes, draft.recurrence, JSON.stringify(draft.recurrenceSlots ?? []), baseline.title, baseline.date, baseline.startTime, baseline.endTime, baseline.providerId, baseline.location, baseline.notes, baseline.recurrence, JSON.stringify(baseline.recurrenceSlots ?? [])]);
   const multiSlot = recurrence === 'weekly' || recurrence === 'biweekly';
   const changeRecurrence = (next: AppointmentRecurrence) => {
     setRecurrence(next);
@@ -790,7 +896,7 @@ function AppointmentForm({
         </select>
       </label>
       <div className="cluster">
-        <FormActions label={id ? 'Save event' : 'Add event'} />
+        <FormActions label={id ? 'Save event' : 'Add event'} showDone={false} />
         {id ? <button type="button" className="btn btn-danger" onClick={() => onDelete(id)}>Delete</button> : null}
       </div>
     </form>
@@ -801,6 +907,7 @@ function OccurrenceForm({
   visitId,
   date,
   slotId,
+  draftScope,
   onClose,
   onSave,
   onCancelDay,
@@ -808,6 +915,7 @@ function OccurrenceForm({
   visitId: string;
   date: string;
   slotId: string;
+  draftScope: string;
   onClose: () => void;
   onSave: (input: { visitId: string; date: string; slotId: string; startDate: string; startTime: string; endTime: string; providerId: string }) => void;
   onCancelDay: () => void;
@@ -818,10 +926,26 @@ function OccurrenceForm({
     ? expandVisit(visit, parseLocalDate(date), parseLocalDate(date)).find((row) => row.originalDate === date && row.slotId === slotId)
       ?? expandVisit(visit, addLocalDays(parseLocalDate(date), -14), addLocalDays(parseLocalDate(date), 14)).find((row) => row.originalDate === date && row.slotId === slotId)
     : undefined;
-  const [startDate, setStartDate] = useState(occurrence?.date ?? date);
-  const [startTime, setStartTime] = useState(occurrence ? visitClock(occurrence.start) : '09:00');
-  const [endTime, setEndTime] = useState(occurrence ? visitClock(occurrence.end) : '10:00');
-  const [person, setPerson] = useState(occurrence?.spId ?? visit?.spId ?? '');
+  const baseline: ScheduleOccurrenceDraft = {
+    visitId,
+    date,
+    slotId,
+    startDate: occurrence?.date ?? date,
+    startTime: occurrence ? visitClock(occurrence.start) : '09:00',
+    endTime: occurrence ? visitClock(occurrence.end) : '10:00',
+    providerId: occurrence?.spId ?? visit?.spId ?? '',
+  };
+  const restored = readOccurrenceDraft(draftScope, visitId, date, slotId);
+  const [startDate, setStartDate] = useState(restored?.startDate ?? baseline.startDate);
+  const [startTime, setStartTime] = useState(restored?.startTime ?? baseline.startTime);
+  const [endTime, setEndTime] = useState(restored?.endTime ?? baseline.endTime);
+  const [person, setPerson] = useState(restored?.providerId ?? baseline.providerId);
+  const draft: ScheduleOccurrenceDraft = { visitId, date, slotId, startDate, startTime, endTime, providerId: person };
+
+  useEffect(() => {
+    writeOccurrenceDraft(draftScope, draft, baseline);
+  }, [draftScope, draft.startDate, draft.startTime, draft.endTime, draft.providerId, baseline.startDate, baseline.startTime, baseline.endTime, baseline.providerId]);
+
   if (!visit) return null;
   return (
     <form
@@ -862,7 +986,7 @@ function OccurrenceForm({
         </select>
       </label>
       <div className="cluster">
-        <FormActions label="Save this event" />
+        <FormActions label="Save this event" showDone={false} />
         <button type="button" className="btn btn-danger" data-testid="cancel-this-event" onClick={onCancelDay}>Cancel this day</button>
       </div>
     </form>
