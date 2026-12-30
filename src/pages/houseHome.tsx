@@ -17,7 +17,7 @@ import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
 import { noteAppliesTo, noteBelongsToMember, noteBelongsToRoom, notesForMember, notesForRoom, userHomeNotes } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
-import { groupTasks, isTask, settleTasks, taskAssigneeLabel, taskCountLabel } from '../lib/tasks';
+import { groupTasks, isTask, settleTasks, taskAssigneeLabel } from '../lib/tasks';
 import { splitPacket } from '../lib/packet';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { useStore } from '../lib/store';
@@ -897,10 +897,7 @@ function TaskGroup({ items, helperSpId, filtered }: { items: KbItem[]; helperSpI
     <article className="stack" data-testid="homebook-group-tasks">
       <div className="split">
         <strong>▾ Tasks</strong>
-        <span className="cluster" style={{ gap: 6, flexWrap: 'nowrap' }}>
-          <span className="hb-pill" data-testid="task-count">{taskCountLabel(items)}</span>
-          {!helperSpId ? <Link to="/knowledge/new?group=tasks" className="hb-pill" data-testid="add-category-tasks">Add Task</Link> : null}
-        </span>
+        {!helperSpId ? <Link to="/knowledge/new?group=tasks" className="hb-pill" data-testid="add-category-tasks">Add Task</Link> : null}
       </div>
       {items.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>

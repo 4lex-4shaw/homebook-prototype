@@ -27,7 +27,8 @@ test('a task goes to one provider, then to their type once they are removed', as
   await openDemo(page);
   await page.goto('/homebook-prototype/#/house');
   await expect(page.getByTestId('room-guide').getByTestId('homebook-group-tasks')).toBeVisible();
-  await expect(page.getByTestId('task-count')).toHaveText('0 tasks');
+  await expect(page.getByTestId('homebook-group-tasks').getByRole('link', { name: 'Add Task' })).toBeVisible();
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
 
   // Starts as a note, then becomes a task without losing the typed words.
   await page.goto('/homebook-prototype/#/knowledge/new');
@@ -41,7 +42,7 @@ test('a task goes to one provider, then to their type once they are removed', as
   await expect(page.getByTestId('task-seen-by')).toHaveText('Only owners and Maria Alvarez can see this task.');
   await page.getByRole('button', { name: 'Add Task' }).click();
   await expect(group(page)).toContainText('Descale the kettle');
-  await expect(page.getByTestId('task-count')).toHaveText('1 task');
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
   await page.reload();
   await expect(group(page)).toContainText('Maria Alvarez');
 
@@ -56,7 +57,9 @@ test('a task goes to one provider, then to their type once they are removed', as
   await page.goto('/homebook-prototype/#/sp');
   await expect(page.getByTestId('provider-task-count')).toHaveText('0 to do');
   await page.goto('/homebook-prototype/#/house');
-  await expect(page.getByTestId('task-count')).toHaveText('0 tasks');
+  await expect(page.getByTestId('homebook-group-tasks')).toBeVisible();
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
+  await expect(page.getByTestId('add-category-tasks')).toHaveCount(0);
 
   await switchPersona(page, testInfo, 'Alex Chen');
   await page.goto('/homebook-prototype/#/house');
@@ -64,7 +67,8 @@ test('a task goes to one provider, then to their type once they are removed', as
   await page.getByTestId('task-toggle-done').click();
   await expect(page.getByTestId('task-toggle-done')).toHaveText('Reopen task');
   await page.goto('/homebook-prototype/#/house');
-  await expect(page.getByTestId('task-count')).toHaveText('1 task · 1 done');
+  await expect(group(page)).toContainText('Descale the kettle');
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
   await group(page).getByRole('link', { name: /Descale the kettle/ }).click();
   await page.getByTestId('task-toggle-done').click();
   await expect(page.getByTestId('task-toggle-done')).toHaveText('Mark done');
@@ -78,12 +82,14 @@ test('a task goes to one provider, then to their type once they are removed', as
 
   await switchPersona(page, testInfo, 'Lena Petrov');
   await page.goto('/homebook-prototype/#/house');
-  await expect(page.getByTestId('task-count')).toHaveText('0 tasks');
+  await expect(page.getByTestId('homebook-group-tasks')).toBeVisible();
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
 
   await switchPersona(page, testInfo, 'Alex Chen');
   await page.goto('/homebook-prototype/#/house');
   await group(page).getByRole('link', { name: /Descale the kettle/ }).click();
   await page.getByRole('button', { name: 'Delete task' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete task' }).click();
-  await expect(page.getByTestId('task-count')).toHaveText('0 tasks');
+  await expect(group(page)).not.toContainText('Descale the kettle');
+  await expect(page.getByTestId('task-count')).toHaveCount(0);
 });

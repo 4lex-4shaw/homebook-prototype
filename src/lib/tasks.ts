@@ -96,12 +96,6 @@ export function groupTasks(items: KbItem[]): { assigned: KbItem[]; byKind: { kin
   };
 }
 
-export function taskCountLabel(items: KbItem[]): string {
-  const tasks = items.filter(isTask);
-  const done = tasks.filter((item) => item.taskDoneAt).length;
-  return `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}${done ? ` · ${done} done` : ''}`;
-}
-
 /** What the task form edits. An empty spId keeps a moved task under its type. */
 export interface TaskDraft {
   title: string;
