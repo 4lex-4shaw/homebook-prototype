@@ -19,7 +19,7 @@ describe('PR 277 review fixes', () => {
     expect(migration).toContain('my_owner_setup_pending');
     expect(helperInvite).toContain('needsOwnerSetup');
     expect(helperInvite).toContain('closeHome()');
-    expect(welcome).toContain('myOwnerSetupPending');
+    expect(welcome).toContain('refreshOwnerSetupPending');
     expect(welcome).toContain('needsOwnerHome');
     expect(welcome).toContain('!pendingOwnerSetup');
   });
@@ -119,6 +119,7 @@ describe('PR 277 review fixes', () => {
     expect(caller).toContain('provider_lacks_home_access');
     expect(caller).toContain("i.invite_kind = 'provider'");
     expect(caller).toContain('i.home_id is null');
+    expect(caller).toContain('i.revoked_at is null');
     expect(caller).not.toContain('from household.provider_accounts');
   });
 
@@ -145,4 +146,25 @@ describe('PR 277 review fixes', () => {
     expect(welcome).toContain("home.role === 'customer'");
     expect(welcome).not.toContain("home.role === 'customer' || home.role === 'co_owner'");
   });
+
+  it('locks invite contacts with the same normalized phone matching uses', () => {
+    const lock = migration.slice(
+      migration.indexOf('create or replace function household.lock_invite_contacts'),
+      migration.indexOf('create or replace function public.create_magic_invite'),
+    );
+    expect(lock).toContain('household.normalize_phone_digits(p_phone)');
+    expect(lock).not.toContain("regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g')");
+  });
+
+  it('keeps the owner setup gate off invite and password paths and retries a failed pending read', () => {
+    expect(ownerSetupGate).toContain('INITIAL_SESSION');
+    expect(ownerSetupGate).toContain('removeChannel');
+    expect(ownerSetupGate).toContain('ownerSetupPathExempt');
+    expect(ownerSetupGate).toContain('}, []);');
+    const setup = readFileSync(new URL('./ownerSetup.ts', import.meta.url), 'utf8');
+    expect(setup).toContain('/provider-invite');
+    expect(setup).toContain('/reset-password');
+    expect(setup).toContain('Retry a failed pending-setup read');
+  });
 });
+

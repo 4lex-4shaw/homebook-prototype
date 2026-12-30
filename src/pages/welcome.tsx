@@ -45,8 +45,8 @@ import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
-import { magicInviteHasEnded, myOwnerSetupPending } from '../lib/inviteRemote';
-import { rememberOwnerSetupPending } from '../lib/ownerSetup';
+import { magicInviteHasEnded } from '../lib/inviteRemote';
+import { refreshOwnerSetupPending, rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
@@ -271,14 +271,20 @@ export function Onboarding() {
         if (!stop && homePhone) setAccountPhone(homePhone);
         if (!stop) setMine(await myJoinRequests());
         if (!stop) setOffers(await myTransferOffers().catch(() => []));
-        const pendingOwnerSetup = await myOwnerSetupPending().catch(() => false);
+        let pendingOwnerSetup = false;
+        let pendingOwnerSetupKnown = true;
+        try {
+          pendingOwnerSetup = await refreshOwnerSetupPending();
+        } catch {
+          pendingOwnerSetupKnown = false;
+        }
         if (!stop) setOwnerSetupPending(pendingOwnerSetup);
         if (pendingOwnerSetup) {
           rememberSignupRole('owner');
           setRole('owner');
           setPickedRole(true);
         }
-        if (!stop && remaining && !readPendingInvite() && !pendingOwnerSetup) {
+        if (!stop && remaining && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup) {
           try {
             await openAccountHome(remaining);
             navigate(remaining.role === 'provider' ? '/sp' : '/', { replace: true });
@@ -287,7 +293,7 @@ export function Onboarding() {
             /* The list loaded. Stay on the chooser if this home cannot open yet. */
           }
         }
-        if (!stop && rows.length === 1 && !readPendingInvite() && !pendingOwnerSetup) {
+        if (!stop && rows.length === 1 && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup) {
           try {
             await openAccountHome(rows[0]);
             navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });

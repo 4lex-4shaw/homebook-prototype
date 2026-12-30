@@ -16,7 +16,9 @@ import { OwnerSetupGate } from './components/OwnerSetupGate';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
-import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
+import { clearPendingProviderInvite, pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
+import { providerInviteSessionHasEnded } from './lib/providerInviteSessionRemote';
+import { refreshOwnerSetupPending } from './lib/ownerSetup';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
 import { StoreProvider, useStore } from './lib/store';
@@ -146,7 +148,7 @@ function clearInviteFlag() {
   window.history.replaceState({}, '', `${url.pathname}${url.search}${hash}`);
 }
 
-function InviteArrival() {
+export function InviteArrival() {
   const { openAccountHome, mode } = useHousehold();
   const navigate = useNavigate();
   const location = useLocation();
@@ -160,9 +162,16 @@ function InviteArrival() {
         await clearStaleDeletedUserSession();
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
-        if (pendingProvider && !location.pathname.startsWith('/provider-invite/')) {
-          navigate(pendingProviderInvitePath(pendingProvider), { replace: true });
-          return;
+        if (pendingProvider) {
+          if (await providerInviteSessionHasEnded(pendingProvider).catch(() => false)) {
+            if (cancel) return;
+            clearPendingProviderInvite();
+          } else if (await refreshOwnerSetupPending().catch(() => false)) {
+            return;
+          } else if (!location.pathname.startsWith('/provider-invite/')) {
+            navigate(pendingProviderInvitePath(pendingProvider), { replace: true });
+            return;
+          }
         }
         if (pending) {
           if (inviteAlreadyJoined(pending)) {

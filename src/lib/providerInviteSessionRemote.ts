@@ -5,6 +5,7 @@ import {
   consumeLocalProviderInviteSession,
   createLocalProviderInviteSession,
   readLocalProviderInviteSession,
+  sessionIsOpen,
   shareProfileWithoutRate,
   type ProviderInviteSession,
   type ProviderInviteStatus,
@@ -52,6 +53,22 @@ export async function createProviderInviteSession(homeName: string): Promise<Pro
   const session = asSession(data, homeName);
   if (!session?.token || !session.expiresAt) throw new Error('The invite QR could not be created.');
   return { ...session, homeName };
+}
+
+/** True when the saved QR token is expired, used, revoked, or missing. Network errors stay false. */
+export async function providerInviteSessionHasEnded(token: string): Promise<boolean> {
+  const next = token.trim().toLowerCase();
+  if (!next) return true;
+  const local = readLocalProviderInviteSession(next);
+  if (local && !sessionIsOpen(local)) return true;
+  const { data, error } = await supabase.rpc('peek_provider_invite_session', { p_token: next });
+  if (error) {
+    const message = (error.message ?? '').toLowerCase();
+    return message.includes('invalid') || message.includes('expired') || message.includes('ended') || message.includes('already used');
+  }
+  const session = asSession({ ...(data as object), token: next }, 'Home');
+  if (!session) return true;
+  return !sessionIsOpen(session);
 }
 
 export async function peekProviderInviteSession(token: string): Promise<ProviderInviteSession> {

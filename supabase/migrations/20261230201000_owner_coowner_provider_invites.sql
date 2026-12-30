@@ -213,6 +213,7 @@ as $$
       and i.invite_kind = 'provider'
       and i.home_id is null
       and i.accepted_at is not null
+      and i.revoked_at is null
   );
 $$;
 
@@ -330,7 +331,7 @@ set search_path to ''
 as $$
 declare
   v_email text := lower(trim(coalesce(p_email, '')));
-  v_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+  v_phone text := household.normalize_phone_digits(p_phone);
 begin
   if v_email <> '' then
     perform pg_advisory_xact_lock(hashtext('invite-email:' || v_email));
