@@ -436,6 +436,7 @@ begin
   ) and household.provider_sp_id(p_home_id, auth.uid()) is null then
     raise exception 'not a member';
   end if;
+  perform household.lock_home_for_event_decision(p_home_id);
   if household.caller_is_primary_owner(p_home_id) then
     update household.records
     set payload = jsonb_set(
@@ -516,16 +517,16 @@ begin
     end if;
     return new;
   end if;
-  if v_old_name is not null
-     and v_new_name is distinct from v_old_name
-     and coalesce(old.payload->>'nameUpdatedAt', '') <> ''
+  if coalesce(old.payload->>'nameUpdatedAt', '') <> ''
      and (
        coalesce(new.payload->>'nameUpdatedAt', '') = ''
        or (new.payload->>'nameUpdatedAt')::timestamptz < (old.payload->>'nameUpdatedAt')::timestamptz
      ) then
-    new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{name}', to_jsonb(old.payload->>'name'), true);
-    new.payload := jsonb_set(new.payload, '{title}', to_jsonb(coalesce(old.payload->>'title', old.payload->>'name')), true);
-    new.payload := jsonb_set(new.payload, '{nameUpdatedAt}', to_jsonb(old.payload->>'nameUpdatedAt'), true);
+    if v_old_name is not null then
+      new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{name}', to_jsonb(old.payload->>'name'), true);
+      new.payload := jsonb_set(new.payload, '{title}', to_jsonb(coalesce(old.payload->>'title', old.payload->>'name')), true);
+    end if;
+    new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{nameUpdatedAt}', to_jsonb(old.payload->>'nameUpdatedAt'), true);
   end if;
   return new;
 end;
@@ -1398,6 +1399,14 @@ begin
   from household.records
   where home_id = v_home and kind = 'visit' and record_id = p_visit_id
   for update;
+  perform 1
+  from household.event_requests
+  where home_id = v_home and visit_id = p_visit_id
+  for update;
+  perform 1
+  from household.confirmations
+  where home_id = v_home and visit_id = p_visit_id
+  for update;
   if p_visit_id is null or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
     raise exception 'invalid confirmation';
   end if;
@@ -1993,5 +2002,197 @@ $$;
 
 revoke all on function public.confirmation_revoke(text, text, uuid) from public, anon;
 grant execute on function public.confirmation_revoke(text, text, uuid) to authenticated;
+
+create or replace function public.member_push(p_home_id uuid, p_records jsonb, p_profile jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_item jsonb;
+  v_phone_raw text;
+  v_phone text;
+  v_kind text;
+  v_id text;
+  v_updated timestamptz;
+  v_deleted timestamptz;
+  v_existing_at timestamptz;
+  v_payload jsonb;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_is_home_admin(p_home_id) then
+    raise exception 'not allowed';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  if p_profile is not null then
+    v_phone := null;
+    if pg_catalog.jsonb_typeof(p_profile) = 'object' and pg_catalog.jsonb_exists(p_profile, 'phone') then
+      v_phone_raw := btrim(coalesce(p_profile->>'phone', ''));
+      if v_phone_raw <> '' then
+        if pg_catalog.char_length(v_phone_raw) > 40
+          or pg_catalog.char_length(pg_catalog.regexp_replace(v_phone_raw, '[^0-9]', '', 'g')) < 7
+          or pg_catalog.char_length(pg_catalog.regexp_replace(v_phone_raw, '[^0-9]', '', 'g')) > 15
+        then
+          raise exception 'invalid phone';
+        end if;
+        v_phone := v_phone_raw;
+      end if;
+    end if;
+    update household.homes
+    set
+      name = coalesce(nullif(p_profile->>'name', ''), name),
+      address = coalesce(p_profile->>'address', address),
+      phone = coalesce(v_phone, phone),
+      updated_at = now()
+    where id = p_home_id;
+  end if;
+  if p_records is not null then
+    for v_item in select value from jsonb_array_elements(p_records)
+    loop
+      v_kind := v_item->>'kind';
+      v_id := v_item->>'id';
+      v_updated := coalesce((v_item->>'updated_at')::timestamptz, now());
+      v_deleted := case when v_item->>'deleted_at' is null or v_item->>'deleted_at' = '' then null else (v_item->>'deleted_at')::timestamptz end;
+      v_payload := coalesce(v_item->'payload', '{}'::jsonb);
+      select updated_at into v_existing_at
+      from household.records
+      where home_id = p_home_id and kind = v_kind and record_id = v_id;
+      if v_existing_at is not null and v_existing_at >= v_updated then
+        continue;
+      end if;
+      insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
+      values (p_home_id, v_kind, v_id, v_payload, v_updated, v_deleted)
+      on conflict (home_id, kind, record_id) do update
+        set payload = excluded.payload,
+            updated_at = excluded.updated_at,
+            deleted_at = excluded.deleted_at;
+    end loop;
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+revoke all on function public.member_push(uuid, jsonb, jsonb) from public, anon;
+grant execute on function public.member_push(uuid, jsonb, jsonb) to authenticated;
+
+create or replace function public.provider_visit_save(p_home_id uuid, p_visit jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id text := p_visit->>'id';
+  v_sp text;
+  v_existing jsonb;
+  v_deleted timestamptz;
+  v_payload jsonb;
+  v_admin boolean;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first';
+  end if;
+  if v_id is null or v_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'visit not found';
+  end if;
+  v_sp := household.caller_sp_id(p_home_id);
+  v_admin := household.caller_is_home_admin(p_home_id);
+  if v_sp is null and not v_admin then
+    raise exception 'not allowed';
+  end if;
+  if v_sp is not null and coalesce(p_visit->>'spId', v_sp) is distinct from v_sp then
+    raise exception 'not allowed';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  select payload, deleted_at into v_existing, v_deleted
+  from household.records
+  where home_id = p_home_id and kind = 'visit' and record_id = v_id
+  for update;
+  if found and v_deleted is not null then
+    raise exception 'visit not found';
+  end if;
+  if v_existing is null then
+    if v_sp is null then
+      raise exception 'visit not found';
+    end if;
+    if coalesce(p_visit->>'start', '') = '' or coalesce(p_visit->>'end', '') = '' then
+      raise exception 'visit not found';
+    end if;
+    v_payload := jsonb_build_object(
+      'id', v_id,
+      'spId', v_sp,
+      'clientId', coalesce(nullif(p_visit->>'clientId', ''), 'self'),
+      'start', p_visit->>'start',
+      'end', p_visit->>'end',
+      'status', coalesce(nullif(p_visit->>'status', ''), 'scheduled'),
+      'paymentStatus', coalesce(nullif(p_visit->>'paymentStatus', ''), 'unpaid'),
+      'amount', coalesce((p_visit->>'amount')::numeric, 0),
+      'updatedAt', now()
+    );
+    insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
+    values (p_home_id, 'visit', v_id, v_payload, now(), null);
+    v_existing := v_payload;
+  else
+    if not household.provider_can_write_visit(p_home_id, v_id) then
+      raise exception 'not allowed';
+    end if;
+    if v_sp is not null and v_existing->>'spId' is distinct from v_sp then
+      raise exception 'not allowed';
+    end if;
+  end if;
+  update household.records
+  set payload = v_existing
+        || jsonb_build_object(
+          'status', coalesce(p_visit->>'status', v_existing->>'status'),
+          'paymentStatus', coalesce(p_visit->>'paymentStatus', v_existing->>'paymentStatus'),
+          'start', coalesce(p_visit->>'start', v_existing->>'start'),
+          'end', coalesce(p_visit->>'end', v_existing->>'end'),
+          'checkedInAt', coalesce(p_visit->>'checkedInAt', v_existing->>'checkedInAt'),
+          'checkedOutAt', coalesce(p_visit->>'checkedOutAt', v_existing->>'checkedOutAt'),
+          'checklist', coalesce(p_visit->'checklist', v_existing->'checklist'),
+          'leaveChecklist', coalesce(p_visit->'leaveChecklist', v_existing->'leaveChecklist'),
+          'proof', coalesce(p_visit->'proof', v_existing->'proof'),
+          'feedback', coalesce(p_visit->'feedback', v_existing->'feedback'),
+          'updatedAt', now()
+        ),
+      updated_at = now()
+  where home_id = p_home_id and kind = 'visit' and record_id = v_id and deleted_at is null;
+  insert into household.visit_live (home_id, visit_id, sp_id, checked_in_at, checked_out_at, checklist, leave_checklist, proof, updated_at)
+  values (
+    p_home_id,
+    v_id,
+    coalesce(v_sp, v_existing->>'spId', ''),
+    nullif(p_visit->>'checkedInAt', '')::timestamptz,
+    nullif(p_visit->>'checkedOutAt', '')::timestamptz,
+    coalesce(p_visit->'checklist', '[]'::jsonb),
+    coalesce(p_visit->'leaveChecklist', '[]'::jsonb),
+    coalesce(p_visit->'proof', '[]'::jsonb),
+    now()
+  )
+  on conflict (home_id, visit_id) do update
+    set checked_in_at = coalesce(excluded.checked_in_at, household.visit_live.checked_in_at),
+        checked_out_at = coalesce(excluded.checked_out_at, household.visit_live.checked_out_at),
+        checklist = excluded.checklist,
+        leave_checklist = excluded.leave_checklist,
+        proof = excluded.proof,
+        updated_at = now();
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+revoke all on function public.provider_visit_save(uuid, jsonb) from public, anon;
+grant execute on function public.provider_visit_save(uuid, jsonb) to authenticated;
+
+alter table household.records disable trigger records_owner_profile_name_guard;
+update household.records
+set payload = payload || jsonb_build_object('nameUpdatedAt', updated_at)
+where record_id = 'owner-profile'
+  and nullif(btrim(coalesce(payload->>'name', '')), '') is not null
+  and coalesce(payload->>'nameUpdatedAt', '') = '';
+alter table household.records enable trigger records_owner_profile_name_guard;
 
 notify pgrst, 'reload schema';

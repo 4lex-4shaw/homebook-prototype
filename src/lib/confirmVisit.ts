@@ -154,10 +154,10 @@ export async function confirmationRevoke(visitId: string): Promise<void> {
   }
 }
 
-export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'missing'> {
+export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'canceled' | 'missing'> {
   const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
   if (error) throw new Error(error.message);
-  if (data === 'yes' || data === 'no' || data === 'pending' || data === 'missing') return data;
+  if (data === 'yes' || data === 'no' || data === 'pending' || data === 'canceled' || data === 'missing') return data;
   return 'missing';
 }
 
@@ -172,6 +172,7 @@ export async function settleConfirmations(key: string, state: State): Promise<St
     const summary = item.confirmSummary!;
     try {
       let status = await confirmationStatus(key, token);
+      if (status === 'canceled' || status === 'no') continue;
       if (status === 'missing') {
         await confirmationCreate(key, token, item.id, summary, item.confirmProfile);
         status = 'pending';

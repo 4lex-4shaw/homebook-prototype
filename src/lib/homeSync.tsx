@@ -320,13 +320,6 @@ export function HomeSync() {
           stateRef.current = next;
           replaceState(next);
         }
-        const settled = await settleConfirmations(latest.key, stateRef.current);
-        if (settled !== stateRef.current) {
-          next = settled;
-          stateRef.current = settled;
-          skip.current = true;
-          replaceState(settled);
-        }
         next = await absorbMessages(stateRef.current);
         next = materializeAcceptedVisits(next);
         next = mergePhase4(next, await pullPhase4().catch(() => null));
@@ -365,6 +358,12 @@ export function HomeSync() {
             });
           }
           forgetTombstones(tombs);
+        }
+        const settled = await settleConfirmations(latest.key, stateRef.current);
+        if (settled !== stateRef.current) {
+          stateRef.current = settled;
+          skip.current = true;
+          replaceState(settled);
         }
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
