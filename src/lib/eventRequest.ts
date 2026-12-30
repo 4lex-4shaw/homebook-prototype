@@ -14,9 +14,7 @@ export function eventRequestMessageId(visitId: string): string {
 }
 
 export function isOwnerCreatedEvent(visit: Pick<Visit, 'title' | 'kind' | 'spId'>): boolean {
-  if (!visit.spId) return false;
-  if (visit.kind === 'booking') return true;
-  return Boolean(visit.title?.trim()) && (visit.kind === 'adhoc' || visit.kind === 'recurring');
+  return Boolean(visit.spId);
 }
 
 export function eventRequestStatusOf(visit: Pick<Visit, 'eventStatus' | 'confirmStatus' | 'status' | 'title' | 'kind' | 'spId'>): EventRequestStatus | null {

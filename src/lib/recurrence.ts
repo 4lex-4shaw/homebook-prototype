@@ -109,6 +109,15 @@ export function browserTimeZone(): string {
   }
 }
 
+/** Home address zone. Request and log text use this, not the booking device zone. */
+export function homeTimeZone(address?: string | null): string {
+  const text = address ?? '';
+  if (/(denver|colorado|\bCO\b)/i.test(text)) return 'America/Denver';
+  if (/(los angeles|california|\bCA\b|san francisco)/i.test(text)) return 'America/Los_Angeles';
+  if (/(chicago|illinois|\bIL\b)/i.test(text)) return 'America/Chicago';
+  return 'America/New_York';
+}
+
 export function stampSchedule(date: string, now = new Date()): { scheduleDate: string; tzOffsetMinutes: number; timezone: string } {
   return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset(), timezone: browserTimeZone() };
 }

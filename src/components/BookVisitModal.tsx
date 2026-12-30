@@ -151,6 +151,7 @@ export function BookVisitModal({
                               disabled={described.state === 'booked'}
                               title={described.reason}
                               onClick={() => {
+                                void (async () => {
                                 if (isOpen) {
                                   const result = bookVisit({ spId: provider.id, start: slot.start, end: slot.end });
                                   if (!result.ok) {
@@ -160,17 +161,22 @@ export function BookVisitModal({
                                   toast(`Booked ${provider.name} for ${formatRange(slot.start, slot.end)}`);
                                   setBookedId(result.visitId);
                                 } else if (isConflict) {
-                                  const messageId = requestTime({
+                                  const messageId = await requestTime({
                                     spId: provider.id,
                                     start: slot.start,
                                     end: slot.end,
                                     note: `Could we still do ${formatRange(slot.start, slot.end)}?`,
                                   });
                                   const targetThreadId = state.threads.find((row) => row.spId === provider.id)?.id ?? threadIdFor(provider.id);
+                                  if (!messageId) {
+                                    toast('Could not send that request. Try again.');
+                                    return;
+                                  }
                                   toast('Time request sent');
                                   onClose();
-                                  if (messageId) navigate(`/messages/${targetThreadId}?message=${messageId}`);
+                                  navigate(`/messages/${targetThreadId}?message=${messageId}`);
                                 }
+                                })();
                               }}
                             >
                               {formatTime(slot.start)} · {isOpen ? 'Book' : isConflict ? 'Tight (Request)' : 'Taken'}
@@ -190,23 +196,25 @@ export function BookVisitModal({
                 className="stack"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  void (async () => {
                   const [year, month, day] = requestDate.split('-').map(Number);
                   const start = withTime(new Date(year, (month || 1) - 1, day || 1), requestTimeValue);
                   const end = addMinutes(start, provider.durationMin);
-                  const messageId = requestTime({
+                  const messageId = await requestTime({
                     spId: provider.id,
                     start: start.toISOString(),
                     end: end.toISOString(),
                     note: requestNote.trim() || `Could we book ${formatRange(start.toISOString(), end.toISOString())}?`,
                   });
                   if (!messageId) {
-                    toast('Could not send that request.');
+                    toast('Could not send that request. Try again.');
                     return;
                   }
                   const targetThreadId = state.threads.find((row) => row.spId === provider.id)?.id ?? threadIdFor(provider.id);
                   toast(`Request sent to ${provider.name}`);
                   onClose();
                   navigate(`/messages/${targetThreadId}?message=${messageId}`);
+                  })();
                 }}
               >
                 <div className="cluster">

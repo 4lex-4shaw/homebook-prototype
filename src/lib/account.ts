@@ -280,16 +280,24 @@ export async function signOutAccount(): Promise<void> {
 export const HOMES_LIST_RETRY_COPY = 'Could not load the homes on this account. Try again.';
 export const ACCOUNT_HOMES_CACHE_MS = 30_000;
 export const ACCOUNT_HOMES_FAILURE_MS = 30_000;
+export const ACCOUNT_HOMES_BACKOFF_MAX_MS = 5 * 60_000;
 
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory homes list cache avoids repeat my_homes calls. Native app should keep an account-level server subscription.
 let homesCache: { at: number; homes: AccountHome[] } | null = null;
-let homesFailure: { at: number; error: Error } | null = null;
+let homesFailure: { at: number; error: Error; waitMs: number; tries: number } | null = null;
 let homesInflight: Promise<AccountHome[]> | null = null;
+
+export function homesFailureWaitMs(tries: number): number {
+  const wait = ACCOUNT_HOMES_FAILURE_MS * 2 ** Math.max(0, tries - 1);
+  return Math.min(ACCOUNT_HOMES_BACKOFF_MAX_MS, wait);
+}
 
 export function forgetAccountHomesCache(): void {
   homesCache = null;
-  homesFailure = null;
   homesInflight = null;
+  if (homesFailure && Date.now() - homesFailure.at >= homesFailure.waitMs) {
+    homesFailure = null;
+  }
 }
 
 export function homesListErrorCopy(message: string): string {
@@ -316,7 +324,7 @@ export async function listAccountHomes(options?: { fresh?: boolean }): Promise<A
   if (!options?.fresh && homesCache && now - homesCache.at < ACCOUNT_HOMES_CACHE_MS) {
     return homesCache.homes;
   }
-  if (homesFailure && now - homesFailure.at < ACCOUNT_HOMES_FAILURE_MS) {
+  if (homesFailure && now - homesFailure.at < homesFailure.waitMs) {
     throw homesFailure.error;
   }
   if (homesInflight) return homesInflight;
@@ -328,7 +336,8 @@ export async function listAccountHomes(options?: { fresh?: boolean }): Promise<A
     })
     .catch((caught: unknown) => {
       const error = caught instanceof Error ? caught : new Error(HOMES_LIST_RETRY_COPY);
-      homesFailure = { at: Date.now(), error };
+      const tries = (homesFailure?.tries ?? 0) + 1;
+      homesFailure = { at: Date.now(), error, waitMs: homesFailureWaitMs(tries), tries };
       throw error;
     })
     .finally(() => {

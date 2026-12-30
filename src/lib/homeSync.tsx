@@ -5,7 +5,7 @@ import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
 import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, pushedBookingIds, recordsFromState, recordsNeedPush, sentBookingKeys, settleAccessPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
-import { settleConfirmations } from './confirmVisit';
+import { confirmationStatusErrorCopy, settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
 import { openMessageChannel, type MessageChannelHandle } from './messageChannel';
 import { supabase } from './supabaseClient';
@@ -372,7 +372,14 @@ export function HomeSync() {
           }
           forgetTombstones(tombs);
         }
-        const settled = await settleConfirmations(latest.key, stateRef.current);
+        let settled = stateRef.current;
+        try {
+          settled = await settleConfirmations(latest.key, stateRef.current);
+        } catch (confirmCaught) {
+          const confirmMessage = confirmCaught instanceof Error ? confirmCaught.message : '';
+          setSync('offline', confirmationStatusErrorCopy(confirmMessage));
+          return;
+        }
         if (settled !== stateRef.current) {
           stateRef.current = settled;
           skip.current = true;
@@ -463,7 +470,10 @@ export function HomeSync() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         forgetAccountHomesCache();
-        void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+        void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch((caught: unknown) => {
+          const message = caught instanceof Error ? caught.message : '';
+          setSync('offline', homesListErrorCopy(message));
+        });
         void syncNow.current();
       }
     };
@@ -507,7 +517,10 @@ export function HomeSync() {
     const refreshHomes = () => {
       if (stop) return;
       forgetAccountHomesCache();
-      void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+      void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch((caught: unknown) => {
+        const message = caught instanceof Error ? caught.message : '';
+        setSync('offline', homesListErrorCopy(message));
+      });
     };
     void sessionUserId().then((userId) => {
       if (stop || !userId) return;
@@ -655,7 +668,10 @@ export function HomeSync() {
             { event: '*', schema: 'household', table: 'memberships', filter: homeFilter },
             () => {
               forgetAccountHomesCache();
-              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch((caught: unknown) => {
+                const message = caught instanceof Error ? caught.message : '';
+                setSync('offline', homesListErrorCopy(message));
+              });
               onInsert();
             },
           )
@@ -664,7 +680,10 @@ export function HomeSync() {
             { event: '*', schema: 'household', table: 'provider_memberships', filter: homeFilter },
             () => {
               forgetAccountHomesCache();
-              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch(() => undefined);
+              void listAccountHomes({ fresh: true }).then(() => notifyHomesChanged()).catch((caught: unknown) => {
+                const message = caught instanceof Error ? caught.message : '';
+                setSync('offline', homesListErrorCopy(message));
+              });
               onInsert();
             },
           )

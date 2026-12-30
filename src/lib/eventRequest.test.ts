@@ -85,7 +85,7 @@ describe('event request confirmation', () => {
   });
 
   it('treats an owner Request a visit booking as confirmable', () => {
-    expect(isOwnerCreatedEvent({ ...visit, title: undefined, kind: 'booking' })).toBe(true);
+    expect(isOwnerCreatedEvent({ ...visit, title: undefined, kind: undefined })).toBe(true);
     expect(eventRequestBody({ ...visit, title: undefined }, 'Lena QA', 'Alex')).toBe(
       `Lena, Alex has requested a one-time appointment for ${formatOneTimeWhen(visit.start, visit.end)}. Please reply YES to confirm, or NO to reject.`,
     );

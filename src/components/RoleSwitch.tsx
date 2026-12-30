@@ -47,8 +47,8 @@ export function RoleSwitch({ variant = 'header' }: { variant?: 'header' | 'pill'
         if (!(await sessionSignedIn()) || stop) return;
         const rows = await listAccountHomes({ fresh });
         if (!stop) setHomes(rows);
-      } catch {
-        /* Keep the last successful list. A failed lookup is not an empty account. */
+      } catch (caught) {
+        if (!stop) setError(caught instanceof Error ? caught.message : 'Could not load the homes on this account. Try again.');
       }
     };
     void load(false);

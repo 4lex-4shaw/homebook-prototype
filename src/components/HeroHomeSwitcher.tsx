@@ -64,6 +64,7 @@ export function HeroHomeSwitcher({
   const [homes, setHomes] = useState<AccountHome[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [homesError, setHomesError] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
   const meta = demo ? null : readMeta();
 
@@ -78,9 +79,12 @@ export function HeroHomeSwitcher({
         if (!signedIn || stop) return;
         try {
           const rows = await listAccountHomes({ fresh: true });
-          if (!stop) setHomes(rows);
-        } catch {
-          /* Keep previous homes list on transient lookup failure. */
+          if (!stop) {
+            setHomes(rows);
+            setHomesError('');
+          }
+        } catch (caught) {
+          if (!stop) setHomesError(caught instanceof Error ? caught.message : 'Could not load the homes on this account. Try again.');
         }
       });
     };
@@ -134,6 +138,12 @@ export function HeroHomeSwitcher({
 
   return (
     <div ref={wrapRef} className="hero-home-wrap">
+      {homesError ? (
+        <p className="notice" role="alert" data-testid="homes-list-retry">
+          {homesError}{' '}
+          <button type="button" className="btn btn-small" onClick={() => { setHomesError(''); window.dispatchEvent(new Event(HOMES_CHANGED_EVENT)); }}>Try again</button>
+        </p>
+      ) : null}
       <h1 className="page-title" style={{ margin: 0 }}>
         {hasMultiple ? (
           <button

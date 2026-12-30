@@ -49,6 +49,8 @@ describe('account home list', () => {
     vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: { message: 'too many requests' } } as never);
     await expect(listAccountHomes()).rejects.toThrow(/too many requests/);
     await expect(listAccountHomes({ fresh: true })).rejects.toThrow(/too many requests/);
+    forgetAccountHomesCache();
+    await expect(listAccountHomes({ fresh: true })).rejects.toThrow(/too many requests/);
     expect(homesListErrorCopy('too many requests')).toBe('Too many attempts. Wait a bit and try again.');
   });
 

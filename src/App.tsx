@@ -18,7 +18,7 @@ import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPending
 import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
-import { StoreProvider } from './lib/store';
+import { StoreProvider, useStore } from './lib/store';
 import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { RestoreHandoffPage } from './pages/restoreHandoff';
@@ -215,6 +215,22 @@ function InviteArrival() {
   return null;
 }
 
+function VisitSaveNotice() {
+  const { visitSaveError, retryVisitSave, state } = useStore();
+  if (!visitSaveError) return null;
+  const visitId = [...state.visits].reverse().find((visit) => visit.spId)?.id;
+  return (
+    <div className="notice notice-bad" role="alert" data-testid="visit-save-retry">
+      <p style={{ margin: 0 }}>{visitSaveError}</p>
+      {visitId ? (
+        <button type="button" className="btn btn-small" onClick={() => void retryVisitSave(visitId)}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function AppRoutes() {
   const { mode, epoch } = useHousehold();
   if (mode === 'choose') {
@@ -271,6 +287,7 @@ function AppRoutes() {
       <ToastProvider>
         <InviteArrival />
         {home ? <HomeSync /> : null}
+        <VisitSaveNotice />
         <Routes>
           <Route element={<Shell />}>
             <Route path="/yes/:token" element={<ConfirmYesPage />} />
