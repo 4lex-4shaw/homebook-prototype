@@ -28,7 +28,7 @@ export function ConfirmYesPage() {
     void confirmationPreview(token)
       .then((row) => {
         if (stop) return;
-        if (row && row.status !== 'no') setPreview(row);
+        if (row && row.status !== 'no' && row.status !== 'canceled') setPreview(row);
         else {
           setPreview(row);
           setMissing(true);
@@ -45,9 +45,10 @@ export function ConfirmYesPage() {
   const localVisit = store?.state.visits.find((visit) => visit.confirmToken === token);
   const localAppointment = store?.state.appointments.find((row) => row.confirmToken === token);
   const localSummary = localVisit?.confirmSummary ?? localAppointment?.confirmSummary;
-  const localConfirmed = localVisit?.status === 'scheduled' || localAppointment?.confirmStatus === 'yes';
+  const localRejected = localVisit?.eventStatus === 'rejected' || localVisit?.confirmStatus === 'no';
+  const localConfirmed = !localRejected && (localVisit?.eventStatus === 'confirmed' || localVisit?.confirmStatus === 'yes' || localVisit?.status === 'scheduled' || localAppointment?.confirmStatus === 'yes');
   const localCancelled = localVisit?.status === 'cancelled';
-  const localPending = Boolean((localVisit && localVisit.status === 'awaiting') || (localAppointment && localAppointment.confirmStatus === 'awaiting'));
+  const localPending = !localRejected && Boolean((localVisit && localVisit.status === 'awaiting') || (localAppointment && localAppointment.confirmStatus === 'awaiting'));
 
   const yes = async () => {
     setBusy(true);
@@ -58,6 +59,12 @@ export function ConfirmYesPage() {
         setPreview(row);
         if (row.profile) setDraft(row.profile);
         if (store) store.replaceState(applyYes(store.state, token));
+        return;
+      }
+      if (row?.status === 'canceled') {
+        setMissing(true);
+        setPreview(row);
+        setError('This confirmation link was canceled.');
         return;
       }
       if (row?.status === 'no') {
@@ -94,9 +101,11 @@ export function ConfirmYesPage() {
     }
   };
 
-  const dead = (missing && !localPending && !localConfirmed) || preview?.status === 'no' || localCancelled;
-  const summary = preview?.summary || (dead ? '' : localSummary);
-  const confirmed = preview?.status === 'yes' || localConfirmed;
+  const canceled = preview?.status === 'canceled';
+  const rejected = !canceled && (localRejected || (preview?.status === 'no' && Boolean(localVisit || localAppointment)));
+  const dead = canceled || (missing && !localPending && !localConfirmed && !rejected) || preview?.status === 'no' || localCancelled || rejected;
+  const summary = preview?.summary || (dead && !rejected && !canceled ? '' : localSummary);
+  const confirmed = !rejected && !canceled && (preview?.status === 'yes' || localConfirmed);
   const profile = draft ?? (confirmed ? preview?.profile ?? null : null);
   const canConfirm = (preview?.status === 'pending' || localPending) && !dead && !confirmed;
 
@@ -141,10 +150,12 @@ export function ConfirmYesPage() {
       <div className="onboard-card card stack">
         <Link to={backTo} className="v3-back" aria-label="Back">← Back to Schedule</Link>
         <p className="kicker">Homebook</p>
-        <h1 className="page-title">{confirmed ? 'Booked' : 'Confirm this visit'}</h1>
+        <h1 className="page-title">{canceled ? 'Canceled' : rejected ? 'Rejected' : confirmed ? 'Booked' : 'Confirm this visit'}</h1>
         {summary ? <p>{summary}</p> : null}
-        {dead && !summary ? <p className="muted">This confirmation link isn’t valid.</p> : null}
-        {dead && summary && !confirmed ? <p className="muted">This visit was changed or removed. Ask the homeowner for a new link.</p> : null}
+        {canceled ? <p className="muted">This confirmation link was canceled. Ask the homeowner for a new link.</p> : null}
+        {rejected ? <p className="muted">This appointment was rejected. It is not booked.</p> : null}
+        {dead && !summary && !rejected ? <p className="muted">This confirmation link isn’t valid.</p> : null}
+        {dead && summary && !confirmed && !rejected && !canceled ? <p className="muted">This visit was changed or removed. Ask the homeowner for a new link.</p> : null}
         {error ? <p className="notice notice-bad">{error}</p> : null}
         {confirmed && !profile ? (
           <div className="stack">

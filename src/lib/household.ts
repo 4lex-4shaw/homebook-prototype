@@ -313,6 +313,10 @@ function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
   };
 }
 
+export function visitPayloadRecord(visit: State['visits'][number]): Record<string, unknown> {
+  return visitPayload(visit);
+}
+
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Builds the push payload from the local cache snapshot, including updatedAt fallbacks. Native app should push dirty server-backed records, not a reconstructed cache dump.
 export function recordsFromState(state: State, tombstones: Tombstone[], now: string): { records: RemoteRecord[]; skippedLarge: boolean } {
   const records: RemoteRecord[] = [];

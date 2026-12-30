@@ -101,8 +101,16 @@ export function seriesDateOf(visit: Pick<Visit, 'start' | 'scheduleDate'>): stri
   return dateKeyOfVisit(visit);
 }
 
-export function stampSchedule(date: string, now = new Date()): { scheduleDate: string; tzOffsetMinutes: number } {
-  return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset() };
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+}
+
+export function stampSchedule(date: string, now = new Date()): { scheduleDate: string; tzOffsetMinutes: number; timezone: string } {
+  return { scheduleDate: date, tzOffsetMinutes: now.getTimezoneOffset(), timezone: browserTimeZone() };
 }
 
 export function validateSlots(slots: RecurrenceSlot[]): { ok: true; value: RecurrenceSlot[] } | { ok: false; reason: string } {

@@ -1,3 +1,4 @@
+import { applyEventRequestDecision } from './eventRequest';
 import { generateHouseholdKey } from './household';
 import { confirmationText, indefiniteArticle, isIos, smsHref } from './sms';
 import { supabase } from './supabaseClient';
@@ -24,6 +25,7 @@ export function askForYes(input: {
   when: string;
   place?: string;
   pageUrl?: string;
+  requestText?: string;
 }): { ok: true } & YesRequest | { ok: false; reason: string } {
   const phone = input.provider?.phone?.trim() ?? '';
   const appointment =
@@ -37,29 +39,42 @@ export function askForYes(input: {
   const who = input.provider?.name?.trim() || 'there';
   const summary = `${who} · ${appointment} · ${input.when} · ${place}`;
   const readable = `Hi ${who}, tap the link below to confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}.\n${link}`;
-  const href = phone
-    ? smsHref(phone, confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }), isIos())
-    : '';
-  return { ok: true, token, summary, href, link, message: `${summary}\n${readable}` };
+  const requestText = input.requestText?.trim();
+  const smsBody = requestText ? `${requestText}\n${link}` : confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link });
+  const href = phone ? smsHref(phone, smsBody, isIos()) : '';
+  return { ok: true, token, summary, href, link, message: requestText ? smsBody : `${summary}\n${readable}` };
 }
 
 export function applyYes(state: State, token: string, at = new Date().toISOString()): State {
   let changed = false;
+  const confirmedIds: string[] = [];
   const visits = state.visits.map((visit) => {
     if (visit.confirmToken !== token || visit.status !== 'awaiting') return visit;
+    if (visit.eventStatus === 'rejected') return visit;
     changed = true;
-    return { ...visit, status: 'scheduled' as const, updatedAt: at };
+    confirmedIds.push(visit.id);
+    return {
+      ...visit,
+      status: 'scheduled' as const,
+      confirmStatus: 'yes' as const,
+      updatedAt: at,
+    };
   });
   const appointments = state.appointments.map((row) => {
     if (row.confirmToken !== token || row.confirmStatus !== 'awaiting') return row;
     changed = true;
     return { ...row, confirmStatus: 'yes' as const, updatedAt: at };
   });
-  return changed ? { ...state, visits, appointments } : state;
+  let next = changed ? { ...state, visits, appointments } : state;
+  for (const visitId of confirmedIds) {
+    const visit = next.visits.find((row) => row.id === visitId);
+    if (visit?.eventStatus === 'pending') next = applyEventRequestDecision(next, visitId, 'confirmed', at);
+  }
+  return next;
 }
 
 export interface ConfirmationPreview {
-  status: 'pending' | 'yes' | 'no';
+  status: 'pending' | 'yes' | 'no' | 'canceled';
   summary: string;
   profile: InviteProfile | null;
 }
@@ -90,7 +105,7 @@ export async function confirmationPreview(token: string): Promise<ConfirmationPr
 function readConfirmation(data: unknown): ConfirmationPreview | null {
   if (!data || typeof data !== 'object') return null;
   const row = data as { status?: string; summary?: string; profile?: unknown };
-  if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no') return null;
+  if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no' && row.status !== 'canceled') return null;
   if (!row.summary) return null;
   return { status: row.status, summary: row.summary, profile: parseInviteProfile(row.profile) };
 }
@@ -139,10 +154,10 @@ export async function confirmationRevoke(visitId: string): Promise<void> {
   }
 }
 
-export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'missing'> {
+export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'canceled' | 'missing'> {
   const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
   if (error) throw new Error(error.message);
-  if (data === 'yes' || data === 'no' || data === 'pending' || data === 'missing') return data;
+  if (data === 'yes' || data === 'no' || data === 'pending' || data === 'canceled' || data === 'missing') return data;
   return 'missing';
 }
 
@@ -157,6 +172,7 @@ export async function settleConfirmations(key: string, state: State): Promise<St
     const summary = item.confirmSummary!;
     try {
       let status = await confirmationStatus(key, token);
+      if (status === 'canceled' || status === 'no') continue;
       if (status === 'missing') {
         await confirmationCreate(key, token, item.id, summary, item.confirmProfile);
         status = 'pending';

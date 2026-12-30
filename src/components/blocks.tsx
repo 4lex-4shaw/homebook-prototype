@@ -11,6 +11,7 @@ import { PHOTO_SHARE_SYNC_FAILED, pushSharedHomeNow, requireCloudPhotoSrc, share
 import { previewObjectUrl, revokePreviewUrl, SAVE_NOTE_LABEL } from '../lib/photoConfirm';
 import { SAVED_PHOTO_COPY, UNSAVED_PHOTO_COPY } from '../lib/noteSave';
 import { PhotoConfirmCard } from './PhotoConfirmCard';
+import { EventRequestActions } from './EventRequestActions';
 import { PhotoImg } from './PhotoImg';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { detectInstruction } from '../lib/instructions';
@@ -620,6 +621,25 @@ export function FeedbackEditor({ visit }: { visit: Visit }) {
   );
 }
 
+function EventRequestMessageCard({ message }: { message: Message }) {
+  const { state } = useStore();
+  const visitId = message.proposal?.visitId ?? '';
+  const visit = visitId ? state.visits.find((row) => row.id === visitId) : undefined;
+  return (
+    <div className="proposal" data-testid="event-request-card">
+      <p style={{ margin: 0 }}>{message.body}</p>
+      {message.proposal?.status === 'canceled' || message.proposal?.status === 'superseded' ? (
+        <p className="muted" style={{ margin: 0 }}>{message.proposal.status === 'superseded' ? 'This request was replaced.' : 'This request was canceled.'}</p>
+      ) : <EventRequestActions visit={visit} message={message} />}
+      {visitId && message.proposal?.status !== 'canceled' && message.proposal?.status !== 'superseded' ? (
+        <Link className="btn btn-small btn-ghost" to={`/visits/${visitId}`}>
+          Open event
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProposalCard({ message }: { message: Message }) {
   const { state, acceptSlot, declineProposal, proposeSlots, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
@@ -627,6 +647,9 @@ export function ProposalCard({ message }: { message: Message }) {
   const navigate = useNavigate();
   const proposal = message.proposal;
   if (!proposal) return null;
+  if (proposal.kind === 'event_request') {
+    return <EventRequestMessageCard message={message} />;
+  }
   const thread = state.threads.find((row) => row.id === message.threadId);
   const provider = thread ? providerById(thread.spId) : undefined;
   const chosen = proposal.chosen != null ? proposal.slots[proposal.chosen] : undefined;
@@ -1046,7 +1069,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
             .filter((row) => row.count > 0);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
-              <div
+              {message.proposal?.kind === 'event_request' ? null : <div
                 className={`bubble v3-bubble ${mine ? 'mine' : ''}${isSelected ? ' is-selected' : ''}`}
                 data-testid="message-bubble"
                 role="button"
@@ -1116,7 +1139,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 {saved ? (
                   <div className="v3-bubble-saved">📌 Also saved to Homebook › {saved.category} ({(saved.audience ?? []).map((id) => kindLabel(id)).join(', ') || 'Home'})</div>
                 ) : null}
-              </div>
+              </div>}
               {!isSelected && reactionSummary.length > 0 ? (
                 <div className="cluster reaction-summary" data-testid="reaction-summary">
                   {reactionSummary.map((row) => (

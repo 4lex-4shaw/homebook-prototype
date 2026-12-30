@@ -22,6 +22,7 @@ import { withOwnPayout } from './ownPayout';
 import type { AppNotification, State } from './types';
 import { uid } from './time';
 import { APP_RESUME_EVENT } from './appUpdate';
+import { loadPersonName } from './personName';
 
 function syncStamp(meta: ReturnType<typeof readMeta>): string {
   if (!meta) return '';
@@ -124,7 +125,7 @@ async function deliverPending(state: State): Promise<State> {
   let next = state;
   const groups = new Map<string, State['messages']>();
   for (const message of next.messages) {
-    if (message.pending === false || message.id.startsWith('sent-')) continue;
+    if (message.pending === false || message.id.startsWith('sent-') || message.id.startsWith('ed-') || message.id.startsWith('ep-')) continue;
     const thread = next.threads.find((row) => row.id === message.threadId);
     if (!thread) continue;
     const list = groups.get(thread.spId) ?? [];
@@ -194,6 +195,7 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           if (abandoned()) return;
+          await loadPersonName().catch(() => undefined);
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Member pull reconciles remote records against the local cache using lastPullAt. Native app should use server revisions instead of this cache heuristic.
           let next = convergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? [], readMeta()?.lastPullAt);
           next = await absorbMessages(next);
@@ -251,6 +253,7 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await providerPull(meta.homeId);
           if (abandoned()) return;
+          await loadPersonName().catch(() => undefined);
           const helper = stateRef.current.providers.find((row) => row.id === stateRef.current.activeSpId);
           const local = {
             ...stateRef.current,
@@ -310,18 +313,12 @@ export function HomeSync() {
         }
         const pulled = await homePull(latest.key);
         if (abandoned()) return;
+        await loadPersonName().catch(() => undefined);
         let next = convergeHousehold(before, pulled.records, latest.tombstones, latest.lastPullAt);
         if (homeSignature(next) !== homeSignature(before) || next.invoices !== before.invoices) {
           skip.current = true;
           stateRef.current = next;
           replaceState(next);
-        }
-        const settled = await settleConfirmations(latest.key, stateRef.current);
-        if (settled !== stateRef.current) {
-          next = settled;
-          stateRef.current = settled;
-          skip.current = true;
-          replaceState(settled);
         }
         next = await absorbMessages(stateRef.current);
         next = materializeAcceptedVisits(next);
@@ -361,6 +358,12 @@ export function HomeSync() {
             });
           }
           forgetTombstones(tombs);
+        }
+        const settled = await settleConfirmations(latest.key, stateRef.current);
+        if (settled !== stateRef.current) {
+          stateRef.current = settled;
+          skip.current = true;
+          replaceState(settled);
         }
         setHomeListen(latest.homeId);
         const current = readMeta() ?? latest;
@@ -627,6 +630,11 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'household', table: 'message_media', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'event_requests', filter: homeFilter },
             () => onInsert(),
           )
           .on(
