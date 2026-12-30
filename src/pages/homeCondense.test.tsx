@@ -111,6 +111,12 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(html).toContain('data-testid="add-category-family-pets"');
     expect(html).toContain('>Add Family/Pet<');
     expect(html).toContain('href="/knowledge/new?group=family_pets"');
+    expect(html).toContain('data-testid="homebook-group-tasks"');
+    expect(html).toContain('data-testid="add-category-tasks"');
+    expect(html).toContain('>Add Task<');
+    expect(html).toContain('href="/knowledge/new?group=tasks"');
+    expect(html).not.toContain('data-testid="task-count"');
+    expect(html).not.toMatch(/\d+ tasks?( · \d+ done)?/);
     expect(html).not.toContain('>Add Family<');
     expect(html).not.toContain('>Add Pet<');
     expect(html).not.toContain('data-testid="add-category-family"');
@@ -234,6 +240,10 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     expect(providerHouseHtml).toContain('data-testid="homebook-group-pets"');
     expect(providerHouseHtml).not.toContain('data-testid="add-category-family-pets"');
     expect(providerHouseHtml).not.toContain('>Add Family/Pet<');
+    expect(providerHouseHtml).toContain('data-testid="homebook-group-tasks"');
+    expect(providerHouseHtml).not.toContain('data-testid="add-category-tasks"');
+    expect(providerHouseHtml).not.toContain('>Add Task<');
+    expect(providerHouseHtml).not.toContain('data-testid="task-count"');
 
     const providerScheduleHtml = renderRoute('/sp/schedule', asProvider);
     expect(providerScheduleHtml).toContain('data-testid="schedule-view-toggle"');

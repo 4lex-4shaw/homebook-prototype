@@ -15,7 +15,6 @@ import {
   mergeTaskDraft,
   settleTask,
   taskAssigneeLabel,
-  taskCountLabel,
   taskDraftProblem,
 } from './tasks';
 import { NOTE_CATEGORIES, type KbItem, type Provider, type SpKind } from './types';
@@ -132,10 +131,8 @@ describe('two people editing one task', () => {
 });
 
 describe('labels and checks', () => {
-  it('counts tasks and names who each one is for', () => {
+  it('names who each task is for', () => {
     const moved = settleTask({ ...task, id: 'task-2', taskDoneAt: NOW }, [provider('ana', 'cleaner', { removedAt: LATER })]);
-    expect(taskCountLabel([task])).toBe('1 task');
-    expect(taskCountLabel([task, moved])).toBe('2 tasks · 1 done');
     expect(taskAssigneeLabel(task, [ana])).toBe('ana');
     expect(taskAssigneeLabel(task, [])).toBe('');
     expect(taskAssigneeLabel(task, [ana], 'ana')).toBe('Assigned to you');
