@@ -1726,6 +1726,10 @@ begin
       and provider_record_id = p_sp_id;
     return jsonb_build_object('ok', true, 'linked', false);
   end if;
+  delete from household.provider_pending_email
+  where home_id = p_home_id
+    and provider_record_id = p_sp_id
+    and account_user_id is distinct from v_account.user_id;
   if not household.account_email_ok(v_account.user_id) then
     update household.records
     set payload = (v_payload - 'accountUserId')
@@ -1751,8 +1755,18 @@ begin
       'message', 'This person needs to add and verify an email before they can join'
     );
   end if;
-  if household.provider_access_status(p_home_id, p_sp_id) is distinct from 'invited'
-     and household.provider_access_status(p_home_id, p_sp_id) is distinct from 'pending_email' then
+  -- A pending row for this same account means the earlier link stopped
+  -- before membership. Once email is confirmed, join the same way sync does.
+  if exists (
+    select 1
+    from household.provider_pending_email pending
+    where pending.home_id = p_home_id
+      and pending.provider_record_id = p_sp_id
+      and pending.account_user_id = v_account.user_id
+  ) or (
+    household.provider_access_status(p_home_id, p_sp_id) is distinct from 'invited'
+    and household.provider_access_status(p_home_id, p_sp_id) is distinct from 'pending_email'
+  ) then
     perform household.remember_provider_role(p_home_id, v_account.user_id, p_sp_id);
   end if;
   update household.records
@@ -1768,9 +1782,6 @@ begin
   where home_id = p_home_id
     and kind = 'provider'
     and record_id = p_sp_id;
-  delete from household.provider_pending_email
-  where home_id = p_home_id
-    and provider_record_id = p_sp_id;
   return jsonb_build_object(
     'ok', true,
     'linked', true,
@@ -1933,6 +1944,55 @@ begin
 end;
 $$;
 
+-- A save that changes phone or email must not leave the wait row pointing
+-- at the previous account. Same match rule as link_provider_account.
+create or replace function household.reconcile_provider_pending_email(p_home_id uuid, p_sp_id text, p_payload jsonb)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_pending uuid;
+  v_account household.provider_accounts;
+  v_phone text;
+  v_email text;
+begin
+  select account_user_id into v_pending
+  from household.provider_pending_email
+  where home_id = p_home_id
+    and provider_record_id = p_sp_id;
+  if v_pending is null then
+    return;
+  end if;
+
+  v_phone := household.normalize_phone_digits(p_payload->>'phone');
+  v_email := household.normalize_email(p_payload->>'email');
+  if not exists (
+    select 1
+    from household.provider_accounts account
+    where account.user_id = v_pending
+      and (
+        (account.phone_digits is not null and account.phone_digits = v_phone and v_phone <> '')
+        or (account.email is not null and account.email = v_email and v_email <> '')
+      )
+  ) then
+    delete from household.provider_pending_email
+    where home_id = p_home_id
+      and provider_record_id = p_sp_id;
+  end if;
+
+  v_account := household.provider_account_by_keys(p_payload->>'phone', p_payload->>'email');
+  if v_account.user_id is not null and not household.account_email_ok(v_account.user_id) then
+    insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+    values (p_home_id, p_sp_id, v_account.user_id)
+    on conflict (home_id, provider_record_id) do update
+      set account_user_id = excluded.account_user_id,
+          created_at = now();
+  end if;
+end;
+$function$;
+
 create or replace function household.clear_provider_pending_email()
 returns trigger
 language plpgsql
@@ -1957,6 +2017,14 @@ begin
       delete from household.provider_pending_email
       where home_id = new.home_id
         and provider_record_id = new.record_id;
+      return new;
+    end if;
+    if new.kind = 'provider' and tg_op = 'UPDATE'
+       and (
+         old.payload->>'phone' is distinct from new.payload->>'phone'
+         or old.payload->>'email' is distinct from new.payload->>'email'
+       ) then
+      perform household.reconcile_provider_pending_email(new.home_id, new.record_id, new.payload);
     end if;
     return new;
   end if;
@@ -2119,8 +2187,8 @@ begin
     and deleted_at is null;
 
   v_account := household.provider_account_by_keys(coalesce(v_payload->>'phone', v_existing->>'phone'), coalesce(v_payload->>'email', v_existing->>'email'));
-  v_payload := (coalesce(v_existing, '{}'::jsonb) - 'directoryHidden' - 'removedAt' - 'leftAt' - 'accountUserId')
-    || (v_payload - 'directoryHidden' - 'removedAt' - 'leftAt' - 'accountUserId')
+  v_payload := (coalesce(v_existing, '{}'::jsonb) - 'directoryHidden' - 'removedAt' - 'leftAt')
+    || (v_payload - 'directoryHidden' - 'removedAt' - 'leftAt')
     || jsonb_build_object(
       'id', v_sp,
       'active', true,
@@ -2136,7 +2204,7 @@ begin
         'rate', coalesce(v_payload->'rate', v_existing->'rate')
       );
   elsif v_account.user_id is not null then
-    v_payload := v_payload
+    v_payload := (v_payload - 'accountUserId')
       || household.provider_share_profile(v_account.profile)
       || jsonb_build_object(
         'notes', coalesce(v_payload->>'notes', v_existing->>'notes', ''),

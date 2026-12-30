@@ -64,6 +64,8 @@ describe('pending email provider table', () => {
     expect(MIGRATION).toContain('grant select on table household.provider_pending_email to authenticated');
     expect(MIGRATION).toContain('alter publication supabase_realtime add table household.provider_pending_email');
     expect(MIGRATION).toContain("return 'pending_email'");
+    expect(MIGRATION).toContain('reconcile_provider_pending_email');
+    expect(MIGRATION).toContain('pending.account_user_id = v_account.user_id');
     expect(MIGRATION).not.toContain('pendingEmailVerification');
     expect(STORE).not.toContain('pendingEmailVerification');
     expect(PEOPLE).not.toContain('pendingEmailVerification');
