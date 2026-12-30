@@ -78,11 +78,14 @@ describe('event request confirmation', () => {
     expect(sql).not.toContain('create or replace function household.expand_visit_windows');
     expect(sql).not.toContain('create or replace function public.provider_pull');
     expect(sql).not.toContain('create or replace function household.assigned_event_provider');
+    expect(sql).toContain('Please reply YES to confirm, or NO to reject.');
+    expect(sql).toContain('home_messages_event_reply');
+    expect(sql).toContain('finish_event_request_decision');
   });
 
   it('treats an owner Request a visit booking as confirmable', () => {
     expect(isOwnerCreatedEvent({ ...visit, title: undefined, kind: 'booking' })).toBe(true);
-    expect(eventRequestBody({ ...visit, title: undefined })).toBe('Please confirm this visit.');
+    expect(eventRequestBody({ ...visit, title: undefined }, 'Lena QA', 'Alex')).toContain('Please reply YES to confirm, or NO to reject.');
   });
 
   it('does not treat an older awaiting visit as a new confirmation request', () => {

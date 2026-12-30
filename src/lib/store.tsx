@@ -63,6 +63,7 @@ import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
 import {
   applyEventRequestDecision,
+  applyTypedEventReply,
   localEventRequestMessage,
   publishEventVisit,
   respondEventRequestRemote,
@@ -468,7 +469,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(text),
                   href: `/messages/${threadId}`,
                 };
-          return { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
+          const next = { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
+          return readMode() === 'home' ? next : applyTypedEventReply(next, thread.id, text);
         });
         return saved ? ref.current.messages.find((row) => row.id === id) ?? null : null;
       },
@@ -589,7 +591,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 return {
                   ...current,
                   threads: ensured.threads,
-                  messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id)],
+                  messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id, current.providers.find((row) => row.id === saved.spId)?.name)],
                 };
               });
             } else {
@@ -1219,7 +1221,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               return {
                 ...current,
                 threads: ensured.threads,
-                messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id)],
+                messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id, current.providers.find((row) => row.id === saved.spId)?.name)],
               };
             });
           } else {

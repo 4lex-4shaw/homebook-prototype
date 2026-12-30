@@ -1,3 +1,4 @@
+import { applyEventRequestDecision } from './eventRequest';
 import { generateHouseholdKey } from './household';
 import { confirmationText, indefiniteArticle, isIos, smsHref } from './sms';
 import { supabase } from './supabaseClient';
@@ -24,6 +25,7 @@ export function askForYes(input: {
   when: string;
   place?: string;
   pageUrl?: string;
+  requestText?: string;
 }): { ok: true } & YesRequest | { ok: false; reason: string } {
   const phone = input.provider?.phone?.trim() ?? '';
   const appointment =
@@ -37,24 +39,24 @@ export function askForYes(input: {
   const who = input.provider?.name?.trim() || 'there';
   const summary = `${who} · ${appointment} · ${input.when} · ${place}`;
   const readable = `Hi ${who}, tap the link below to confirm ${indefiniteArticle(appointment)} ${appointment} appointment for ${input.when} at ${place}.\n${link}`;
-  const href = phone
-    ? smsHref(phone, confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link }), isIos())
-    : '';
-  return { ok: true, token, summary, href, link, message: `${summary}\n${readable}` };
+  const requestText = input.requestText?.trim();
+  const smsBody = requestText ? `${requestText}\n${link}` : confirmationText({ name: who, appointment, when: input.when, place, yesUrl: link });
+  const href = phone ? smsHref(phone, smsBody, isIos()) : '';
+  return { ok: true, token, summary, href, link, message: requestText ? smsBody : `${summary}\n${readable}` };
 }
 
 export function applyYes(state: State, token: string, at = new Date().toISOString()): State {
   let changed = false;
-  const confirmedIds = new Set<string>();
+  const confirmedIds: string[] = [];
   const visits = state.visits.map((visit) => {
     if (visit.confirmToken !== token || visit.status !== 'awaiting') return visit;
+    if (visit.eventStatus === 'rejected') return visit;
     changed = true;
-    confirmedIds.add(visit.id);
+    confirmedIds.push(visit.id);
     return {
       ...visit,
       status: 'scheduled' as const,
       confirmStatus: 'yes' as const,
-      eventStatus: visit.eventStatus === 'rejected' ? visit.eventStatus : visit.eventStatus ? 'confirmed' as const : visit.eventStatus,
       updatedAt: at,
     };
   });
@@ -63,18 +65,12 @@ export function applyYes(state: State, token: string, at = new Date().toISOStrin
     changed = true;
     return { ...row, confirmStatus: 'yes' as const, updatedAt: at };
   });
-  const messages = (state.messages ?? []).map((message) => {
-    if (message.proposal?.kind !== 'event_request' || !message.proposal.visitId || !confirmedIds.has(message.proposal.visitId)) {
-      return message;
-    }
-    if (message.proposal.status !== 'pending') return message;
-    changed = true;
-    return {
-      ...message,
-      proposal: { ...message.proposal, status: 'accepted' as const },
-    };
-  });
-  return changed ? { ...state, visits, appointments, messages } : state;
+  let next = changed ? { ...state, visits, appointments } : state;
+  for (const visitId of confirmedIds) {
+    const visit = next.visits.find((row) => row.id === visitId);
+    if (visit?.eventStatus === 'pending') next = applyEventRequestDecision(next, visitId, 'confirmed', at);
+  }
+  return next;
 }
 
 export interface ConfirmationPreview {

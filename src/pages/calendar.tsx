@@ -38,6 +38,7 @@ import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
 import { eventRequestLabel, eventRequestStatusOf } from '../lib/eventRequest';
+import { eventRequestSentence } from '../lib/eventRequestCopy';
 import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
@@ -69,7 +70,7 @@ function startOfDay(date: Date): Date {
 }
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited, logSentText } = useStore();
+  const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited } = useStore();
   const { demo, name, address: homeAddress } = useHousehold();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -566,11 +567,24 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               const start = first ? new Date(first.start) : new Date(`${input.date}T${input.startTime}`);
               const end = first ? new Date(first.end) : new Date(`${input.date}T${input.endTime}`);
               const profile = provider ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: input.location || homeAddress }) : undefined;
+              const requestText = eventRequestSentence({
+                providerName: provider?.name,
+                ownerName: demo ? 'Alex' : name,
+                visit: {
+                  start: start.toISOString(),
+                  end: end.toISOString(),
+                  recurrence: input.recurrence,
+                  recurrenceSlots: input.recurrenceSlots,
+                  scheduleDate: input.date,
+                  kind: input.recurrence !== 'none' ? 'recurring' : 'booking',
+                },
+              });
               const ask = askForYes({
                 provider,
                 appointment: input.title,
                 when: `${formatLongDay(start)} · ${formatTime(start)}–${formatTime(end)}`,
                 place: input.location,
+                requestText,
               });
               if (!ask.ok) {
                 toast(ask.reason);
@@ -587,7 +601,6 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 return;
               }
               if (profile && provider) markInvited(provider.id);
-              if (provider) logSentText(provider.id, ask.message);
               toast(CONFIRM_ON_PHONE);
             } else {
               const result = saveAppointment(input);

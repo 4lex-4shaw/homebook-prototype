@@ -625,12 +625,9 @@ function EventRequestMessageCard({ message }: { message: Message }) {
   const { state } = useStore();
   const visitId = message.proposal?.visitId ?? '';
   const visit = visitId ? state.visits.find((row) => row.id === visitId) : undefined;
-  const slot = message.proposal?.slots[0];
   return (
     <div className="proposal" data-testid="event-request-card">
-      <strong>Event request</strong>
-      <p style={{ margin: 0 }}>{visit?.title || message.body}</p>
-      {slot ? <p className="muted" style={{ margin: 0 }}>{formatRange(slot.start, slot.end)}</p> : null}
+      <p style={{ margin: 0 }}>{message.body}</p>
       <EventRequestActions visit={visit} message={message} />
       {visitId ? (
         <Link className="btn btn-small btn-ghost" to={`/visits/${visitId}`}>
@@ -1070,7 +1067,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
             .filter((row) => row.count > 0);
           return (
             <div key={message.id} id={`msg-${message.id}`} className="stack">
-              <div
+              {message.proposal?.kind === 'event_request' ? null : <div
                 className={`bubble v3-bubble ${mine ? 'mine' : ''}${isSelected ? ' is-selected' : ''}`}
                 data-testid="message-bubble"
                 role="button"
@@ -1140,7 +1137,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 {saved ? (
                   <div className="v3-bubble-saved">📌 Also saved to Homebook › {saved.category} ({(saved.audience ?? []).map((id) => kindLabel(id)).join(', ') || 'Home'})</div>
                 ) : null}
-              </div>
+              </div>}
               {!isSelected && reactionSummary.length > 0 ? (
                 <div className="cluster reaction-summary" data-testid="reaction-summary">
                   {reactionSummary.map((row) => (

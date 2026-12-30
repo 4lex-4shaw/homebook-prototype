@@ -2,6 +2,8 @@ import { readMeta, readMode } from './householdCache';
 import { homePush, memberPush } from './householdRemote';
 import { supabase } from './supabaseClient';
 import { visitPayloadRecord } from './household';
+import { eventDecisionMessageId, eventDecisionSentence, eventRequestSentence, parseEventReply } from './eventRequestCopy';
+import { residentLabelNow } from './household';
 import type { Message, Proposal, State, Visit } from './types';
 
 export type EventRequestStatus = 'pending' | 'confirmed' | 'rejected';
@@ -47,18 +49,26 @@ export function eventRequestStatusFromProposal(proposal: Proposal | undefined): 
   return 'pending';
 }
 
-export function eventRequestBody(visit: Visit): string {
-  const title = visit.title?.trim();
-  return title ? `Please confirm this event: ${title}.` : 'Please confirm this visit.';
+export function eventRequestBody(visit: Visit, providerName?: string, ownerName?: string): string {
+  return eventRequestSentence({
+    providerName,
+    ownerName: ownerName || residentLabelNow(),
+    visit,
+  });
+}
+
+export function eventDecisionBody(visit: Visit, providerName: string | undefined, status: 'confirmed' | 'rejected'): string {
+  return eventDecisionSentence({ providerName, visit, status });
 }
 
 export function applyEventRequestDecision(state: State, visitId: string, status: EventRequestStatus, at = new Date().toISOString()): State {
+  const current = state.visits.find((visit) => visit.id === visitId);
+  if (current?.eventStatus === 'confirmed' || current?.eventStatus === 'rejected') return state;
   const visits = state.visits.map((visit) => {
     if (visit.id !== visitId) return visit;
-    if (visit.eventStatus === 'confirmed' || visit.eventStatus === 'rejected') return visit;
     return stampVisitEventStatus(visit, status, at);
   });
-  const messages = state.messages.map((message) => {
+  const messages = (state.messages ?? []).map((message) => {
     if (message.proposal?.kind !== 'event_request' || message.proposal.visitId !== visitId) return message;
     if (message.proposal.status !== 'pending') return message;
     return {
@@ -69,7 +79,37 @@ export function applyEventRequestDecision(state: State, visitId: string, status:
       },
     };
   });
+  const decided = visits.find((visit) => visit.id === visitId);
+  const decisionId = eventDecisionMessageId(visitId);
+  if (decided && (status === 'confirmed' || status === 'rejected') && !messages.some((message) => message.id === decisionId)) {
+    const provider = (state.providers ?? []).find((row) => row.id === decided.spId);
+    const threadId = (state.threads ?? []).find((thread) => thread.spId === decided.spId)?.id ?? `thread-${decided.spId}`;
+    messages.push({
+      id: decisionId,
+      threadId,
+      from: 'provider',
+      authorName: provider?.name || 'Provider',
+      body: eventDecisionBody(decided, provider?.name, status),
+      createdAt: at,
+    });
+  }
   return { ...state, visits, messages };
+}
+
+export function applyTypedEventReply(state: State, threadId: string, body: string, at = new Date().toISOString()): State {
+  if (state.persona !== 'provider') return state;
+  const action = parseEventReply(body);
+  if (!action) return state;
+  const thread = state.threads.find((row) => row.id === threadId);
+  if (!thread || thread.spId !== state.activeSpId) return state;
+  const pending = [...state.messages]
+    .reverse()
+    .find((message) => message.threadId === threadId && message.proposal?.kind === 'event_request' && message.proposal.status === 'pending');
+  const visitId = pending?.proposal?.visitId;
+  if (!visitId) return state;
+  const visit = state.visits.find((row) => row.id === visitId);
+  if (!visit || visit.spId !== state.activeSpId || visit.eventStatus !== 'pending') return state;
+  return applyEventRequestDecision(state, visitId, action === 'confirm' ? 'confirmed' : 'rejected', at);
 }
 
 export function stampVisitEventStatus(visit: Visit, status: EventRequestStatus, at = new Date().toISOString()): Visit {
@@ -100,13 +140,13 @@ export function stampVisitEventStatus(visit: Visit, status: EventRequestStatus, 
   };
 }
 
-export function localEventRequestMessage(visit: Visit, threadId: string): Message {
+export function localEventRequestMessage(visit: Visit, threadId: string, providerName?: string, ownerName?: string): Message {
   return {
     id: eventRequestMessageId(visit.id),
     threadId,
     from: 'customer',
-    authorName: 'Owner',
-    body: eventRequestBody(visit),
+    authorName: ownerName || residentLabelNow(),
+    body: eventRequestBody(visit, providerName, ownerName),
     createdAt: new Date().toISOString(),
     proposal: proposalFromEventRequest(visit, 'pending'),
   };
