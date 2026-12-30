@@ -19,6 +19,7 @@ export function messageAuthorLabel(input: {
   demo: boolean;
   providerFirst: string;
 }): string {
+  if ((input.message.authorName ?? '').trim() === 'Homebook') return 'Homebook';
   const fallback = input.message.from === 'provider'
     ? (input.providerFirst || PROVIDER_AUTHOR_FALLBACK)
     : input.demo

@@ -3,7 +3,7 @@ import { homePush, memberPush } from './householdRemote';
 import { supabase } from './supabaseClient';
 import { visitPayloadRecord } from './household';
 import { eventDecisionMessageId, eventDecisionSentence, eventRequestSentence, parseEventReply } from './eventRequestCopy';
-import { residentLabelNow } from './household';
+import { personNameNow } from './personName';
 import type { Message, Proposal, State, Visit } from './types';
 
 export type EventRequestStatus = 'pending' | 'confirmed' | 'rejected';
@@ -46,13 +46,14 @@ export function eventRequestStatusFromProposal(proposal: Proposal | undefined): 
   if (!proposal || proposal.kind !== 'event_request') return null;
   if (proposal.status === 'accepted') return 'confirmed';
   if (proposal.status === 'declined') return 'rejected';
+  if (proposal.status === 'canceled') return null;
   return 'pending';
 }
 
 export function eventRequestBody(visit: Visit, providerName?: string, ownerName?: string): string {
   return eventRequestSentence({
     providerName,
-    ownerName: ownerName || residentLabelNow(),
+    ownerName: ownerName || personNameNow(),
     visit,
   });
 }
@@ -144,7 +145,7 @@ export function localEventRequestMessage(visit: Visit, threadId: string, provide
     id: eventRequestMessageId(visit.id),
     threadId,
     from: 'customer',
-    authorName: ownerName || residentLabelNow(),
+    authorName: ownerName || personNameNow(),
     body: eventRequestBody(visit, providerName, ownerName),
     createdAt: new Date().toISOString(),
     proposal: proposalFromEventRequest(visit, 'pending'),

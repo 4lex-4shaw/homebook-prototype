@@ -99,14 +99,15 @@ export function mergeVisitRecords(local: Visit | undefined, incoming: Visit): Vi
       ? (timeOf(local.feedback.createdAt) >= timeOf(incoming.feedback.createdAt) ? local.feedback : incoming.feedback)
       : (local.feedback ?? incoming.feedback),
     status: mergeStatus(local, incoming),
-    eventStatus: mergeEventStatus(local.eventStatus, incoming.eventStatus),
+    eventStatus: mergeEventStatus(local.eventStatus, incoming.eventStatus, incoming),
     confirmStatus: mergeConfirmStatus(local.confirmStatus, incoming.confirmStatus),
     updatedAt: laterStamp(local.updatedAt, incoming.updatedAt) ?? incoming.updatedAt ?? local.updatedAt,
   };
 }
 
-function mergeEventStatus(local?: Visit['eventStatus'], remote?: Visit['eventStatus']): Visit['eventStatus'] {
+function mergeEventStatus(local: Visit['eventStatus'] | undefined, remote: Visit['eventStatus'] | undefined, incoming: Visit): Visit['eventStatus'] {
   if (remote === 'pending' || remote === 'confirmed' || remote === 'rejected') return remote;
+  if (!incoming.spId || incoming.status === 'cancelled') return undefined;
   return local;
 }
 

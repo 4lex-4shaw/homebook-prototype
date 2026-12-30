@@ -55,4 +55,8 @@ describe('event request wording', () => {
     expect(parseEventReply('n')).toBe('reject');
     expect(parseEventReply('yes please')).toBeNull();
   });
+
+  it('labels a date after the DST change in the saved IANA zone', () => {
+    expect(formatOneTimeWhen('2027-03-16T17:00:00.000Z', '2027-03-16T18:00:00.000Z', 'America/New_York')).toBe('Tue, Mar 16, 1 to 2 PM');
+  });
 });

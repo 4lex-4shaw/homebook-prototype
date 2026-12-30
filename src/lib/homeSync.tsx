@@ -22,6 +22,7 @@ import { withOwnPayout } from './ownPayout';
 import type { AppNotification, State } from './types';
 import { uid } from './time';
 import { APP_RESUME_EVENT } from './appUpdate';
+import { loadPersonName } from './personName';
 
 function syncStamp(meta: ReturnType<typeof readMeta>): string {
   if (!meta) return '';
@@ -194,6 +195,7 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
           if (abandoned()) return;
+          await loadPersonName().catch(() => undefined);
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Member pull reconciles remote records against the local cache using lastPullAt. Native app should use server revisions instead of this cache heuristic.
           let next = convergeHousehold(stateRef.current, pulled.records, readMeta()?.tombstones ?? [], readMeta()?.lastPullAt);
           next = await absorbMessages(next);
@@ -251,6 +253,7 @@ export function HomeSync() {
           if (!meta.homeId) return;
           const pulled = await providerPull(meta.homeId);
           if (abandoned()) return;
+          await loadPersonName().catch(() => undefined);
           const helper = stateRef.current.providers.find((row) => row.id === stateRef.current.activeSpId);
           const local = {
             ...stateRef.current,
@@ -310,6 +313,7 @@ export function HomeSync() {
         }
         const pulled = await homePull(latest.key);
         if (abandoned()) return;
+        await loadPersonName().catch(() => undefined);
         let next = convergeHousehold(before, pulled.records, latest.tombstones, latest.lastPullAt);
         if (homeSignature(next) !== homeSignature(before) || next.invoices !== before.invoices) {
           skip.current = true;

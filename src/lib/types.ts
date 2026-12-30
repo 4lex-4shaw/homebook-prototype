@@ -75,7 +75,7 @@ export type IssueStatus = 'open' | 'ordered' | 'restocked' | 'resolved';
 export type ReimburseStatus = 'submitted' | 'approved' | 'paid' | 'declined';
 export type PayMethod = 'venmo' | 'zelle' | 'apple_cash';
 export type ProposalKind = 'booking' | 'reschedule' | 'event_request';
-export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined';
+export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined' | 'canceled';
 export type EventRequestStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface LatLng {
@@ -367,6 +367,8 @@ export interface Visit {
   scheduleDate?: string;
   /** Browser timezone offset at save, used when expanding the series. */
   tzOffsetMinutes?: number;
+  /** IANA time zone at save, used when labeling each occurrence. */
+  timezone?: string;
   /** Per-occurrence edits and cancellations for this series. */
   occurrenceExceptions?: OccurrenceException[];
   kind?: VisitKind;

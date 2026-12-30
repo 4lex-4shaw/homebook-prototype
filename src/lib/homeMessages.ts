@@ -43,7 +43,7 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
   const localById = new Map(local.map((message) => [message.id, message]));
   const remoteIds = new Set(remote.map((message) => message.id));
   const unsent = local
-    .filter((message) => !remoteIds.has(message.id))
+    .filter((message) => !remoteIds.has(message.id) && !(message.proposal?.kind === 'event_request' && message.pending !== true))
     .map((message) => ({ ...message, pending: true }));
   const delivered = remote.map((message) => {
     const existing = localById.get(message.id);
@@ -64,8 +64,14 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
       if (!merged.authorUserId && existing.authorUserId) merged.authorUserId = existing.authorUserId;
       if (!merged.authorName && existing.authorName) merged.authorName = existing.authorName;
       if (!merged.savedAsKbItemId && existing.savedAsKbItemId) merged.savedAsKbItemId = existing.savedAsKbItemId;
-      if (!merged.proposal && existing.proposal) merged.proposal = existing.proposal;
-      else if (merged.proposal && existing?.proposal && existing.proposal.status !== 'pending' && merged.proposal.status === 'pending') {
+      if (!merged.proposal && existing.proposal && existing.proposal.kind !== 'event_request') merged.proposal = existing.proposal;
+      else if (
+        merged.proposal
+        && existing?.proposal
+        && merged.proposal.kind !== 'event_request'
+        && existing.proposal.status !== 'pending'
+        && merged.proposal.status === 'pending'
+      ) {
         merged.proposal = existing.proposal;
       }
       if (!merged.seenAt && existing.seenAt) merged.seenAt = existing.seenAt;

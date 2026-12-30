@@ -17,9 +17,11 @@ export function EventRequestActions({
   const [error, setError] = useState('');
   const visitId = visit?.id ?? message?.proposal?.visitId ?? '';
   const current = visit ?? state.visits.find((row) => row.id === visitId);
-  const status = current
-    ? eventRequestStatusOf(current)
-    : eventRequestStatusFromProposal(message?.proposal);
+  const status = message?.proposal?.status === 'canceled'
+    ? null
+    : current
+      ? eventRequestStatusOf(current)
+      : eventRequestStatusFromProposal(message?.proposal);
   const canAnswer =
     state.persona === 'provider'
     && Boolean(current)

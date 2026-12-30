@@ -411,7 +411,7 @@ function SlotSheet({
 }) {
   const provider = providerById(providerId)!;
   const { demo, address } = useHousehold();
-  const { state, bookVisit, requestTime, logSentText } = useStore();
+  const { state, bookVisit, requestTime } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
   const busySlots = useProviderBusySlots(providerId);
@@ -442,7 +442,6 @@ function SlotSheet({
               toast(result.reason);
               return;
             }
-            logSentText(provider.id, `Booked ${formatRange(start, end)} at ${demo ? alex.address : address || 'your home'}.`);
             toast(`Booked ${provider.name} for ${formatRange(start, end)}`);
             onBooked(result.visitId);
           }}

@@ -80,7 +80,7 @@ describe('provider YES', () => {
           id: 'er-visit-1',
           threadId: 'thread-sp-1',
           from: 'customer' as const,
-          body: 'Please confirm this event: Piano.',
+          body: 'Jordan, Alex has requested a one-time appointment for Thu, Dec 17, 9 to 10 AM. Please reply YES to confirm, or NO to reject.',
           createdAt: '2026-12-17T12:00:00.000Z',
           proposal: { kind: 'event_request' as const, status: 'pending' as const, visitId: 'visit-1', slots: [] },
         },

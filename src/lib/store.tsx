@@ -58,6 +58,8 @@ import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
 import { readMode } from './householdCache';
+import { personNameNow } from './personName';
+import { browserTimeZone } from './recurrence';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
@@ -537,6 +539,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       bookVisit: (input) => {
         const provider = providerById(input.spId);
         if (!provider?.bookable) return { ok: false, reason: 'This provider isn’t taking new visits.' };
+        if (readMode() === 'home' && !personNameNow()) return { ok: false, reason: 'Add your name in My Profile before asking a provider to confirm.' };
         let result: { ok: true; visitId: string } | { ok: false; reason: string } = {
           ok: false,
           reason: 'That time isn’t open.',
@@ -565,6 +568,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             confirmStatus: 'awaiting' as const,
             status: 'awaiting' as const,
             tzOffsetMinutes: new Date().getTimezoneOffset(),
+            timezone: browserTimeZone(),
             scheduleDate: `${new Date(input.start).getFullYear()}-${`${new Date(input.start).getMonth() + 1}`.padStart(2, '0')}-${`${new Date(input.start).getDate()}`.padStart(2, '0')}`,
           };
           result = { ok: true, visitId: visit.id };
@@ -1130,6 +1134,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveAppointment: (input) => {
         const built = validateAppointment(input);
         if (!built.ok) return built;
+        if (built.value.providerId && readMode() === 'home' && !personNameNow()) {
+          return { ok: false, reason: 'Add your name before asking a provider to confirm.' };
+        }
         const id = input.id || uid('visit');
         const bounds = seriesBounds(
           built.value.date,
@@ -1163,16 +1170,24 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const creating = !previous;
           const needsConfirm = creating && assigned;
           const decided = previous?.eventStatus === 'confirmed' || previous?.eventStatus === 'rejected';
+          const scheduleChanged = Boolean(previous) && (
+            previous?.start !== bounds.start
+            || previous?.end !== bounds.end
+            || previous?.spId !== (built.value.providerId || '')
+            || previous?.recurrence !== built.value.recurrence
+            || JSON.stringify(previous?.recurrenceSlots ?? []) !== JSON.stringify(built.value.recurrence === 'none' ? [] : built.value.recurrenceSlots ?? [])
+          );
+          const reopen = Boolean(decided && assigned && scheduleChanged);
           const row: Visit = {
             id,
             spId: built.value.providerId || '',
             clientId: clientId(),
             start: bounds.start,
             end: bounds.end,
-            status: decided
-              ? (previous?.status === 'completed' ? 'completed' : 'scheduled')
-              : needsConfirm || (assigned && input.confirmToken)
-                ? 'awaiting'
+            status: reopen || needsConfirm || (assigned && input.confirmToken)
+              ? 'awaiting'
+              : decided
+                ? (previous?.status === 'completed' ? 'completed' : 'scheduled')
                 : previous?.status === 'completed'
                   ? 'completed'
                   : previous?.status === 'awaiting'
@@ -1187,6 +1202,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             recurrenceSlots: built.value.recurrence === 'none' ? undefined : built.value.recurrenceSlots,
             scheduleDate: stamp.scheduleDate,
             tzOffsetMinutes: stamp.tzOffsetMinutes,
+            timezone: stamp.timezone,
             occurrenceExceptions: previous?.occurrenceExceptions,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
@@ -1194,9 +1210,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             confirmSummary: assigned ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
             confirmProfile: assigned ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
             confirmStatus: assigned
-              ? (decided ? previous?.confirmStatus : needsConfirm || input.confirmToken ? 'awaiting' : previous?.confirmStatus)
+              ? (reopen || needsConfirm || input.confirmToken ? 'awaiting' : decided ? previous?.confirmStatus : previous?.confirmStatus)
               : undefined,
-            eventStatus: assigned ? (creating ? (needsConfirm ? 'pending' : undefined) : previous?.eventStatus) : undefined,
+            eventStatus: assigned ? (creating || reopen ? (needsConfirm || reopen ? 'pending' : undefined) : previous?.eventStatus) : undefined,
             feedback: previous?.feedback,
             checkedInAt: previous?.checkedInAt,
             checkedOutAt: previous?.checkedOutAt,
@@ -1213,6 +1229,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         });
         if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
         const saved = ref.current.visits.find((row) => row.id === id);
+        if (saved && readMode() === 'home') {
+          void publishEventVisit(saved).catch(() => undefined);
+        }
         if (saved?.spId && saved.eventStatus === 'pending') {
           if (readMode() !== 'home') {
             update((current) => {
@@ -1547,6 +1566,7 @@ function makeVisit(
     confirmSummary,
     confirmProfile,
     tzOffsetMinutes: new Date().getTimezoneOffset(),
+    timezone: browserTimeZone(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
