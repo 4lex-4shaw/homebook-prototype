@@ -105,7 +105,6 @@ describe('Schedule after a visit confirmation', () => {
     renderSchedule('/schedule', homeState('customer', [visitAt('awaiting', 'pending')]));
     expect(screen.getByText('Piano lesson')).toBeTruthy();
     expect(screen.getByText('Pending')).toBeTruthy();
-    expect(screen.getByTestId('schedule-event').getAttribute('data-confirmed')).toBe('no');
     expect(screen.queryByRole('button', { name: 'Add to my calendar' })).toBeNull();
   });
 
@@ -113,7 +112,6 @@ describe('Schedule after a visit confirmation', () => {
     renderSchedule('/schedule', homeState('customer', [visitAt('scheduled', 'confirmed')]));
     expect(screen.getByText('Piano lesson')).toBeTruthy();
     expect(screen.getByText('Confirmed')).toBeTruthy();
-    expect(screen.getByTestId('schedule-event').getAttribute('data-confirmed')).toBe('yes');
     expect(screen.queryByRole('button', { name: 'Add to my calendar' })).toBeNull();
   });
 
@@ -133,7 +131,6 @@ describe('Schedule after a visit confirmation', () => {
     renderSchedule('/sp/schedule', homeState('provider', [visitAt('scheduled', 'confirmed')]));
     expect(screen.getByText('Piano lesson')).toBeTruthy();
     expect(screen.getByText('Confirmed')).toBeTruthy();
-    expect(screen.getByTestId('schedule-event').getAttribute('data-confirmed')).toBe('yes');
     expect(screen.queryByRole('button', { name: 'Add to my calendar' })).toBeNull();
   });
 
@@ -153,10 +150,9 @@ describe('Schedule after a visit confirmation', () => {
     writeMode('demo');
     const user = userEvent.setup();
     renderSchedule('/sp/schedule', homeState('provider', [visitAt('awaiting', 'pending')]));
-    expect(screen.getByTestId('schedule-event').getAttribute('data-confirmed')).toBe('no');
+    expect(screen.getByText('Pending')).toBeTruthy();
     await user.click(screen.getByTestId('event-request-confirm'));
     expect(await screen.findByText('Confirmed')).toBeTruthy();
-    expect(screen.getByTestId('schedule-event').getAttribute('data-confirmed')).toBe('yes');
     expect(screen.queryByRole('button', { name: 'Add to my calendar' })).toBeNull();
   });
 });

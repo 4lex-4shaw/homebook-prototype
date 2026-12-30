@@ -688,7 +688,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === visitIdFromEventId(event.id)) : undefined;
   const requestStatus = visit ? eventRequestStatusOf(visit) : null;
   return (
-    <article className="card stack" data-testid="schedule-event" data-confirmed={event.confirmed ? 'yes' : 'no'}>
+    <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
         <span className="chip">{requestStatus ? eventRequestLabel(requestStatus) : event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>

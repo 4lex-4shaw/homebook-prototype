@@ -639,11 +639,6 @@ export function HomeSync() {
           )
           .on(
             'postgres_changes',
-            { event: '*', schema: 'household', table: 'calendar_entries', filter: homeFilter },
-            () => onInsert(),
-          )
-          .on(
-            'postgres_changes',
             { event: '*', schema: 'household', table: 'memberships', filter: homeFilter },
             () => {
               forgetAccountHomesCache();
