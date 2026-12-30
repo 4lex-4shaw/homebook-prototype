@@ -45,7 +45,7 @@ import { clearHomeCache, readMeta } from '../lib/householdCache';
 import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHomeNotice, readSeenAccountHomes, rememberAccountHomes, rememberHomeNotice } from '../lib/homeNotice';
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
-import { magicInviteHasEnded } from '../lib/inviteRemote';
+import { magicInviteHasEnded, myOwnerSetupPending } from '../lib/inviteRemote';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
@@ -174,6 +174,7 @@ export function Onboarding() {
   const [joinBusy, setJoinBusy] = useState(false);
   const [resetSent, setResetSent] = useState(() => readPendingRestore()?.kind === 'recovery');
   const [accountReady, setAccountReady] = useState(false);
+  const [ownerSetupPending, setOwnerSetupPending] = useState(false);
   const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
   const location = useLocation();
 
@@ -269,7 +270,14 @@ export function Onboarding() {
         if (!stop && homePhone) setAccountPhone(homePhone);
         if (!stop) setMine(await myJoinRequests());
         if (!stop) setOffers(await myTransferOffers().catch(() => []));
-        if (!stop && remaining && !readPendingInvite()) {
+        const pendingOwnerSetup = await myOwnerSetupPending().catch(() => false);
+        if (!stop) setOwnerSetupPending(pendingOwnerSetup);
+        if (pendingOwnerSetup) {
+          rememberSignupRole('owner');
+          setRole('owner');
+          setPickedRole(true);
+        }
+        if (!stop && remaining && !readPendingInvite() && !pendingOwnerSetup) {
           try {
             await openAccountHome(remaining);
             navigate(remaining.role === 'provider' ? '/sp' : '/', { replace: true });
@@ -278,7 +286,7 @@ export function Onboarding() {
             /* The list loaded. Stay on the chooser if this home cannot open yet. */
           }
         }
-        if (!stop && rows.length === 1 && !readPendingInvite()) {
+        if (!stop && rows.length === 1 && !readPendingInvite() && !pendingOwnerSetup) {
           try {
             await openAccountHome(rows[0]);
             navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });
@@ -368,14 +376,16 @@ export function Onboarding() {
 
   const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
   const homesUnknown = Boolean(homesError);
-  const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !readSignupRole() && !pickedRole;
-  const needsAccountPhone = signedIn && phoneReady && !homesLoading && homes.length === 0 && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
-  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && (
+  const ownsHome = homes.some((home) => home.role === 'customer' || home.role === 'co_owner');
+  const needsOwnerHome = ownerSetupPending && !ownsHome;
+  const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
+  const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
+  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsOwnerHome && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)
   );
   const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
+  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
 
   return (
     <div className="onboard onboard-flow">
@@ -513,7 +523,7 @@ export function Onboarding() {
         {showAccount ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : isStandaloneApp() && signInMode ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
+          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : needsOwnerHome || homes.length === 0 ? (role === 'sp' && !needsOwnerHome ? 'Waiting for a home invite' : 'Add your home') : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homesError ? homesError : homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')

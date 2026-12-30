@@ -10,7 +10,9 @@ import { listAccountHomes, type AccountHome } from '../lib/account';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
-import { createLiveAccountInvite, inviteLiveCoOwner, listLiveSentInvites, revokeLiveAccountInvite } from '../lib/inviteRemote';
+import { createLiveAccountInvite, inviteLiveCoOwner, listLiveSentInvites, revokeLiveAccountInvite, sessionUserId } from '../lib/inviteRemote';
+import { watchHomeTables } from '../lib/homeRealtime';
+import { inviteUrl, makeMagicInvite, readMagicInvites, saveMagicInvite } from '../lib/magicInvite';
 import {
   emailBlockedNotice,
   emailOpenedNotice,
@@ -59,13 +61,33 @@ export function InvitePersonPage() {
   const ownerHomes = useMemo(() => ownedHomes(homes), [homes]);
 
   useEffect(() => {
-    if (demo) return;
+    if (demo) {
+      setPending(readMagicInvites().filter((invite) => !invite.acceptedAt && (invite.inviteKind === 'owner' || (invite.inviteKind === 'provider' && !invite.homeId))).map((invite) => ({
+        id: invite.token,
+        name: invite.helperName,
+        contact: invite.contact,
+        role: invite.role,
+        kind: invite.inviteKind ?? 'provider',
+      })));
+      return;
+    }
     void listAccountHomes({ fresh: true }).then((rows) => {
       setHomes(rows);
       const owned = ownedHomes(rows);
       setHomeId((current) => current || owned[0]?.id || '');
     }).catch(() => setHomes([]));
-    void listLiveSentInvites().then(setPending).catch(() => setPending([]));
+    const refreshPending = () => {
+      void listLiveSentInvites().then(setPending).catch(() => setPending([]));
+    };
+    refreshPending();
+    let stopWatch = () => {};
+    void sessionUserId().then((userId) => {
+      if (!userId) return;
+      stopWatch = watchHomeTables(`sent-invites-${userId}`, [{ table: 'magic_invites', filter: `created_by=eq.${userId}` }], refreshPending).unsubscribe;
+    }).catch(() => undefined);
+    return () => {
+      stopWatch();
+    };
   }, [demo]);
 
   useEffect(() => {
@@ -89,7 +111,25 @@ export function InvitePersonPage() {
       let emailError = '';
       const inviteName = kind === 'owner' ? 'Owner' : kind === 'co_owner' ? (name.trim() || 'Owner') : tradeLabel(trade);
       if (demo) {
-        url = `${window.location.origin}${window.location.pathname}#/invite/demo-${kind}`;
+        const invite = saveMagicInvite(makeMagicInvite({
+          homeName: kind === 'co_owner' ? (homeName || 'Home') : 'Homebook',
+          address: '',
+          helperName: inviteName,
+          role: kind === 'owner' ? 'owner' : kind === 'co_owner' ? 'co_owner' : tradeLabel(trade),
+          language: 'en',
+          contact: delivery,
+          inviteKind: kind,
+          inviteeEmail: inviteEmail || undefined,
+          inviteePhone: invitePhoneValue || undefined,
+        }));
+        url = inviteUrl(invite.token);
+        setPending(readMagicInvites().filter((row) => !row.acceptedAt && (row.inviteKind === 'owner' || (row.inviteKind === 'provider' && !row.homeId))).map((row) => ({
+          id: row.token,
+          name: row.helperName,
+          contact: row.contact,
+          role: row.role,
+          kind: row.inviteKind ?? 'provider',
+        })));
       } else if (kind === 'owner') {
         const problem = signupContactsProblem({ email: inviteEmail, phone: invitePhoneValue });
         if (problem) throw new Error(problem);
@@ -120,7 +160,7 @@ export function InvitePersonPage() {
           kind: 'provider',
           email: inviteEmail,
           phone: invitePhoneValue || contact.trim(),
-          role: tradeLabel(trade),
+          role: trade,
           helperName: name.trim() || tradeLabel(trade),
           contact: delivery,
           channel,

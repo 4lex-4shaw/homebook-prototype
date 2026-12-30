@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { forgetAccountHomesCache, sessionSignedIn } from '../lib/account';
 import type { ProviderAccountProfile } from '../lib/providerIdentity';
 import { ensureProviderAccount, myProviderAccount } from '../lib/providerIdentityRemote';
-import { TRADES, tradeLabel } from '../lib/providers';
+import { TRADES, tradeIdFromStored, tradeLabel } from '../lib/providers';
 import { notifyHomesChanged } from '../lib/removeHome';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
@@ -10,9 +10,13 @@ import type { TradeId } from '../lib/types';
 import { ProviderQrShare } from './ProviderQrShare';
 import { SignupContactFields } from './SignupContactFields';
 
-function knownTrades(profile: ProviderAccountProfile): TradeId[] {
+export function knownTrades(profile: ProviderAccountProfile): TradeId[] {
   const listed = profile.kinds?.length ? profile.kinds : [profile.trade ?? profile.kind ?? ''];
-  return TRADES.filter((trade) => listed.includes(trade.id)).map((trade) => trade.id);
+  const ids = listed.flatMap((value) => {
+    const id = tradeIdFromStored(value);
+    return id ? [id] : [];
+  });
+  return TRADES.filter((trade) => ids.includes(trade.id)).map((trade) => trade.id);
 }
 
 function saveProblem(caught: unknown): string {

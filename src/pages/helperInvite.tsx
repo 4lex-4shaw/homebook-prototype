@@ -65,8 +65,8 @@ export function HelperInvitePage() {
   const token = routeToken || readPendingInvite();
   const local = token ? findMagicInvite(token) : null;
   const alreadyJoined = Boolean(token) && inviteAlreadyJoined(token);
-  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') || alreadyJoined ? local : null);
-  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined);
+  const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') || alreadyJoined || local ? local : null);
+  const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined && !local);
   const copy = packetCopy(invite?.language ?? 'en');
   const { tryDemo, openAccountHome, closeHome, enterUnattachedRole, demo: inDemo } = useHousehold();
   const navigate = useNavigate();
@@ -148,7 +148,7 @@ export function HelperInvitePage() {
     void lookupMagicInvite(token)
       .then((remote) => {
         if (stop || inviteLocked(token)) return;
-        setInvite(remote);
+        setInvite(remote ?? findMagicInvite(token));
       })
       .catch(() => {
         if (!stop && !inviteLocked(token)) setInvite(findMagicInvite(token));
@@ -195,11 +195,11 @@ export function HelperInvitePage() {
 
   const acceptOwnerAccount = async (current: MagicInvite) => {
       const contacts = requireSignupContacts();
-      if (!contacts && !current.token.startsWith('demo-')) return;
+      if (!contacts && !current.token.startsWith('demo-') && !inDemo) return;
     setBusy(true);
     setAcceptError('');
     try {
-      if (!current.token.startsWith('demo-')) {
+      if (!current.token.startsWith('demo-') && !inDemo) {
         const signed = await sessionEmail();
         if (!signed) {
           rememberPendingInvite(current.token);
@@ -210,14 +210,16 @@ export function HelperInvitePage() {
         }
       }
       if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
-      if (!current.token.startsWith('demo-')) await acceptLiveOwnerInvite(current.token, contacts ?? undefined);
+      const accepted = current.token.startsWith('demo-') || inDemo
+        ? { needsOwnerSetup: true }
+        : await acceptLiveOwnerInvite(current.token, contacts ?? undefined);
       markInviteJoined(current.token);
       acceptLocked.current = true;
       rememberSignupRole('owner');
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
       const homes = await listAccountHomes({ fresh: true }).catch(() => []);
       const owned = homes.find((home) => home.role === 'customer' || home.role === 'co_owner');
-      if (owned) {
+      if (owned && !accepted.needsOwnerSetup) {
         await openAccountHome(owned);
         setJoinedNext('/');
       } else {
@@ -234,11 +236,11 @@ export function HelperInvitePage() {
 
   const acceptUnattachedProvider = async (current: MagicInvite) => {
       const contacts = requireSignupContacts();
-      if (!contacts && !current.token.startsWith('demo-')) return;
+      if (!contacts && !current.token.startsWith('demo-') && !inDemo) return;
     setBusy(true);
     setAcceptError('');
     try {
-      if (!current.token.startsWith('demo-')) {
+      if (!current.token.startsWith('demo-') && !inDemo) {
         const signed = await sessionEmail();
         if (!signed) {
           rememberPendingInvite(current.token);
@@ -249,7 +251,7 @@ export function HelperInvitePage() {
         }
       }
       if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
-      if (!current.token.startsWith('demo-')) await acceptLiveUnattachedProviderInvite(current.token, contacts ?? undefined);
+      if (!current.token.startsWith('demo-') && !inDemo) await acceptLiveUnattachedProviderInvite(current.token, contacts ?? undefined);
       markInviteJoined(current.token);
       acceptLocked.current = true;
       rememberSignupRole('sp');
@@ -743,7 +745,7 @@ export function HelperInvitePage() {
     );
   }
 
-  if ((coOwner || ownerAccount || unattachedProvider) && !demo) {
+  if (coOwner || ownerAccount || unattachedProvider) {
     const title = ownerAccount
       ? 'Join Homebook as an Owner'
       : unattachedProvider

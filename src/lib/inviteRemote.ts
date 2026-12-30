@@ -470,13 +470,21 @@ export async function createLiveAccountInvite(input: {
   };
 }
 
-export async function acceptLiveOwnerInvite(token: string, contacts?: { email: string; phone: string }): Promise<void> {
+export async function acceptLiveOwnerInvite(token: string, contacts?: { email: string; phone: string }): Promise<{ needsOwnerSetup: boolean }> {
   const accepted = await supabase.rpc('accept_owner_invite', {
     p_token: token,
     p_email: contacts?.email.trim() ?? '',
     p_phone: contacts?.phone.trim() ?? '',
   });
   if (accepted.error) throw new Error(accepted.error.message);
+  const row = asRecord(accepted.data);
+  return { needsOwnerSetup: row?.needs_owner_setup === true };
+}
+
+export async function myOwnerSetupPending(): Promise<boolean> {
+  const pending = await supabase.rpc('my_owner_setup_pending');
+  if (pending.error) throw new Error(pending.error.message);
+  return pending.data === true;
 }
 
 export async function acceptLiveUnattachedProviderInvite(token: string, contacts?: { email: string; phone: string }): Promise<{ role: string }> {
@@ -499,13 +507,16 @@ export async function listLiveSentInvites(): Promise<Array<{ id: string; name: s
     if (!row) return [];
     const id = text(row.id);
     if (!id) return [];
+    const kind = text(row.invite_kind, 'provider');
+    const homeId = text(row.home_id);
+    if (homeId || (kind !== 'owner' && kind !== 'provider')) return [];
     return [{
       id,
       name: text(row.name, 'Invite'),
       contact: text(row.contact),
       role: text(row.role_label),
-      kind: text(row.invite_kind, 'provider'),
-      homeId: text(row.home_id),
+      kind,
+      homeId,
     }];
   });
 }

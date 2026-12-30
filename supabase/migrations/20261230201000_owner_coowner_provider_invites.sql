@@ -68,6 +68,37 @@ grant select on household.magic_invites to authenticated;
 
 alter table household.magic_invites replica identity full;
 
+create table if not exists household.owner_setup_pending (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table household.owner_setup_pending enable row level security;
+
+drop policy if exists owner_setup_pending_self_select on household.owner_setup_pending;
+create policy owner_setup_pending_self_select
+  on household.owner_setup_pending
+  for select
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+grant select on household.owner_setup_pending to authenticated;
+
+alter table household.owner_setup_pending replica identity full;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'household'
+      and tablename = 'owner_setup_pending'
+  ) then
+    alter publication supabase_realtime add table household.owner_setup_pending;
+  end if;
+end;
+$$;
+
 create or replace function household.invite_trade_ok(p_role text)
 returns boolean
 language sql
@@ -92,6 +123,39 @@ as $$
     'handyman',
     'other'
   );
+$$;
+
+create or replace function household.invite_trade_id(p_role text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $$
+  select case lower(trim(coalesce(p_role, '')))
+    when 'house_manager' then 'house_manager'
+    when 'house manager' then 'house_manager'
+    when 'cleaner' then 'cleaner'
+    when 'dog_walker' then 'dog_walker'
+    when 'dog walker' then 'dog_walker'
+    when 'pet_sitter' then 'pet_sitter'
+    when 'pet sitter' then 'pet_sitter'
+    when 'babysitter' then 'babysitter'
+    when 'teacher' then 'teacher'
+    when 'piano_teacher' then 'piano_teacher'
+    when 'piano teacher' then 'piano_teacher'
+    when 'music_teacher' then 'music_teacher'
+    when 'music teacher' then 'music_teacher'
+    when 'tutor' then 'tutor'
+    when 'language_tutor' then 'language_tutor'
+    when 'language tutor' then 'language_tutor'
+    when 'nurse' then 'nurse'
+    when 'plumber' then 'plumber'
+    when 'electrician' then 'electrician'
+    when 'hvac' then 'hvac'
+    when 'handyman' then 'handyman'
+    when 'other' then 'other'
+    else null
+  end;
 $$;
 
 create or replace function household.invite_trade_label(p_role text)
@@ -125,6 +189,131 @@ as $$
     else 'Other'
   end;
 $$;
+
+create or replace function household.caller_is_provider()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1 from household.memberships
+    where user_id = (select auth.uid())
+      and role = 'provider'
+  ) or exists (
+    select 1 from household.provider_memberships
+    where user_id = (select auth.uid())
+  ) or exists (
+    select 1 from household.provider_accounts
+    where user_id = (select auth.uid())
+  );
+$$;
+
+create or replace function household.caller_contact_phone()
+returns text
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select coalesce(
+    nullif(household.normalize_phone_digits(auth.jwt() -> 'user_metadata' ->> 'phone'), ''),
+    (select nullif(a.phone_digits, '') from household.provider_accounts a where a.user_id = (select auth.uid())),
+    (
+      select nullif(household.normalize_phone_digits(h.phone), '')
+      from household.memberships m
+      join household.homes h on h.id = m.home_id
+      where m.user_id = (select auth.uid())
+        and h.phone is not null
+      limit 1
+    ),
+    ''
+  );
+$$;
+
+create or replace function household.caller_owns_home()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1 from household.memberships
+    where user_id = (select auth.uid())
+      and (
+        (role = 'customer' and is_owner)
+        or role = 'co_owner'
+      )
+  );
+$$;
+
+create or replace function household.close_sibling_account_invites(
+  p_invite_id uuid,
+  p_kind text,
+  p_email text,
+  p_phone text
+)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_phone text := household.normalize_phone_digits(p_phone);
+begin
+  perform 1
+  from household.magic_invites i
+  where i.home_id is null
+    and i.invite_kind = p_kind
+    and i.accepted_at is null
+    and i.revoked_at is null
+    and i.id is distinct from p_invite_id
+    and (
+      (v_email <> '' and lower(coalesce(i.invitee_email, '')) = v_email)
+      or (v_phone <> '' and household.normalize_phone_digits(i.invitee_phone) = v_phone)
+      or (v_email <> '' and lower(i.contact) = v_email)
+      or (v_phone <> '' and household.normalize_phone_digits(i.contact) = v_phone)
+    )
+  for update;
+
+  update household.magic_invites i
+  set revoked_at = now()
+  where i.home_id is null
+    and i.invite_kind = p_kind
+    and i.accepted_at is null
+    and i.revoked_at is null
+    and i.id is distinct from p_invite_id
+    and (
+      (v_email <> '' and lower(coalesce(i.invitee_email, '')) = v_email)
+      or (v_phone <> '' and household.normalize_phone_digits(i.invitee_phone) = v_phone)
+      or (v_email <> '' and lower(i.contact) = v_email)
+      or (v_phone <> '' and household.normalize_phone_digits(i.contact) = v_phone)
+    );
+end;
+$$;
+
+create or replace function household.clear_owner_setup_when_home_owned()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if new.role in ('customer', 'co_owner') then
+    delete from household.owner_setup_pending where user_id = new.user_id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists memberships_clear_owner_setup on household.memberships;
+create trigger memberships_clear_owner_setup
+after insert or update of role, is_owner on household.memberships
+for each row
+execute function household.clear_owner_setup_when_home_owned();
 
 create or replace function household.lock_invite_contacts(p_email text, p_phone text)
 returns void
@@ -323,6 +512,8 @@ declare
   v_token text;
   v_id uuid;
   v_self_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+  v_self_phone text := household.caller_contact_phone();
+  v_trade_id text;
 begin
   if v_uid is null then
     raise exception 'sign in first';
@@ -335,19 +526,24 @@ begin
     v_role := 'owner';
     v_name := left(coalesce(nullif(trim(p_helper_name), ''), 'Owner'), 120);
   else
+    if not household.caller_is_provider() then
+      raise exception 'not allowed';
+    end if;
     if v_email = '' and v_phone_digits = '' and left(v_contact, 3) is distinct from 'qr-' then
       raise exception 'contact required';
     end if;
     if v_email <> '' and not household.signup_email_ok(v_email) then
       raise exception 'Add both your email address and phone number.';
     end if;
-    if not household.invite_trade_ok(p_role_label) then
+    v_trade_id := household.invite_trade_id(p_role_label);
+    if v_trade_id is null then
       raise exception 'Choose a provider type.';
     end if;
-    v_role := household.invite_trade_label(p_role_label);
+    v_role := household.invite_trade_label(v_trade_id);
     v_name := left(coalesce(nullif(trim(p_helper_name), ''), v_role), 120);
   end if;
-  if v_self_email <> '' and v_email <> '' and v_self_email = v_email then
+  if (v_self_email <> '' and v_email <> '' and v_self_email = v_email)
+     or (v_self_phone <> '' and v_phone_digits <> '' and v_self_phone = household.normalize_phone_digits(v_phone_digits)) then
     raise exception 'You cannot invite yourself.';
   end if;
   perform household.lock_invite_contacts(v_email, v_phone_digits);
@@ -599,8 +795,7 @@ begin
   end if;
   select * into v_row
   from household.magic_invites
-  where id = p_invite_id
-  for update;
+  where id = p_invite_id;
   if not found
     or v_row.role_label is distinct from 'co_owner'
     or v_row.invite_kind is distinct from 'co_owner'
@@ -611,6 +806,18 @@ begin
   end if;
 
   perform household.lock_home_for_event_decision(v_row.home_id);
+  select * into v_row
+  from household.magic_invites
+  where id = p_invite_id
+  for update;
+  if not found
+    or v_row.role_label is distinct from 'co_owner'
+    or v_row.invite_kind is distinct from 'co_owner'
+    or v_row.home_id is null
+    or v_row.revoked_at is not null
+    or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
 
   select * into v_member
   from household.memberships
@@ -826,12 +1033,9 @@ begin
   end if;
   select * into v_row
   from household.magic_invites
-  where token_hash = household.token_hash(p_token)
-  for update;
+  where token_hash = household.token_hash(p_token);
   if not found
-     or v_row.invite_kind is distinct from 'owner'
-     or v_row.revoked_at is not null
-     or v_row.expires_at <= now() then
+     or v_row.invite_kind is distinct from 'owner' then
     raise exception 'invite ended';
   end if;
   v_email := coalesce(
@@ -846,12 +1050,34 @@ begin
     ''
   );
   perform household.require_signup_contacts(v_email, v_phone);
+  perform household.lock_invite_contacts(v_email, v_phone);
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+  for update;
+  if not found
+     or v_row.invite_kind is distinct from 'owner'
+     or v_row.revoked_at is not null
+     or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
   if v_row.invitee_email is not null and v_email is distinct from v_row.invitee_email then
     raise exception 'Sign in with the invited email address.';
   end if;
   if v_row.accepted_at is not null then
     if v_row.accepted_by is not distinct from v_uid then
-      return jsonb_build_object('ok', true, 'status', 'accepted', 'invite_kind', 'owner', 'home_id', null);
+      if not household.caller_owns_home() then
+        insert into household.owner_setup_pending (user_id)
+        values (v_uid)
+        on conflict (user_id) do nothing;
+      end if;
+      return jsonb_build_object(
+        'ok', true,
+        'status', 'accepted',
+        'invite_kind', 'owner',
+        'home_id', null,
+        'needs_owner_setup', not household.caller_owns_home()
+      );
     end if;
     raise exception 'invite ended';
   end if;
@@ -864,11 +1090,18 @@ begin
   if not found then
     raise exception 'invite ended';
   end if;
+  perform household.close_sibling_account_invites(v_row.id, 'owner', v_email, v_phone);
+  if not household.caller_owns_home() then
+    insert into household.owner_setup_pending (user_id)
+    values (v_uid)
+    on conflict (user_id) do nothing;
+  end if;
   return jsonb_build_object(
     'ok', true,
     'status', 'accepted',
     'invite_kind', 'owner',
-    'home_id', null
+    'home_id', null,
+    'needs_owner_setup', not household.caller_owns_home()
   );
 end;
 $function$;
@@ -889,19 +1122,19 @@ declare
   v_account household.provider_accounts;
   v_email text;
   v_phone text;
+  v_trade_id text;
+  v_existing_trade text;
+  v_kinds jsonb;
 begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
   select * into v_row
   from household.magic_invites
-  where token_hash = household.token_hash(p_token)
-  for update;
+  where token_hash = household.token_hash(p_token);
   if not found
      or v_row.invite_kind is distinct from 'provider'
-     or v_row.home_id is not null
-     or v_row.revoked_at is not null
-     or v_row.expires_at <= now() then
+     or v_row.home_id is not null then
     raise exception 'invite ended';
   end if;
 
@@ -920,6 +1153,19 @@ begin
     ''
   );
   perform household.require_signup_contacts(v_email, v_phone);
+  perform household.lock_invite_contacts(v_email, v_phone);
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+  for update;
+  if not found
+     or v_row.invite_kind is distinct from 'provider'
+     or v_row.home_id is not null
+     or v_row.revoked_at is not null
+     or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
+  select * into v_account from household.provider_accounts where user_id = v_uid;
 
   if v_row.accepted_at is not null then
     if v_row.accepted_by is not distinct from v_uid then
@@ -928,10 +1174,27 @@ begin
         'status', 'accepted',
         'invite_kind', 'provider',
         'home_id', null,
-        'role_label', v_row.role_label
+        'role_label', v_row.role_label,
+        'trade', household.invite_trade_id(v_row.role_label)
       );
     end if;
     raise exception 'invite ended';
+  end if;
+
+  v_trade_id := household.invite_trade_id(v_row.role_label);
+  if v_trade_id is null then
+    raise exception 'Choose a provider type.';
+  end if;
+  v_existing_trade := household.invite_trade_id(coalesce(v_account.profile ->> 'trade', v_account.profile ->> 'kind', ''));
+  v_kinds := coalesce(v_account.profile -> 'kinds', '[]'::jsonb);
+  if jsonb_typeof(v_kinds) is distinct from 'array' then
+    v_kinds := '[]'::jsonb;
+  end if;
+  if v_existing_trade is not null and not (v_kinds ? v_existing_trade) then
+    v_kinds := v_kinds || jsonb_build_array(v_existing_trade);
+  end if;
+  if not (v_kinds ? v_trade_id) then
+    v_kinds := v_kinds || jsonb_build_array(v_trade_id);
   end if;
 
   perform household.upsert_provider_account(
@@ -941,8 +1204,9 @@ begin
     jsonb_build_object(
       'email', v_email,
       'phone', v_phone,
-      'trade', v_row.role_label,
-      'kind', v_row.role_label
+      'trade', coalesce(v_existing_trade, v_trade_id),
+      'kind', coalesce(v_existing_trade, v_trade_id),
+      'kinds', v_kinds
     )
   );
 
@@ -955,13 +1219,15 @@ begin
   if not found then
     raise exception 'invite ended';
   end if;
+  perform household.close_sibling_account_invites(v_row.id, 'provider', v_email, v_phone);
 
   return jsonb_build_object(
     'ok', true,
     'status', 'accepted',
     'invite_kind', 'provider',
     'home_id', null,
-    'role_label', v_row.role_label
+    'role_label', v_row.role_label,
+    'trade', v_trade_id
   );
 end;
 $function$;
@@ -1065,6 +1331,8 @@ begin
     ) order by i.created_at desc)
     from household.magic_invites i
     where i.created_by = v_uid
+      and i.home_id is null
+      and i.invite_kind in ('owner', 'provider')
       and i.accepted_at is null
       and i.revoked_at is null
       and i.expires_at > now()
@@ -1092,8 +1360,11 @@ begin
   if not found then
     raise exception 'not allowed';
   end if;
-  if v_row.created_by is distinct from v_uid
-     and (v_row.home_id is null or not household.caller_is_home_admin(v_row.home_id)) then
+  if v_row.home_id is not null
+     or v_row.invite_kind not in ('owner', 'provider') then
+    raise exception 'not allowed';
+  end if;
+  if v_row.created_by is distinct from v_uid then
     raise exception 'not allowed';
   end if;
   update household.magic_invites
@@ -1162,3 +1433,38 @@ grant execute on function public.list_helper_invites(uuid) to authenticated, ser
 grant execute on function public.revoke_co_owner_invite(uuid) to authenticated, service_role;
 grant execute on function public.service_accept_co_owner_invite(uuid, uuid) to service_role;
 grant execute on function public.service_magic_invite_by_hash(text) to service_role;
+
+create or replace function public.my_owner_setup_pending()
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if household.caller_owns_home() then
+    delete from household.owner_setup_pending where user_id = v_uid;
+    return false;
+  end if;
+  return exists (
+    select 1 from household.owner_setup_pending where user_id = v_uid
+  );
+end;
+$function$;
+
+revoke all on function public.my_owner_setup_pending() from public, anon;
+grant execute on function public.my_owner_setup_pending() to authenticated, service_role;
+
+revoke all on function household.invite_trade_ok(text) from public, anon, authenticated;
+revoke all on function household.invite_trade_id(text) from public, anon, authenticated;
+revoke all on function household.invite_trade_label(text) from public, anon, authenticated;
+revoke all on function household.lock_invite_contacts(text, text) from public, anon, authenticated;
+revoke all on function household.caller_is_provider() from public, anon, authenticated;
+revoke all on function household.caller_contact_phone() from public, anon, authenticated;
+revoke all on function household.caller_owns_home() from public, anon, authenticated;
+revoke all on function household.close_sibling_account_invites(uuid, text, text, text) from public, anon, authenticated;
+revoke all on function household.clear_owner_setup_when_home_owned() from public, anon, authenticated;

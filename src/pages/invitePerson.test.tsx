@@ -21,6 +21,7 @@ vi.mock('../lib/inviteRemote', () => ({
   inviteLiveCoOwner: vi.fn(),
   listLiveSentInvites: vi.fn(async () => []),
   revokeLiveAccountInvite: vi.fn(),
+  sessionUserId: vi.fn(async () => ''),
 }));
 
 afterEach(() => {
@@ -48,5 +49,6 @@ describe('InvitePersonPage', () => {
     expect(screen.getByLabelText('Phone number')).toBeTruthy();
     expect(screen.getByTestId('invite-channel-whatsapp')).toBeTruthy();
     expect(screen.queryByLabelText('Hourly Rate')).toBeNull();
+    expect(screen.getByTestId('sent-invite-list')).toBeTruthy();
   });
 });

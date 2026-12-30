@@ -16,6 +16,15 @@ export function tradeLabel(trade: TradeId): string {
   return TRADES.find((row) => row.id === trade)?.label ?? 'Other';
 }
 
+export function tradeIdFromStored(value: string | null | undefined): TradeId | null {
+  const raw = (value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!raw) return null;
+  const byId = TRADES.find((row) => row.id === raw);
+  if (byId) return byId.id;
+  const byLabel = TRADES.find((row) => row.label.toLowerCase().replace(/[\s-]+/g, '_') === raw);
+  return byLabel?.id ?? null;
+}
+
 export function phoneDigits(value: string): string {
   return value.replace(/\D/g, '');
 }
