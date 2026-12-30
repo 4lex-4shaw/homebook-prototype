@@ -9,10 +9,16 @@
 --
 -- Assigned: owners and that provider can read it. Moved: owners and providers of taskSpKind can.
 --
--- Existing functions replaced here:
---   household.note_group_for_payload, household.kind_allowed_for_note_group,
---   household.note_visible_to_provider, household.drop_provider_home_access.
--- public.leave_home gets one added line. See the note above that block.
+-- Existing functions replaced here, each starting from the current live definition
+-- on project ffhmsxgqzmljpyyidfrz:
+--   household.note_group_for_payload matches 20261224180000. This adds the tasks group.
+--   household.kind_allowed_for_note_group matches 20261228010000. This adds tasks => false.
+--   household.note_visible_to_provider matches 20261228010000. This adds the tasks branch
+--     and keeps every later clause.
+--   household.drop_provider_home_access matches 20261225200000. This adds the home lock
+--     and the task move, and keeps every delete.
+-- public.leave_home on live matches 20261224210000. This adds one home lock to whichever
+-- body is installed. See the note above that block.
 
 create or replace function household.note_group_for_payload(p_payload jsonb)
 returns text

@@ -8,7 +8,9 @@ import { pullLatestHomeRecords } from '../lib/homePull';
 import { useHousehold } from '../lib/householdContext';
 import { NOTE_GROUPS } from '../lib/noteCategories';
 import { noteFromRemotePayload, noteStamp } from '../lib/noteConflict';
+import { readMeta } from '../lib/householdCache';
 import { liveSharedHome, pushSharedHomeNow } from '../lib/sharedPhoto';
+import { supabase } from '../lib/supabaseClient';
 import { STORAGE_FULL_COPY } from '../lib/storageWrite';
 import { useStore } from '../lib/store';
 import { markSubmit } from '../lib/tap';
@@ -102,7 +104,26 @@ function TaskForm({ id }: { id?: string }) {
   const saving = useRef(false);
   useOverlayStep(confirmDelete ? 'delete-task' : null);
 
-  const providers = assignableProviders(state.providers);
+  const listed = assignableProviders(state.providers);
+  const [accessIds, setAccessIds] = useState<string[] | null>(demo || !liveSharedHome() ? listed.map((row) => row.id) : null);
+  useEffect(() => {
+    if (demo || !liveSharedHome()) {
+      setAccessIds(listed.map((row) => row.id));
+      return;
+    }
+    const homeId = readMeta()?.homeId;
+    if (!homeId) {
+      setAccessIds([]);
+      return;
+    }
+    let stop = false;
+    void supabase.rpc('home_task_assignees', { p_home_id: homeId }).then(({ data, error }) => {
+      if (stop) return;
+      setAccessIds(!error && Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : []);
+    });
+    return () => { stop = true; };
+  }, [demo, listed.map((row) => row.id).join(',')]);
+  const providers = accessIds ? listed.filter((row) => accessIds.includes(row.id)) : [];
   const gone = !isNew && !existing;
   const dirty = taskDraftIsDirty(draft, base);
   useUnsavedGuard(dirty && !gone ? 'This task is not saved. Leave without saving?' : '');
@@ -213,13 +234,13 @@ function TaskForm({ id }: { id?: string }) {
       ? taskWhy(existing)
       : 'Only owners and the provider you choose can see this task.';
 
-  if (isNew && providers.length === 0) {
+  if (isNew && accessIds && providers.length === 0) {
     return (
       <div className="stack-lg" data-testid="task-needs-provider">
         <ScreenHeader title="New Task" sub="Homebook › Tasks" backTo="/house" />
         <section className="card stack">
-          <strong>Add a provider first</strong>
-          <p className="muted" style={{ margin: 0 }}>A task is assigned to one provider in this home, and there are none yet.</p>
+          <strong>{listed.length ? 'No provider has access yet' : 'Add a provider first'}</strong>
+          <p className="muted" style={{ margin: 0 }}>{listed.length ? 'A task can be assigned only to a provider who currently has access to this home.' : 'A task is assigned to one provider in this home, and there are none yet.'}</p>
           <Link className="btn" to="/providers/new">Add Provider</Link>
         </section>
       </div>

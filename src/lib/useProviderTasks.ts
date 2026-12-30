@@ -10,6 +10,7 @@ export interface ProviderHomeTasks {
   homeName: string;
   homeAddress: string;
   spId: string;
+  providers: { id: string; name: string }[];
   tasks: KbItem[];
 }
 
@@ -21,11 +22,16 @@ export function homeTasksFromUnknown(data: unknown): ProviderHomeTasks[] {
     const homeId = text(raw?.home_id);
     if (!raw || !homeId) return [];
     const rows = Array.isArray(raw.tasks) ? raw.tasks as Record<string, unknown>[] : [];
+    const providers = Array.isArray(raw.providers) ? raw.providers as Record<string, unknown>[] : [];
     return [{
       homeId,
       homeName: text(raw.home_name) || 'Another home',
       homeAddress: text(raw.home_address),
       spId: text(raw.sp_id),
+      providers: providers.flatMap((row) => {
+        const id = text(row?.id);
+        return id ? [{ id, name: text(row?.name) }] : [];
+      }),
       tasks: rows.flatMap((row) => {
         const payload = row?.payload;
         if (!payload || typeof payload !== 'object') return [];

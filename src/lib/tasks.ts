@@ -30,7 +30,7 @@ export function taskWhy(item: Pick<KbItem, 'taskSpId' | 'taskSpKind'>): string {
 export function taskAssigneeLabel(item: Pick<KbItem, 'taskSpId' | 'taskSpKind'>, providers: Pick<Provider, 'id' | 'name'>[], viewerSpId?: string): string {
   if (item.taskSpId) {
     if (viewerSpId && item.taskSpId === viewerSpId) return 'Assigned to you';
-    return providers.find((row) => row.id === item.taskSpId)?.name || 'Assigned provider';
+    return providers.find((row) => row.id === item.taskSpId)?.name || '';
   }
   return item.taskSpKind ? `Any ${kindLabel(item.taskSpKind)}` : 'Not assigned';
 }

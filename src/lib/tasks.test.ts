@@ -137,6 +137,7 @@ describe('labels and checks', () => {
     expect(taskCountLabel([task])).toBe('1 task');
     expect(taskCountLabel([task, moved])).toBe('2 tasks · 1 done');
     expect(taskAssigneeLabel(task, [ana])).toBe('ana');
+    expect(taskAssigneeLabel(task, [])).toBe('');
     expect(taskAssigneeLabel(task, [ana], 'ana')).toBe('Assigned to you');
     expect(taskAssigneeLabel(moved, [])).toBe('Any Cleaner');
     const groups = groupTasks([task, moved]);
@@ -152,12 +153,13 @@ describe('labels and checks', () => {
 
   it('reads the across-homes result and ignores anything malformed', () => {
     const homes = homeTasksFromUnknown([
-      { home_id: 'h1', home_name: 'Oak', home_address: '1 Oak St', sp_id: 'ana', tasks: [{ id: 'task-1', payload: task, updated_at: NOW }, { id: 'x', payload: null }] },
+      { home_id: 'h1', home_name: 'Oak', home_address: '1 Oak St', sp_id: 'ana', providers: [{ id: 'lake-ana', name: 'Ana at the lake' }], tasks: [{ id: 'task-1', payload: task, updated_at: NOW }, { id: 'x', payload: null }] },
       { home_name: 'No id' },
       null,
     ]);
     expect(homes).toHaveLength(1);
     expect(homes[0].tasks.map((row) => row.taskSpId)).toEqual(['ana']);
+    expect(homes[0].providers).toEqual([{ id: 'lake-ana', name: 'Ana at the lake' }]);
     expect(homeTasksFromUnknown(null)).toEqual([]);
   });
 });
@@ -182,5 +184,16 @@ describe('task migration', () => {
     }
     expect(sql).toContain('revoke all on function public.provider_tasks_across_homes() from public, anon;');
     expect(sql).not.toMatch(/grant (all|insert|update|delete)/i);
+  });
+
+  it('assigns a task only to a provider who currently has home access', () => {
+    const access = readFileSync(new URL('../../supabase/migrations/20261230140000_task_assignee_access.sql', import.meta.url), 'utf8');
+    expect(access).toContain('household.provider_has_home_access');
+    expect(access).toContain('A rejected assignment keeps the type this task already had.');
+    expect(access).toContain('household.provider_memberships');
+    expect(access).toContain('provider_access_revocations_move_tasks');
+    expect(access).toContain('create or replace function public.home_task_assignees(p_home_id uuid)');
+    expect(access).toContain("'providers'");
+    expect(access).toContain('grant execute on function public.home_task_assignees(uuid) to authenticated, service_role;');
   });
 });

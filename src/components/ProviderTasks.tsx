@@ -31,10 +31,10 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
     }
   };
 
-  const line = (item: KbItem, viewer: string) => (
+  const line = (item: KbItem, viewer: string, providers: Pick<Provider, 'id' | 'name'>[]) => (
     <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
       <strong>{item.title}</strong>
-      <span className="muted" style={{ display: 'block', fontSize: 13 }}>{taskAssigneeLabel(item, state.providers, viewer)}</span>
+      <span className="muted" style={{ display: 'block', fontSize: 13 }}>{taskAssigneeLabel(item, providers, viewer)}</span>
     </span>
   );
 
@@ -51,7 +51,7 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
           <div className="tree-children">
             {here.map((item) => (
               <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                {line(item, provider.id)}
+                {line(item, provider.id, state.providers)}
                 <span className="hb-pill">Open</span>
               </Link>
             ))}
@@ -70,7 +70,7 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
                 style={{ background: 'none', border: 0, padding: 0, width: '100%', textAlign: 'left', font: 'inherit' }}
                 onClick={() => void openElsewhere(home.homeId, item.id)}
               >
-                {line(item, home.spId)}
+                {line(item, home.spId, home.providers)}
                 <span className="hb-pill">Open home</span>
               </button>
             ))}
