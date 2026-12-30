@@ -33,7 +33,11 @@ export function VisitsPage() {
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
   const visits = state.visits
-    .filter((visit) => (demo ? (state.persona === 'customer' ? visit.clientId === ALEX_ID : visit.spId === state.activeSpId) : true))
+    .filter((visit) => {
+      if (state.persona === 'provider') return visit.spId === state.activeSpId && Boolean(visit.spId);
+      if (demo) return visit.clientId === ALEX_ID;
+      return true;
+    })
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
   const waiting = visits.filter((visit) => visit.status === 'awaiting');
   const upcoming = visits.filter((visit) => visit.status === 'scheduled');
@@ -137,7 +141,8 @@ export function VisitPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
-  const visit = state.visits.find((row) => row.id === id);
+  const found = state.visits.find((row) => row.id === id);
+  const visit = found && (state.persona !== 'provider' || (found.spId && found.spId === state.activeSpId)) ? found : undefined;
   const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt && visit.status !== 'cancelled' && visit.status !== 'completed');
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);

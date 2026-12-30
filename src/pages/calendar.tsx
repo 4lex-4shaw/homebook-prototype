@@ -8,6 +8,7 @@ import { BookVisitModal } from '../components/BookVisitModal';
 import { ALEX_ID } from '../data/load';
 import {
   addDays,
+  assignedProviderId,
   dateKey,
   eventIcs,
   icsFilename,
@@ -86,12 +87,13 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const rangeEnd = view === 'calendar' ? addDays(anchor, rangeCount - 1) : addDays(today, 29);
 
   const scopedVisits = useMemo(() => {
-    if (providerId) return state.visits.filter((visit) => visit.spId === providerId);
+    const viewerSpId = assignedProviderId(providerId) || (state.persona === 'provider' ? assignedProviderId(state.activeSpId) : '');
+    if (viewerSpId) return state.visits.filter((visit) => assignedProviderId(visit.spId) === viewerSpId);
     if (state.persona === 'customer' && demo) {
       return state.visits.filter((visit) => visit.clientId === ALEX_ID);
     }
     return state.visits;
-  }, [state.visits, state.persona, demo, providerId]);
+  }, [state.visits, state.persona, state.activeSpId, demo, providerId]);
 
   const events = useMemo(() => {
     return visitEvents(scopedVisits, names, addDays(rangeStart, -7), addDays(rangeEnd, 7)).filter(
@@ -135,12 +137,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       >
         <div className="cluster">
           {maintain && state.persona === 'customer' ? (
-            <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-              + Book a visit
+            <button type="button" className="btn btn-small" data-testid="schedule-request-visit" onClick={() => setBookingOpen(true)}>
+              Request a visit
             </button>
           ) : null}
-          {maintain ? (
-            <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>
+          {maintain && state.persona === 'customer' ? (
+            <button type="button" className="btn btn-small" data-testid="schedule-new-event" onClick={() => openNew(selected)}>
               New event
             </button>
           ) : null}
@@ -197,9 +199,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             <div className="card stack">
               <p className="muted" style={{ margin: 0 }}>No upcoming visits scheduled in the next 30 days.</p>
               {maintain && state.persona === 'customer' ? (
-                <div>
+                <div className="cluster">
                   <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-                    Book a visit
+                    Request a visit
+                  </button>
+                  <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
+                    New event
                   </button>
                 </div>
               ) : null}
@@ -336,9 +341,11 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               </h2>
               <div className="cluster">
                 {maintain && state.persona === 'customer' ? (
-                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Book</button>
+                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Request a visit</button>
                 ) : null}
-                {maintain ? <button type="button" className="btn btn-small btn-soft" onClick={() => openNew(selected)}>Add</button> : null}
+                {maintain && state.persona === 'customer' ? (
+                  <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>New event</button>
+                ) : null}
               </div>
             </div>
             {eventsOnDay(events, selected).length === 0 ? <p className="empty">Nothing this day.</p> : null}
@@ -445,7 +452,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {formatTime(event.start)}–{formatTime(event.end)}
-        {providerName ? ` · ${providerName}` : ''}
+        {providerName ? ` · ${providerName}` : ' · No provider'}
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
@@ -527,12 +534,13 @@ function AppointmentForm({
       </div>
       <label className="field">
         <span className="field-label">Provider</span>
-        <select value={person} onChange={(event) => setPerson(event.target.value)}>
+        <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
           <option value="">No provider</option>
           {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
+        {!person ? <span className="faint">Owners only. This note stays with the home, not a provider.</span> : null}
       </label>
       <label className="field">
         <span className="field-label">Location</span>
