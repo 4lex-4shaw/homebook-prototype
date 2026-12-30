@@ -5,10 +5,11 @@ import { userHomeNotes } from '../lib/homeNotes';
 import { useStore } from '../lib/store';
 import { isTask, taskAppliesTo, taskAssigneeLabel } from '../lib/tasks';
 import type { KbItem, Provider } from '../lib/types';
-import { useProviderTasks } from '../lib/useProviderTasks';
+import { useProviderTasks, type ProviderHomeTask } from '../lib/useProviderTasks';
 import { useToast } from './ui';
 
 const openTasks = (items: KbItem[]) => items.filter((item) => isTask(item) && !item.taskDoneAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+const openElsewhereTasks = (items: ProviderHomeTask[]) => items.filter((row) => isTask(row.item) && !row.item.taskDoneAt).sort((a, b) => b.item.createdAt.localeCompare(a.item.createdAt));
 
 /** Everything this provider still has to do, in the open home and in every other home they work in. */
 export function ProviderTasks({ provider }: { provider: Provider }) {
@@ -16,9 +17,9 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
   const { demo, name, openAccountHome } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
-  const others = useProviderTasks(!demo).filter((home) => openTasks(home.tasks).length);
+  const others = useProviderTasks(!demo).filter((home) => openElsewhereTasks(home.tasks).length);
   const here = openTasks(userHomeNotes(state.items)).filter((item) => taskAppliesTo(item, provider));
-  const total = here.length + others.reduce((sum, home) => sum + openTasks(home.tasks).length, 0);
+  const total = here.length + others.reduce((sum, home) => sum + openElsewhereTasks(home.tasks).length, 0);
 
   const openElsewhere = async (homeId: string, taskId: string) => {
     try {
@@ -31,10 +32,10 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
     }
   };
 
-  const line = (item: KbItem, viewer: string, providers: Pick<Provider, 'id' | 'name'>[]) => (
+  const line = (item: KbItem, label: string) => (
     <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
       <strong>{item.title}</strong>
-      <span className="muted" style={{ display: 'block', fontSize: 13 }}>{taskAssigneeLabel(item, providers, viewer)}</span>
+      <span className="muted" style={{ display: 'block', fontSize: 13 }}>{label}</span>
     </span>
   );
 
@@ -51,7 +52,7 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
           <div className="tree-children">
             {here.map((item) => (
               <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row">
-                {line(item, provider.id, state.providers)}
+                {line(item, taskAssigneeLabel(item, state.providers, provider.id))}
                 <span className="hb-pill">Open</span>
               </Link>
             ))}
@@ -62,15 +63,15 @@ export function ProviderTasks({ provider }: { provider: Provider }) {
         <div key={`${home.homeId}:${home.spId}`} className="stack" style={{ gap: 6 }} data-testid="provider-tasks-other-home">
           <span className="muted" style={{ fontSize: 13 }}>{[home.homeName, home.homeAddress].filter(Boolean).join(' · ')}</span>
           <div className="tree-children">
-            {openTasks(home.tasks).map((item) => (
+            {openElsewhereTasks(home.tasks).map((row) => (
               <button
-                key={item.id}
+                key={row.item.id}
                 type="button"
                 className="v3-tree-row"
                 style={{ background: 'none', border: 0, padding: 0, width: '100%', textAlign: 'left', font: 'inherit' }}
-                onClick={() => void openElsewhere(home.homeId, item.id)}
+                onClick={() => void openElsewhere(home.homeId, row.item.id)}
               >
-                {line(item, home.spId, home.providers)}
+                {line(row.item, row.assigneeLabel)}
                 <span className="hb-pill">Open home</span>
               </button>
             ))}

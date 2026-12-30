@@ -5,6 +5,7 @@ import { TranslatedText } from '../components/TranslatedText';
 import { ScreenHeader } from '../components/V3Header';
 import { Modal, PageHeader, useToast } from '../components/ui';
 import { pullLatestHomeRecords } from '../lib/homePull';
+import { homeIdFilter, watchHomeTables } from '../lib/homeRealtime';
 import { useHousehold } from '../lib/householdContext';
 import { NOTE_GROUPS } from '../lib/noteCategories';
 import { noteFromRemotePayload, noteStamp } from '../lib/noteConflict';
@@ -105,24 +106,45 @@ function TaskForm({ id }: { id?: string }) {
   useOverlayStep(confirmDelete ? 'delete-task' : null);
 
   const listed = assignableProviders(state.providers);
-  const [accessIds, setAccessIds] = useState<string[] | null>(demo || !liveSharedHome() ? listed.map((row) => row.id) : null);
+  const shared = !demo && liveSharedHome();
+  const [accessIds, setAccessIds] = useState<string[] | null>(shared ? null : listed.map((row) => row.id));
+  const [accessError, setAccessError] = useState('');
+  const [accessTick, setAccessTick] = useState(0);
+  const loadAssignees = () => setAccessTick((tick) => tick + 1);
   useEffect(() => {
-    if (demo || !liveSharedHome()) {
+    if (!shared) {
       setAccessIds(listed.map((row) => row.id));
+      setAccessError('');
       return;
     }
     const homeId = readMeta()?.homeId;
     if (!homeId) {
-      setAccessIds([]);
+      setAccessError('This home is not open, so the provider list could not be loaded.');
       return;
     }
     let stop = false;
-    void supabase.rpc('home_task_assignees', { p_home_id: homeId }).then(({ data, error }) => {
-      if (stop) return;
-      setAccessIds(!error && Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : []);
-    });
-    return () => { stop = true; };
-  }, [demo, listed.map((row) => row.id).join(',')]);
+    const load = () => {
+      setAccessError('');
+      void supabase.rpc('home_task_assignees', { p_home_id: homeId }).then(({ data, error }) => {
+        if (stop) return;
+        if (error || !Array.isArray(data)) {
+          setAccessError(error?.message || 'The provider list could not be loaded.');
+          return;
+        }
+        setAccessError('');
+        setAccessIds(data.filter((id): id is string => typeof id === 'string'));
+      });
+    };
+    load();
+    const watch = watchHomeTables(`task-assignees-${homeId}`, [
+      { table: 'memberships', filter: homeIdFilter(homeId) },
+      { table: 'provider_memberships', filter: homeIdFilter(homeId) },
+    ], load);
+    return () => {
+      stop = true;
+      watch.unsubscribe();
+    };
+  }, [shared, accessTick, listed.map((row) => row.id).join(',')]);
   const providers = accessIds ? listed.filter((row) => accessIds.includes(row.id)) : [];
   const gone = !isNew && !existing;
   const dirty = taskDraftIsDirty(draft, base);
@@ -234,6 +256,19 @@ function TaskForm({ id }: { id?: string }) {
       ? taskWhy(existing)
       : 'Only owners and the provider you choose can see this task.';
 
+  if (accessError) {
+    return (
+      <div className="stack-lg" data-testid="task-assignee-error">
+        <ScreenHeader title={isNew ? 'New Task' : 'Task'} sub="Homebook › Tasks" backTo="/house" />
+        <section className="card stack">
+          <strong>The provider list did not load</strong>
+          <p className="notice notice-bad" role="alert" style={{ margin: 0 }}>{accessError}</p>
+          <button type="button" className="btn" onClick={loadAssignees}>Try again</button>
+        </section>
+      </div>
+    );
+  }
+
   if (isNew && accessIds && providers.length === 0) {
     return (
       <div className="stack-lg" data-testid="task-needs-provider">
@@ -318,7 +353,7 @@ function TaskForm({ id }: { id?: string }) {
         </label>
         <label className="field">
           <span className="field-label">Assign to</span>
-          <select value={draft.spId} onChange={(event) => edit({ spId: event.target.value })} aria-label="Assign to" data-testid="task-assignee">
+          <select value={draft.spId} onChange={(event) => edit({ spId: event.target.value })} onFocus={loadAssignees} aria-label="Assign to" data-testid="task-assignee">
             {!base.spId ? <option value="">{movedKind ? `Any ${kindLabel(movedKind)}` : 'Choose a provider'}</option> : null}
             {providers.map((provider) => (
               <option key={provider.id} value={provider.id}>{`${provider.name} · ${kindLabel(provider.kind)}`}</option>

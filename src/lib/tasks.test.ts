@@ -153,13 +153,14 @@ describe('labels and checks', () => {
 
   it('reads the across-homes result and ignores anything malformed', () => {
     const homes = homeTasksFromUnknown([
-      { home_id: 'h1', home_name: 'Oak', home_address: '1 Oak St', sp_id: 'ana', providers: [{ id: 'lake-ana', name: 'Ana at the lake' }], tasks: [{ id: 'task-1', payload: task, updated_at: NOW }, { id: 'x', payload: null }] },
+      { home_id: 'h1', home_name: 'Oak', home_address: '1 Oak St', sp_id: 'ana', providers: [{ id: 'lake-ana', name: 'Ana at the lake' }], tasks: [{ id: 'task-1', payload: task, updated_at: NOW, assignee_label: 'Assigned to you' }, { id: 'x', payload: null }] },
       { home_name: 'No id' },
       null,
     ]);
     expect(homes).toHaveLength(1);
-    expect(homes[0].tasks.map((row) => row.taskSpId)).toEqual(['ana']);
-    expect(homes[0].providers).toEqual([{ id: 'lake-ana', name: 'Ana at the lake' }]);
+    expect(homes[0].tasks.map((row) => row.item.taskSpId)).toEqual(['ana']);
+    expect(homes[0].tasks.map((row) => row.assigneeLabel)).toEqual(['Assigned to you']);
+    expect(homes[0]).not.toHaveProperty('providers');
     expect(homeTasksFromUnknown(null)).toEqual([]);
   });
 });
@@ -193,7 +194,11 @@ describe('task migration', () => {
     expect(access).toContain('household.provider_memberships');
     expect(access).toContain('provider_access_revocations_move_tasks');
     expect(access).toContain('create or replace function public.home_task_assignees(p_home_id uuid)');
-    expect(access).toContain("'providers'");
     expect(access).toContain('grant execute on function public.home_task_assignees(uuid) to authenticated, service_role;');
+    const privacy = readFileSync(new URL('../../supabase/migrations/20261230160000_task_cross_home_privacy.sql', import.meta.url), 'utf8');
+    expect(privacy).toContain("'assignee_label'");
+    expect(privacy).toContain('Assigned to you');
+    expect(privacy).not.toContain("'providers'");
+    expect(privacy).toContain("r.payload - 'taskPastSpId' - 'taskSpId'");
   });
 });

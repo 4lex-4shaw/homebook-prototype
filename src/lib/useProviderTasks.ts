@@ -5,13 +5,17 @@ import { noteFromRemotePayload } from './noteConflict';
 import { supabase } from './supabaseClient';
 import type { KbItem } from './types';
 
+export interface ProviderHomeTask {
+  item: KbItem;
+  assigneeLabel: string;
+}
+
 export interface ProviderHomeTasks {
   homeId: string;
   homeName: string;
   homeAddress: string;
   spId: string;
-  providers: { id: string; name: string }[];
-  tasks: KbItem[];
+  tasks: ProviderHomeTask[];
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -22,21 +26,17 @@ export function homeTasksFromUnknown(data: unknown): ProviderHomeTasks[] {
     const homeId = text(raw?.home_id);
     if (!raw || !homeId) return [];
     const rows = Array.isArray(raw.tasks) ? raw.tasks as Record<string, unknown>[] : [];
-    const providers = Array.isArray(raw.providers) ? raw.providers as Record<string, unknown>[] : [];
     return [{
       homeId,
       homeName: text(raw.home_name) || 'Another home',
       homeAddress: text(raw.home_address),
       spId: text(raw.sp_id),
-      providers: providers.flatMap((row) => {
-        const id = text(row?.id);
-        return id ? [{ id, name: text(row?.name) }] : [];
-      }),
       tasks: rows.flatMap((row) => {
         const payload = row?.payload;
         if (!payload || typeof payload !== 'object') return [];
         const task = noteFromRemotePayload(payload as Record<string, unknown>, text(row.id), text(row.updated_at));
-        return task ? [task] : [];
+        const label = text(row.assignee_label);
+        return task && label ? [{ item: task, assigneeLabel: label }] : [];
       }),
     }];
   });
