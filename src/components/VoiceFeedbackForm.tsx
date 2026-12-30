@@ -9,7 +9,7 @@ import { canRecordAudio, liveCaptionsAvailable, speechRecognitionCtor, type Brow
 import { transcribeBlob } from '../lib/transcribe';
 import { uid } from '../lib/time';
 import { useStore } from '../lib/store';
-import { CATEGORIES, type CategoryId } from '../lib/types';
+import { NOTE_CATEGORIES, type CategoryId } from '../lib/types';
 import { createVoiceFeedback, finishRecorder, isAudioFile, pickRecorderMime } from '../lib/voiceFeedback';
 import { useOverlayStep } from '../lib/useFlowStep';
 import { Field, Stars, useToast } from './ui';
@@ -428,7 +428,7 @@ export function VoiceFeedbackForm({
         <span className="field-label">Category, if it belongs in the house file</span>
         <select value={category} onChange={(event) => setCategory(event.target.value as CategoryId | '')}>
           <option value="">No category</option>
-          {CATEGORIES.map((item) => (
+          {NOTE_CATEGORIES.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
             </option>

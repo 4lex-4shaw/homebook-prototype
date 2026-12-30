@@ -163,7 +163,9 @@ export function stampList<T extends Stampable>(prev: T[], next: T[], now: string
     if (JSON.stringify(withoutStamp(old)) === JSON.stringify(withoutStamp(row))) {
       return { ...row, updatedAt: old.updatedAt ?? row.updatedAt ?? now };
     }
-    return { ...row, updatedAt: now };
+    // A save made on top of a newer remote copy carries a stamp past it, so a slow clock does not lose the edit.
+    const aheadOfClock = row.updatedAt && row.updatedAt !== old.updatedAt && row.updatedAt > now;
+    return { ...row, updatedAt: aheadOfClock ? row.updatedAt : now };
   });
 }
 

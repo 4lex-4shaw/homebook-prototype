@@ -4,6 +4,7 @@ export const NOTE_GROUPS = [
   { id: 'rooms_large_items', label: 'Rooms/Large Items' },
   { id: 'family', label: 'Family' },
   { id: 'pets', label: 'Pets' },
+  { id: 'tasks', label: 'Tasks' },
 ] as const;
 
 export type NoteGroupId = (typeof NOTE_GROUPS)[number]['id'];
@@ -12,6 +13,8 @@ export const NOTE_GROUP_KINDS: Record<NoteGroupId, SpKind[]> = {
   rooms_large_items: ['cleaner', 'plumber', 'electrician', 'hvac', 'handyman'],
   pets: ['dog_walker', 'pet_sitter', 'babysitter'],
   family: ['teacher', 'piano_teacher', 'music_teacher', 'tutor', 'language_tutor', 'babysitter', 'nurse'],
+  // No type can read every task. Each task names its provider or its type. See tasks.ts.
+  tasks: [],
 };
 
 const TEACHER_KINDS = new Set<SpKind>(['teacher', 'piano_teacher', 'music_teacher']);
@@ -29,7 +32,7 @@ export const HOUSE_MANAGER_DOMAIN_KINDS: SpKind[] = [
 ];
 
 export function isNoteGroupId(value: unknown): value is NoteGroupId {
-  return value === 'rooms_large_items' || value === 'family' || value === 'pets';
+  return value === 'rooms_large_items' || value === 'family' || value === 'pets' || value === 'tasks';
 }
 
 export function noteGroupMeta(id: NoteGroupId) {
@@ -40,6 +43,7 @@ export function noteGroupMeta(id: NoteGroupId) {
 export function noteGroupForCategory(category: CategoryId | string | undefined): NoteGroupId {
   if (category === 'pets') return 'pets';
   if (category === 'family') return 'family';
+  if (category === 'tasks') return 'tasks';
   return 'rooms_large_items';
 }
 
@@ -51,6 +55,7 @@ export function noteGroupForItem(item: Pick<KbItem, 'category' | 'noteGroup'>): 
 export function categoryForNoteGroup(group: NoteGroupId, current?: CategoryId): CategoryId {
   if (group === 'pets') return 'pets';
   if (group === 'family') return 'family';
+  if (group === 'tasks') return 'tasks';
   if (current && noteGroupForCategory(current) === 'rooms_large_items' && current !== 'pets' && current !== 'family') {
     return current === 'general' ? 'rooms_large_items' : current;
   }
@@ -111,7 +116,7 @@ export function noteDetailForItem(item: Pick<KbItem, 'category' | 'detail' | 'no
   if (isNoteGroupId(item.noteGroup)) return '';
   const category = CATEGORIES.find((row) => row.id === item.category);
   if (!category) return '';
-  if (category.id === 'pets' || category.id === 'family' || category.id === 'general' || category.id === 'rooms_large_items') return '';
+  if (category.id === 'pets' || category.id === 'family' || category.id === 'general' || category.id === 'rooms_large_items' || category.id === 'tasks') return '';
   return category.label;
 }
 
@@ -141,6 +146,9 @@ export function groupWhy(group: NoteGroupId): string {
   }
   if (group === 'family') {
     return 'Family notes go to teachers, tutors, the babysitter, and the nurse.';
+  }
+  if (group === 'tasks') {
+    return 'A task goes to the provider it is assigned to.';
   }
   return 'Rooms/Large Items notes go to the cleaner, plumber, electrician, HVAC tech, and handyman.';
 }

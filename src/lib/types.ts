@@ -56,10 +56,14 @@ export const CATEGORIES = [
   { id: 'family', label: 'Family', blurb: 'Kids and family at home' },
   { id: 'furniture', label: 'Furniture', blurb: 'Couch, bed, and other items' },
   { id: 'rooms_large_items', label: 'Rooms/Large Items', blurb: 'Rooms, furniture, and household items' },
+  { id: 'tasks', label: 'Tasks', blurb: 'Assigned to one provider' },
   { id: 'general', label: 'General', blurb: 'The rest of the house' },
 ] as const;
 
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
+
+/** Categories a plain note can be filed under. A task also needs a provider, so it starts from the task form. */
+export const NOTE_CATEGORIES = CATEGORIES.filter((category) => category.id !== 'tasks');
 
 export type Persona = 'customer' | 'provider';
 export type VisitStatus = 'awaiting' | 'scheduled' | 'completed' | 'cancelled';
@@ -219,8 +223,8 @@ export interface KbItem {
   title: string;
   body: string;
   category: CategoryId;
-  /** Required first layer: Rooms/Large Items, Family, or Pets. */
-  noteGroup?: 'rooms_large_items' | 'family' | 'pets';
+  /** Required first layer: Rooms/Large Items, Family, Pets, or Tasks. */
+  noteGroup?: 'rooms_large_items' | 'family' | 'pets' | 'tasks';
   /** Optional second layer the owner types, such as Kitchen or Miso. */
   detail?: string;
   /** Room this note was filed under, when it was added from a room. */
@@ -234,6 +238,16 @@ export interface KbItem {
   createdAt: string;
   source?: KbSource;
   contributedBy?: KbContribution;
+  /** Tasks only. The one provider it is assigned to. Empty once that provider has left the home. */
+  taskSpId?: string;
+  /** Tasks only. That provider's type when the task was assigned, so it survives their removal. */
+  taskSpKind?: SpKind;
+  /** Tasks only. Moves forward with every assignment. The server ignores an assignment older than the stored one. */
+  taskAssignedAt?: string;
+  /** Tasks only. The last provider it was assigned to before it moved under their type. */
+  taskPastSpId?: string;
+  /** Tasks only. */
+  taskDoneAt?: string;
   updatedAt?: string;
 }
 

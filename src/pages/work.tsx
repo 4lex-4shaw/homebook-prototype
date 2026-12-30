@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { KbCard, VisitSummary } from '../components/blocks';
 import { SuggestKbNote } from '../components/KbSuggestions';
+import { ProviderTasks } from '../components/ProviderTasks';
 import { VoiceNoteList } from '../components/VoiceNotes';
 import { DayMap } from '../components/MapView';
 import { PageHeader } from '../components/ui';
@@ -113,6 +114,7 @@ export function SpToday() {
         <button type="button" className="btn btn-ghost" onClick={() => setFlagOpen(true)}>Report issue</button>
       </div>
       {flagOpen ? <IssueSheet visitId={visits[0]?.id} onClose={() => setFlagOpen(false)} /> : null}
+      <ProviderTasks provider={provider} />
       {jobs.filter((job) => !job.currentHome && sameDay(job.start, day)).length ? (
         <section className="card stack" data-testid="cross-home-today">
           <strong>Other homes today</strong>

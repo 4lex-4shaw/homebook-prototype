@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AudienceTags, KbCard, PhotoEditor, itemBody, type PhotoEditorHandle } from '../components/blocks';
+import { TaskPage } from './task';
+import { isTask } from '../lib/tasks';
+import { useUnsavedGuard } from '../lib/useUnsavedGuard';
 import { VisibleToSelector } from '../components/VisibleToSelector';
 import { onFormKeyDown } from '../components/FormActions';
 import { contributedByLine } from '../components/KbSuggestions';
@@ -177,8 +180,31 @@ const blank = (): KbItem => ({
   createdAt: new Date().toISOString(),
 });
 
+/** Text typed in the note form or the task form before switching between them. */
+export interface CarriedText {
+  title?: string;
+  body?: string;
+}
+
 export function KnowledgeItem() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const { state } = useStore();
+  const isNew = !id || id === 'new';
+  const existing = isNew ? undefined : state.items.find((item) => item.id === id);
+  const openTask = useRef('');
+  if (existing) openTask.current = isTask(existing) ? existing.id : '';
+  // A task that disappears while it is open stays on its own page, which says what happened to it.
+  if (isNew ? params.get('group') === 'tasks' : id && openTask.current === id) {
+    return <TaskPage key={isNew ? 'new' : id} id={isNew ? undefined : id} />;
+  }
+  return <NoteEditor />;
+}
+
+function NoteEditor() {
+  const { id } = useParams();
+  const { pathname, search, state: routeState } = useLocation();
+  const carried = routeState as CarriedText | null;
   const [noteParams] = useSearchParams();
   const once = noteParams.get('once') === '1';
   const roomParam = noteParams.get('room') ?? '';
@@ -221,6 +247,7 @@ export function KnowledgeItem() {
       } else if (isNoteGroupId(groupParam)) {
         Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
+      if (carried) Object.assign(next, { title: carried.title ?? '', body: carried.body ?? '' });
       return next;
     }
     sessionStorage.removeItem('homebook.dictate');
@@ -248,29 +275,10 @@ export function KnowledgeItem() {
   );
   const onPendingPhoto = useCallback((pending: boolean) => setPendingPhoto(pending), []);
 
-  useEffect(() => {
-    if (!unsavedPhoto && !unsavedText) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?';
-    };
-    const onClick = (event: MouseEvent) => {
-      const link = (event.target as HTMLElement | null)?.closest('a');
-      if (!link) return;
-      const href = link.getAttribute('href') ?? '';
-      if (!href || href.startsWith('#/knowledge/new')) return;
-      if (!window.confirm(unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : 'This note is not saved. Leave without saving?')) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    window.addEventListener('beforeunload', onLeave);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', onLeave);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [unsavedPhoto, unsavedText]);
+  useUnsavedGuard(
+    unsavedPhoto ? LEAVE_UNSAVED_PHOTO_COPY : unsavedText ? 'This note is not saved. Leave without saving?' : '',
+    '#/knowledge/new',
+  );
 
   const loadedUpdatedAt = useRef(noteStamp(existing));
   useEffect(() => {
@@ -304,6 +312,7 @@ export function KnowledgeItem() {
       } else if (isNoteGroupId(groupParam)) {
         Object.assign(next, applyNoteCategory(next, groupParam, ''));
       }
+      if (carried) Object.assign(next, { title: carried.title ?? '', body: carried.body ?? '' });
       setDraft(next);
       baselineRef.current = next;
       setConflictNotice('');
@@ -335,7 +344,12 @@ export function KnowledgeItem() {
   }, [existing, isNew, draft]);
 
   if (!isNew && !existing) {
-    return <PageHeader title="That note is gone" lede="It may have been deleted in this browser." />;
+    return (
+      <PageHeader
+        title="That note is gone"
+        lede={state.persona === 'provider' ? 'It was deleted, or it is not shared with you.' : 'It may have been deleted in this browser.'}
+      />
+    );
   }
 
   const info = effective(draft);
@@ -565,6 +579,12 @@ export function KnowledgeItem() {
             item={draft}
             requiredEmpty={isNew && !draft.noteGroup}
             allowedGroups={familyPetsPick ? ['family', 'pets'] : undefined}
+            onPickTask={() => {
+              // Back returns to the note with the typed text still in it.
+              const typed: CarriedText = { title: draft.title, body: draft.body };
+              navigate(`${pathname}${search}`, { replace: true, state: typed });
+              navigate('/knowledge/new?group=tasks', { state: typed });
+            }}
             onChange={(next) => setDraft(next)}
           />
           <label className="field">

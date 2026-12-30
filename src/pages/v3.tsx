@@ -13,7 +13,8 @@ import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { activeHomeName } from '../lib/honest';
-import { CATEGORIES, kindLabel } from '../lib/types';
+import { isTask } from '../lib/tasks';
+import { NOTE_CATEGORIES, kindLabel } from '../lib/types';
 import { tradeSeesCategory } from '../lib/v3State';
 import { MY_HOME_PATH } from '../lib/myHome';
 import { readMeta, writeMeta } from '../lib/householdCache';
@@ -666,7 +667,7 @@ export function VisibilityPage() {
               <span key={`${row[0]}-${index}`} style={{ color: cell === '—' ? '#B5B2A8' : cell.includes('Visit') ? '#92400E' : '#165B33', fontWeight: 700 }}>{cell}</span>
             ))}
           </div>
-        )) : CATEGORIES.map((category) => (
+        )) : NOTE_CATEGORIES.map((category) => (
           <div key={category.id} className="visibility-row">
             <strong>{category.label}</strong>
             {trades.map((trade) => (
@@ -1443,6 +1444,8 @@ export function RemoveProviderPage() {
   if (state.persona === 'provider') {
     return <PageHeader title="Only the homeowner can remove someone" lede="A provider cannot change another owner's providers." back={{ to: '/sp', label: 'Today' }} />;
   }
+  const tasks = state.items.filter((item) => isTask(item) && item.taskSpId === provider.id);
+  const taskKinds = [...new Set(tasks.map((item) => kindLabel(item.taskSpKind ?? provider.kind)))].join(' or ');
   return (
     <div className="stack-lg">
       <ScreenHeader title={`Remove ${provider.name}?`} sub={`Remove from ${homeName}`} backTo={`/providers/${provider.id}/edit`} />
@@ -1454,6 +1457,11 @@ export function RemoveProviderPage() {
       <div className="hb-card-sage stack">
         <strong>What Stays Safe in Your Homebook</strong>
         <p style={{ margin: 0 }}>✓ All 4 {tradeLabel(provider.trade ?? tradeFromKind(provider.kind))} Homebook notes stay ready for your next {tradeLabel(provider.trade ?? tradeFromKind(provider.kind)).toLowerCase()}.</p>
+        {tasks.length ? (
+          <p style={{ margin: 0 }} data-testid="remove-provider-tasks">
+            ✓ {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'} assigned to {provider.name.split(' ')[0]} {tasks.length === 1 ? 'moves' : 'move'} to {taskKinds}. Any {taskKinds} in this home now or later can see {tasks.length === 1 ? 'it' : 'them'}.
+          </p>
+        ) : null}
         <p style={{ margin: 0 }}>✓ Past invoices, receipts & chat thread stay archived (read-only).</p>
       </div>
       <div className="card split">

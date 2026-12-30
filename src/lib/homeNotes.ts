@@ -4,9 +4,11 @@ import type { KbItem, Provider } from './types';
 import type { RoomGuide } from './rooms';
 import type { HouseholdMember } from './v3State';
 import { isUserHomeNote } from './myHome';
+import { isTask, taskAppliesTo } from './tasks';
 
 /** Named people win. "All" follows the trade tags. An empty list stays with the owner. Category is a hard gate. A house manager is a cleaner who also covers family and pets, not a senior viewer. */
 export function noteAppliesTo(item: KbItem, provider: Provider): boolean {
+  if (isTask(item)) return taskAppliesTo(item, provider);
   if (item.providerIds && item.providerIds.length === 0) return false;
   const raw = item.providerIds?.filter(Boolean) ?? [];
   const named = raw.filter((id) => id !== 'all');
@@ -94,6 +96,7 @@ export function tagNoteScope(
 
 /** Tags follow the people who were chosen, then the saved trade tags, not a fresh guess from the wording. */
 export function shareAudience(item: KbItem, providers: Provider[]): KbItem['audience'] {
+  if (isTask(item)) return item.taskSpKind ? [item.taskSpKind] : [];
   const named = (item.providerIds ?? []).filter((id) => id && id !== 'all');
   if (item.providerIds && item.providerIds.length === 0) return [];
   if (named.length > 0) {
@@ -117,9 +120,11 @@ export function uniqueNotes(items: KbItem[], collapseSameText = false): KbItem[]
     const title = (item.title ?? '').trim();
     const body = (item.body ?? '').trim();
     const textKey = `${title.toLowerCase()}\n${body.toLowerCase()}`;
-    if (collapseSameText && title && seenText.has(textKey)) continue;
+    // Two tasks can share a title and still be two jobs.
+    const collapses = collapseSameText && Boolean(title) && !isTask(item);
+    if (collapses && seenText.has(textKey)) continue;
     seenIds.add(item.id);
-    if (title) seenText.add(textKey);
+    if (collapses) seenText.add(textKey);
     next.push(item);
   }
   return next;

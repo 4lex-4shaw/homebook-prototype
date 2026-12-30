@@ -5,7 +5,7 @@ import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { liveCaptionsAvailable, speechRecognitionCtor } from '../lib/speech';
 import { formatDayTime } from '../lib/time';
-import { CATEGORIES, categoryMeta, type CategoryId, type KbItem, type KbProposal } from '../lib/types';
+import { NOTE_CATEGORIES, categoryMeta, type CategoryId, type KbItem, type KbProposal } from '../lib/types';
 import { useToast } from './ui';
 
 export function contributedByLine(item: KbItem): string | null {
@@ -91,7 +91,7 @@ export function SuggestKbNote({ clientId }: { clientId: string }) {
         <label className="field">
           <span className="field-label">Category</span>
           <select value={category} onChange={(event) => setCategory(event.target.value as CategoryId)}>
-            {CATEGORIES.map((row) => (
+            {NOTE_CATEGORIES.map((row) => (
               <option key={row.id} value={row.id}>{row.label}</option>
             ))}
           </select>
@@ -179,7 +179,7 @@ export function ProposalCard({
           <label className="field">
             <span className="field-label">Category</span>
             <select value={category} onChange={(event) => setCategory(event.target.value as CategoryId)}>
-              {CATEGORIES.map((row) => (
+              {NOTE_CATEGORIES.map((row) => (
                 <option key={row.id} value={row.id}>{row.label}</option>
               ))}
             </select>
@@ -267,7 +267,7 @@ function ReviseForm({
       <label className="field">
         <span className="field-label">Category</span>
         <select value={category} onChange={(event) => setCategory(event.target.value as CategoryId)}>
-          {CATEGORIES.map((row) => (
+          {NOTE_CATEGORIES.map((row) => (
             <option key={row.id} value={row.id}>{row.label}</option>
           ))}
         </select>

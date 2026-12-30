@@ -22,6 +22,7 @@ import { handoffBody, shareAudience } from '../lib/homeNotes';
 import { effective, extractThemes } from '../lib/packet';
 import { describeSlot, slotsOnDay } from '../lib/schedule';
 import { useStore } from '../lib/store';
+import { isTask, taskAssigneeLabel } from '../lib/tasks';
 import { contributedByLine } from './KbSuggestions';
 import { formatMessageTime, formatRange, money, uid, upcomingDays } from '../lib/time';
 import { askForYes } from '../lib/confirmVisit';
@@ -31,7 +32,7 @@ import { messageAuthorLabel } from '../lib/messageAuthor';
 import { sessionUserId } from '../lib/inviteRemote';
 import { firstContactProfile } from '../lib/inviteProfile';
 import {
-  CATEGORIES,
+  NOTE_CATEGORIES,
   SP_KINDS,
   THEME_SUGGESTIONS,
   audienceLabel,
@@ -172,7 +173,12 @@ export function KbCard({ item, handoff = false }: { item: KbItem; handoff?: bool
         </p>
       </Link>
       <div className="cluster">
-        {tags.length ? <AudienceTags audience={tags} /> : <span className="chip">Only you</span>}
+        {isTask(item) ? (
+          <>
+            <span className="chip">{taskAssigneeLabel(item, state.providers, state.persona === 'provider' ? state.activeSpId : '')}</span>
+            {item.taskDoneAt ? <span className="chip">Done</span> : null}
+          </>
+        ) : tags.length ? <AudienceTags audience={tags} /> : <span className="chip">Only you</span>}
       </div>
     </article>
   );
@@ -855,7 +861,7 @@ export function SaveOffer({ message }: { message: Message }) {
       </Field>
       <Field label="Category">
         <select value={category} onChange={(event) => setCategory(event.target.value as CategoryId)}>
-          {CATEGORIES.map((row) => (
+          {NOTE_CATEGORIES.map((row) => (
             <option key={row.id} value={row.id}>
               {row.label}
             </option>

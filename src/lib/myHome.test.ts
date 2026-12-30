@@ -153,8 +153,8 @@ describe('unified home photo and information repository', () => {
     expect(roomsGroup && roomsInBookGroup(bed, roomsGroup).map((room) => room.label)).toEqual(['Entry', 'Kitchen', 'Plants', 'Piano', 'Laundry', 'Couch', 'Bed']);
   });
 
-  it('requires the three first-layer note categories and an optional typed detail', () => {
-    expect(NOTE_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets']);
+  it('requires a first-layer note category and an optional typed detail', () => {
+    expect(NOTE_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets', 'Tasks']);
     const source = readFileSync(new URL('../pages/knowledge.tsx', import.meta.url), 'utf8');
     expect(source).toContain('NoteCategoryFields');
     expect(source).toContain('Choose Rooms/Large Items, Family, or Pets.');

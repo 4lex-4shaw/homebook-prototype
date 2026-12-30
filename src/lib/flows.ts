@@ -121,6 +121,7 @@ export const OVERLAYS: Record<string, OverlayStep> = {
   'switch-persona': { flow: 'account', step: 'switch-persona', screen: 'PersonaDialog' },
   'reset-demo': { flow: 'account', step: 'reset-demo', screen: 'ResetDialog' },
   'delete-note': { flow: 'knowledge', step: 'confirm-delete', screen: 'DeleteNoteDialog' },
+  'delete-task': { flow: 'knowledge', step: 'confirm-delete-task', screen: 'DeleteTaskDialog' },
   'reschedule-visit': { flow: 'visits', step: 'request-reschedule', screen: 'RescheduleDialog' },
   'cancel-visit': { flow: 'visits', step: 'confirm-cancel', screen: 'CancelVisitDialog' },
   'book-confirm': { flow: 'booking', step: 'confirm-slot', screen: 'SlotSheet' },

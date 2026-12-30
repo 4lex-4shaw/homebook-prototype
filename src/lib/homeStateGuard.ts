@@ -36,6 +36,11 @@ export function normalizeKbItem(item: Partial<KbItem> | null | undefined, index:
     createdAt: asText(item?.createdAt) || new Date(0).toISOString(),
     source: item?.source,
     contributedBy: item?.contributedBy,
+    taskSpId: item?.taskSpId || undefined,
+    taskSpKind: item?.taskSpKind || undefined,
+    taskAssignedAt: item?.taskAssignedAt || undefined,
+    taskPastSpId: item?.taskPastSpId || undefined,
+    taskDoneAt: item?.taskDoneAt || undefined,
     updatedAt: item?.updatedAt,
   };
 }
