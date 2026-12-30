@@ -10,7 +10,7 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { ensureProviderOnServer, inviteProviderNow } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
-import { linkProviderAccount, relinkProviderAccount } from '../lib/providerIdentityRemote';
+import { linkProviderAccount, readdHomeProvider } from '../lib/providerIdentityRemote';
 import { draftFromInviteProfile } from '../lib/providerInviteSession';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
@@ -211,34 +211,31 @@ export function ProviderFormPage() {
           const previousEmail = existing?.email ?? '';
           const emailChanged = (result.provider.email ?? '') !== previousEmail;
           const afterSave = async () => {
-            if (!demo) {
-              await ensureProviderOnServer(result.provider).catch(() => undefined);
-              if (existing?.removedAt || existing?.active === false || existing?.leftAt) {
-                if (existing.accountUserId || result.provider.accountUserId) {
-                  await relinkProviderAccount(result.id);
-                }
-              } else {
-                await linkProviderAccount(result.id).catch(() => undefined);
+            if (!demo && isNew) {
+              const readded = await readdHomeProvider(result.provider);
+              if (readded.spId !== result.id) {
+                result.id = readded.spId;
               }
+              if (result.provider.email) {
+                await inviteProviderNow({ ...result.provider, id: readded.spId }, false).catch(() => undefined);
+              } else if (!readded.token) {
+                await createLiveMagicInvite({
+                  homeName: name || homeName || 'Home',
+                  address: address || '',
+                  helperName: result.provider.name,
+                  role: tradeLabel(result.provider.trade ?? tradeFromKind(result.provider.kind)),
+                  language: result.provider.language || 'en',
+                  contact: result.provider.phone || result.provider.email || '',
+                  spId: readded.spId,
+                  channel: 'qr',
+                }).catch(() => undefined);
+              }
+            } else if (!demo) {
+              await ensureProviderOnServer(result.provider).catch(() => undefined);
+              await linkProviderAccount(result.id).catch(() => undefined);
             }
             if (isNew) {
               markInvited(result.id);
-              if (!demo) {
-                if (result.provider.email) {
-                  await inviteProviderNow(result.provider, false).catch(() => undefined);
-                } else {
-                  await createLiveMagicInvite({
-                    homeName: name || homeName || 'Home',
-                    address: address || '',
-                    helperName: result.provider.name,
-                    role: tradeLabel(result.provider.trade ?? tradeFromKind(result.provider.kind)),
-                    language: result.provider.language || 'en',
-                    contact: result.provider.phone || result.provider.email || '',
-                    spId: result.provider.id,
-                    channel: 'qr',
-                  }).catch(() => undefined);
-                }
-              }
               toast('Invite sent!');
               setSent(true);
               return;

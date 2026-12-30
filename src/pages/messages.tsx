@@ -12,7 +12,7 @@ import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { MESSAGES_SEEN_EVENT, markMessagesSeen, markThreadReadRemote, threadUnreadCount } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
-import { isListedProvider } from '../lib/providers';
+import { isDepartedProvider, isListedProvider } from '../lib/providers';
 import { kindLabel } from '../lib/types';
 
 const DEMO_INBOX: Record<string, { emoji: string; bg: string; tag: string; preview: string; time: string; badge?: string; badgeTone?: 'warn' | 'forest' }> = {
@@ -70,33 +70,37 @@ export function MessagesPage() {
     window.addEventListener(MESSAGES_SEEN_EVENT, onSeen);
     return () => window.removeEventListener(MESSAGES_SEEN_EVENT, onSeen);
   }, []);
+  const sortPeople = (rows: typeof state.providers) => [...rows].sort((a, b) => {
+    const latest = (id: string) => {
+      const { messages } = conversationFor(state, id);
+      const last = messages[messages.length - 1];
+      return last ? +new Date(last.createdAt) : 0;
+    };
+    if (demo) {
+      const order = ['sp-jordan', 'sp-maria', 'sp-lena'];
+      const rank = (id: string) => {
+        const index = order.indexOf(id);
+        return index === -1 ? order.length : index;
+      };
+      return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
+    }
+    return latest(b.id) - latest(a.id) || a.name.localeCompare(b.name);
+  });
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
-    : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0)).sort((a, b) => {
-        const latest = (id: string) => {
-          const { messages } = conversationFor(state, id);
-          const last = messages[messages.length - 1];
-          return last ? +new Date(last.createdAt) : 0;
-        };
-        if (demo) {
-          const order = ['sp-jordan', 'sp-maria', 'sp-lena'];
-          const rank = (id: string) => {
-            const index = order.indexOf(id);
-            return index === -1 ? order.length : index;
-          };
-          return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
-        }
-        return latest(b.id) - latest(a.id) || a.name.localeCompare(b.name);
-      });
-  const visible = useMemo(() => {
+    : sortPeople(state.providers.filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider))));
+  const archived = state.persona === 'provider' || demo
+    ? []
+    : sortPeople(state.providers.filter((provider) => isDepartedProvider(provider) && conversationFor(state, provider.id).messages.length > 0));
+  const matchesQuery = (provider: (typeof state.providers)[number]) => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return people;
-    return people.filter((provider) => {
-      const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
-      const hay = `${provider.name} ${demoRow?.preview ?? ''} ${demoRow?.tag ?? ''}`.toLowerCase();
-      return hay.includes(needle);
-    });
-  }, [demo, people, query]);
+    if (!needle) return true;
+    const demoRow = demo ? DEMO_INBOX[provider.id] : undefined;
+    const hay = `${provider.name} ${demoRow?.preview ?? ''} ${demoRow?.tag ?? ''}`.toLowerCase();
+    return hay.includes(needle);
+  };
+  const visible = useMemo(() => people.filter(matchesQuery), [demo, people, query]);
+  const visibleArchived = useMemo(() => archived.filter(matchesQuery), [archived, demo, query]);
   return (
     <div className="stack-lg v3-inbox">
       <HomeTopBar />
@@ -148,7 +152,7 @@ export function MessagesPage() {
             </Link>
           );
         })}
-        {visible.length === 0 ? (
+        {visible.length === 0 && visibleArchived.length === 0 ? (
           <p className="empty">
             {state.persona === 'provider'
               ? 'Ask a homeowner to invite this account. Their home opens after you accept.'
@@ -156,6 +160,35 @@ export function MessagesPage() {
           </p>
         ) : null}
       </div>
+      {visibleArchived.length > 0 ? (
+        <section className="stack" data-testid="archived-threads">
+          <h2 className="page-title" style={{ fontSize: 18, margin: 0 }}>Archived</h2>
+          <p className="muted" style={{ margin: 0 }}>These providers are no longer on this home. The conversation stays here and cannot receive new messages.</p>
+          {visibleArchived.map((provider) => {
+            void seenTick;
+            const { threadId, messages } = conversationFor(state, provider.id);
+            const last = messages[messages.length - 1];
+            const unreadCount = threadUnreadCount(messages, state.persona, !demo, viewerUserId);
+            const preview = last?.savedAsKbItemId ? 'Added to Homebook ✓' : last ? richPreview(last) : 'No texts yet.';
+            return (
+              <Link key={provider.id} to={`/messages/${threadId}`} className="card card-link v3-inbox-row" data-testid={`archived-thread-${provider.id}`}>
+                <PhotoAvatar name={provider.name} tone="sage" src={provider.photo} />
+                <span className="v3-inbox-copy">
+                  <span className="split">
+                    <strong>{provider.name}</strong>
+                    <span className="v3-inbox-time">{last ? formatMessageTime(last.createdAt) : ''}</span>
+                  </span>
+                  <span className="v3-inbox-tag">Archived · read only</span>
+                  <span className="v3-inbox-preview">{preview}</span>
+                  {unreadCount > 0 ? (
+                    <span className="hb-pill hb-pill-onsite" data-testid="thread-unread-badge">{unreadCount} unread</span>
+                  ) : null}
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -201,7 +234,7 @@ export function ThreadPage() {
     ? 'Provider'
     : liveVisit || (demo && provider?.id === 'sp-jordan')
       ? 'On Site'
-      : provider && (!provider.active || provider.removedAt)
+      : provider && (!provider.active || provider.removedAt || provider.leftAt || provider.directoryHidden)
         ? 'Past'
         : 'Active';
   const statusClass = state.persona === 'provider'

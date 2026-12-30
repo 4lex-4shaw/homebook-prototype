@@ -391,7 +391,10 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     }
     records.push({ kind, id: row.id, payload: body, updated_at, deleted_at: null });
   };
-  for (const provider of state.providers) push('provider', provider, { ...provider });
+  for (const provider of state.providers) {
+    const { directoryHidden: _directoryHidden, ...payload } = provider;
+    push('provider', provider, payload);
+  }
   for (const item of state.items) {
     if (isRoomRecord(item as { recordType?: unknown }) || isEmergencyRecord(item as { recordType?: unknown }) || isV3Record(item as { recordType?: unknown })) continue;
     push('note', item, notePayload(item));
@@ -853,6 +856,16 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
     const remotePayload = { ...other.payload };
     delete localPayload.updatedAt;
     delete remotePayload.updatedAt;
+    // Pull overlay only. The server adds it for departed providers and does not store it.
+    delete localPayload.directoryHidden;
+    delete remotePayload.directoryHidden;
+    delete localPayload.readdedAt;
+    delete remotePayload.readdedAt;
+    // Pull derives active: false for a departed provider even when the stored row still says true.
+    if (other.kind === 'provider' && other.payload.directoryHidden === true) {
+      delete localPayload.active;
+      delete remotePayload.active;
+    }
     if (stableJson(localPayload) !== stableJson(remotePayload)) return true;
   }
   return false;

@@ -55,6 +55,7 @@ export function watchHomeProviderAccess(homeId: string, onChange: () => void): (
       { table: 'provider_memberships', filter: homeIdFilter(homeId) },
       { table: 'invites', filter: homeIdFilter(homeId) },
       { table: 'magic_invites', filter: homeIdFilter(homeId) },
+      { table: 'provider_access_revocations', filter: homeIdFilter(homeId) },
     ],
     onChange,
   );

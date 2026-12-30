@@ -16,6 +16,7 @@ import {
   type CalendarEvent,
 } from '../lib/calendar';
 import { useStore } from '../lib/store';
+import { isListedProvider } from '../lib/providers';
 import { askForYes } from '../lib/confirmVisit';
 import { visitClock, visitDateKey } from '../lib/visit';
 import {
@@ -964,7 +965,7 @@ function AppointmentForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || (Boolean(existing) && provider.id === person))).map((provider) => (
+          {state.providers.filter((provider) => isListedProvider(provider) && (demo || access.canBook(provider.id) || (Boolean(existing) && provider.id === person))).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
@@ -1075,7 +1076,7 @@ function OccurrenceForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)}>
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
+          {state.providers.filter((provider) => isListedProvider(provider) && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>

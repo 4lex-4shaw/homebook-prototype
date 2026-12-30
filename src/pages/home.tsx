@@ -5,7 +5,7 @@ import { knownAccountPhone, readSignupPhone } from '../lib/signupPhone';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { useHousehold } from '../lib/householdContext';
-import { telHref } from '../lib/providers';
+import { isListedProvider, telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
 import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { HomeTopBar } from '../components/V3Header';
@@ -210,7 +210,7 @@ function OwnHome() {
       </div>
     );
   }
-  const activeProviders = state.providers.filter((provider) => !provider.removedAt);
+  const activeProviders = state.providers.filter(isListedProvider);
   const empty = activeProviders.length + state.items.length + state.appointments.length + state.visits.length === 0;
   return (
     <div className="stack-lg" data-testid="own-home">

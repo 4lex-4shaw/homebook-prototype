@@ -48,7 +48,7 @@ describe('Helper invite auto-creates provider & opens real home', () => {
       'utf8',
     );
     expect(sheet).toContain('saveProvider');
-    expect(sheet).toContain('ensureProviderOnServer');
+    expect(sheet).toContain('readdHomeProvider');
     expect(sheet).toContain('spId: ensured.provider.id');
     expect(invitePage).toContain('enterHelperHome');
     expect(invitePage).toContain('openAccountHome(home)');

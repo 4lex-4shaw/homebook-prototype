@@ -636,7 +636,7 @@ function EventRequestMessageCard({ message }: { message: Message }) {
       <p style={{ margin: 0 }}>{message.body}</p>
       {message.proposal?.status === 'canceled' || message.proposal?.status === 'superseded' ? (
         <p className="muted" style={{ margin: 0 }}>{message.proposal.status === 'superseded' ? 'This request was replaced.' : 'This request was canceled.'}</p>
-      ) : <EventRequestActions visit={visit} message={message} />}
+      ) : state.providers.some((row) => row.id === (state.threads.find((thread) => thread.id === message.threadId)?.spId ?? message.threadId.replace(/^thread-/, '')) && (row.directoryHidden || row.removedAt || row.leftAt || row.active === false)) ? null : <EventRequestActions visit={visit} message={message} />}
       {visitId && message.proposal?.status !== 'canceled' && message.proposal?.status !== 'superseded' ? (
         <Link className="btn btn-small btn-ghost" to={`/visits/${visitId}`}>
           Open event
@@ -657,7 +657,10 @@ export function ProposalCard({ message }: { message: Message }) {
     return <EventRequestMessageCard message={message} />;
   }
   const thread = state.threads.find((row) => row.id === message.threadId);
-  const provider = thread ? providerById(thread.spId) : undefined;
+  const spId = thread?.spId ?? (message.threadId.startsWith('thread-') ? message.threadId.slice('thread-'.length) : '');
+  const liveProvider = spId ? state.providers.find((row) => row.id === spId) : undefined;
+  const archived = Boolean(liveProvider && (liveProvider.directoryHidden || liveProvider.removedAt || liveProvider.leftAt || liveProvider.active === false));
+  const provider = liveProvider ?? (spId ? providerById(spId) : undefined);
   const chosen = proposal.chosen != null ? proposal.slots[proposal.chosen] : undefined;
 
   if (proposal.status === 'accepted') {
@@ -708,8 +711,8 @@ export function ProposalCard({ message }: { message: Message }) {
         <div className="stack">
           {proposal.slots.map((slot, index) => {
             const described = describeSlot(visits, clients, { ...slot, clientId: ALEX_ID }, proposal.visitId);
-            const showDecision =
-              customerTurn || (spTurn && proposal.status === 'pending' && proposal.kind === 'booking');
+            const showDecision = !archived && (
+              customerTurn || (spTurn && proposal.status === 'pending' && proposal.kind === 'booking'));
             return (
               <div key={`${slot.start}-${index}`} className="card" style={{ padding: 10 }}>
                 <div className="split">
@@ -763,10 +766,10 @@ export function ProposalCard({ message }: { message: Message }) {
         <p className="muted">No alternate times yet.</p>
       )}
       {waiting ? <p className="muted">Waiting for {provider?.name ?? 'them'} to accept or send other times.</p> : null}
-      {spTurn && provider ? <ProposeTimes providerId={provider.id} ignoreVisitId={proposal.visitId} onSend={(slots) => {
+      {!archived && spTurn && provider ? <ProposeTimes providerId={provider.id} ignoreVisitId={proposal.visitId} onSend={(slots) => {
         if (proposeSlots(message.id, slots)) toast('Other times sent');
       }} /> : null}
-      {spTurn || customerTurn || waiting ? (
+      {!archived && (spTurn || customerTurn || waiting) ? (
         <button type="button" className="btn btn-small btn-ghost" onClick={() => declineProposal(message.id)}>
           {waiting ? 'Cancel request' : 'Decline'}
         </button>
@@ -957,6 +960,14 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const { demo, name } = useHousehold();
   const navigate = useNavigate();
   const toast = useToast();
+  useEffect(() => {
+    const onError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail) toast(detail);
+    };
+    window.addEventListener('homebook:thread-error', onError);
+    return () => window.removeEventListener('homebook:thread-error', onError);
+  }, [toast]);
   const [text, setText] = useState('');
   const [alsoBook, setAlsoBook] = useState(demo);
   const [selectedMessageId, setSelectedMessageId] = useState('');
@@ -1030,7 +1041,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   return (
     <div className="v3-thread" data-testid="rich-thread">
       <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
-      {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
+      {provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
       <div className="stack thread-scroll v3-thread-scroll" ref={threadScroll}>
         {messages.map((message) => {
           const mine = message.authorUserId && viewerUserId
@@ -1157,7 +1168,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
               {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
               {isSelected ? (
                 <div className="cluster reaction-row" data-testid="reaction-row">
-                  {REACTION_CHOICES.map((emoji) => (
+                  {provider.directoryHidden || provider.removedAt || provider.leftAt || provider.active === false ? null : REACTION_CHOICES.map((emoji) => (
                     <button
                       key={emoji}
                       type="button"
@@ -1220,7 +1231,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
         ) : null}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
-      {provider.removedAt ? null : (
+      {provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false ? null : (
       <form
         className="composer v3-composer"
         data-testid="inbox-composer"

@@ -12,7 +12,7 @@ import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
 import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
-import { tradeFromKind, tradeLabel } from '../lib/providers';
+import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { activeHomeName } from '../lib/honest';
 import { isTask } from '../lib/tasks';
 import { NOTE_CATEGORIES, kindLabel } from '../lib/types';
@@ -152,7 +152,7 @@ export function InviteQrPage() {
   const [error, setError] = useState('');
   const invitedId = params.get('sp') || '';
   const invited = state.providers.find((provider) => provider.id === invitedId)
-    ?? state.providers.find((provider) => !provider.removedAt);
+    ?? state.providers.find((provider) => isListedProvider(provider));
   const inviteName = invited?.name || '';
   const inviteTrade = invited ? tradeLabel(invited.trade ?? tradeFromKind(invited.kind)) : 'Provider';
   const inviteContact = invited?.email || invited?.phone || '';
@@ -172,7 +172,7 @@ export function InviteQrPage() {
           setError('Add an email or phone for this provider, then show the QR.');
           return;
         }
-        if (invited?.removedAt || invited?.active === false) {
+        if (invited && !isListedProvider(invited)) {
           setError('This provider was removed from this home. Add them again before creating a new invite.');
           return;
         }

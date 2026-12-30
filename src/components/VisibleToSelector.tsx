@@ -3,6 +3,7 @@ import { Avatar, Modal } from './ui';
 import { applyVisibleTo, previewNotesFor, suggestVisibleTo, visibleToFromItem, type VisibleToValue } from '../lib/visibleTo';
 import { allowedKindsForGroup, noteGroupForItem, providerKinds } from '../lib/noteCategories';
 import { kindLabel, type KbItem, type Provider } from '../lib/types';
+import { isListedProvider } from '../lib/providers';
 
 export function VisibleToSelector({
   item,
@@ -18,7 +19,7 @@ export function VisibleToSelector({
   const live = useMemo(() => visibleToFromItem(item, providers), [item, providers]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const listed = providers.filter((provider) => !provider.removedAt);
+  const listed = providers.filter((provider) => isListedProvider(provider));
   const trades = live.mode === 'everyone'
     ? 'Everyone'
     : live.mode === 'only-me'

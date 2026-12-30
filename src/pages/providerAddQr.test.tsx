@@ -16,6 +16,7 @@ vi.mock('../lib/providerIdentityRemote', () => ({
   lookupProviderAccount: vi.fn(async () => null),
   linkProviderAccount: vi.fn(async () => null),
   relinkProviderAccount: vi.fn(async () => null),
+  readdHomeProvider: vi.fn(async (provider: { id: string }) => ({ spId: provider.id, status: 'invited' })),
   ensureProviderAccount: vi.fn(async () => null),
   myProviderAccount: vi.fn(async () => null),
   pullProviderBusySlots: vi.fn(async () => []),

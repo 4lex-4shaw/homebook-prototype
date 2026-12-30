@@ -9,7 +9,7 @@ import { Modal } from './ui';
 import { HELPER_LANGUAGES } from '../lib/languages';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
-import { ensureProviderOnServer } from '../lib/homeMessages';
+import { readdHomeProvider } from '../lib/providerIdentityRemote';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import {
@@ -64,7 +64,7 @@ export function MagicInviteSheet({
     const phoneNumber = channel === 'whatsapp' ? trimmedContact : providerPhone.trim();
     const digits = phoneDigits(phoneNumber);
     const existing = state.providers.find((row) => {
-      if (row.removedAt) return false;
+      if (row.removedAt || row.leftAt || row.directoryHidden || row.active === false) return false;
       if (email && (row.email ?? '').trim().toLowerCase() === email.toLowerCase()) return true;
       if (digits && phoneDigits(row.phone) === digits) return true;
       return false;
@@ -114,7 +114,7 @@ export function MagicInviteSheet({
           token: `demo-${randomToken()}`,
         }));
       } else {
-        await ensureProviderOnServer(ensured.provider);
+        const readded = await readdHomeProvider(ensured.provider);
         const live = await createLiveMagicInvite({
           homeName,
           address,
@@ -122,7 +122,7 @@ export function MagicInviteSheet({
           role: roleLabel,
           language,
           contact: channel === 'qr' ? (contact.trim() || qrInviteContact()) : contact,
-          spId: ensured.provider.id,
+          spId: readded.spId,
           channel,
         });
         next = live.invite;

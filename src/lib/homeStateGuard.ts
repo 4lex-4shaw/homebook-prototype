@@ -75,6 +75,8 @@ export function normalizeProvider(provider: Partial<Provider> | null | undefined
     invitedAt: provider?.invitedAt,
     removedAt: provider?.removedAt,
     leftAt: provider?.leftAt,
+    directoryHidden: provider?.directoryHidden,
+    readdedAt: provider?.readdedAt,
     updatedAt: provider?.updatedAt,
     accountUserId: provider?.accountUserId,
   };

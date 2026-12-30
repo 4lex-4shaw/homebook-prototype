@@ -188,6 +188,8 @@ export function unreadMessageCount(
     const { threadId, messages } = conversationFor(state, provider.id);
     if (seenThreadIds.has(threadId)) continue;
     seenThreadIds.add(threadId);
+    // Archived threads stay in Messages when they have history, so their unread count stays in the badge.
+    if ((provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false) && messages.length === 0) continue;
     total += threadUnreadCount(messages, 'customer', homeMode, viewerUserId);
   }
   return total;
@@ -523,7 +525,7 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
     } else {
       return 'The home backup has not finished.';
     }
-    if (!provider.removedAt && provider.active !== false) {
+    if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false) {
       await linkProviderAccount(provider.id).catch(() => undefined);
     }
   } catch (caught) {

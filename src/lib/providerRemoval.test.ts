@@ -87,9 +87,9 @@ describe('provider removal home scope', () => {
       .toMatch(/already has access/);
     const home = readFileSync(new URL('./homeMessages.ts', import.meta.url), 'utf8');
     expect(home).toContain('was removed from this home');
-    expect(home).toContain('if (!provider.removedAt && provider.active !== false)');
+    expect(home).toContain('if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false)');
     const helper = readFileSync(new URL('./helperInviteStatus.ts', import.meta.url), 'utf8');
-    expect(helper).toContain('if (provider.removedAt) return false');
+    expect(helper).toContain('if (provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false) return false');
     expect(helper).toContain('if (gate.member) return true');
     expect(helper).toContain('magicInviteHasEnded');
   });

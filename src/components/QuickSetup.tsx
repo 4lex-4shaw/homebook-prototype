@@ -4,16 +4,17 @@ import { joinedExistingHome } from '../lib/coOwner';
 import { readMeta } from '../lib/householdCache';
 import { dismissQuickSetup, hideQuickSetupForJoinedHome, markQuickSetupVisit, quickSetupComplete, quickSetupItems, readQuickSetup, type QuickSetupId } from '../lib/quickSetup';
 import { useStore } from '../lib/store';
+import { isListedProvider } from '../lib/providers';
 
 export function QuickSetupCard({ demo }: { demo: boolean }) {
   const { state } = useStore();
   const [setup, setSetup] = useState(() => readQuickSetup());
   const items = useMemo(() => quickSetupItems({
     hasEntry: !demo && state.items.some((item) => item.category === 'apartment_access' || item.category === 'wifi'),
-    hasHelper: !demo && state.providers.length > 0,
+    hasHelper: !demo && state.providers.some((provider) => isListedProvider(provider)),
     hasNote: !demo && state.items.length > 0,
     visited: setup.visited,
-  }), [demo, setup.visited, state.items, state.providers.length]);
+  }), [demo, setup.visited, state.items, state.providers]);
 
   if (hideQuickSetupForJoinedHome({
     demo,

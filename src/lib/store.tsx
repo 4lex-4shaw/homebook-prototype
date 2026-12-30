@@ -762,7 +762,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           const provider = thread ? providerById(thread.spId) : undefined;
           ok = true;
           const proposal: Proposal = { ...message.proposal, status: 'proposed', slots };
-          void saveMessageProposal(messageId, proposal).catch(() => undefined);
+          const previousProposal = message.proposal;
+          void saveMessageProposal(messageId, proposal).catch((caught: unknown) => {
+            update((latest) => ({
+              ...latest,
+              messages: latest.messages.map((row) => (row.id === messageId ? { ...row, proposal: previousProposal } : row)),
+            }));
+            window.dispatchEvent(new CustomEvent('homebook:thread-error', {
+              detail: caught instanceof Error ? caught.message : 'The proposal could not be saved.',
+            }));
+          });
           return {
             ...current,
             messages: current.messages.map((row) => (row.id === messageId ? { ...row, proposal } : row)),
@@ -846,7 +855,20 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           result = { ok: true, visitId };
           const accepted = { ...message.proposal!, status: 'accepted' as const, chosen: index, visitId };
-          void saveMessageProposal(messageId, accepted).catch(() => undefined);
+          const previousProposal = message.proposal;
+          const previousVisit = current.visits.find((visit) => visit.id === visitId);
+          void saveMessageProposal(messageId, accepted).catch((caught: unknown) => {
+            update((latest) => ({
+              ...latest,
+              visits: previousVisit
+                ? latest.visits.map((visit) => (visit.id === visitId ? previousVisit : visit))
+                : latest.visits.filter((visit) => visit.id !== visitId),
+              messages: latest.messages.map((row) => (row.id === messageId ? { ...row, proposal: previousProposal } : row)),
+            }));
+            window.dispatchEvent(new CustomEvent('homebook:thread-error', {
+              detail: caught instanceof Error ? caught.message : 'The proposal could not be saved.',
+            }));
+          });
           const savedVisit = visits.find((visit) => visit.id === visitId);
           if (savedVisit) void saveProviderVisit(savedVisit).catch(() => undefined);
           return {
@@ -883,7 +905,16 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(message.body),
                   href: `/messages/${message.threadId}`,
                 };
-          if (message.proposal) void saveMessageProposal(messageId, { ...message.proposal, status: 'declined' }).catch(() => undefined);
+          const previousProposal = message.proposal;
+          if (message.proposal) void saveMessageProposal(messageId, { ...message.proposal, status: 'declined' }).catch((caught: unknown) => {
+            update((latest) => ({
+              ...latest,
+              messages: latest.messages.map((row) => (row.id === messageId ? { ...row, proposal: previousProposal } : row)),
+            }));
+            window.dispatchEvent(new CustomEvent('homebook:thread-error', {
+              detail: caught instanceof Error ? caught.message : 'The proposal could not be saved.',
+            }));
+          });
           return {
             ...current,
             messages: current.messages.map((row) =>
@@ -1219,6 +1250,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               accountUserId: built.provider.accountUserId ?? existing.accountUserId,
               active: true,
               removedAt: undefined,
+              leftAt: undefined,
+              directoryHidden: undefined,
             }
           : built.provider;
         const stored = update((current) => ({
@@ -1463,6 +1496,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         void confirmationRevoke(id).catch(() => undefined);
       },
       reactToMessage: (messageId, emoji) => {
+        const previousReactions = ref.current.messages.find((row) => row.id === messageId)?.reactions;
         update((current) => ({
           ...current,
           messages: current.messages.map((message) =>
@@ -1483,8 +1517,18 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               p_message_id: message.id,
               p_thread_id: message.threadId,
               p_emoji: emoji,
+            })).then(({ error }) => {
+              if (error) throw new Error(error.message);
+            });
+          }).catch((caught: unknown) => {
+            update((latest) => ({
+              ...latest,
+              messages: latest.messages.map((row) => (row.id === messageId ? { ...row, reactions: previousReactions } : row)),
             }));
-          }).catch(() => undefined);
+            window.dispatchEvent(new CustomEvent('homebook:thread-error', {
+              detail: caught instanceof Error ? caught.message : 'The reaction could not be saved.',
+            }));
+          });
         }
       },
       markThreadSeen: (threadId) => {

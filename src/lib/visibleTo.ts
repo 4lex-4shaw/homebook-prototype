@@ -2,6 +2,7 @@ import { classify } from './classify';
 import { itemText } from './packet';
 import { allowedAudienceForGroup, noteGroupForItem, providerKinds, providerMatchesKinds } from './noteCategories';
 import type { Audience, KbItem, Provider } from './types';
+import { isListedProvider } from './providers';
 import { noteAppliesTo } from './homeNotes';
 
 export type VisibleToMode = 'everyone' | 'only-me' | 'named';
@@ -36,7 +37,7 @@ export function visibleToFromItem(item: KbItem, providers: Provider[]): VisibleT
     if (item.audience.includes('all') || item.audience.length === 0) {
       return { mode: 'everyone', providerIds: ['all'], audience: ['all'], audienceMode: item.audienceMode };
     }
-    const named = providers.filter((provider) => !provider.removedAt && providerMatchesKinds(provider, item.audience)).map((provider) => provider.id);
+    const named = providers.filter((provider) => isListedProvider(provider) && providerMatchesKinds(provider, item.audience)).map((provider) => provider.id);
     return { mode: named.length ? 'named' : 'everyone', providerIds: named.length ? named : ['all'], audience: item.audience, audienceMode: 'override' };
   }
   const named = ids.filter((id) => id !== 'all');

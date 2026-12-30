@@ -172,8 +172,22 @@ export interface ProviderDraft {
   accountUserId?: string;
 }
 
-export function isListedProvider(provider: { removedAt?: string }): boolean {
-  return !provider.removedAt;
+export function isDepartedProvider(provider: {
+  removedAt?: string;
+  leftAt?: string;
+  directoryHidden?: boolean;
+  active?: boolean;
+}): boolean {
+  return Boolean(provider.directoryHidden || provider.removedAt || provider.leftAt || provider.active === false);
+}
+
+export function isListedProvider(provider: {
+  removedAt?: string;
+  leftAt?: string;
+  directoryHidden?: boolean;
+  active?: boolean;
+}): boolean {
+  return !isDepartedProvider(provider);
 }
 
 export function removeProviderCopy(name: string): string {
@@ -185,7 +199,7 @@ export const REMOVED_THREAD_COPY = 'This person was removed from this home. The 
 
 /** A new provider with an email or phone we already removed keeps that id so the old thread stays attached. */
 export function providerIdForSave(
-  providers: { id: string; email?: string; phone?: string; removedAt?: string }[],
+  providers: { id: string; email?: string; phone?: string; removedAt?: string; leftAt?: string; directoryHidden?: boolean; active?: boolean }[],
   email: string,
   draftId?: string,
   phone = '',
@@ -193,24 +207,24 @@ export function providerIdForSave(
   if (draftId) return draftId;
   const needle = email.trim().toLowerCase();
   if (needle) {
-    const byEmail = providers.find((provider) => provider.removedAt && (provider.email ?? '').trim().toLowerCase() === needle)?.id;
+    const byEmail = providers.find((provider) => isDepartedProvider(provider) && (provider.email ?? '').trim().toLowerCase() === needle)?.id;
     if (byEmail) return byEmail;
   }
   const digits = phoneDigits(phone);
   if (!digits) return undefined;
-  return providers.find((provider) => provider.removedAt && phoneDigits(provider.phone ?? '') === digits)?.id;
+  return providers.find((provider) => isDepartedProvider(provider) && phoneDigits(provider.phone ?? '') === digits)?.id;
 }
 
 /** Another active provider in this home already uses the address. Blank emails do not collide. */
 export function duplicateProviderEmail(
-  providers: { id: string; name: string; email?: string; removedAt?: string }[],
+  providers: { id: string; name: string; email?: string; removedAt?: string; leftAt?: string; directoryHidden?: boolean; active?: boolean }[],
   email: string,
   exceptId?: string,
 ): { id: string; name: string } | null {
   const needle = email.trim().toLowerCase();
   if (!needle) return null;
   const found = providers.find((provider) => {
-    if (provider.id === exceptId || provider.removedAt) return false;
+    if (provider.id === exceptId || isDepartedProvider(provider)) return false;
     return (provider.email ?? '').trim().toLowerCase() === needle;
   });
   return found ? { id: found.id, name: found.name } : null;
