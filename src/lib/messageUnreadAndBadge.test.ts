@@ -85,15 +85,16 @@ describe('unread message navbar counts, concurrent read/unread state, and home-s
         makeMessage({ id: 'm3', threadId: 'thread-sp-jordan', from: 'provider' }),
         makeMessage({ id: 'm4', threadId: 'thread-sp-jordan', from: 'customer' }),
         makeMessage({ id: 'm5', threadId: 'thread-sp-jordan', from: 'provider', seenAt: '2026-12-25T12:05:00.000Z' }),
+        makeMessage({ id: 'm6', threadId: 'thread-sp-jordan', from: 'provider', readByMe: true }),
       ],
     };
 
     expect(threadUnreadCount(state.messages.filter((m) => m.threadId === 'thread-sp-maria'), 'customer', true)).toBe(2);
-    expect(unreadMessageCount(state, true)).toBe(3);
+    expect(unreadMessageCount(state, true)).toBe(4);
 
     // Marking Maria's two messages seen as customer drops owner unread count from 3 to 1
     markMessagesSeen(['m1', 'm2'], 'customer');
-    expect(unreadMessageCount(state, true)).toBe(1);
+    expect(unreadMessageCount(state, true)).toBe(2);
 
     // Provider only counts unread owner messages in their own thread, and owner seen markers never clear provider unread state
     const asJordan: State = { ...state, persona: 'provider', activeSpId: 'sp-jordan' };
@@ -105,6 +106,30 @@ describe('unread message navbar counts, concurrent read/unread state, and home-s
 
     const asMaria: State = { ...state, persona: 'provider', activeSpId: 'sp-maria' };
     expect(unreadMessageCount(asMaria, true)).toBe(0);
+  });
+
+  it('counts another owner’s message as unread for the invited owner', () => {
+    const message = makeMessage({
+      id: 'm-other-owner',
+      threadId: 'thread-sp-maria',
+      from: 'customer',
+      authorUserId: 'owner-a',
+      readByMe: false,
+    });
+    expect(threadUnreadCount([message], 'customer', true, 'owner-b')).toBe(1);
+    expect(threadUnreadCount([message], 'customer', true, 'owner-a')).toBe(0);
+  });
+
+  it('keeps a home-mode message unread for this viewer when another owner already opened it', () => {
+    const message = makeMessage({
+      id: 'm-owner',
+      threadId: 'thread-sp-maria',
+      from: 'provider',
+      seenAt: '2026-12-25T12:05:00.000Z',
+      readByMe: false,
+    });
+    expect(threadUnreadCount([message], 'customer', true, 'owner-b')).toBe(1);
+    expect(threadUnreadCount([{ ...message, readByMe: true }], 'customer', true, 'owner-b')).toBe(0);
   });
 
   it('reports Read / Unread state identically for both sender and receiver', () => {
@@ -175,6 +200,11 @@ describe('unread message navbar counts, concurrent read/unread state, and home-s
     expect(sql).toContain('household.message_reads');
     expect(sql).toContain('supabase_realtime');
     expect(sql).toContain('can_read_home_message');
+
+    const badgeSql = readFileSync(new URL('../../supabase/migrations/20261229182516_unread_message_badge.sql', import.meta.url), 'utf8');
+    expect(badgeSql).toContain('my_unread_message_count');
+    expect(badgeSql).toContain('reader_user_id');
+    expect(badgeSql).toContain('NOT applied live');
 
     const paritySql = readFileSync(new URL('../../supabase/migrations/20261225130000_owner_parity_and_realtime_reads.sql', import.meta.url), 'utf8');
     expect(paritySql).toContain('grant select on table household.message_reads to authenticated');
