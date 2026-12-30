@@ -25,6 +25,7 @@ describe('co-owner magic invite', () => {
         p_home_id: 'home-1',
         p_email: 'jamie@example.com',
         p_name: 'Jamie Chen',
+        p_delivery: null,
       },
     });
     const source = readFileSync(new URL('../../supabase/functions/magic-invite/index.ts', import.meta.url), 'utf8');

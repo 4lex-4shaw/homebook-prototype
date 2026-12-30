@@ -9,7 +9,7 @@ import { PageHeader, useToast } from '../components/ui';
 import { listAccountHomes, type AccountHome } from '../lib/account';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
-import { linkInviteContact, qrInviteContact, type InviteChannel } from '../lib/inviteContact';
+import { type InviteChannel } from '../lib/inviteContact';
 import { createLiveAccountInvite, inviteLiveCoOwner, listLiveSentInvites, revokeLiveAccountInvite, sessionUserId } from '../lib/inviteRemote';
 import { watchHomeTables } from '../lib/homeRealtime';
 import { inviteUrl, makeMagicInvite, readMagicInvites, saveMagicInvite } from '../lib/magicInvite';
@@ -52,10 +52,10 @@ export function InvitePersonPage() {
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [share, setShare] = useState<{ url: string; contact: string; name: string; text: string } | null>(null);
+  const [share, setShare] = useState<{ url: string; contact: string; delivery: InviteChannel; name: string; text: string } | null>(null);
   const [shareOpened, setShareOpened] = useState(false);
   const [notice, setNotice] = useState('');
-  const [pending, setPending] = useState<Array<{ id: string; name: string; contact: string; role: string; kind: string }>>([]);
+  const [pending, setPending] = useState<Array<{ id: string; name: string; contact: string; delivery?: string; role: string; kind: string }>>([]);
   const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
   const canCoOwn = !providerSide && (demo || ownedHomes(homes).length > 0);
   const ownerHomes = useMemo(() => ownedHomes(homes), [homes]);
@@ -105,7 +105,7 @@ export function InvitePersonPage() {
       }
       const inviteEmail = email.trim();
       const invitePhoneValue = invitePhone.trim();
-      const delivery = channel === 'qr' ? qrInviteContact() : channel === 'link' ? linkInviteContact() : (channel === 'email' ? inviteEmail : invitePhoneValue || contact.trim());
+      const delivery = channel === 'qr' || channel === 'link' ? '' : (channel === 'email' ? inviteEmail : invitePhoneValue || contact.trim());
       let url = '';
       let emailed = false;
       let emailError = '';
@@ -119,6 +119,7 @@ export function InvitePersonPage() {
           language: 'en',
           contact: delivery,
           inviteKind: kind,
+          delivery: channel === 'link' ? 'link' : channel === 'qr' ? 'qr' : channel === 'email' ? 'email' : 'whatsapp',
           inviteeEmail: inviteEmail || undefined,
           inviteePhone: invitePhoneValue || undefined,
         }));
@@ -171,12 +172,12 @@ export function InvitePersonPage() {
       }
       const sender = await resolveInviteSender({ demo });
       if (channel === 'qr' || channel === 'link') {
-        setShare({ url, contact: delivery, name: inviteName, text: url });
+        setShare({ url, contact: delivery, delivery: channel, name: inviteName, text: url });
         setNotice(channel === 'link' ? `Share link ready for ${inviteName}.` : `QR invite ready for ${inviteName}.`);
         setShareOpened(true);
       } else if (channel === 'email' && emailed) {
         cancelInviteHandoff(handoff);
-        setShare({ url, contact: delivery, name: inviteName, text: url });
+        setShare({ url, contact: delivery, delivery: channel, name: inviteName, text: url });
         setNotice(emailSentNotice(delivery));
         setShareOpened(true);
       } else {
@@ -187,7 +188,7 @@ export function InvitePersonPage() {
           text: url,
           url,
         }));
-        setShare({ url, contact: delivery, name: inviteName, text: url });
+        setShare({ url, contact: delivery, delivery: channel, name: inviteName, text: url });
         setNotice(channel === 'whatsapp'
           ? (opened === 'opened' ? whatsappOpenedNotice(delivery) : whatsappInviteNotice(delivery))
           : (opened === 'opened' ? emailOpenedNotice(delivery) : emailBlockedNotice(delivery, emailError)));
@@ -339,11 +340,11 @@ export function InvitePersonPage() {
       )}
       {share ? (
         <div className="stack" data-testid="invite-person-share">
-          {share.contact.startsWith('qr-') || share.contact.startsWith('link-') ? <InviteQrReady url={share.url} name={share.name} /> : null}
-          {share.contact && !share.contact.includes('@') && !share.contact.startsWith('qr-') ? (
+          {share.delivery === 'qr' || share.delivery === 'link' ? <InviteQrReady url={share.url} name={share.name} kind={share.delivery === 'link' ? 'link' : 'qr'} /> : null}
+          {share.contact && !share.contact.includes('@') && share.delivery !== 'qr' && share.delivery !== 'link' ? (
             <InviteSmsNotice phone={share.contact} opened={shareOpened} />
           ) : notice ? <p className="notice">{notice}</p> : null}
-          {share.contact.startsWith('qr-') || share.contact.startsWith('link-') ? null : (
+          {share.delivery === 'qr' || share.delivery === 'link' ? null : (
             <>
               <p className="muted invite-url-text">{share.url}</p>
               <ShareActions contact={share.contact} subject="Homebook invite" text={share.text} url={share.url} onWhatsApp={() => setShareOpened(true)} onEmail={() => setShareOpened(true)} />
@@ -358,7 +359,7 @@ export function InvitePersonPage() {
           <div key={row.id} className="split">
             <div>
               <strong>{row.kind === 'owner' ? 'Owner' : row.kind === 'co_owner' ? 'Co-Owner' : row.role || row.name}</strong>
-              <div className="muted">{inviteContactLabel(row.contact)}</div>
+              <div className="muted">{inviteContactLabel(row.contact, row.delivery)}</div>
             </div>
             {!demo ? (
               <button

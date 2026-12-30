@@ -8,7 +8,6 @@ import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteCanBeAccepted, inviteKindOf, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveCoOwner, acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
-import { openInviteContact } from '../lib/inviteContact';
 import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { rememberSignupRole } from '../lib/signupRole';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
@@ -180,8 +179,8 @@ export function HelperInvitePage() {
   };
 
   const currentContacts = () => ({
-    email: (email || (invite && !contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : '')).trim(),
-    phone: (signupPhone || (invite && contactIsPhone(invite.contact) ? invite.contact : '')).trim(),
+    email: (email || invite?.inviteeEmail || '').trim(),
+    phone: (signupPhone || invite?.inviteePhone || '').trim(),
   });
 
   const requireSignupContacts = (): { email: string; phone: string } | null => {
@@ -269,7 +268,7 @@ export function HelperInvitePage() {
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
-    const openLink = openInviteContact(current.contact);
+    const openLink = current.delivery === 'qr' || current.delivery === 'link';
     const contacts = requireSignupContacts();
     if (!contacts && !current.token.startsWith('demo-')) return;
     setBusy(true);
@@ -415,7 +414,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!invite) return;
-    const prefilled = prefillSignupContacts(invite.inviteeEmail || invite.contact, { email: email || invite.inviteeEmail, phone: signupPhone || invite.inviteePhone });
+    const prefilled = prefillSignupContacts(invite.inviteeEmail || invite.inviteePhone || '', { email: email || invite.inviteeEmail, phone: signupPhone || invite.inviteePhone });
     if (prefilled.email && !email) setEmail(prefilled.email);
     if (prefilled.phone && !signupPhone) setSignupPhone(prefilled.phone);
     void (async () => {
@@ -449,8 +448,8 @@ export function HelperInvitePage() {
           if (sessionMail) setEmail((current) => current || sessionMail);
           if (sessionPhone) setSignupPhone((current) => current || sessionPhone);
           const ready = signupContactsReady({
-            email: sessionMail || email || (!contactIsPhone(invite.contact) && !invite.contact.startsWith('qr-') ? invite.contact : ''),
-            phone: sessionPhone || signupPhone || (contactIsPhone(invite.contact) ? invite.contact : ''),
+            email: sessionMail || email || invite.inviteeEmail || '',
+            phone: sessionPhone || signupPhone || invite.inviteePhone || '',
           });
           if (!ready) return;
           if (autoAcceptStarted.current === invite.token) return;
@@ -468,7 +467,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!sessionReady || !invite || invite.token.startsWith('demo-') || loading) return;
-    if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite) && !(isCoOwnerInvite(invite) && openInviteContact(invite.contact))) return;
+    if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite) && !(isCoOwnerInvite(invite) && (invite.delivery === 'qr' || invite.delivery === 'link'))) return;
     if (inviteLocked(invite.token) || joinedHome) return;
     let stop = false;
     void sessionEmail().then((sessionMail) => {
@@ -558,8 +557,8 @@ export function HelperInvitePage() {
     );
   }
 
-  const qr = invite.contact.startsWith('qr-');
-  const phone = contactIsPhone(invite.contact);
+  const qr = invite.delivery === 'qr' || invite.delivery === 'link';
+  const phone = Boolean(invite.inviteePhone) || contactIsPhone(invite.contact);
   const demo = invite.token.startsWith('demo-') || inDemo;
   const coOwner = isCoOwnerInvite(invite);
   const ownerAccount = isOwnerAccountInvite(invite);

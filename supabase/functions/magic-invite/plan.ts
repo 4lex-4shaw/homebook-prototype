@@ -55,12 +55,13 @@ export function magicInviteCall(body: MagicInviteRequest): MagicInviteCall {
         p_home_id: homeId,
         p_email: contact,
         p_name: name,
+        p_delivery: (body.channel ?? '').trim() || null,
       },
     };
   }
   if (isOwnerAccountInvite(body) || isUnattachedProviderInvite(body)) {
     const email = (body.email ?? (contact.includes('@') ? contact : '')).trim();
-    const phone = (body.phone ?? (!contact.includes('@') && !contact.startsWith('qr-') ? contact : '')).trim();
+    const phone = (body.phone ?? (!contact.includes('@') ? contact : '')).trim();
     return {
       rpc: 'create_account_invite',
       args: {

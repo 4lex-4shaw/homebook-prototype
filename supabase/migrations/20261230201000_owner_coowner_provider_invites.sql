@@ -14,6 +14,53 @@ alter table household.magic_invites
 alter table household.magic_invites
   add column if not exists invitee_phone text;
 
+alter table household.magic_invites
+  alter column contact drop not null;
+
+alter table household.magic_invites
+  add column if not exists delivery text;
+
+update household.magic_invites
+set delivery = case
+  when contact like 'qr-%' then 'qr'
+  when contact like 'link-%' then 'link'
+  when position('@' in coalesce(contact, '')) > 0 then 'email'
+  else 'whatsapp'
+end
+where delivery is null;
+
+-- Read-only live check on 2026-12-30 found one accepted co_owner row whose contact starts with qr-.
+-- Null every qr-/link- placeholder so its digits cannot be saved as an invitee phone.
+update household.magic_invites
+set delivery = case when contact like 'link-%' then 'link' else 'qr' end,
+    contact = null,
+    invitee_phone = null,
+    invitee_email = null
+where contact like 'qr-%' or contact like 'link-%';
+
+alter table household.magic_invites
+  alter column delivery set default 'whatsapp';
+
+alter table household.magic_invites
+  alter column delivery set not null;
+
+alter table household.magic_invites
+  drop constraint if exists magic_invites_delivery_check;
+
+alter table household.magic_invites
+  add constraint magic_invites_delivery_check
+  check (delivery in ('email', 'sms', 'whatsapp', 'qr', 'link'));
+
+alter table household.magic_invites
+  drop constraint if exists magic_invites_delivery_contact_check;
+
+alter table household.magic_invites
+  add constraint magic_invites_delivery_contact_check
+  check (
+    (delivery in ('email', 'sms', 'whatsapp') and contact is not null and length(trim(contact)) > 0)
+    or (delivery in ('qr', 'link') and contact is null)
+  );
+
 update household.magic_invites
 set invite_kind = case
   when role_label = 'co_owner' then 'co_owner'
@@ -360,7 +407,15 @@ declare
   v_uid uuid := auth.uid();
   v_token text;
   v_id uuid;
-  v_contact text := left(trim(p_contact), 160);
+  v_raw text := left(trim(coalesce(p_contact, '')), 160);
+  v_open boolean := v_raw = '' or left(v_raw, 3) = 'qr-' or left(v_raw, 5) = 'link-';
+  v_contact text := case when v_open then null else v_raw end;
+  v_delivery text := case
+    when left(v_raw, 5) = 'link-' then 'link'
+    when v_open then 'qr'
+    when position('@' in v_raw) > 0 then 'email'
+    else 'whatsapp'
+  end;
   v_sp text := nullif(trim(p_sp_id), '');
 begin
   if v_uid is null then
@@ -372,11 +427,16 @@ begin
   if lower(trim(coalesce(p_role_label, ''))) in ('owner', 'co_owner', 'co-owner') then
     raise exception 'not allowed';
   end if;
+  if not v_open and v_contact is null then
+    raise exception 'contact required';
+  end if;
   perform household.lock_home_for_event_decision(p_home_id);
-  perform household.lock_invite_contacts(
-    case when position('@' in v_contact) > 0 then v_contact else '' end,
-    case when position('@' in v_contact) > 0 then '' else v_contact end
-  );
+  if not v_open then
+    perform household.lock_invite_contacts(
+      case when position('@' in v_contact) > 0 then v_contact else '' end,
+      case when position('@' in v_contact) > 0 then '' else v_contact end
+    );
+  end if;
   if v_sp is not null
      and (
        household.provider_access_status(p_home_id, v_sp) in ('left', 'no_access')
@@ -413,13 +473,13 @@ begin
     and role_label is distinct from 'co_owner'
     and invite_kind = 'provider'
     and (
-      lower(contact) = lower(v_contact)
+      (not v_open and v_contact is not null and lower(contact) = lower(v_contact))
       or (v_sp is not null and sp_id = v_sp)
     );
   v_token := encode(extensions.gen_random_bytes(18), 'hex');
   insert into household.magic_invites (
     home_id, token_hash, helper_name, role_label, language, contact, sp_id, created_by, expires_at,
-    invite_kind, invitee_email, invitee_phone
+    invite_kind, invitee_email, invitee_phone, delivery
   ) values (
     p_home_id,
     household.token_hash(v_token),
@@ -431,16 +491,24 @@ begin
     v_uid,
     now() + interval '14 days',
     'provider',
-    case when position('@' in v_contact) > 0 then lower(v_contact) else null end,
-    case when position('@' in v_contact) > 0 then null else nullif(regexp_replace(v_contact, '[^0-9]', '', 'g'), '') end
+    case when v_contact is not null and position('@' in v_contact) > 0 then lower(v_contact) else null end,
+    case when v_contact is not null and position('@' in v_contact) = 0 then nullif(regexp_replace(v_contact, '[^0-9]', '', 'g'), '') else null end,
+    v_delivery
   )
   returning id into v_id;
   return jsonb_build_object('id', v_id, 'token', v_token, 'expires_at', (now() + interval '14 days'));
 end;
 $function$;
 
--- Live invite_co_owner, plus home lock, contact lock, and revoke of a prior pending invite.
-create or replace function public.invite_co_owner(p_home_id uuid, p_email text, p_name text default 'Owner'::text)
+-- Live invite_co_owner, plus home lock. QR and link invites store a null contact.
+drop function if exists public.invite_co_owner(uuid, text, text);
+
+create or replace function public.invite_co_owner(
+  p_home_id uuid,
+  p_email text,
+  p_name text default 'Owner'::text,
+  p_delivery text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -449,7 +517,10 @@ as $function$
 declare
   v_uid uuid := auth.uid();
   v_token text;
-  v_contact text := trim(p_email);
+  v_raw text := trim(coalesce(p_email, ''));
+  v_delivery text := lower(trim(coalesce(p_delivery, '')));
+  v_open boolean;
+  v_contact text;
 begin
   if v_uid is null then
     raise exception 'sign in first';
@@ -457,41 +528,58 @@ begin
   if p_home_id is null or not household.caller_is_home_admin(p_home_id) then
     raise exception 'not allowed';
   end if;
-  if v_contact = '' or left(v_contact, 3) = 'qr-' or left(v_contact, 5) = 'link-' then
-    if v_contact = '' then
-      v_contact := 'link-' || encode(extensions.gen_random_bytes(8), 'hex');
+  if v_delivery = '' then
+    v_delivery := case
+      when v_raw = '' or left(v_raw, 5) = 'link-' then 'link'
+      when left(v_raw, 3) = 'qr-' then 'qr'
+      when position('@' in v_raw) > 0 then 'email'
+      else 'whatsapp'
+    end;
+  end if;
+  if v_delivery not in ('email', 'sms', 'whatsapp', 'qr', 'link') then
+    raise exception 'not allowed';
+  end if;
+  v_open := v_delivery in ('qr', 'link');
+  if v_open then
+    v_contact := null;
+  else
+    if v_raw = '' or left(v_raw, 3) = 'qr-' or left(v_raw, 5) = 'link-' then
+      raise exception 'contact required';
     end if;
-  elsif position('@' in v_contact) > 0 then
-    v_contact := lower(v_contact);
+    v_contact := case when position('@' in v_raw) > 0 then lower(v_raw) else v_raw end;
   end if;
   perform household.lock_home_for_event_decision(p_home_id);
-  perform household.lock_invite_contacts(
-    case when position('@' in v_contact) > 0 then v_contact else '' end,
-    case when position('@' in v_contact) > 0 then '' else v_contact end
-  );
-  update household.magic_invites
-  set revoked_at = now()
-  where home_id = p_home_id
-    and invite_kind = 'co_owner'
-    and accepted_at is null
-    and revoked_at is null
-    and lower(contact) = lower(v_contact);
+  if not v_open then
+    perform household.lock_invite_contacts(
+      case when position('@' in v_contact) > 0 then v_contact else '' end,
+      case when position('@' in v_contact) > 0 then '' else v_contact end
+    );
+    update household.magic_invites
+    set revoked_at = now()
+    where home_id = p_home_id
+      and invite_kind = 'co_owner'
+      and accepted_at is null
+      and revoked_at is null
+      and contact is not null
+      and lower(contact) = lower(v_contact);
+  end if;
   v_token := encode(extensions.gen_random_bytes(18), 'hex');
   insert into household.magic_invites (
     home_id, token_hash, helper_name, role_label, language, contact, created_by, expires_at,
-    invite_kind, invitee_email, invitee_phone
+    invite_kind, invitee_email, invitee_phone, delivery
   ) values (
     p_home_id,
     household.token_hash(v_token),
     left(coalesce(nullif(trim(p_name), ''), 'Owner'), 120),
     'co_owner',
     'en',
-    left(v_contact, 160),
+    v_contact,
     v_uid,
     now() + interval '14 days',
     'co_owner',
-    case when position('@' in v_contact) > 0 then v_contact else null end,
-    case when position('@' in v_contact) > 0 then null else nullif(regexp_replace(v_contact, '[^0-9]', '', 'g'), '') end
+    case when v_contact is not null and position('@' in v_contact) > 0 then v_contact else null end,
+    case when v_contact is not null and position('@' in v_contact) = 0 then nullif(regexp_replace(v_contact, '[^0-9]', '', 'g'), '') else null end,
+    v_delivery
   );
   return jsonb_build_object('ok', true, 'token', v_token);
 end;
@@ -516,7 +604,17 @@ declare
   v_email text := lower(trim(coalesce(p_email, '')));
   v_phone text := trim(coalesce(p_phone, ''));
   v_phone_digits text := regexp_replace(v_phone, '[^0-9]', '', 'g');
-  v_contact text := left(trim(coalesce(nullif(p_contact, ''), nullif(v_email, ''), v_phone)), 160);
+  v_raw text := left(trim(coalesce(nullif(p_contact, ''), nullif(v_email, ''), v_phone)), 160);
+  v_open boolean := v_kind = 'provider' and (v_raw = '' or left(v_raw, 3) = 'qr-' or left(v_raw, 5) = 'link-') and v_email = '' and v_phone_digits = '';
+  v_delivery text := case
+    when v_email <> '' then 'email'
+    when v_phone_digits <> '' then 'whatsapp'
+    when left(v_raw, 5) = 'link-' then 'link'
+    when v_open or left(v_raw, 3) = 'qr-' then 'qr'
+    when position('@' in coalesce(v_raw, '')) > 0 then 'email'
+    else 'whatsapp'
+  end;
+  v_contact text := case when v_delivery in ('qr', 'link') then null else nullif(v_raw, '') end;
   v_role text;
   v_name text;
   v_token text;
@@ -539,7 +637,7 @@ begin
     if not household.caller_is_provider() then
       raise exception 'not allowed';
     end if;
-    if v_email = '' and v_phone_digits = '' and left(v_contact, 3) is distinct from 'qr-' then
+    if v_email = '' and v_phone_digits = '' and not v_open then
       raise exception 'contact required';
     end if;
     if v_email <> '' and not household.signup_email_ok(v_email) then
@@ -556,7 +654,9 @@ begin
      or (v_self_phone <> '' and v_phone_digits <> '' and v_self_phone = household.normalize_phone_digits(v_phone_digits)) then
     raise exception 'You cannot invite yourself.';
   end if;
-  perform household.lock_invite_contacts(v_email, v_phone_digits);
+  if not v_open then
+    perform household.lock_invite_contacts(v_email, v_phone_digits);
+  end if;
   update household.magic_invites
   set revoked_at = now()
   where created_by = v_uid
@@ -564,15 +664,16 @@ begin
     and invite_kind = v_kind
     and accepted_at is null
     and revoked_at is null
+    and not v_open
     and (
       (v_email <> '' and lower(coalesce(invitee_email, '')) = v_email)
       or (v_phone_digits <> '' and coalesce(invitee_phone, '') = v_phone_digits)
-      or lower(contact) = lower(v_contact)
+      or (v_contact is not null and contact is not null and lower(contact) = lower(v_contact))
     );
   v_token := encode(extensions.gen_random_bytes(18), 'hex');
   insert into household.magic_invites (
     home_id, token_hash, helper_name, role_label, language, contact, created_by, expires_at,
-    invite_kind, invitee_email, invitee_phone
+    invite_kind, invitee_email, invitee_phone, delivery
   ) values (
     null,
     household.token_hash(v_token),
@@ -584,7 +685,8 @@ begin
     now() + interval '14 days',
     v_kind,
     nullif(v_email, ''),
-    nullif(v_phone_digits, '')
+    nullif(v_phone_digits, ''),
+    v_delivery
   )
   returning id into v_id;
   return jsonb_build_object(
@@ -637,6 +739,7 @@ begin
     'home_name', coalesce(v_home.name, case when v_row.invite_kind = 'owner' then 'Homebook' else 'Home' end),
     'address', coalesce(v_home.address, ''),
     'contact', v_row.contact,
+    'delivery', v_row.delivery,
     'invitee_email', v_row.invitee_email,
     'invitee_phone', v_row.invitee_phone,
     'created_at', v_row.created_at,
@@ -675,7 +778,12 @@ begin
     'invite_kind', v_row.invite_kind,
     'language', v_row.language,
     'home_name', coalesce(v_home.name, case when v_row.invite_kind = 'owner' then 'Homebook' else 'Home' end),
-    'contact_hint', case when position('@' in v_row.contact) > 0 then 'email' else 'phone' end,
+    'contact_hint', case
+      when v_row.delivery in ('qr', 'link') then v_row.delivery
+      when v_row.delivery = 'email' or position('@' in coalesce(v_row.contact, '')) > 0 then 'email'
+      else 'phone'
+    end,
+    'delivery', v_row.delivery,
     'accepted_at', v_row.accepted_at
   );
 end;
@@ -711,6 +819,7 @@ begin
     'role_label', v_row.role_label,
     'invite_kind', v_row.invite_kind,
     'contact', v_row.contact,
+    'delivery', v_row.delivery,
     'expires_at', v_row.expires_at,
     'accepted_at', v_row.accepted_at,
     'accepted_by', v_row.accepted_by,
@@ -995,7 +1104,7 @@ begin
     and invite_kind = 'provider'
     and (
       id = v_row.id
-      or lower(contact) = lower(v_row.contact)
+      or (v_row.contact is not null and contact is not null and lower(contact) = lower(v_row.contact))
       or (v_row.sp_id is not null and sp_id = v_row.sp_id)
     );
 
@@ -1263,6 +1372,7 @@ begin
       'id', i.id,
       'name', i.helper_name,
       'contact', i.contact,
+      'delivery', i.delivery,
       'created_at', i.created_at,
       'expires_at', i.expires_at
     ) order by i.created_at desc)
@@ -1298,6 +1408,7 @@ begin
       'id', i.id,
       'name', i.helper_name,
       'contact', i.contact,
+      'delivery', i.delivery,
       'role_label', i.role_label,
       'created_at', i.created_at,
       'expires_at', i.expires_at
@@ -1331,6 +1442,7 @@ begin
       'id', i.id,
       'name', i.helper_name,
       'contact', i.contact,
+      'delivery', i.delivery,
       'role_label', i.role_label,
       'invite_kind', i.invite_kind,
       'home_id', i.home_id,
@@ -1433,7 +1545,7 @@ grant execute on function public.list_my_sent_invites() to authenticated, servic
 grant execute on function public.revoke_account_invite(uuid) to authenticated, service_role;
 
 grant execute on function public.create_magic_invite(uuid, text, text, text, text, text) to authenticated, service_role;
-grant execute on function public.invite_co_owner(uuid, text, text) to authenticated, service_role;
+grant execute on function public.invite_co_owner(uuid, text, text, text) to authenticated, service_role;
 grant execute on function public.accept_co_owner(text) to authenticated, service_role;
 grant execute on function public.accept_magic_invite(text, text, text) to authenticated, service_role;
 grant execute on function public.open_magic_invite(text) to anon, authenticated, service_role;

@@ -21,6 +21,7 @@ export interface MagicInvite {
   inviteKind?: 'owner' | 'co_owner' | 'provider';
   inviteeEmail?: string;
   inviteePhone?: string;
+  delivery?: 'email' | 'sms' | 'whatsapp' | 'qr' | 'link';
 }
 
 export function randomToken(bytes = 18): string {
@@ -75,6 +76,7 @@ export function makeMagicInvite(input: {
   inviteKind?: 'owner' | 'co_owner' | 'provider';
   inviteeEmail?: string;
   inviteePhone?: string;
+  delivery?: MagicInvite['delivery'];
 }): MagicInvite {
   const now = input.now ?? Date.now();
   const language = isHelperLanguage(input.language) ? input.language : 'en';
@@ -95,6 +97,7 @@ export function makeMagicInvite(input: {
     ...(input.inviteKind ? { inviteKind: input.inviteKind } : {}),
     ...(input.inviteeEmail ? { inviteeEmail: input.inviteeEmail } : {}),
     ...(input.inviteePhone ? { inviteePhone: input.inviteePhone } : {}),
+    ...(input.delivery ? { delivery: input.delivery } : {}),
   };
 }
 

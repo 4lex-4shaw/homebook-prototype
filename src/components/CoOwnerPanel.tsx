@@ -8,7 +8,7 @@ import { PhotoAvatar } from './V3Header';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { inviteLiveCoOwner, leaveLiveCoOwner, listLiveCoOwnerInvites, removeLiveCoOwner, revokeLiveCoOwnerInvite, sessionUserId } from '../lib/inviteRemote';
-import { linkInviteContact, openInviteContact, qrInviteContact, type InviteChannel } from '../lib/inviteContact';
+import { type InviteChannel } from '../lib/inviteContact';
 import { coOwnerDisplayContact, coOwnerInviteProblem, demoOwners, formatJoinedDate, inviteCoOwner, readCoOwners, type CoOwnerInvite } from '../lib/coOwner';
 import { loadLiveHomeOwners, notifyHomeOwnersChanged, watchForeground, watchHomeOwnerMemberships } from '../lib/homeOwners';
 import { readMeta } from '../lib/householdCache';
@@ -39,7 +39,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [share, setShare] = useState<{ contact: string; url: string; text: string; name: string } | null>(null);
+  const [share, setShare] = useState<{ contact: string; delivery: InviteChannel; url: string; text: string; name: string } | null>(null);
   const [cancelling, setCancelling] = useState('');
   const [removing, setRemoving] = useState('');
   const [selfId, setSelfId] = useState('');
@@ -107,11 +107,12 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
   }, [demo, epoch, homeId]);
 
   const submitInvite = async (handoff: InviteHandoff) => {
-    const inviteContact = channel === 'qr' ? qrInviteContact() : channel === 'link' ? linkInviteContact() : contact.trim();
+    const inviteContact = channel === 'qr' || channel === 'link' ? '' : contact.trim();
     const inviteNameForShare = name.trim() || 'Owner';
     const finish = (url: string, noticeContact: string, line: string, sender: string, opened: boolean) => {
       setShare({
         contact: noticeContact,
+        delivery: channel,
         url,
         text: coOwnerInviteShareText(sender),
         name: inviteNameForShare,
@@ -171,6 +172,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           contact: inviteContact,
           token,
           inviteKind: 'co_owner',
+          delivery: channel === 'qr' || channel === 'link' || channel === 'email' || channel === 'whatsapp' ? channel : 'whatsapp',
         }));
         const sender = await resolveInviteSender({ demo: true });
         await shareAfterCreate(inviteUrl(token), sender, false, '');
@@ -268,7 +270,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           <div key={row.id} className="split co-owner-row" data-testid="co-owner-pending-row">
             <div>
               <strong>{row.name}</strong>
-              <div className="muted">{inviteContactLabel(row.contact)} · {pendingInviteLabel(row.contact)}</div>
+              <div className="muted">{inviteContactLabel(row.contact, row.delivery)} · {pendingInviteLabel(row.contact, row.delivery)}</div>
             </div>
             {!demo && row.status === 'pending' ? (
               <button
@@ -339,15 +341,15 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
       )}
       {share ? (
         <div className="stack" data-testid="co-owner-share">
-          {openInviteContact(share.contact) ? (
-            <InviteQrReady url={share.url} name={share.name} />
+          {share.delivery === 'qr' || share.delivery === 'link' ? (
+            <InviteQrReady url={share.url} name={share.name} kind={share.delivery} />
           ) : share.contact && !share.contact.includes('@') ? (
             <div data-testid="co-owner-notice">
               <InviteSmsNotice phone={share.contact} opened={shareOpened} />
             </div>
           ) : notice ? <p className="notice" data-testid="co-owner-notice">{notice}</p> : null}
           {demo ? <p className="muted">Demo invite stays on this phone. Sign in to send a live owner link.</p> : null}
-          {openInviteContact(share.contact) ? null : (
+          {share.delivery === 'qr' || share.delivery === 'link' ? null : (
             <>
               <p className="muted invite-url-text" data-testid="invite-url-text">{share.url}</p>
               <ShareActions

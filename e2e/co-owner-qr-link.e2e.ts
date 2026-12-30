@@ -15,6 +15,7 @@ test('co-owner QR and share link open the join page', async ({ page }, testInfo)
   await panel.getByTestId('invite-channel-qr').click();
   await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
+  await expect(page.getByTestId('invite-qr-ready')).toContainText('QR invite ready');
   await expect(page.getByTestId('share-copy')).toBeVisible();
   await expect(page.getByTestId('share-link')).toBeVisible();
   const qrUrl = await page.getByTestId('invite-url-text').innerText();
@@ -28,6 +29,7 @@ test('co-owner QR and share link open the join page', async ({ page }, testInfo)
   await openOwners(page, testInfo);
   await page.getByTestId('co-owner-panel').getByTestId('invite-channel-link').click();
   await page.getByTestId('co-owner-panel').getByRole('button', { name: 'Invite Co-Owner' }).click();
+  await expect(page.getByTestId('invite-qr-ready')).toContainText('Link invite ready');
   const linkUrl = await page.getByTestId('invite-url-text').innerText();
   expect(linkUrl).toContain('#/invite/');
   await page.goto(linkUrl);

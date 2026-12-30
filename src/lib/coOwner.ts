@@ -9,6 +9,7 @@ export interface CoOwnerInvite {
   id: string;
   name: string;
   contact: string;
+  delivery?: 'email' | 'sms' | 'whatsapp' | 'qr' | 'link';
   status: 'pending' | 'active';
   createdAt: string;
   email?: string;
@@ -96,6 +97,7 @@ export function inviteCoOwner(input: { name: string; contact: string; channel?: 
     id: `co-${Date.now().toString(36)}`,
     name: input.name.trim() || 'Owner',
     contact: input.contact.trim(),
+    delivery: input.channel === 'qr' || input.channel === 'link' || input.channel === 'email' || input.channel === 'whatsapp' ? input.channel : undefined,
     status: 'pending',
     createdAt: new Date().toISOString(),
   };
@@ -142,6 +144,9 @@ export function coOwnerInviteFromRemote(row: unknown): CoOwnerInvite | null {
     id,
     name: remoteText(record.name) || 'Owner',
     contact: remoteText(record.contact),
+    delivery: remoteText(record.delivery) === 'qr' || remoteText(record.delivery) === 'link' || remoteText(record.delivery) === 'email' || remoteText(record.delivery) === 'sms' || remoteText(record.delivery) === 'whatsapp'
+      ? remoteText(record.delivery) as CoOwnerInvite['delivery']
+      : undefined,
     status: 'pending',
     createdAt: remoteText(record.created_at) || new Date().toISOString(),
   };

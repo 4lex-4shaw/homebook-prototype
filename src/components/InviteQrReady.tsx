@@ -4,9 +4,11 @@ import { copyText } from './ui';
 export function InviteQrReady({
   url,
   name,
+  kind = 'qr',
 }: {
   url: string;
   name: string;
+  kind?: 'qr' | 'link';
 }) {
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
@@ -28,7 +30,7 @@ export function InviteQrReady({
 
   return (
     <div className="stack" data-testid="invite-qr-ready">
-      <p className="notice">QR invite ready for {name}. They can scan this code to open it.</p>
+      <p className="notice">{kind === 'link' ? `Link invite ready for ${name}. They can open the link to join.` : `QR invite ready for ${name}. They can scan this code to open it.`}</p>
       <div className="qr-wrap">
         {qr ? <img src={qr} alt={`Invite QR for ${name}`} width={168} height={168} data-testid="invite-qr-image" /> : <div className="skeleton" style={{ width: 168, height: 168 }} />}
       </div>

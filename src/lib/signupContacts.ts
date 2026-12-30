@@ -28,8 +28,8 @@ export function signupContactsReady(input: { email: string; phone: string }): bo
 /** Prefill whichever contact the invite already carried. The invitee still fills the missing one. */
 export function prefillSignupContacts(inviteContact: string, current: { email?: string; phone?: string } = {}): { email: string; phone: string } {
   const contact = inviteContact.trim();
-  const email = (current.email ?? '').trim() || (contact.includes('@') && !contact.startsWith('qr-') ? contact : '');
-  const phone = cleanPhone(current.phone ?? '') || (!contact.includes('@') && !contact.startsWith('qr-') && contactKind(contact) === 'phone' ? contact : '');
+  const email = (current.email ?? '').trim() || (contact.includes('@') ? contact : '');
+  const phone = cleanPhone(current.phone ?? '') || (!contact.includes('@') && contactKind(contact) === 'phone' ? contact : '');
   return { email, phone };
 }
 

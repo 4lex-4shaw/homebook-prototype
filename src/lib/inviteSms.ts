@@ -20,15 +20,15 @@ export function emailBlockedNotice(email: string, emailError = ''): string {
   return `The invite was not sent. Mail did not open. Tap Open in Mail to send it to ${email.trim()}.`;
 }
 
-export function pendingInviteLabel(contact: string): string {
-  if (contact.startsWith('qr-')) return 'QR invite created';
-  if (contact.startsWith('link-')) return 'Link invite created';
+export function pendingInviteLabel(contact: string, delivery = ''): string {
+  if (delivery === 'qr') return 'QR invite created';
+  if (delivery === 'link') return 'Link invite created';
   return contact.includes('@') ? 'Invite created' : 'Invite created · not sent';
 }
 
-export function inviteContactLabel(contact: string): string {
-  if (contact.startsWith('qr-')) return 'QR Code';
-  if (contact.startsWith('link-')) return 'Share link';
+export function inviteContactLabel(contact: string, delivery = ''): string {
+  if (delivery === 'qr') return 'QR Code';
+  if (delivery === 'link') return 'Share link';
   return contact;
 }
 

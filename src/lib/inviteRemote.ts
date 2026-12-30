@@ -63,6 +63,9 @@ export function inviteFromRemote(token: string, row: Record<string, unknown>): M
       : inviteKindOf({ role: text(row.role_label), homeId: text(row.home_id) || undefined }),
     inviteeEmail: text(row.invitee_email) || undefined,
     inviteePhone: text(row.invitee_phone) || undefined,
+    delivery: text(row.delivery) === 'email' || text(row.delivery) === 'sms' || text(row.delivery) === 'whatsapp' || text(row.delivery) === 'qr' || text(row.delivery) === 'link'
+      ? text(row.delivery) as MagicInvite['delivery']
+      : undefined,
   });
   if (status === 'accepted') {
     invite.acceptedAt = text(row.accepted_at) || new Date().toISOString();
@@ -294,7 +297,7 @@ export async function revokeLiveVendorPass(pass: { id?: string; token?: string }
 export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; homeId?: string; channel?: 'email' | 'whatsapp' | 'qr' | 'link' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
   const homeId = (input.homeId ?? '').trim() || await signedInHomeId();
   const contact = input.contact.trim();
-  const channel = input.channel ?? (contact.startsWith('qr-') || contact.startsWith('link-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
+  const channel = input.channel ?? (contact.includes('@') ? 'email' : contact ? 'whatsapp' : 'link');
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
@@ -304,7 +307,7 @@ export async function inviteLiveCoOwner(input: { name: string; contact: string; 
       role: 'co_owner',
       kind: 'co_owner',
       language: 'en',
-      contact,
+      contact: channel === 'qr' || channel === 'link' ? '' : contact,
       channel,
     },
   });
@@ -498,7 +501,7 @@ export async function acceptLiveUnattachedProviderInvite(token: string, contacts
   return { role: text(row?.role_label) };
 }
 
-export async function listLiveSentInvites(): Promise<Array<{ id: string; name: string; contact: string; role: string; kind: string; homeId: string }>> {
+export async function listLiveSentInvites(): Promise<Array<{ id: string; name: string; contact: string; delivery?: string; role: string; kind: string; homeId: string }>> {
   const listed = await supabase.rpc('list_my_sent_invites');
   if (listed.error) throw new Error(listed.error.message);
   const rows = Array.isArray(listed.data) ? listed.data : [];
@@ -514,6 +517,7 @@ export async function listLiveSentInvites(): Promise<Array<{ id: string; name: s
       id,
       name: text(row.name, 'Invite'),
       contact: text(row.contact),
+      delivery: text(row.delivery) || undefined,
       role: text(row.role_label),
       kind,
       homeId,
