@@ -2,7 +2,9 @@ import { readMeta, readMode } from './householdCache';
 import { supabase } from './supabaseClient';
 import { watchHomeTables, homeIdFilter } from './homeRealtime';
 
-export type ProviderAccessStatus = 'active' | 'invited' | 'left' | 'no_access';
+export type ProviderAccessStatus = 'active' | 'invited' | 'left' | 'no_access' | 'pending_email';
+
+export const PENDING_EMAIL_LABEL = 'Pending · waiting for email';
 
 export interface ProviderAccessRow {
   sp_id: string;
@@ -15,7 +17,16 @@ export function providerAccessLabel(status: ProviderAccessStatus | undefined, fa
   if (status === 'invited') return 'Invited';
   if (status === 'left') return 'Left';
   if (status === 'no_access') return 'No access';
+  if (status === 'pending_email') return PENDING_EMAIL_LABEL;
   return fallback;
+}
+
+/** True only for the server marker that a matched account still needs email. */
+export function providerWaitingForEmail(
+  status: ProviderAccessStatus | undefined,
+  marked?: boolean,
+): boolean {
+  return status === 'pending_email' || marked === true;
 }
 
 export function providerHasHomeAccess(status: ProviderAccessStatus | undefined): boolean {
@@ -37,7 +48,7 @@ export async function loadHomeProviderAccess(homeId?: string | null): Promise<Pr
     const item = row as { sp_id?: unknown; status?: unknown; bookable?: unknown };
     if (typeof item.sp_id !== 'string') return [];
     const status = item.status;
-    if (status !== 'active' && status !== 'invited' && status !== 'left' && status !== 'no_access') return [];
+    if (status !== 'active' && status !== 'invited' && status !== 'left' && status !== 'no_access' && status !== 'pending_email') return [];
     return [{ sp_id: item.sp_id, status, bookable: item.bookable === true }];
   });
 }

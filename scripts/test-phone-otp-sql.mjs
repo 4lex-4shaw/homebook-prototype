@@ -41,7 +41,24 @@ psql(`
   create or replace function household.submitted_address_text(p_line1 text, p_line2 text, p_city text, p_state text, p_zip text) returns text language sql immutable as $$ select '1 Visit St' $$;
   create or replace function household.caller_is_home_admin(p_home uuid) returns boolean language sql stable as $$ select true $$;
   create or replace function household.clear_provider_departure(p_home uuid, p_sp text) returns void language plpgsql as $$ begin end; $$;
-  create or replace function household.provider_has_membership(p_home uuid, p_sp text) returns boolean language sql stable as $$ select true $$;
+  create or replace function household.provider_has_membership(p_home uuid, p_sp text) returns boolean language sql stable as $$
+    select case
+      when p_sp in ('sp-link-phone', 'sp-departed') then exists (
+        select 1 from household.provider_memberships
+        where home_id = p_home and sp_id = p_sp
+      )
+      else true
+    end
+  $$;
+  create or replace function household.provider_left_home(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
+  create or replace function household.provider_access_revoked(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
+  create or replace function household.provider_is_removed(p_home uuid, p_sp text) returns boolean language sql stable as $$
+    select coalesce((
+      select payload->>'removedAt' from household.records
+      where home_id = p_home and kind = 'provider' and record_id = p_sp and deleted_at is null
+    ), '') <> ''
+  $$;
+  create or replace function household.provider_pending_invite(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
   create or replace function household.provider_share_profile(p_profile jsonb) returns jsonb language sql immutable as $$ select coalesce(p_profile, '{}'::jsonb) $$;
   create or replace function household.provider_account_by_keys(p_phone text, p_email text) returns household.provider_accounts language sql stable as $$
     select * from household.provider_accounts
@@ -50,7 +67,7 @@ psql(`
     limit 1
   $$;
   create or replace function household.provider_lacks_home_access(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
-  create or replace function household.provider_access_status(p_home uuid, p_sp text) returns text language sql stable as $$ select 'active' $$;
+  create or replace function household.provider_access_status(p_home_id uuid, p_sp_id text) returns text language sql stable as $$ select 'active' $$;
   create or replace function household.caller_sp_id(p_home uuid) returns text language sql stable as $$ select 'sp-profile' $$;
   create or replace function household.provider_public_profile(p_profile jsonb) returns jsonb language sql immutable as $$ select coalesce(p_profile, '{}'::jsonb) $$;
   create or replace function household.upsert_provider_account(p_user uuid, p_phone text, p_email text, p_profile jsonb) returns household.provider_accounts language plpgsql as $$
@@ -410,11 +427,30 @@ if (psql(`select count(*) from household.memberships where home_id = '${home}' a
 if (psql(`select payload->>'notes' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'keep') {
   throw new Error('link_provider_account did not keep the provider record');
 }
+if (psql(`select payload->>'pendingEmailVerification' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'true') {
+  throw new Error('link_provider_account must mark a provider waiting on email');
+}
+if (psql(`select household.provider_access_status('${home}', 'sp-link-phone')`) !== 'pending_email') {
+  throw new Error('a provider waiting on email must be pending_email, not no_access');
+}
+if (psql(`select household.provider_directory_payload('${home}', 'sp-link-phone', payload)->>'directoryHidden' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== '') {
+  throw new Error('a provider waiting on email must stay on the live directory');
+}
+psql(`insert into household.records (home_id, kind, record_id, payload) values ('${home}', 'provider', 'sp-departed', '{"removedAt":"2026-12-29T00:00:00Z","active":false}')`);
+if (psql(`select household.provider_access_status('${home}', 'sp-departed')`) !== 'no_access') {
+  throw new Error('a departed provider must stay no_access');
+}
+if (psql(`select household.provider_directory_payload('${home}', 'sp-departed', payload)->>'directoryHidden' from household.records where home_id = '${home}' and record_id = 'sp-departed'`) !== 'true') {
+  throw new Error('a departed provider must stay hidden');
+}
 
 const linkJoined = JSON.parse(asUser(owner, 'owner@example.com', `
   select public.link_provider_account('${home}', 'sp-link-ok');
 `).split('\n').at(-1));
 if (linkJoined.linked !== true) throw new Error(`confirmed phone should link: ${JSON.stringify(linkJoined)}`);
+if (psql(`select coalesce(payload->>'pendingEmailVerification', '') from household.records where home_id = '${home}' and record_id = 'sp-link-ok'`) !== '') {
+  throw new Error('a joined provider must not keep the email-wait marker');
+}
 
 const linkEmailJoined = JSON.parse(asUser(owner, 'owner@example.com', `
   select public.link_provider_account('${home}', 'sp-link-email');
@@ -447,9 +483,13 @@ if (psql(`select count(*) from household.memberships where home_id = '${otherHom
   throw new Error('email account sync changed');
 }
 
+psql(`update household.records set payload = payload || '{"pendingEmailVerification":true}'::jsonb where home_id = '${otherHome}' and record_id = 'sp-sync-phone'`);
 psql(`update auth.users set email = 'sync-phone@example.com', email_confirmed_at = now() where id = '${syncPhone}'`);
 psql(`insert into auth.identities (user_id, provider) values ('${syncPhone}', 'email')`);
 asUser(syncPhone, 'sync-phone@example.com', `select public.sync_my_provider_homes()`);
+if (psql(`select coalesce(payload->>'pendingEmailVerification', '') from household.records where home_id = '${otherHome}' and record_id = 'sp-sync-phone'`) !== '') {
+  throw new Error('sync must clear the email-wait marker when the provider joins');
+}
 if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncPhone}'`) !== '1') {
   throw new Error('sync after email confirmation should join the matching home');
 }

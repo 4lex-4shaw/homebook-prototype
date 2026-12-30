@@ -1357,7 +1357,7 @@ begin
     raise exception 'provider join failed';
   end if;
   update household.records
-  set payload = v_payload
+  set payload = (v_payload - 'pendingEmailVerification')
         || household.provider_share_profile(v_account.profile)
         || jsonb_build_object(
           'accountUserId', v_account.user_id::text,
@@ -1511,7 +1511,7 @@ begin
     end if;
     perform household.remember_provider_role(v_home, p_user, v_sp);
     update household.records
-    set payload = v_payload
+    set payload = (v_payload - 'pendingEmailVerification')
           || household.provider_share_profile(v_account.profile)
           || jsonb_build_object(
             'accountUserId', p_user::text,
@@ -1703,6 +1703,7 @@ begin
     set payload = v_payload
           || household.provider_share_profile(v_account.profile)
           || jsonb_build_object(
+            'pendingEmailVerification', true,
             'notes', coalesce(v_payload->>'notes', ''),
             'rate', v_payload->'rate',
             'updatedAt', now()
@@ -1722,7 +1723,7 @@ begin
     perform household.remember_provider_role(p_home_id, v_account.user_id, p_sp_id);
   end if;
   update household.records
-  set payload = v_payload
+  set payload = (v_payload - 'pendingEmailVerification')
         || household.provider_share_profile(v_account.profile)
         || jsonb_build_object(
           'accountUserId', v_account.user_id::text,
@@ -1761,3 +1762,93 @@ $function$;
 
 revoke all on function public.sync_my_provider_homes() from public, anon;
 grant execute on function public.sync_my_provider_homes() to authenticated;
+
+-- Rebuilt from live pg_get_functiondef. A provider waiting on email stays
+-- distinct from departed no_access rows, and leaves the live directory only
+-- when they are actually gone.
+create or replace function household.provider_access_status(p_home_id uuid, p_sp_id text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  v_payload jsonb;
+  v_account text;
+begin
+  if p_home_id is null or p_sp_id is null then
+    return 'no_access';
+  end if;
+
+  select payload into v_payload
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+
+  if household.provider_has_membership(p_home_id, p_sp_id)
+     and not household.provider_lacks_home_access(p_home_id, p_sp_id) then
+    return 'active';
+  end if;
+
+  if household.provider_left_home(p_home_id, p_sp_id) then
+    return 'left';
+  end if;
+
+  if household.provider_access_revoked(p_home_id, p_sp_id)
+     or household.provider_is_removed(p_home_id, p_sp_id) then
+    return 'no_access';
+  end if;
+
+  if household.provider_pending_invite(p_home_id, p_sp_id) then
+    return 'invited';
+  end if;
+
+  -- A provider who left before this marker existed still has the account
+  -- id from the earlier join, and no membership. Treat that as Left so
+  -- sync cannot put them back, and so owners do not see Active.
+  v_account := coalesce(v_payload->>'accountUserId', '');
+  if v_account <> ''
+     and not household.provider_has_membership(p_home_id, p_sp_id) then
+    return 'left';
+  end if;
+
+  if coalesce(v_payload->>'pendingEmailVerification', '') in ('true', 't') then
+    return 'pending_email';
+  end if;
+
+  return 'no_access';
+end;
+$function$;
+
+create or replace function household.provider_on_live_directory(p_home_id uuid, p_sp_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select household.provider_access_status(p_home_id, p_sp_id) in ('active', 'invited', 'pending_email');
+$function$;
+
+create or replace function household.provider_directory_payload(p_home_id uuid, p_sp_id text, p_payload jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  v_payload jsonb := coalesce(p_payload, '{}'::jsonb);
+begin
+  if household.provider_on_live_directory(p_home_id, p_sp_id) then
+    return v_payload - 'directoryHidden';
+  end if;
+  return (v_payload - 'directoryHidden') || jsonb_build_object(
+    'directoryHidden', true,
+    'active', false
+  );
+end;
+$function$;

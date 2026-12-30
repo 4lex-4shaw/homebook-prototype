@@ -146,6 +146,8 @@ export interface Provider {
   updatedAt?: string;
   /** Linked provider-account user when phone or email matched an existing account. */
   accountUserId?: string;
+  /** Server stamp: matched account still needs a confirmed email before joining. */
+  pendingEmailVerification?: boolean;
 }
 
 export type InviteRole = 'cleaner' | 'customer';

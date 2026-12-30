@@ -526,8 +526,12 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
       return 'The home backup has not finished.';
     }
     if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false) {
-      const linked = await linkProviderAccount(provider.id);
-      if (isPendingEmailLink(linked)) return providerEmailPendingNotice(provider.name);
+      try {
+        const linked = await linkProviderAccount(provider.id);
+        if (isPendingEmailLink(linked)) return providerEmailPendingNotice(provider.name);
+      } catch {
+        // Linking is best-effort. A key conflict or rate limit must not block the save or invite.
+      }
     }
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';

@@ -79,6 +79,7 @@ export function normalizeProvider(provider: Partial<Provider> | null | undefined
     readdedAt: provider?.readdedAt,
     updatedAt: provider?.updatedAt,
     accountUserId: provider?.accountUserId,
+    pendingEmailVerification: provider?.pendingEmailVerification === true ? true : undefined,
   };
 }
 
