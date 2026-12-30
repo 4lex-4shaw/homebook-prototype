@@ -52,11 +52,11 @@ export function BookVisitModal({
   const booked = bookedId ? state.visits.find((visit) => visit.id === bookedId) : undefined;
 
   return (
-    <Modal title="Request a visit" onClose={onClose}>
+    <Modal title="Request visit" onClose={onClose}>
       <div className="stack" data-testid="book-visit-modal">
         <div className="stack" style={{ gap: 4 }}>
           <p className="kicker" style={{ margin: 0 }}>Schedule</p>
-          <h2 style={{ margin: 0 }}>Request a visit</h2>
+          <h2 style={{ margin: 0 }}>Request visit</h2>
           <p className="muted" style={{ margin: 0 }}>
             Open slots confirm immediately on your schedule. Need another time? Send a request in chat.
           </p>

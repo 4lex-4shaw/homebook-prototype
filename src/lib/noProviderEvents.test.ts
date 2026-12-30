@@ -79,14 +79,14 @@ describe('no-provider events stay with owners', () => {
     expect(sql).toContain("jsonb_set(coalesce(new.payload, '{}'::jsonb), '{spId}', 'null'::jsonb, true)");
     expect(sql).toContain("household.assigned_event_provider('visit', r.payload) = v_sp");
     expect(sql).toContain("p_kind in ('visit', 'appointment')");
-    expect(calendar).toContain('Request a visit');
+    expect(calendar).toContain('Request visit');
     expect(calendar).toContain('data-testid="schedule-new-event"');
     expect(calendar).toContain('className="btn btn-small" data-testid="schedule-new-event"');
     expect(calendar).toContain('No provider');
     expect(calendar).not.toContain('Book a visit');
     expect(calendar).not.toContain('btn-soft');
-    expect(home).toContain('Request a visit');
-    expect(house).toContain('Request a visit');
-    expect(modal).toContain('Request a visit');
+    expect(home).toContain('Request visit');
+    expect(house).toContain('Request visit');
+    expect(modal).toContain('Request visit');
   });
 });
