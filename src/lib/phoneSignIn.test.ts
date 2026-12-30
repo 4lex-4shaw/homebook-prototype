@@ -23,6 +23,8 @@ describe('phone sign-in helpers', () => {
     expect(welcome).toContain('PhoneSignInPanel');
     expect(welcome).toContain('welcome-phone-signin');
     expect(welcome).toContain('needsAccountEmail');
+    expect(welcome).toContain('Add and verify an email address');
+    expect(welcome).toContain('sessionVerifiedEmail');
     expect(welcome).not.toContain('prepare-phone-sign-in');
   });
 

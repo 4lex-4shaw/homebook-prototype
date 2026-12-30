@@ -25,7 +25,6 @@ import {
   signInAccount,
   signOutAccount,
   requestPasswordReset,
-  CONFIRM_EMAIL_COPY,
   EMAIL_CONFIRMED_COPY,
   SIGN_IN_EMAIL_COPY,
   type AccountHome,
@@ -219,10 +218,12 @@ export function Onboarding() {
         }
         const known = verifiedPhone || await sessionAccountPhone();
         if (!stop && known) setAccountPhone(known);
-        const knownEmail = (await sessionVerifiedEmail()) || await sessionAccountEmail();
+        const knownEmail = await sessionVerifiedEmail();
         if (!stop && knownEmail) {
           setSignupEmail(knownEmail);
           setAccountEmail(knownEmail);
+        } else if (!stop) {
+          setAccountEmail('');
         }
         if (!stop) setPhoneReady(true);
       } else if (!stop) {
@@ -324,8 +325,7 @@ export function Onboarding() {
       }
     };
     void load();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED') return;
+    const { data } = supabase.auth.onAuthStateChange(() => {
       void load();
     });
     return () => {
@@ -858,16 +858,17 @@ export function Onboarding() {
               setBusy(true);
               setError('');
               void requestAccountEmail(signupEmail)
-                .then(() => persistAccountContacts({ email: signupEmail, phone: accountPhone || signupPhone }))
-                .then(() => {
-                  setAccountEmail(signupEmail.trim());
-                  setNotice(CONFIRM_EMAIL_COPY);
+                .then(() => persistAccountContacts({ email: signupEmail, phone: accountPhone || signupPhone }).catch(() => undefined))
+                .then(() => sessionVerifiedEmail())
+                .then((confirmed) => {
+                  if (confirmed) setAccountEmail(confirmed);
+                  setNotice('Add and verify an email address. Check your inbox for the confirmation link.');
                 })
                 .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The email address could not be saved.'))
                 .finally(() => setBusy(false));
             }}
           >
-            <h2 style={{ margin: 0 }}>Your email</h2>
+            <h2 style={{ margin: 0 }}>Add and verify an email address</h2>
             <p className="muted" style={{ margin: 0 }}>Add and verify an email address before finishing setup.</p>
             <label className="field">
               <span className="field-label">Email</span>

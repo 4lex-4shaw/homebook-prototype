@@ -34,6 +34,8 @@ import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../li
 import { HOME_SCREEN_DEMO_JOINED_LEDE, HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
+import { sessionVerifiedEmail } from '../lib/account';
 
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -113,9 +115,9 @@ export function HelperInvitePage() {
       .finally(() => {
         if (!stop) setSessionReady(true);
       });
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!stop) setSessionReady(true);
-      setSignedIn(true);
+      setSignedIn(Boolean(session?.user?.id));
     });
     return () => {
       stop = true;
@@ -457,8 +459,9 @@ export function HelperInvitePage() {
         }).catch(() => {
           if (!stop) setOtherHomes(null);
         });
-        void Promise.all([sessionAccountEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([sessionMail, sessionPhone, authPhone]) => {
+        void Promise.all([sessionVerifiedEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([sessionMail, sessionPhone, authPhone]) => {
           if (stop) return;
+          if (!sessionMail) return;
           if (sessionMail) setEmail((current) => current || sessionMail);
           if (sessionPhone || authPhone) setSignupPhone((current) => current || sessionPhone || authPhone);
           const phoneReady = Boolean(sessionPhone || authPhone || signupPhone || invite.inviteePhone);
@@ -483,8 +486,9 @@ export function HelperInvitePage() {
     let stop = false;
     void sessionSignedIn().then((signed) => {
       if (stop || !signed) return;
-      void Promise.all([sessionAccountEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([mail, phone, authPhone]) => {
+      void Promise.all([sessionVerifiedEmail(), sessionAccountPhone(), sessionAuthPhone()]).then(([mail, phone, authPhone]) => {
         if (stop) return;
+        if (!mail) return;
         if (mail) setEmail((current) => current || mail);
         if (phone || authPhone) setSignupPhone((current) => current || phone || authPhone);
         const ready = Boolean(phone || authPhone || signupPhone || invite.inviteePhone);
@@ -813,6 +817,7 @@ export function HelperInvitePage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">{title}</h1>
           <p className="lede">{lede}</p>
+          <ConfirmedEmailGate />
           <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
           {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then continue.</p> : null}
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
@@ -892,6 +897,7 @@ export function HelperInvitePage() {
           </button>
           <Link className="btn btn-ghost btn-block" to="/" onClick={() => clearPendingInvite()}>Decline Invite</Link>
         </div>
+        {signedIn ? <ConfirmedEmailGate /> : null}
         {demo || signedIn ? null : (
         <>
         <p className="otp-or">— OR PHONE —</p>

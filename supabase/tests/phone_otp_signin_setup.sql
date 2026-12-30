@@ -21,6 +21,8 @@ end $$;
 
 create table if not exists auth.users (
   id uuid primary key,
+  email text,
+  email_confirmed_at timestamptz,
   phone text,
   phone_confirmed_at timestamptz,
   raw_user_meta_data jsonb not null default '{}'::jsonb
@@ -47,9 +49,33 @@ create table if not exists household.provider_accounts (
 
 create table if not exists household.magic_invites (
   id uuid primary key default gen_random_uuid(),
+  home_id uuid,
+  token_hash text,
+  helper_name text,
+  role_label text,
   contact text,
+  invitee_email text,
   invitee_phone text,
-  accepted_by uuid
+  invite_kind text,
+  accepted_at timestamptz,
+  accepted_by uuid,
+  revoked_at timestamptz,
+  expires_at timestamptz default now() + interval '7 days'
+);
+
+create table if not exists household.owner_setup_pending (
+  user_id uuid primary key
+);
+
+create table if not exists household.provider_invite_sessions (
+  id uuid primary key default gen_random_uuid(),
+  home_id uuid,
+  token text,
+  status text,
+  expires_at timestamptz,
+  profile jsonb,
+  provider_user_id uuid,
+  captured_at timestamptz
 );
 
 create table if not exists household.records (

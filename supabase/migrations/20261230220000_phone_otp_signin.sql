@@ -188,6 +188,42 @@ revoke all on function household.before_user_created_phone_guard(jsonb) from pub
 grant execute on function household.before_user_created_phone_guard(jsonb) to supabase_auth_admin;
 grant usage on schema household to supabase_auth_admin;
 
+create or replace function household.caller_confirmed_email()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (
+      select nullif(household.normalize_email(u.email), '')
+      from auth.users u
+      where u.id = (select auth.uid())
+        and u.email is not null
+        and u.email_confirmed_at is not null
+    ),
+    ''
+  );
+$$;
+
+revoke all on function household.caller_confirmed_email() from public, anon, authenticated;
+
+create or replace function household.add_email_required_result()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'ok', false,
+    'status', 'add_email_required',
+    'message', 'Add and verify an email address.'
+  );
+$$;
+
+revoke all on function household.add_email_required_result() from public, anon, authenticated;
+
 create or replace function household.require_invite_contacts(p_email text, p_phone text)
 returns void
 language plpgsql
@@ -195,15 +231,7 @@ stable
 set search_path = ''
 as $$
 begin
-  if household.signup_email_ok(p_email) and household.signup_phone_ok(p_phone) then
-    return;
-  end if;
-  if household.signup_phone_ok(p_phone)
-     and household.caller_verified_auth_phone() <> ''
-     and household.normalize_phone_digits(p_phone) = household.caller_verified_auth_phone() then
-    return;
-  end if;
-  raise exception 'Add both your email address and phone number.';
+  perform household.require_signup_contacts(p_email, p_phone);
 end;
 $$;
 
@@ -228,6 +256,9 @@ declare
 begin
   if v_uid is null then
     raise exception 'sign in first';
+  end if;
+  if household.caller_confirmed_email() = '' then
+    return household.add_email_required_result();
   end if;
   if p_token is null or length(trim(p_token)) < 8 then
     raise exception 'invite ended';
@@ -275,6 +306,7 @@ begin
   select * into v_account from household.provider_accounts where user_id = v_uid;
   v_email := coalesce(
     nullif(household.normalize_email(p_email), ''),
+    nullif(household.caller_confirmed_email(), ''),
     nullif(household.normalize_email(auth.jwt() ->> 'email'), ''),
     nullif(v_account.email, ''),
     ''
@@ -286,7 +318,7 @@ begin
     nullif(v_account.phone_digits, ''),
     ''
   );
-  household.require_invite_contacts(v_email, v_phone);
+  perform household.require_invite_contacts(v_email, v_phone);
 
   select * into v_member
   from household.memberships
@@ -368,6 +400,9 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
+  if household.caller_confirmed_email() = '' then
+    return household.add_email_required_result();
+  end if;
   select * into v_row
   from household.magic_invites
   where token_hash = household.token_hash(p_token);
@@ -378,7 +413,7 @@ begin
   v_email := coalesce(
     nullif(household.normalize_email(p_email), ''),
     nullif(household.normalize_email(v_self_email), ''),
-    nullif(v_row.invitee_email, ''),
+    nullif(household.caller_confirmed_email(), ''),
     ''
   );
   v_phone := coalesce(
@@ -387,7 +422,7 @@ begin
     nullif(v_row.invitee_phone, ''),
     ''
   );
-  household.require_invite_contacts(v_email, v_phone);
+  perform household.require_invite_contacts(v_email, v_phone);
   perform household.lock_invite_contacts(v_email, v_phone);
   select * into v_row
   from household.magic_invites
@@ -463,6 +498,9 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
+  if household.caller_confirmed_email() = '' then
+    return household.add_email_required_result();
+  end if;
   select * into v_row
   from household.magic_invites
   where token_hash = household.token_hash(p_token);
@@ -476,8 +514,8 @@ begin
   v_email := coalesce(
     nullif(household.normalize_email(p_email), ''),
     nullif(household.normalize_email(auth.jwt() ->> 'email'), ''),
+    nullif(household.caller_confirmed_email(), ''),
     nullif(v_account.email, ''),
-    nullif(v_row.invitee_email, ''),
     ''
   );
   v_phone := coalesce(
@@ -487,7 +525,7 @@ begin
     nullif(v_row.invitee_phone, ''),
     ''
   );
-  household.require_invite_contacts(v_email, v_phone);
+  perform household.require_invite_contacts(v_email, v_phone);
   perform household.lock_invite_contacts(v_email, v_phone);
   select * into v_row
   from household.magic_invites
@@ -585,6 +623,9 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
+  if household.caller_confirmed_email() = '' then
+    return household.add_email_required_result();
+  end if;
   if v_token = '' or v_token !~ '^[a-z0-9]{24,80}$' then
     raise exception 'invalid invite';
   end if;
@@ -611,8 +652,8 @@ begin
 
   v_account := household.ensure_account_from_membership(v_uid);
   v_phone := coalesce(nullif(p_profile->>'phone', ''), nullif(household.caller_verified_auth_phone(), ''), v_account.phone_digits, '');
-  v_email := coalesce(nullif(p_profile->>'email', ''), v_account.email, auth.jwt() ->> 'email', '');
-  household.require_invite_contacts(v_email, v_phone);
+  v_email := coalesce(nullif(p_profile->>'email', ''), nullif(household.caller_confirmed_email(), ''), v_account.email, auth.jwt() ->> 'email', '');
+  perform household.require_invite_contacts(v_email, v_phone);
   v_account := household.upsert_provider_account(
     v_uid,
     v_phone,
@@ -632,8 +673,7 @@ begin
   if not household.signup_phone_ok(v_profile->>'phone') then
     raise exception 'Add both a valid email address and a valid phone number on your Provider profile, then scan again.';
   end if;
-  if not household.signup_email_ok(v_profile->>'email')
-     and household.caller_verified_auth_phone() = '' then
+  if not household.signup_email_ok(v_profile->>'email') then
     raise exception 'Add both a valid email address and a valid phone number on your Provider profile, then scan again.';
   end if;
 
@@ -651,5 +691,79 @@ begin
     'home_id', v_row.home_id,
     'profile', v_profile
   );
+end;
+$function$;
+
+-- Rebuilt from live accept_co_owner after 20261230213959. Email gate runs before the invite is locked or consumed.
+create or replace function public.accept_co_owner(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.magic_invites;
+  v_member household.memberships;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if household.caller_confirmed_email() = '' then
+    return household.add_email_required_result();
+  end if;
+  select * into v_row
+  from household.magic_invites
+  where token_hash = household.token_hash(p_token)
+    and role_label = 'co_owner'
+    and invite_kind = 'co_owner'
+    and revoked_at is null
+    and expires_at > now();
+  if not found or v_row.home_id is null then
+    raise exception 'invite ended';
+  end if;
+  perform household.lock_home_for_event_decision(v_row.home_id);
+  select * into v_row
+  from household.magic_invites
+  where id = v_row.id
+  for update;
+  if not found
+     or v_row.revoked_at is not null
+     or v_row.expires_at <= now()
+     or v_row.role_label is distinct from 'co_owner' then
+    raise exception 'invite ended';
+  end if;
+
+  select * into v_member
+  from household.memberships
+  where home_id = v_row.home_id
+    and user_id = v_uid;
+
+  if v_row.accepted_at is not null then
+    if v_row.accepted_by is not distinct from v_uid
+      or (v_member.user_id is not null and v_member.role = 'co_owner') then
+      return jsonb_build_object('home_id', v_row.home_id, 'role', 'co_owner', 'status', 'accepted');
+    end if;
+    raise exception 'invite ended';
+  end if;
+
+  insert into household.memberships (home_id, user_id, role, is_owner)
+  values (v_row.home_id, v_uid, 'co_owner', false)
+  on conflict (home_id, user_id) do update
+    set role = 'co_owner', is_owner = false, sp_id = null
+    where household.memberships.role is distinct from 'customer' or household.memberships.is_owner = false;
+
+  update household.magic_invites
+  set accepted_at = now(),
+      accepted_by = v_uid
+  where id = v_row.id
+    and accepted_at is null
+    and revoked_at is null;
+
+  if not found then
+    raise exception 'invite ended';
+  end if;
+
+  return jsonb_build_object('home_id', v_row.home_id, 'role', 'co_owner', 'status', 'accepted');
 end;
 $function$;

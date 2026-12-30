@@ -334,6 +334,7 @@ export async function acceptLiveCoOwner(token: string): Promise<{ homeId: string
   const accepted = await supabase.rpc('accept_co_owner', { p_token: token });
   if (accepted.error) throw new Error(accepted.error.message);
   const row = asRecord(accepted.data);
+  if (row?.status === 'add_email_required') throw new Error('add_email_required');
   return { homeId: text(row?.home_id) };
 }
 
@@ -348,6 +349,7 @@ export async function acceptLiveHelperInvite(token: string, contacts?: { email: 
     throw new Error(/provider join failed/i.test(raw) ? friendlyHomeError(raw) : raw);
   }
   const row = asRecord(accepted.data);
+  if (row?.status === 'add_email_required') throw new Error('add_email_required');
   return { homeId: text(row?.home_id), spId: text(row?.sp_id) };
 }
 
@@ -481,6 +483,7 @@ export async function acceptLiveOwnerInvite(token: string, contacts?: { email: s
   });
   if (accepted.error) throw new Error(accepted.error.message);
   const row = asRecord(accepted.data);
+  if (row?.status === 'add_email_required') throw new Error('add_email_required');
   return { needsOwnerSetup: row?.needs_owner_setup === true };
 }
 
@@ -498,6 +501,7 @@ export async function acceptLiveUnattachedProviderInvite(token: string, contacts
   });
   if (accepted.error) throw new Error(accepted.error.message);
   const row = asRecord(accepted.data);
+  if (row?.status === 'add_email_required') throw new Error('add_email_required');
   return { role: text(row?.role_label) };
 }
 

@@ -4,6 +4,7 @@ import { AddToHomeScreenGuide } from '../components/AddToHomeScreenGuide';
 import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { PageHeader } from '../components/ui';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { sessionSignedIn } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 import { STORAGE_KEY } from '../data/load';
@@ -171,6 +172,7 @@ export function ProviderInviteCapturePage() {
           <button className="btn btn-ghost" type="button" onClick={() => navigate('/?signin=1')}>Sign in to continue</button>
         </div>
       ) : null}
+      {signedIn && !done && !expired ? <ConfirmedEmailGate /> : null}
       {signedIn && !done && !expired && !error ? (
         <form
           className="stack"

@@ -163,6 +163,9 @@ export async function captureProviderInviteSession(
     p_profile: shareProfileWithoutRate(profile),
   });
   if (error) throw new Error(error.message);
+  if (data && typeof data === 'object' && (data as { status?: string }).status === 'add_email_required') {
+    throw new Error('add_email_required');
+  }
   const session = asSession({ ...(data as object), token });
   if (!session) throw new Error('The profile could not be shared.');
   return session;

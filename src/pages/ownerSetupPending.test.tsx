@@ -97,7 +97,7 @@ vi.mock('../lib/supabaseClient', async () => {
       auth: {
         ...actual.supabase.auth,
         getSession: async () => ({
-          data: { session: { user: { id: 'user-setup', email: 'provider@example.com', user_metadata: { phone: '5083082958' } } } },
+          data: { session: { user: { id: 'user-setup', email: 'provider@example.com', email_confirmed_at: '2026-12-30T00:00:00Z', user_metadata: { phone: '5083082958' } } } },
           error: null,
         }),
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
