@@ -71,6 +71,44 @@ describe('hide departed providers', () => {
     expect(recordsNeedPush(local.records, remote)).toBe(false);
   });
 
+  it('sends no push when normalization would otherwise drop readdedAt or the pull derives active false', () => {
+    const stamped = recordsFromState({
+      ...emptyHomeState(),
+      providers: [provider({
+        id: 'sp-gail',
+        name: 'Gail',
+        readdedAt: '2026-12-30T21:00:00.000Z',
+        updatedAt: '2026-12-30T21:00:00.000Z',
+      })],
+    }, [], '2026-12-30T21:00:00.000Z');
+    const withoutStamp = {
+      ...stamped.records[0]!,
+      payload: { ...stamped.records[0]!.payload },
+    };
+    delete withoutStamp.payload.readdedAt;
+    expect(recordsNeedPush([withoutStamp], [{
+      ...stamped.records[0]!,
+      payload: { ...stamped.records[0]!.payload, readdedAt: '2026-12-30T21:00:00.000Z' },
+    }])).toBe(false);
+
+    const storedActive = recordsFromState({
+      ...emptyHomeState(),
+      providers: [provider({
+        id: 'sp-grokbotclean-mxxt4zz3',
+        name: 'Grok Bot Cleaner',
+        active: true,
+        updatedAt: '2026-12-30T21:00:00.000Z',
+      })],
+    }, [], '2026-12-30T21:00:00.000Z');
+    expect(recordsNeedPush(storedActive.records, [{
+      kind: 'provider',
+      id: 'sp-grokbotclean-mxxt4zz3',
+      payload: { ...storedActive.records[0]!.payload, active: false, directoryHidden: true },
+      updated_at: storedActive.records[0]!.updated_at,
+      deleted_at: null,
+    }])).toBe(false);
+  });
+
   it('does not push the pull-only directoryHidden overlay back to the server', () => {
     const state = {
       ...emptyHomeState(),
@@ -99,6 +137,11 @@ describe('hide departed providers', () => {
     expect(MIGRATION).toContain("raise exception 'provider does not have access'");
     expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION public.toggle_message_reaction(p_home_id uuid, p_message_id text, p_thread_id text, p_emoji text)');
     expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION public.update_home_message_proposal(p_home_id uuid, p_id text, p_proposal jsonb)');
+    expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION public.update_home_message_media(p_home_id uuid, p_message_id text, p_media jsonb)');
+    expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION household.clear_provider_departure(p_home_id uuid, p_sp_id text)');
+    expect(MIGRATION).toContain('v_payload := v_payload - \'readdedAt\';');
+    expect(MIGRATION).not.toContain('CREATE OR REPLACE FUNCTION public.create_magic_invite');
+    expect(MIGRATION).not.toContain('CREATE OR REPLACE FUNCTION public.accept_magic_invite');
     expect(MIGRATION).toContain('household.provider_removal_predates_readd');
     expect(MIGRATION).toContain("'readdedAt', now()");
     expect(MIGRATION).toContain('perform 1 from household.homes where id = v_home for update;');

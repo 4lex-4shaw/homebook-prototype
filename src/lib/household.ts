@@ -859,6 +859,13 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
     // Pull overlay only. The server adds it for departed providers and does not store it.
     delete localPayload.directoryHidden;
     delete remotePayload.directoryHidden;
+    delete localPayload.readdedAt;
+    delete remotePayload.readdedAt;
+    // Pull derives active: false for a departed provider even when the stored row still says true.
+    if (other.kind === 'provider' && other.payload.directoryHidden === true) {
+      delete localPayload.active;
+      delete remotePayload.active;
+    }
     if (stableJson(localPayload) !== stableJson(remotePayload)) return true;
   }
   return false;

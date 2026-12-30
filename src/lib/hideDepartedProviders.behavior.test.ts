@@ -298,4 +298,62 @@ rollback;
     expect(out).toContain('no_access');
     expect(out).toContain('2026-12-30T21:00:00Z');
   });
+
+  it('keeps the server readdedAt and stamps it when a departure is cleared', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T21:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.readd_home_provider(
+  '${HOME}',
+  '{"id":"sp-gail","name":"Gail","email":"gail.browser@example.com","phone":"2125550101","kind":"cleaner","trade":"cleaner","rate":40}'::jsonb
+)::text;
+select payload->>'readdedAt' from household.records
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"provider","id":"sp-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"sp-gail","name":"Gail","email":"gail.browser@example.com","phone":"2125550101","kind":"cleaner","trade":"cleaner","rate":40,"active":true,"readdedAt":"1999-01-01T00:00:00Z"}}]'::jsonb,
+  null
+)::text;
+select payload->>'readdedAt' from household.records
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+select household.clear_provider_departure('${HOME}', 'sp-gail');
+select payload->>'readdedAt' is not null and payload->>'removedAt' is null
+from household.records
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+rollback;
+`);
+    expect(out).not.toContain('1999-01-01');
+    expect(out).toMatch(/(^|\n)t(\n|$)/);
+  });
+
+  it('refuses a media update on a departed provider thread', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+select public.post_home_message(null, 'msg-media-departed', 'thread-sp-gail', 'sp-gail', 'customer', 'Photo', '${HOME}', null, null, null);
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+do $$
+begin
+  perform public.update_home_message_media('${HOME}', 'msg-media-departed', '{"mimeType":"image/jpeg","mediaPath":"x"}'::jsonb);
+  raise exception 'media saved';
+exception
+  when others then
+    if sqlerrm is distinct from 'provider does not have access' then
+      raise;
+    end if;
+end;
+$$;
+select media is null from household.home_messages where home_id = '${HOME}' and id = 'msg-media-departed';
+rollback;
+`);
+    expect(out).not.toContain('media saved');
+    expect(out).toMatch(/(^|\n)t(\n|$)/);
+  });
 });

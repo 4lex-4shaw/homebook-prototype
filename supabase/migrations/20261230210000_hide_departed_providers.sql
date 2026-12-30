@@ -64,9 +64,11 @@ begin
     and record_id = p_sp_id
     and deleted_at is null;
   if v_existing is null then
-    return v_payload;
+    return v_payload - 'readdedAt';
   end if;
-  if coalesce(v_existing->>'readdedAt', '') <> '' and coalesce(v_payload->>'readdedAt', '') = '' then
+  -- readdedAt is server-owned. A client value is never stored.
+  v_payload := v_payload - 'readdedAt';
+  if coalesce(v_existing->>'readdedAt', '') <> '' then
     v_payload := v_payload || jsonb_build_object('readdedAt', v_existing->>'readdedAt');
   end if;
   if household.provider_on_live_directory(p_home_id, p_sp_id) then
@@ -955,6 +957,119 @@ grant execute on function public.readd_home_provider(uuid, jsonb) to authenticat
 comment on function public.readd_home_provider(uuid, jsonb) is
   'Owner or co-owner re-add: reuse the departed provider row for this email or phone, clear the departure, link the existing account, and leave them Invited until they accept.';
 
+-- Live clear_provider_departure. Every restore path, including magic-invite accept, stamps readdedAt here.
+CREATE OR REPLACE FUNCTION household.clear_provider_departure(p_home_id uuid, p_sp_id text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if p_home_id is null or p_sp_id is null or p_sp_id = '' then
+    return;
+  end if;
+
+  delete from household.provider_access_revocations
+  where home_id = p_home_id
+    and sp_id = p_sp_id;
+
+  update household.records
+  set payload = (payload - 'leftAt' - 'removedAt') || jsonb_build_object(
+        'active', true,
+        'readdedAt', now(),
+        'updatedAt', now()
+      ),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+end;
+$function$;
+
+-- Live relink_provider_account from pg_get_functiondef. clear_provider_departure stamps readdedAt.
+CREATE OR REPLACE FUNCTION public.relink_provider_account(p_home_id uuid, p_sp_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_payload jsonb;
+  v_account household.provider_accounts;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_home_id is null then
+    raise exception 'home not found';
+  end if;
+  if p_sp_id is null or p_sp_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+  if not household.caller_is_home_admin(p_home_id) then
+    raise exception 'not allowed';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  perform household.clear_provider_departure(p_home_id, p_sp_id);
+  select payload into v_payload
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+  if v_payload is null then
+    raise exception 'provider not found';
+  end if;
+  v_account := household.provider_account_by_keys(v_payload->>'phone', v_payload->>'email');
+  if v_account.user_id is null then
+    raise exception 'provider account not found';
+  end if;
+  -- After the clear, the unmarked-leaver rule would still read Left until
+  -- membership exists. Insert that membership here so a failed restore
+  -- rolls the clear back with the rest of this transaction.
+  if exists (
+    select 1 from household.memberships m
+    where m.home_id = p_home_id and m.user_id = v_account.user_id and m.role in ('customer', 'co_owner')
+  ) then
+    insert into household.provider_memberships (home_id, user_id, sp_id)
+    values (p_home_id, v_account.user_id, p_sp_id)
+    on conflict (home_id, user_id) do update
+      set sp_id = excluded.sp_id;
+  else
+    insert into household.memberships (home_id, user_id, role, is_owner, sp_id)
+    values (p_home_id, v_account.user_id, 'provider', false, p_sp_id)
+    on conflict (home_id, user_id) do update
+      set role = 'provider',
+          is_owner = false,
+          sp_id = excluded.sp_id;
+  end if;
+  if not household.provider_has_membership(p_home_id, p_sp_id) then
+    raise exception 'provider join failed';
+  end if;
+  update household.records
+  set payload = v_payload
+        || household.provider_share_profile(v_account.profile)
+        || jsonb_build_object(
+          'accountUserId', v_account.user_id::text,
+          'notes', coalesce(v_payload->>'notes', ''),
+          'rate', v_payload->'rate',
+          'updatedAt', now()
+        ),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id;
+  return jsonb_build_object(
+    'ok', true,
+    'linked', true,
+    'share_code', v_account.share_code,
+    'profile', household.provider_share_profile(v_account.profile)
+  );
+end;
+$function$;
+
 -- Live toggle_message_reaction from pg_get_functiondef. A departed provider's thread is read-only.
 CREATE OR REPLACE FUNCTION public.toggle_message_reaction(p_home_id uuid, p_message_id text, p_thread_id text, p_emoji text)
  RETURNS jsonb
@@ -981,6 +1096,7 @@ begin
   if v_role is null then
     raise exception 'not a member';
   end if;
+  perform household.lock_home_for_event_decision(p_home_id);
   select sp_id into v_thread_sp
   from household.home_messages
   where home_id = p_home_id and id = p_message_id;
@@ -1041,6 +1157,7 @@ begin
   if v_role is null then
     raise exception 'not a member';
   end if;
+  perform household.lock_home_for_event_decision(p_home_id);
   select * into v_row from household.home_messages where home_id = p_home_id and id = p_id;
   if not found then
     raise exception 'invalid record id';
@@ -1054,6 +1171,69 @@ begin
   update household.home_messages
   set proposal = p_proposal
   where home_id = p_home_id and id = p_id;
+end;
+$function$;
+
+-- Live update_home_message_media from pg_get_functiondef. Departed threads stay read-only.
+CREATE OR REPLACE FUNCTION public.update_home_message_media(p_home_id uuid, p_message_id text, p_media jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_role text;
+  v_author uuid;
+  v_sp text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_home_id is null or p_message_id is null or p_message_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_media is null or jsonb_typeof(p_media) <> 'object' then
+    raise exception 'invalid message';
+  end if;
+  select role into v_role
+  from household.memberships
+  where home_id = p_home_id and user_id = v_uid;
+  if v_role is null then
+    raise exception 'not a member';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  select author_user_id, sp_id into v_author, v_sp
+  from household.home_messages
+  where home_id = p_home_id and id = p_message_id;
+  if v_author is null then
+    raise exception 'not allowed';
+  end if;
+  if v_author <> v_uid and v_role not in ('customer', 'co_owner') then
+    raise exception 'not allowed';
+  end if;
+  if v_sp is not null and household.provider_access_status(p_home_id, v_sp) in ('left', 'no_access') then
+    raise exception 'provider does not have access';
+  end if;
+  update household.home_messages
+  set media = p_media
+  where home_id = p_home_id and id = p_message_id;
+  update household.message_media
+  set media_path = coalesce(p_media->>'mediaPath', p_media->>'photoSrc', media_path),
+      mime_type = coalesce(p_media->>'mimeType', mime_type),
+      transcript = coalesce(p_media->>'transcript', transcript)
+  where home_id = p_home_id and message_id = p_message_id;
+  if not found then
+    insert into household.message_media (home_id, message_id, kind, media_path, mime_type, transcript)
+    values (
+      p_home_id,
+      p_message_id,
+      case when coalesce(p_media->>'mimeType', '') like 'audio/%' then 'voice' else 'photo' end,
+      coalesce(p_media->>'mediaPath', p_media->>'photoSrc', ''),
+      coalesce(p_media->>'mimeType', 'audio/webm'),
+      p_media->>'transcript'
+    );
+  end if;
 end;
 $function$;
 

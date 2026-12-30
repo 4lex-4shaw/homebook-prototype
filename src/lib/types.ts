@@ -141,6 +141,8 @@ export interface Provider {
   leftAt?: string;
   /** Server pull overlay: this provider is kept for history names and hidden from live lists. */
   directoryHidden?: boolean;
+  /** Server stamp from the latest re-add or departure clear. Clients must not invent this. */
+  readdedAt?: string;
   updatedAt?: string;
   /** Linked provider-account user when phone or email matched an existing account. */
   accountUserId?: string;
