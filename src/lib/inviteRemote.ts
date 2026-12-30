@@ -86,7 +86,7 @@ export async function createLiveMagicInvite(input: {
   language: string;
   contact: string;
   spId?: string;
-  channel?: 'email' | 'whatsapp' | 'qr';
+  channel?: 'email' | 'whatsapp' | 'qr' | 'link';
 }): Promise<LiveInviteResult> {
   const homeId = await signedInHomeId();
   const channel = input.channel ?? (input.contact.startsWith('qr-') ? 'qr' : input.contact.includes('@') ? 'email' : 'whatsapp');
@@ -291,10 +291,10 @@ export async function revokeLiveVendorPass(pass: { id?: string; token?: string }
   throw new Error('The pass could not be turned off.');
 }
 
-export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; homeId?: string; channel?: 'email' | 'whatsapp' | 'qr' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
+export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; homeId?: string; channel?: 'email' | 'whatsapp' | 'qr' | 'link' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
   const homeId = (input.homeId ?? '').trim() || await signedInHomeId();
   const contact = input.contact.trim();
-  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
+  const channel = input.channel ?? (contact.startsWith('qr-') || contact.startsWith('link-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
   const result = await supabase.functions.invoke('magic-invite', {
     body: {
       homeId,
@@ -390,7 +390,7 @@ export async function createLiveAccountInvite(input: {
   role?: string;
   helperName?: string;
   contact: string;
-  channel?: 'email' | 'whatsapp' | 'qr';
+  channel?: 'email' | 'whatsapp' | 'qr' | 'link';
 }): Promise<LiveInviteResult> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error('Sign in, then try again.');

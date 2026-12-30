@@ -35,6 +35,24 @@ export function InviteQrReady({
       <p className="muted invite-url-text" data-testid="invite-url-text">{url}</p>
       <button
         type="button"
+        className="btn"
+        data-testid="share-link"
+        onClick={() => {
+          const share = navigator.share?.bind(navigator);
+          if (share) {
+            void share({ title: 'Homebook invite', url, text: url }).catch(() => undefined);
+            return;
+          }
+          void copyText(url).then((ok) => {
+            setCopied(ok ? 'Copied!' : 'Copy failed');
+            window.setTimeout(() => setCopied(''), 1800);
+          });
+        }}
+      >
+        Share link
+      </button>
+      <button
+        type="button"
         className="btn btn-ghost"
         data-testid="share-copy"
         onClick={() => {

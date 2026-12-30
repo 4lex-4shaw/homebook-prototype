@@ -7,7 +7,8 @@ import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteCanBeAccepted, inviteKindOf, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
-import { acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
+import { acceptLiveCoOwner, acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
+import { openInviteContact } from '../lib/inviteContact';
 import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { rememberSignupRole } from '../lib/signupRole';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
@@ -268,6 +269,7 @@ export function HelperInvitePage() {
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
+    const openLink = openInviteContact(current.contact);
     const contacts = requireSignupContacts();
     if (!contacts && !current.token.startsWith('demo-')) return;
     setBusy(true);
@@ -275,6 +277,29 @@ export function HelperInvitePage() {
     setUsedInvite(false);
     try {
       if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (openLink && !current.token.startsWith('demo-') && !inDemo) {
+        const signed = await sessionEmail();
+        if (!signed) {
+          rememberPendingInvite(current.token);
+          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          setLinkSent(true);
+          setError('Sign in or create an account, then return to this invite to join the home.');
+          return;
+        }
+        const joined = await acceptLiveCoOwner(current.token);
+        const acceptedAt = new Date().toISOString();
+        markInviteJoined(current.token);
+        acceptLocked.current = true;
+        saveMagicInvite({ ...current, acceptedAt });
+        if (pageMounted.current) {
+          setInvite({ ...current, acceptedAt });
+          setJoinedNext('/');
+          setJoinedHome(true);
+        }
+        if (!joined.homeId) throw new Error('The home is not on this account yet.');
+        await enterAcceptedHome(joined.homeId, current.token);
+        return;
+      }
       const accepted = await acceptOneTapCoOwner(current.token, contacts ?? undefined);
       const acceptedAt = new Date().toISOString();
       markInviteJoined(current.token);
@@ -443,7 +468,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!sessionReady || !invite || invite.token.startsWith('demo-') || loading) return;
-    if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite)) return;
+    if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite) && !(isCoOwnerInvite(invite) && openInviteContact(invite.contact))) return;
     if (inviteLocked(invite.token) || joinedHome) return;
     let stop = false;
     void sessionEmail().then((sessionMail) => {
@@ -460,6 +485,7 @@ export function HelperInvitePage() {
         if (autoAcceptStarted.current === invite.token) return;
         autoAcceptStarted.current = invite.token;
         if (isOwnerAccountInvite(invite)) void acceptOwnerAccount(invite);
+        else if (isCoOwnerInvite(invite)) void acceptCoOwner(invite);
         else void acceptUnattachedProvider(invite);
       });
     });

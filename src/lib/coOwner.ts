@@ -83,9 +83,9 @@ export function writeCoOwners(rows: CoOwnerInvite[], storage: Pick<Storage, 'set
 export function coOwnerInviteProblem(input: { name: string; contact: string; channel?: InviteChannel }): string | null {
   const name = input.name.trim();
   const contact = input.contact.trim();
+  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.startsWith('link-') ? 'link' : contact.includes('@') ? 'email' : 'whatsapp');
+  if (channel === 'qr' || channel === 'link') return null;
   if (name.length < 2) return 'Add their name.';
-  const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
-  if (channel === 'qr') return null;
   return inviteContactProblem(channel, contact);
 }
 
@@ -94,7 +94,7 @@ export function inviteCoOwner(input: { name: string; contact: string; channel?: 
   if (problem) return problem;
   const row: CoOwnerInvite = {
     id: `co-${Date.now().toString(36)}`,
-    name: input.name.trim(),
+    name: input.name.trim() || 'Owner',
     contact: input.contact.trim(),
     status: 'pending',
     createdAt: new Date().toISOString(),

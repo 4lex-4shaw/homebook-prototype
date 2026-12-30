@@ -1,4 +1,4 @@
-export type InviteChannel = 'email' | 'whatsapp' | 'qr';
+export type InviteChannel = 'email' | 'whatsapp' | 'qr' | 'link';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
 
@@ -26,12 +26,13 @@ export function invitePhoneProblem(value: string): string | null {
 }
 
 export function inviteContactProblem(channel: InviteChannel, value: string): string | null {
-  if (channel === 'qr') return null;
+  if (channel === 'qr' || channel === 'link') return null;
   return channel === 'email' ? inviteEmailProblem(value) : invitePhoneProblem(value);
 }
 
 export function inviteChannelFor(contact: string): InviteChannel {
   if (contact.startsWith('qr-')) return 'qr';
+  if (contact.startsWith('link-')) return 'link';
   return contact.includes('@') ? 'email' : 'whatsapp';
 }
 
@@ -42,7 +43,17 @@ export function qrInviteContact(): string {
   return `qr-${[...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
 }
 
+export function linkInviteContact(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return `link-${[...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export function openInviteContact(contact: string): boolean {
+  return contact.startsWith('qr-') || contact.startsWith('link-');
+}
+
 export function inviteChannelBody(channel: InviteChannel, contact: string): 'email' | 'whatsapp' | 'qr' {
-  if (channel === 'qr' || contact.startsWith('qr-')) return 'qr';
+  if (channel === 'qr' || channel === 'link' || openInviteContact(contact)) return 'qr';
   return contact.includes('@') ? 'email' : 'whatsapp';
 }

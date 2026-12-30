@@ -457,10 +457,11 @@ begin
   if p_home_id is null or not household.caller_is_home_admin(p_home_id) then
     raise exception 'not allowed';
   end if;
-  if v_contact = '' then
-    raise exception 'contact required';
-  end if;
-  if position('@' in v_contact) > 0 then
+  if v_contact = '' or left(v_contact, 3) = 'qr-' or left(v_contact, 5) = 'link-' then
+    if v_contact = '' then
+      v_contact := 'link-' || encode(extensions.gen_random_bytes(8), 'hex');
+    end if;
+  elsif position('@' in v_contact) > 0 then
     v_contact := lower(v_contact);
   end if;
   perform household.lock_home_for_event_decision(p_home_id);

@@ -50,6 +50,7 @@ describe('CoOwnerPanel', () => {
     expect(html).toContain('>WhatsApp<');
     expect(html).not.toContain('>SMS<');
     expect(html).toContain('data-testid="invite-channel-qr"');
+    expect(html).toContain('data-testid="invite-channel-link"');
     expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-qr"'));
     expect(html.indexOf('data-testid="invite-channel-qr"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
     expect(html).toContain('Phone number');

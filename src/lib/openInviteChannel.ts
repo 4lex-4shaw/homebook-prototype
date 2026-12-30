@@ -41,7 +41,7 @@ function writePlaceholder(popup: Window, channel: InviteChannel): void {
 /** Call synchronously from the invite click so the browser still treats this as a user gesture. */
 export function beginInviteHandoff(channel: InviteChannel): InviteHandoff {
   const native = isNativePlatform();
-  if (channel === 'qr' || native || typeof window === 'undefined' || typeof window.open !== 'function') {
+  if (channel === 'qr' || channel === 'link' || native || typeof window === 'undefined' || typeof window.open !== 'function') {
     return { reserved: null, native };
   }
   try {

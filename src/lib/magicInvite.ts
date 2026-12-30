@@ -29,7 +29,23 @@ export function randomToken(bytes = 18): string {
   return [...buffer].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-export function inviteUrl(token: string, origin = typeof window === 'undefined' ? 'https://4lex-4shaw.github.io/homebook-prototype/' : `${window.location.origin}${window.location.pathname}`): string {
+export const PUBLIC_INVITE_ORIGIN = 'https://4lex-4shaw.github.io/homebook-prototype/';
+
+/** Public invite links must open on GitHub Pages or the installed app, never a Capacitor localhost shell. */
+export function publicInviteOrigin(
+  location: Pick<Location, 'origin' | 'pathname' | 'protocol' | 'hostname'> | null = typeof window === 'undefined' ? null : window.location,
+): string {
+  if (!location) return PUBLIC_INVITE_ORIGIN;
+  const host = location.hostname.toLowerCase();
+  const native = location.protocol === 'capacitor:' || location.protocol === 'ionic:' || host === 'localhost' || host === '127.0.0.1';
+  const capacitor = typeof window !== 'undefined' && Boolean((window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+  if (native && capacitor) return PUBLIC_INVITE_ORIGIN;
+  if (location.protocol === 'capacitor:' || location.protocol === 'ionic:') return PUBLIC_INVITE_ORIGIN;
+  const path = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
+  return `${location.origin}${path === '//' ? '/' : path}`;
+}
+
+export function inviteUrl(token: string, origin = publicInviteOrigin()): string {
   const base = origin.endsWith('/') ? origin : `${origin}/`;
   return `${base}#/invite/${token}`;
 }

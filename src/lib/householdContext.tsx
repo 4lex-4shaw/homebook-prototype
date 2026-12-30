@@ -227,7 +227,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
 
   const openAccountHome = useCallback(
     async (home: AccountHome) => {
-      if (readMode() !== 'demo' && await refreshOwnerSetupPending()) {
+      if (readMode() !== 'demo' && home.role !== 'co_owner' && await refreshOwnerSetupPending()) {
         throw new Error('Create your home first.');
       }
       const alreadyOpen = () => {

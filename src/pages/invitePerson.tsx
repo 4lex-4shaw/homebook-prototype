@@ -9,7 +9,7 @@ import { PageHeader, useToast } from '../components/ui';
 import { listAccountHomes, type AccountHome } from '../lib/account';
 import { savedCustomerPhone } from '../lib/customerPhone';
 import { useHousehold } from '../lib/householdContext';
-import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
+import { linkInviteContact, qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import { createLiveAccountInvite, inviteLiveCoOwner, listLiveSentInvites, revokeLiveAccountInvite, sessionUserId } from '../lib/inviteRemote';
 import { watchHomeTables } from '../lib/homeRealtime';
 import { inviteUrl, makeMagicInvite, readMagicInvites, saveMagicInvite } from '../lib/magicInvite';
@@ -105,7 +105,7 @@ export function InvitePersonPage() {
       }
       const inviteEmail = email.trim();
       const invitePhoneValue = invitePhone.trim();
-      const delivery = channel === 'qr' ? qrInviteContact() : (channel === 'email' ? inviteEmail : invitePhoneValue || contact.trim());
+      const delivery = channel === 'qr' ? qrInviteContact() : channel === 'link' ? linkInviteContact() : (channel === 'email' ? inviteEmail : invitePhoneValue || contact.trim());
       let url = '';
       let emailed = false;
       let emailError = '';
@@ -170,9 +170,9 @@ export function InvitePersonPage() {
         emailError = created.emailError;
       }
       const sender = await resolveInviteSender({ demo });
-      if (channel === 'qr') {
+      if (channel === 'qr' || channel === 'link') {
         setShare({ url, contact: delivery, name: inviteName, text: url });
-        setNotice(`QR invite ready for ${inviteName}.`);
+        setNotice(channel === 'link' ? `Share link ready for ${inviteName}.` : `QR invite ready for ${inviteName}.`);
         setShareOpened(true);
       } else if (channel === 'email' && emailed) {
         cancelInviteHandoff(handoff);
@@ -233,7 +233,7 @@ export function InvitePersonPage() {
         <p className="muted">They join Homebook as that provider type. A homeowner can add them later.</p>
       ) : null}
       {!providerSide ? <Link className="btn btn-ghost" to="/vendor-pass">1-Time Pass</Link> : null}
-      {!demo && channel !== 'qr' && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+      {!demo && channel !== 'qr' && channel !== 'link' && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
         <SenderPhoneGate
           onSaved={(saved) => {
             savePhone(saved);
@@ -257,7 +257,7 @@ export function InvitePersonPage() {
                 return;
               }
             }
-            if (kind === 'co_owner' && name.trim().length < 2) {
+            if (kind === 'co_owner' && channel !== 'qr' && channel !== 'link' && name.trim().length < 2) {
               setError('Add their name.');
               return;
             }
@@ -265,7 +265,7 @@ export function InvitePersonPage() {
               setError('Add a phone number or email.');
               return;
             }
-            if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+            if (channel !== 'qr' && channel !== 'link' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
               setError(INVITE_NEEDS_PHONE_COPY);
               return;
             }
@@ -324,6 +324,7 @@ export function InvitePersonPage() {
               channel={channel}
               value={contact}
               includeQr
+              includeLink={kind === 'co_owner'}
               onChannel={(next) => {
                 setChannel(next);
                 setContact('');
@@ -338,11 +339,11 @@ export function InvitePersonPage() {
       )}
       {share ? (
         <div className="stack" data-testid="invite-person-share">
-          {share.contact.startsWith('qr-') ? <InviteQrReady url={share.url} name={share.name} /> : null}
+          {share.contact.startsWith('qr-') || share.contact.startsWith('link-') ? <InviteQrReady url={share.url} name={share.name} /> : null}
           {share.contact && !share.contact.includes('@') && !share.contact.startsWith('qr-') ? (
             <InviteSmsNotice phone={share.contact} opened={shareOpened} />
           ) : notice ? <p className="notice">{notice}</p> : null}
-          {share.contact.startsWith('qr-') ? null : (
+          {share.contact.startsWith('qr-') || share.contact.startsWith('link-') ? null : (
             <>
               <p className="muted invite-url-text">{share.url}</p>
               <ShareActions contact={share.contact} subject="Homebook invite" text={share.text} url={share.url} onWhatsApp={() => setShareOpened(true)} onEmail={() => setShareOpened(true)} />

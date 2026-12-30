@@ -21,7 +21,7 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await expect(panel.getByTestId('invite-channel-whatsapp')).toHaveAttribute('aria-checked', 'true');
   await expect(panel.getByRole('textbox', { name: 'Phone number' })).toBeVisible();
   const channelOrder = await panel.getByTestId('invite-contact-field').locator('[role="radio"]').allTextContents();
-  expect(channelOrder).toEqual(['WhatsApp', 'QR Code', 'Email']);
+  expect(channelOrder).toEqual(['WhatsApp', 'QR Code', 'Share link', 'Email']);
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-email').click();
   await panel.getByRole('textbox', { name: 'Email Address' }).fill('ana@example.com');
