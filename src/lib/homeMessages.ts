@@ -188,6 +188,8 @@ export function unreadMessageCount(
     const { threadId, messages } = conversationFor(state, provider.id);
     if (seenThreadIds.has(threadId)) continue;
     seenThreadIds.add(threadId);
+    // Archived threads stay in Messages when they have history, so their unread count stays in the badge.
+    if ((provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false) && messages.length === 0) continue;
     total += threadUnreadCount(messages, 'customer', homeMode, viewerUserId);
   }
   return total;

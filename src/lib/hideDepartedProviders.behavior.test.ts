@@ -217,6 +217,64 @@ rollback;
     expect(out).not.toContain('sp-new-gail');
   });
 
+  it('refuses a stale removal that predates the latest re-add, and blocks reactions and proposal edits', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+select public.post_home_message(null, 'msg-before-readd', 'thread-sp-gail', 'sp-gail', 'customer', 'Old note', '${HOME}', null, null, '{"start":"2026-12-31T15:00:00Z"}'::jsonb);
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T21:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.readd_home_provider(
+  '${HOME}',
+  '{"id":"sp-gail","name":"Gail","email":"gail.browser@example.com","phone":"2125550101","kind":"cleaner","trade":"cleaner","rate":40}'::jsonb
+)::text;
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"provider","id":"sp-gail","updated_at":"2099-01-01T00:00:00Z","payload":{"id":"sp-gail","name":"Gail","email":"gail.browser@example.com","phone":"2125550101","kind":"cleaner","trade":"cleaner","rate":40,"active":false,"removedAt":"2026-12-30T21:00:00Z"}}]'::jsonb,
+  null
+)::text;
+select household.provider_access_status('${HOME}', 'sp-gail');
+select payload->>'removedAt' from household.records
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+update household.records
+set payload = payload || jsonb_build_object('removedAt', now()::text, 'active', false)
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+do $$
+begin
+  perform public.toggle_message_reaction('${HOME}', 'msg-before-readd', 'thread-sp-gail', '👍');
+  raise exception 'reaction saved';
+exception
+  when others then
+    if sqlerrm is distinct from 'provider does not have access' then
+      raise;
+    end if;
+end;
+$$;
+do $$
+begin
+  perform public.update_home_message_proposal('${HOME}', 'msg-before-readd', '{"start":"2026-12-31T16:00:00Z"}'::jsonb);
+  raise exception 'proposal saved';
+exception
+  when others then
+    if sqlerrm is distinct from 'provider does not have access' then
+      raise;
+    end if;
+end;
+$$;
+select count(*) from household.message_reactions where home_id = '${HOME}' and message_id = 'msg-before-readd';
+rollback;
+`);
+    expect(out).toContain('invited');
+    expect(out).toContain('no_access');
+    expect(out).toMatch(/(^|\n)0(\n|$)/);
+    expect(out).not.toContain('reaction saved');
+    expect(out).not.toContain('proposal saved');
+  });
+
   it('keeps a departed provider hidden if a stale owner save tries to revive the row', () => {
     const out = sql(`
 begin;

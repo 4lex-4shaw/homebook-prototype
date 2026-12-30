@@ -856,6 +856,9 @@ export function recordsNeedPush(local: RemoteRecord[], remote: RemoteRecord[]): 
     const remotePayload = { ...other.payload };
     delete localPayload.updatedAt;
     delete remotePayload.updatedAt;
+    // Pull overlay only. The server adds it for departed providers and does not store it.
+    delete localPayload.directoryHidden;
+    delete remotePayload.directoryHidden;
     if (stableJson(localPayload) !== stableJson(remotePayload)) return true;
   }
   return false;

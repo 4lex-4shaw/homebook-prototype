@@ -114,7 +114,7 @@ export function MagicInviteSheet({
           token: `demo-${randomToken()}`,
         }));
       } else {
-        await readdHomeProvider(ensured.provider);
+        const readded = await readdHomeProvider(ensured.provider);
         const live = await createLiveMagicInvite({
           homeName,
           address,
@@ -122,7 +122,7 @@ export function MagicInviteSheet({
           role: roleLabel,
           language,
           contact: channel === 'qr' ? (contact.trim() || qrInviteContact()) : contact,
-          spId: ensured.provider.id,
+          spId: readded.spId,
           channel,
         });
         next = live.invite;

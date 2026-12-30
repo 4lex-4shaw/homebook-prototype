@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isDepartedProvider, isListedProvider, providerIdForSave } from './providers';
-import { recordsFromState } from './household';
+import { recordsFromState, recordsNeedPush } from './household';
 import { emptyHomeState } from '../data/load';
 import type { Provider } from './types';
 
@@ -44,6 +44,33 @@ describe('hide departed providers', () => {
     expect(providerIdForSave(people, 'gail@example.com')).toBeUndefined();
   });
 
+  it('sends no push when a sync only differs by the hidden-provider overlay', () => {
+    const state = {
+      ...emptyHomeState(),
+      providers: [provider({
+        id: 'sp-katye',
+        name: 'Katye',
+        directoryHidden: true,
+        active: false,
+        removedAt: '2026-12-29T16:25:07.600Z',
+        updatedAt: '2026-12-29T16:25:07.600Z',
+      })],
+    };
+    const local = recordsFromState(state, [], '2026-12-30T21:00:00.000Z');
+    const remote = [{
+      kind: 'provider' as const,
+      id: 'sp-katye',
+      payload: {
+        ...local.records[0]!.payload,
+        directoryHidden: true,
+        active: false,
+      },
+      updated_at: local.records[0]!.updated_at,
+      deleted_at: null,
+    }];
+    expect(recordsNeedPush(local.records, remote)).toBe(false);
+  });
+
   it('does not push the pull-only directoryHidden overlay back to the server', () => {
     const state = {
       ...emptyHomeState(),
@@ -70,6 +97,10 @@ describe('hide departed providers', () => {
     expect(MIGRATION).toContain('household.preserve_departed_provider_payload');
     expect(MIGRATION).toContain("if household.provider_access_status(v_home, p_sp_id) in ('left', 'no_access') then");
     expect(MIGRATION).toContain("raise exception 'provider does not have access'");
+    expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION public.toggle_message_reaction(p_home_id uuid, p_message_id text, p_thread_id text, p_emoji text)');
+    expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION public.update_home_message_proposal(p_home_id uuid, p_id text, p_proposal jsonb)');
+    expect(MIGRATION).toContain('household.provider_removal_predates_readd');
+    expect(MIGRATION).toContain("'readdedAt', now()");
     expect(MIGRATION).toContain('perform 1 from household.homes where id = v_home for update;');
     expect(MIGRATION).toContain('perform 1 from household.stats where id for update;');
   });

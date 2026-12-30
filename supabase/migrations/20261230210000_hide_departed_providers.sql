@@ -57,9 +57,6 @@ begin
   if p_home_id is null or p_sp_id is null then
     return v_payload;
   end if;
-  if household.provider_on_live_directory(p_home_id, p_sp_id) then
-    return v_payload;
-  end if;
   select payload into v_existing
   from household.records
   where home_id = p_home_id
@@ -67,6 +64,12 @@ begin
     and record_id = p_sp_id
     and deleted_at is null;
   if v_existing is null then
+    return v_payload;
+  end if;
+  if coalesce(v_existing->>'readdedAt', '') <> '' and coalesce(v_payload->>'readdedAt', '') = '' then
+    v_payload := v_payload || jsonb_build_object('readdedAt', v_existing->>'readdedAt');
+  end if;
+  if household.provider_on_live_directory(p_home_id, p_sp_id) then
     return v_payload;
   end if;
   if coalesce(v_existing->>'removedAt', '') <> '' then
@@ -81,6 +84,56 @@ end;
 $$;
 
 revoke all on function household.preserve_departed_provider_payload(uuid, text, jsonb) from public, anon, authenticated;
+
+create or replace function household.provider_removal_predates_readd(p_home_id uuid, p_sp_id text, p_payload jsonb)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_existing jsonb;
+  v_readded timestamptz;
+  v_removal timestamptz;
+  v_raw text;
+begin
+  select payload into v_existing
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+  if v_existing is null or coalesce(v_existing->>'readdedAt', '') = '' then
+    return false;
+  end if;
+  if coalesce(p_payload->>'removedAt', '') = ''
+     and coalesce(p_payload->>'leftAt', '') = ''
+     and lower(coalesce(p_payload->>'active', 'true')) <> 'false' then
+    return false;
+  end if;
+  begin
+    v_readded := (v_existing->>'readdedAt')::timestamptz;
+  exception when others then
+    return false;
+  end;
+  v_raw := coalesce(nullif(p_payload->>'removedAt', ''), nullif(p_payload->>'leftAt', ''), '');
+  if v_raw = '' then
+    return true;
+  end if;
+  begin
+    v_removal := v_raw::timestamptz;
+  exception when others then
+    return true;
+  end;
+  return v_removal <= v_readded;
+end;
+$$;
+
+revoke all on function household.provider_removal_predates_readd(uuid, text, jsonb) from public, anon, authenticated;
+
+comment on function household.provider_removal_predates_readd(uuid, text, jsonb) is
+  'True when a pushed removal is older than the latest re-add, so a stale device cannot undo that re-add.';
 
 comment on function household.preserve_departed_provider_payload(uuid, text, jsonb) is
   'A stale owner save cannot revive a provider who left or was removed. Re-add goes through readd_home_provider.';
@@ -325,6 +378,10 @@ begin
         continue;
     end;
     if v_kind = 'provider' and v_deleted is null then
+      if household.provider_removal_predates_readd(v_home.id, v_id, v_payload) then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
       v_payload := household.preserve_departed_provider_payload(v_home.id, v_id, v_payload);
       v_new := pg_catalog.octet_length(v_payload::text);
     end if;
@@ -480,6 +537,9 @@ begin
           continue;
       end;
       if v_kind = 'provider' and v_deleted is null then
+        if household.provider_removal_predates_readd(p_home_id, v_id, v_payload) then
+          continue;
+        end if;
         v_payload := household.preserve_departed_provider_payload(p_home_id, v_id, v_payload);
       end if;
       insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
@@ -812,6 +872,7 @@ begin
     || jsonb_build_object(
       'id', v_sp,
       'active', true,
+      'readdedAt', now(),
       'updatedAt', now()
     );
   if v_account.user_id is not null then
@@ -893,6 +954,108 @@ grant execute on function public.readd_home_provider(uuid, jsonb) to authenticat
 
 comment on function public.readd_home_provider(uuid, jsonb) is
   'Owner or co-owner re-add: reuse the departed provider row for this email or phone, clear the departure, link the existing account, and leave them Invited until they accept.';
+
+-- Live toggle_message_reaction from pg_get_functiondef. A departed provider's thread is read-only.
+CREATE OR REPLACE FUNCTION public.toggle_message_reaction(p_home_id uuid, p_message_id text, p_thread_id text, p_emoji text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_role text;
+  v_sp text;
+  v_actor text;
+  v_thread_sp text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_emoji not in ('👍', '❤️', '✅') then
+    raise exception 'invalid reaction';
+  end if;
+  select role, sp_id into v_role, v_sp
+  from household.memberships
+  where home_id = p_home_id and user_id = v_uid;
+  if v_role is null then
+    raise exception 'not a member';
+  end if;
+  select sp_id into v_thread_sp
+  from household.home_messages
+  where home_id = p_home_id and id = p_message_id;
+  if v_thread_sp is null then
+    v_thread_sp := nullif(regexp_replace(coalesce(p_thread_id, ''), '^thread-', ''), '');
+  end if;
+  if v_thread_sp is not null and household.provider_access_status(p_home_id, v_thread_sp) in ('left', 'no_access') then
+    raise exception 'provider does not have access';
+  end if;
+  v_actor := case when v_role = 'provider' then 'provider' when v_role = 'co_owner' then 'co_owner' else 'customer' end;
+  if exists (
+    select 1 from household.message_reactions
+    where home_id = p_home_id
+      and message_id = p_message_id
+      and emoji = p_emoji
+      and actor_role = v_actor
+      and actor_sp_id = coalesce(v_sp, '')
+  ) then
+    delete from household.message_reactions
+    where home_id = p_home_id
+      and message_id = p_message_id
+      and emoji = p_emoji
+      and actor_role = v_actor
+      and actor_sp_id = coalesce(v_sp, '');
+  else
+    insert into household.message_reactions (home_id, message_id, thread_id, emoji, actor_role, actor_sp_id)
+    values (p_home_id, p_message_id, p_thread_id, p_emoji, v_actor, coalesce(v_sp, ''));
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$function$;
+
+-- Live update_home_message_proposal from pg_get_functiondef. Same read-only rule as a new message.
+CREATE OR REPLACE FUNCTION public.update_home_message_proposal(p_home_id uuid, p_id text, p_proposal jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_role text;
+  v_sp text;
+  v_row household.home_messages;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_id is null or p_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_proposal is null or jsonb_typeof(p_proposal) <> 'object' or octet_length(p_proposal::text) > 4000 then
+    raise exception 'invalid message';
+  end if;
+  select role, sp_id into v_role, v_sp
+  from household.memberships
+  where home_id = p_home_id and user_id = v_uid;
+  if v_role is null then
+    raise exception 'not a member';
+  end if;
+  select * into v_row from household.home_messages where home_id = p_home_id and id = p_id;
+  if not found then
+    raise exception 'invalid record id';
+  end if;
+  if v_role = 'provider' and (v_sp is null or v_sp <> v_row.sp_id) then
+    raise exception 'not allowed';
+  end if;
+  if household.provider_access_status(p_home_id, v_row.sp_id) in ('left', 'no_access') then
+    raise exception 'provider does not have access';
+  end if;
+  update household.home_messages
+  set proposal = p_proposal
+  where home_id = p_home_id and id = p_id;
+end;
+$function$;
 
 -- Realtime so owner and co-owner devices hide a removal as soon as membership or the directory row changes.
 alter table household.provider_access_revocations replica identity full;
