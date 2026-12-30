@@ -45,17 +45,36 @@ export function askForYes(input: {
 
 export function applyYes(state: State, token: string, at = new Date().toISOString()): State {
   let changed = false;
+  const confirmedIds = new Set<string>();
   const visits = state.visits.map((visit) => {
     if (visit.confirmToken !== token || visit.status !== 'awaiting') return visit;
     changed = true;
-    return { ...visit, status: 'scheduled' as const, updatedAt: at };
+    confirmedIds.add(visit.id);
+    return {
+      ...visit,
+      status: 'scheduled' as const,
+      confirmStatus: 'yes' as const,
+      eventStatus: visit.eventStatus === 'rejected' ? visit.eventStatus : visit.eventStatus ? 'confirmed' as const : visit.eventStatus,
+      updatedAt: at,
+    };
   });
   const appointments = state.appointments.map((row) => {
     if (row.confirmToken !== token || row.confirmStatus !== 'awaiting') return row;
     changed = true;
     return { ...row, confirmStatus: 'yes' as const, updatedAt: at };
   });
-  return changed ? { ...state, visits, appointments } : state;
+  const messages = (state.messages ?? []).map((message) => {
+    if (message.proposal?.kind !== 'event_request' || !message.proposal.visitId || !confirmedIds.has(message.proposal.visitId)) {
+      return message;
+    }
+    if (message.proposal.status !== 'pending') return message;
+    changed = true;
+    return {
+      ...message,
+      proposal: { ...message.proposal, status: 'accepted' as const },
+    };
+  });
+  return changed ? { ...state, visits, appointments, messages } : state;
 }
 
 export interface ConfirmationPreview {

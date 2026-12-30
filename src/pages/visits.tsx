@@ -245,7 +245,7 @@ export function VisitPage() {
         </div>
         {visit.eventStatus ? <EventRequestActions visit={visit} /> : null}
         {visit.status === 'awaiting' && !visit.eventStatus ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
-        {visit.status === 'awaiting' && visit.confirmToken && !visit.eventStatus && state.persona === 'provider' ? (
+        {visit.status === 'awaiting' && visit.confirmToken && visit.eventStatus !== 'confirmed' && visit.eventStatus !== 'rejected' && state.persona === 'provider' ? (
           <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>
         ) : null}
         {visit.status === 'scheduled' || visit.status === 'awaiting' ? (

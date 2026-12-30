@@ -3,7 +3,14 @@
 -- record is stored, so two devices cannot post two request messages.
 -- Confirm and Reject update the same row once. A second press returns the
 -- status that already landed.
--- Apply after 20261228010000_narrow_house_manager_note_visibility.sql.
+-- Apply after 20261229193000_visit_occurrence_exceptions.sql.
+-- Does not redefine functions changed by no_provider_event_privacy,
+-- multi_slot_recurrence, or visit_occurrence_exceptions.
+-- A recurring series, including a multi-slot series, is one visit row and
+-- gets one request. Editing one occurrence updates that row and does not
+-- create another request.
+-- Phone confirmation and the chat Confirm/Reject request stay in sync:
+-- a yes on either path marks the event confirmed for everyone.
 -- Do not apply this from the coding agent against production.
 
 create table if not exists household.event_requests (
@@ -84,8 +91,14 @@ as $$
   select p_home_id is not null
     and p_payload is not null
     and household.caller_is_home_admin(p_home_id)
-    and nullif(btrim(coalesce(p_payload->>'title', '')), '') is not null
-    and coalesce(p_payload->>'kind', '') = any (array['adhoc', 'booking', 'recurring']::text[]);
+    and nullif(btrim(coalesce(p_payload->>'spId', '')), '') is not null
+    and (
+      (
+        nullif(btrim(coalesce(p_payload->>'title', '')), '') is not null
+        and coalesce(p_payload->>'kind', '') = any (array['adhoc', 'booking', 'recurring']::text[])
+      )
+      or coalesce(p_payload->>'kind', '') = 'booking'
+    );
 $$;
 
 revoke all on function household.is_owner_created_event(uuid, jsonb) from public, anon, authenticated;
@@ -161,11 +174,17 @@ begin
     return;
   end if;
 
-  v_title := left(btrim(p_payload->>'title'), 200);
+  v_title := left(coalesce(nullif(btrim(p_payload->>'title'), ''), 'Visit'), 200);
   v_start := coalesce(p_payload->>'start', '');
   v_end := coalesce(p_payload->>'end', '');
   v_message_id := household.event_request_message_id(p_visit_id);
-  v_body := left('Please confirm this event: ' || v_title || '.', 4000);
+  v_body := left(
+    case
+      when nullif(btrim(coalesce(p_payload->>'title', '')), '') is null then 'Please confirm this visit.'
+      else 'Please confirm this event: ' || v_title || '.'
+    end,
+    4000
+  );
 
   insert into household.event_requests (
     home_id, visit_id, sp_id, message_id, status, title, start_at, end_at
@@ -280,7 +299,7 @@ for each row
 execute function household.sync_event_request_from_visit();
 
 comment on function household.sync_event_request_from_visit() is
-  'Creates one confirmation request only when a home admin inserts a new titled event with a provider. Updates never create a request. Recurring series are one visit row, so they get one request.';
+  'Creates one confirmation request only when a home admin inserts a new event or Request a visit booking with a provider. Updates, including one-occurrence edits, never create a request. A multi-slot series is one visit row, so it gets one request.';
 
 create or replace function public.respond_event_request(
   p_home_id uuid,
@@ -369,6 +388,13 @@ begin
     )
     where home_id = p_home_id
       and id = v_row.message_id;
+
+    update household.confirmations
+    set status = case when v_row.status = 'confirmed' then 'yes' else 'no' end,
+        answered_at = now()
+    where home_id = p_home_id
+      and visit_id = p_visit_id
+      and status = 'pending';
   end if;
 
   return jsonb_build_object(
@@ -388,5 +414,168 @@ comment on function public.respond_event_request(uuid, text, text, boolean) is
 
 comment on table household.event_requests is
   'One confirmation request per owner-created event that names a provider. Status is pending, confirmed, or rejected.';
+
+create or replace function household.apply_phone_confirmation_to_event_request(p_home_id uuid, p_visit_id text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row household.event_requests;
+  v_updated integer := 0;
+begin
+  if p_home_id is null or p_visit_id is null then
+    return;
+  end if;
+  update household.event_requests
+  set status = 'confirmed',
+      decided_at = now()
+  where home_id = p_home_id
+    and visit_id = p_visit_id
+    and status = 'pending';
+  get diagnostics v_updated = row_count;
+  if v_updated = 0 then
+    return;
+  end if;
+  select * into v_row
+  from household.event_requests
+  where home_id = p_home_id and visit_id = p_visit_id;
+  update household.records
+  set payload = household.stamp_visit_event_status(payload, 'confirmed'),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind = 'visit'
+    and record_id = p_visit_id
+    and deleted_at is null;
+  update household.home_messages
+  set proposal = coalesce(proposal, '{}'::jsonb) || jsonb_build_object(
+    'kind', 'event_request',
+    'status', 'accepted',
+    'visitId', p_visit_id
+  )
+  where home_id = p_home_id
+    and id = v_row.message_id;
+end;
+$$;
+
+revoke all on function household.apply_phone_confirmation_to_event_request(uuid, text) from public, anon, authenticated;
+
+create or replace function public.confirmation_yes(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row household.confirmations;
+begin
+  perform household.hit_limit('confirm-yes:' || household.client_ip(), 30, interval '1 hour');
+  select * into v_row from household.confirmations where token_hash = household.token_hash(p_token);
+  if not found then
+    return null;
+  end if;
+  if v_row.status = 'pending' and not household.confirmation_visit_live(v_row.home_id, v_row.visit_id, p_token) then
+    if exists (
+      select 1
+      from household.records
+      where home_id = v_row.home_id
+        and record_id = v_row.visit_id
+        and kind in ('visit', 'appointment')
+    ) then
+      update household.confirmations
+      set status = 'no', answered_at = pg_catalog.now()
+      where token_hash = v_row.token_hash and status = 'pending';
+    end if;
+    return pg_catalog.jsonb_build_object('status', 'no', 'summary', v_row.summary, 'profile', null);
+  end if;
+  update household.confirmations
+  set status = 'yes', answered_at = pg_catalog.now()
+  where token_hash = household.token_hash(p_token)
+    and status = 'pending'
+  returning * into v_row;
+  if not found then
+    select * into v_row from household.confirmations where token_hash = household.token_hash(p_token);
+  end if;
+  if not found then
+    return null;
+  end if;
+  if v_row.status = 'yes' then
+    perform household.apply_phone_confirmation_to_event_request(v_row.home_id, v_row.visit_id);
+  end if;
+  return pg_catalog.jsonb_build_object('status', v_row.status, 'summary', v_row.summary, 'profile', v_row.profile);
+end;
+$$;
+
+create or replace function public.confirmation_create(
+  p_key text,
+  p_token text,
+  p_visit_id text,
+  p_summary text,
+  p_profile jsonb default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_home uuid;
+  v_hash text;
+  v_status text := 'pending';
+begin
+  perform household.hit_limit('confirm-create:' || household.client_ip(), 60, interval '1 hour');
+  select id into v_home from household.homes where key_hash = household.key_hash(p_key);
+  if not found then
+    raise exception 'home not found';
+  end if;
+  perform household.require_owner(v_home);
+  if p_visit_id is null or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid confirmation';
+  end if;
+  if p_summary is null or char_length(btrim(p_summary)) < 1 or char_length(p_summary) > 500 then
+    raise exception 'invalid confirmation';
+  end if;
+  if p_profile is not null and (jsonb_typeof(p_profile) <> 'object' or octet_length(p_profile::text) > 8000) then
+    raise exception 'invalid confirmation';
+  end if;
+  select case
+    when status = 'confirmed' then 'yes'
+    when status = 'rejected' then 'no'
+    else 'pending'
+  end
+  into v_status
+  from household.event_requests
+  where home_id = v_home and visit_id = p_visit_id;
+  if v_status is null then
+    v_status := 'pending';
+  end if;
+  v_hash := household.token_hash(p_token);
+  insert into household.confirmations (token_hash, home_id, visit_id, summary, profile, status, answered_at)
+  values (
+    v_hash,
+    v_home,
+    p_visit_id,
+    btrim(p_summary),
+    p_profile,
+    v_status,
+    case when v_status = 'pending' then null else now() end
+  )
+  on conflict (token_hash) do update
+    set
+      summary = excluded.summary,
+      profile = coalesce(excluded.profile, household.confirmations.profile),
+      status = case
+        when household.confirmations.status = 'pending' and excluded.status <> 'pending' then excluded.status
+        else household.confirmations.status
+      end,
+      answered_at = case
+        when household.confirmations.status = 'pending' and excluded.status <> 'pending' then now()
+        else household.confirmations.answered_at
+      end
+    where household.confirmations.home_id = excluded.home_id
+      and household.confirmations.status = 'pending';
+end;
+$$;
 
 notify pgrst, 'reload schema';

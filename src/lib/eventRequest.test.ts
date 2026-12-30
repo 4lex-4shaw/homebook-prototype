@@ -6,13 +6,14 @@ import {
   eventRequestStatusFromProposal,
   eventRequestStatusOf,
   isOwnerCreatedEvent,
+  eventRequestBody,
   localEventRequestMessage,
   stampVisitEventStatus,
 } from './eventRequest';
 import { emptyHomeState } from '../data/load';
 import type { Visit } from './types';
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261229180000_event_request_confirm_reject.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261230110000_event_request_confirm_reject.sql', import.meta.url), 'utf8');
 
 const visit: Visit = {
   id: 'visit-piano1',
@@ -71,6 +72,17 @@ describe('event request confirmation', () => {
     expect(sql).toContain('household.caller_is_home_admin(p_home_id)');
     expect(sql).toContain("tg_op is distinct from 'INSERT'");
     expect(sql).not.toContain('to anon');
+    expect(sql).toContain('Apply after 20261229193000_visit_occurrence_exceptions.sql');
+    expect(sql).toContain("tg_op is distinct from 'INSERT'");
+    expect(sql).toContain('apply_phone_confirmation_to_event_request');
+    expect(sql).not.toContain('create or replace function household.expand_visit_windows');
+    expect(sql).not.toContain('create or replace function public.provider_pull');
+    expect(sql).not.toContain('create or replace function household.assigned_event_provider');
+  });
+
+  it('treats an owner Request a visit booking as confirmable', () => {
+    expect(isOwnerCreatedEvent({ ...visit, title: undefined, kind: 'booking' })).toBe(true);
+    expect(eventRequestBody({ ...visit, title: undefined })).toBe('Please confirm this visit.');
   });
 
   it('does not treat an older awaiting visit as a new confirmation request', () => {

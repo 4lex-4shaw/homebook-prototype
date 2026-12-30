@@ -539,6 +539,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           ok: false,
           reason: 'That time isn’t open.',
         };
+        let bookedId = '';
         update((current) => {
           const problem = scheduleProblem(
             current.visits.filter((visit) => visit.spId === input.spId),
@@ -555,8 +556,15 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             result = { ok: false, reason: 'That time has already passed.' };
             return current;
           }
-          const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
+          const visit = {
+            ...makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile),
+            kind: 'booking' as const,
+            eventStatus: 'pending' as const,
+            confirmStatus: 'awaiting' as const,
+            status: 'awaiting' as const,
+          };
           result = { ok: true, visitId: visit.id };
+          bookedId = visit.id;
           return {
             ...current,
             visits: [...current.visits, visit],
@@ -569,6 +577,26 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        if (bookedId) {
+          const saved = ref.current.visits.find((row) => row.id === bookedId);
+          if (saved?.spId && saved.eventStatus === 'pending') {
+            if (readMode() !== 'home') {
+              update((current) => {
+                const ensured = ensureThread(current, saved.spId);
+                if (current.messages.some((message) => message.id === `er-${saved.id}`)) {
+                  return { ...current, threads: ensured.threads };
+                }
+                return {
+                  ...current,
+                  threads: ensured.threads,
+                  messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id)],
+                };
+              });
+            } else {
+              void publishEventVisit(saved).catch(() => undefined);
+            }
+          }
+        }
         return result;
       },
       requestTime: (input) => {

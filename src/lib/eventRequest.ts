@@ -11,8 +11,10 @@ export function eventRequestMessageId(visitId: string): string {
   return `er-${visitId}`;
 }
 
-export function isOwnerCreatedEvent(visit: Pick<Visit, 'title' | 'kind'>): boolean {
-  return Boolean(visit.title?.trim()) && (visit.kind === 'adhoc' || visit.kind === 'booking' || visit.kind === 'recurring');
+export function isOwnerCreatedEvent(visit: Pick<Visit, 'title' | 'kind' | 'spId'>): boolean {
+  if (!visit.spId) return false;
+  if (visit.kind === 'booking') return true;
+  return Boolean(visit.title?.trim()) && (visit.kind === 'adhoc' || visit.kind === 'recurring');
 }
 
 export function eventRequestStatusOf(visit: Pick<Visit, 'eventStatus' | 'confirmStatus' | 'status' | 'title' | 'kind' | 'spId'>): EventRequestStatus | null {
@@ -46,8 +48,8 @@ export function eventRequestStatusFromProposal(proposal: Proposal | undefined): 
 }
 
 export function eventRequestBody(visit: Visit): string {
-  const title = visit.title?.trim() || 'Event';
-  return `Please confirm this event: ${title}.`;
+  const title = visit.title?.trim();
+  return title ? `Please confirm this event: ${title}.` : 'Please confirm this visit.';
 }
 
 export function applyEventRequestDecision(state: State, visitId: string, status: EventRequestStatus, at = new Date().toISOString()): State {

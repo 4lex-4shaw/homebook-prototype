@@ -55,4 +55,40 @@ describe('provider YES', () => {
     expect(applyYes(waiting, 'other-token').visits[0].status).toBe('awaiting');
     expect(applyYes(waiting, ask.token).visits[0].status).toBe('scheduled');
   });
+
+  it('marks the chat request confirmed when the phone token is answered yes', () => {
+    const waiting = {
+      ...empty,
+      visits: [
+        {
+          id: 'visit-1',
+          spId: 'sp-1',
+          clientId: 'home',
+          start: '2026-12-17T14:00:00.000Z',
+          end: '2026-12-17T15:00:00.000Z',
+          status: 'awaiting' as const,
+          paymentStatus: 'unpaid' as const,
+          amount: 0,
+          confirmToken: 'token-1',
+          confirmSummary: 'Piano',
+          eventStatus: 'pending' as const,
+          confirmStatus: 'awaiting' as const,
+        },
+      ],
+      messages: [
+        {
+          id: 'er-visit-1',
+          threadId: 'thread-sp-1',
+          from: 'customer' as const,
+          body: 'Please confirm this event: Piano.',
+          createdAt: '2026-12-17T12:00:00.000Z',
+          proposal: { kind: 'event_request' as const, status: 'pending' as const, visitId: 'visit-1', slots: [] },
+        },
+      ],
+    };
+    const next = applyYes(waiting, 'token-1', '2026-12-17T15:00:00.000Z');
+    expect(next.visits[0]?.eventStatus).toBe('confirmed');
+    expect(next.visits[0]?.confirmStatus).toBe('yes');
+    expect(next.messages[0]?.proposal?.status).toBe('accepted');
+  });
 });
