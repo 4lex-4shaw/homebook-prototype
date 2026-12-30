@@ -1,6 +1,6 @@
 import { clearCoOwners, coOwnersFromRemote, helperInvitesFromRemote, pendingCoOwnersFromRemote, type CoOwnerInvite, type HelperInviteRow } from './coOwner';
 import { isHelperLanguage } from './languages';
-import { inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
+import { inviteKindOf, inviteUrl, makeMagicInvite, saveMagicInvite, type MagicInvite } from './magicInvite';
 import { friendlyHomeError } from './household';
 import { readMeta } from './householdCache';
 import { supabase } from './supabaseClient';
@@ -58,6 +58,11 @@ export function inviteFromRemote(token: string, row: Record<string, unknown>): M
     createdAt: text(row.created_at),
     spId: text(row.sp_id) || undefined,
     homeId: text(row.home_id) || undefined,
+    inviteKind: text(row.invite_kind) === 'owner' || text(row.invite_kind) === 'co_owner' || text(row.invite_kind) === 'provider'
+      ? text(row.invite_kind) as MagicInvite['inviteKind']
+      : inviteKindOf({ role: text(row.role_label), homeId: text(row.home_id) || undefined }),
+    inviteeEmail: text(row.invitee_email) || undefined,
+    inviteePhone: text(row.invitee_phone) || undefined,
   });
   if (status === 'accepted') {
     invite.acceptedAt = text(row.accepted_at) || new Date().toISOString();
@@ -286,8 +291,8 @@ export async function revokeLiveVendorPass(pass: { id?: string; token?: string }
   throw new Error('The pass could not be turned off.');
 }
 
-export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; channel?: 'email' | 'whatsapp' | 'qr' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
-  const homeId = await signedInHomeId();
+export async function inviteLiveCoOwner(input: { name: string; contact: string; homeName?: string; homeId?: string; channel?: 'email' | 'whatsapp' | 'qr' }): Promise<{ token: string; url: string; emailed: boolean; emailError: string; texted: boolean; smsError: string; smsSid: string }> {
+  const homeId = (input.homeId ?? '').trim() || await signedInHomeId();
   const contact = input.contact.trim();
   const channel = input.channel ?? (contact.startsWith('qr-') ? 'qr' : contact.includes('@') ? 'email' : 'whatsapp');
   const result = await supabase.functions.invoke('magic-invite', {
@@ -376,6 +381,139 @@ export async function leaveLiveCoOwner(): Promise<void> {
   const homeId = await signedInHomeId();
   const left = await supabase.rpc('leave_co_owner', { p_home_id: homeId });
   if (left.error) throw new Error(left.error.message);
+}
+
+export async function createLiveAccountInvite(input: {
+  kind: 'owner' | 'provider';
+  email: string;
+  phone: string;
+  role?: string;
+  helperName?: string;
+  contact: string;
+  channel?: 'email' | 'whatsapp' | 'qr';
+}): Promise<LiveInviteResult> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error('Sign in, then try again.');
+  const channel = input.channel ?? (input.contact.startsWith('qr-') ? 'qr' : input.contact.includes('@') ? 'email' : 'whatsapp');
+  const result = await supabase.functions.invoke('magic-invite', {
+    body: {
+      kind: input.kind,
+      role: input.kind === 'owner' ? 'owner' : (input.role ?? ''),
+      helperName: input.helperName ?? (input.kind === 'owner' ? 'Owner' : (input.role ?? 'Provider')),
+      email: input.email.trim(),
+      phone: input.phone.trim(),
+      contact: input.contact.trim(),
+      channel,
+      language: 'en',
+    },
+  });
+  const payload = asRecord(result.data) ?? await inviteFunctionPayload(result.error);
+  if (!payload || payload.ok !== true || typeof payload.token !== 'string' || !payload.token) {
+    const created = await supabase.rpc('create_account_invite', {
+      p_kind: input.kind,
+      p_email: input.email.trim(),
+      p_phone: input.phone.trim(),
+      p_role_label: input.kind === 'owner' ? 'owner' : (input.role ?? ''),
+      p_helper_name: input.helperName ?? '',
+      p_contact: input.contact.trim(),
+    });
+    if (created.error) {
+      throw new Error(text(payload?.error) || created.error.message || result.error?.message || 'The invite could not be created.');
+    }
+    const row = asRecord(created.data);
+    const token = text(row?.token);
+    if (!token) throw new Error('The invite could not be created.');
+    const invite = saveMagicInvite(makeMagicInvite({
+      homeName: 'Homebook',
+      address: '',
+      helperName: input.helperName ?? (input.kind === 'owner' ? 'Owner' : (input.role ?? 'Provider')),
+      role: input.kind === 'owner' ? 'owner' : (input.role ?? 'Provider'),
+      language: 'en',
+      contact: input.contact.trim(),
+      token,
+      expiresAt: text(row?.expires_at),
+      inviteKind: input.kind,
+      inviteeEmail: input.email.trim() || undefined,
+      inviteePhone: input.phone.trim() || undefined,
+    }));
+    return {
+      invite,
+      url: inviteUrl(invite.token),
+      emailed: false,
+      emailError: '',
+      texted: false,
+      smsError: '',
+      smsSid: '',
+    };
+  }
+  const invite = saveMagicInvite(makeMagicInvite({
+    homeName: 'Homebook',
+    address: '',
+    helperName: input.helperName ?? (input.kind === 'owner' ? 'Owner' : (input.role ?? 'Provider')),
+    role: input.kind === 'owner' ? 'owner' : (input.role ?? 'Provider'),
+    language: 'en',
+    contact: input.contact.trim(),
+    token: payload.token,
+    expiresAt: text(payload.expires_at),
+    inviteKind: input.kind,
+    inviteeEmail: input.email.trim() || undefined,
+    inviteePhone: input.phone.trim() || undefined,
+  }));
+  return {
+    invite,
+    url: text(payload.url) || inviteUrl(invite.token),
+    emailed: payload.emailed === true,
+    emailError: text(payload.emailError),
+    texted: payload.texted === true,
+    smsError: text(payload.sms_error),
+    smsSid: text(payload.sms_sid),
+  };
+}
+
+export async function acceptLiveOwnerInvite(token: string, contacts?: { email: string; phone: string }): Promise<void> {
+  const accepted = await supabase.rpc('accept_owner_invite', {
+    p_token: token,
+    p_email: contacts?.email.trim() ?? '',
+    p_phone: contacts?.phone.trim() ?? '',
+  });
+  if (accepted.error) throw new Error(accepted.error.message);
+}
+
+export async function acceptLiveUnattachedProviderInvite(token: string, contacts?: { email: string; phone: string }): Promise<{ role: string }> {
+  const accepted = await supabase.rpc('accept_unattached_provider_invite', {
+    p_token: token,
+    p_email: contacts?.email.trim() ?? '',
+    p_phone: contacts?.phone.trim() ?? '',
+  });
+  if (accepted.error) throw new Error(accepted.error.message);
+  const row = asRecord(accepted.data);
+  return { role: text(row?.role_label) };
+}
+
+export async function listLiveSentInvites(): Promise<Array<{ id: string; name: string; contact: string; role: string; kind: string; homeId: string }>> {
+  const listed = await supabase.rpc('list_my_sent_invites');
+  if (listed.error) throw new Error(listed.error.message);
+  const rows = Array.isArray(listed.data) ? listed.data : [];
+  return rows.flatMap((value) => {
+    const row = asRecord(value);
+    if (!row) return [];
+    const id = text(row.id);
+    if (!id) return [];
+    return [{
+      id,
+      name: text(row.name, 'Invite'),
+      contact: text(row.contact),
+      role: text(row.role_label),
+      kind: text(row.invite_kind, 'provider'),
+      homeId: text(row.home_id),
+    }];
+  });
+}
+
+export async function revokeLiveAccountInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  const revoked = await supabase.rpc('revoke_account_invite', { p_invite_id: inviteId });
+  if (revoked.error) throw new Error(revoked.error.message);
 }
 
 export async function sessionUserId(): Promise<string> {

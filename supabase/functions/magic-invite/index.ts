@@ -3,7 +3,7 @@
 // instead of stopping after the invite_co_owner row write.
 // The service role key and SMS secrets stay in the function environment.
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
-import { deliverInviteSms, inviteEmailAddress, isCoOwnerInvite, isSmsInvite, isWhatsAppInvite, magicInviteCall, readSmsEnv, type MagicInviteRequest } from './plan.ts';
+import { deliverInviteSms, inviteEmailAddress, isCoOwnerInvite, isOwnerAccountInvite, isSmsInvite, isWhatsAppInvite, magicInviteCall, readSmsEnv, type MagicInviteRequest } from './plan.ts';
 
 const REDIRECT = 'https://4lex-4shaw.github.io/homebook-prototype/';
 
@@ -117,7 +117,7 @@ Deno.serve(async (req) => {
   let emailError = '';
   if (email) {
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    const sent = await deliverInviteEmail(admin, email, inviteUrl, isCoOwnerInvite(body));
+    const sent = await deliverInviteEmail(admin, email, inviteUrl, isCoOwnerInvite(body) || isOwnerAccountInvite(body));
     emailed = sent.emailed;
     emailError = sent.emailError;
   }

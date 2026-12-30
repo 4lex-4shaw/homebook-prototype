@@ -53,14 +53,14 @@ describe('CoOwnerPanel', () => {
     expect(html.indexOf('data-testid="invite-channel-whatsapp"')).toBeLessThan(html.indexOf('data-testid="invite-channel-qr"'));
     expect(html.indexOf('data-testid="invite-channel-qr"')).toBeLessThan(html.indexOf('data-testid="invite-channel-email"'));
     expect(html).toContain('Phone number');
-    expect(html).toContain('Invite owner');
+    expect(html).toContain('Invite Co-Owner');
     expect(html).toContain('data-testid="co-owner-accepted-list"');
     expect(html).toContain('data-testid="co-owner-pending-list"');
     expect(html).toContain('Alex Chen');
     expect(html).toContain('Sarah Chen');
     expect(html).toContain('delete or transfer this home');
     expect(html).toContain('>Owner<');
-    expect(html).not.toContain('Co-owner');
+    expect(html).toContain('Invite Co-Owner');
     expect(html).toContain('Pending invites');
   });
 

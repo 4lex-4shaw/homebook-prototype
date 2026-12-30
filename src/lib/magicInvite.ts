@@ -18,6 +18,9 @@ export interface MagicInvite {
   acceptedAt?: string;
   spId?: string;
   homeId?: string;
+  inviteKind?: 'owner' | 'co_owner' | 'provider';
+  inviteeEmail?: string;
+  inviteePhone?: string;
 }
 
 export function randomToken(bytes = 18): string {
@@ -53,6 +56,9 @@ export function makeMagicInvite(input: {
   expiresAt?: string;
   spId?: string;
   homeId?: string;
+  inviteKind?: 'owner' | 'co_owner' | 'provider';
+  inviteeEmail?: string;
+  inviteePhone?: string;
 }): MagicInvite {
   const now = input.now ?? Date.now();
   const language = isHelperLanguage(input.language) ? input.language : 'en';
@@ -70,7 +76,17 @@ export function makeMagicInvite(input: {
     expiresAt,
     ...(input.spId ? { spId: input.spId } : {}),
     ...(input.homeId ? { homeId: input.homeId } : {}),
+    ...(input.inviteKind ? { inviteKind: input.inviteKind } : {}),
+    ...(input.inviteeEmail ? { inviteeEmail: input.inviteeEmail } : {}),
+    ...(input.inviteePhone ? { inviteePhone: input.inviteePhone } : {}),
   };
+}
+
+export function inviteKindOf(invite: Pick<MagicInvite, 'role' | 'inviteKind' | 'homeId'> | null | undefined): 'owner' | 'co_owner' | 'provider' {
+  if (!invite) return 'provider';
+  if (invite.inviteKind === 'owner' || invite.role === 'owner') return 'owner';
+  if (invite.inviteKind === 'co_owner' || invite.role === 'co_owner') return 'co_owner';
+  return 'provider';
 }
 
 export function inviteIsOpen(invite: MagicInvite, now = Date.now()): boolean {

@@ -40,7 +40,7 @@ export function navOn(isActive: boolean, to: string, path: string, persona: Pers
   }
   if (to === '/sp' && persona === 'provider') return path === '/sp' || path.startsWith('/visits');
   if (to === '/sp/schedule' && persona === 'provider') return path.startsWith('/sp/schedule');
-  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/invite-hub');
+  if (to === '/people' || to === '/providers') return path.startsWith('/people') || path.startsWith('/providers') || path.startsWith('/invite-hub') || path.startsWith('/invite-person');
   if (to === '/sp/homes') return path.startsWith('/sp/homes') || path.startsWith('/sp/clients');
   if (to === '/messages') return path.startsWith('/messages');
   if (to === '/wallet' || to === '/sp/payments') return path.startsWith('/wallet') || path.startsWith('/sp/payments') || path.startsWith('/invoice');

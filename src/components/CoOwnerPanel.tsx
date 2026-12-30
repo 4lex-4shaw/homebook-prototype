@@ -320,7 +320,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           onValue={setContact}
         />
         {error ? <p className="notice">{error}</p> : null}
-        <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Invite owner'}</button>
+        <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Invite Co-Owner'}</button>
       </form>
       )}
       {share ? (

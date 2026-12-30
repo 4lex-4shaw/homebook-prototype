@@ -158,6 +158,9 @@ function ShellFrame() {
           {state.persona === 'customer' ? (
             <>
               <div className="side-label">{demo ? 'House file' : 'Your home'}</div>
+              <NavLink to="/invite-person" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Invite someone
+              </NavLink>
               <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 <Settings size={18} strokeWidth={2} aria-hidden />
                 Settings
@@ -190,6 +193,9 @@ function ShellFrame() {
                 {packetLinkLabel(demo, name)}
               </NavLink>
               )}
+              <NavLink to="/invite-person" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+                Invite someone
+              </NavLink>
               <NavLink to="/settings" className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
                 Settings
               </NavLink>

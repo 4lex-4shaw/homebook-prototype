@@ -25,7 +25,7 @@ test('share the home shows accepted co-owners apart from pending invites', async
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-email').click();
   await panel.getByRole('textbox', { name: 'Email Address' }).fill('ana@example.com');
-  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Ana Forshaw');
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('Invite created');
   await expect(page.getByTestId('co-owner-notice')).toContainText(/Mail opened|Mail did not open|invite was not sent/i);
@@ -224,7 +224,7 @@ test('signed-in owner WhatsApp invite to 5083082958 succeeds for a co-owner and 
   await expect(page.getByTestId('co-owner-pending-row')).toContainText('5083082958');
   await panel.getByLabel('Co-owner name').fill('Ana Forshaw');
   await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
-  await panel.getByRole('button', { name: 'Invite co-owner' }).click();
+  await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('co-owner-share')).toBeVisible();
   await expect(page.getByTestId('co-owner-notice')).toContainText(/WhatsApp opened|WhatsApp did not open|not sent/i);
   await expect(panel).not.toContainText('not on this account');
@@ -253,14 +253,14 @@ test('WhatsApp co-owner invite works for a new number and for a number invited b
   const panel = page.getByTestId('co-owner-panel');
   await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
-  await panel.getByRole('button', { name: 'Invite owner' }).click();
+  await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('co-owner-share')).toBeVisible();
   await expect(page.getByTestId('co-owner-notice')).toContainText(/WhatsApp opened|WhatsApp did not open|not sent/i);
   await expect(panel).not.toContainText('isn’t on the home');
   await expect(panel).not.toContainText("isn't on the home");
   await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByRole('textbox', { name: 'Phone number' }).fill('5083082958');
-  await panel.getByRole('button', { name: 'Invite owner' }).click();
+  await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('co-owner-pending-row')).toHaveCount(2);
   await expect(page.getByTestId('co-owner-pending-list')).toContainText('Ana Forshaw');
   await expect(panel.locator('.notice')).toHaveCount(1);
@@ -296,7 +296,7 @@ test('QR invite sits between WhatsApp and Email and creates a scannable co-owner
   await panel.getByLabel('Owner name').fill('Ana Forshaw');
   await panel.getByTestId('invite-channel-qr').click();
   await expect(panel.getByTestId('invite-qr-hint')).toBeVisible();
-  await panel.getByRole('button', { name: 'Invite owner' }).click();
+  await panel.getByRole('button', { name: 'Invite Co-Owner' }).click();
   await expect(page.getByTestId('invite-qr-ready')).toBeVisible();
   await expect(page.getByTestId('invite-qr-image')).toBeVisible();
   await expect(page.getByTestId('invite-url-text')).toContainText('#/invite/');

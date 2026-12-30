@@ -7,6 +7,13 @@ describe('co-owner magic invite', () => {
     expect(isCoOwnerInvite({ role: 'co_owner', contact: 'jamie@example.com' })).toBe(true);
     expect(isCoOwnerInvite({ kind: 'co-owner', contact: 'jamie@example.com' })).toBe(true);
     expect(magicInviteCall({
+      kind: 'owner',
+      role: 'owner',
+      email: 'new.owner@example.com',
+      phone: '5083082958',
+      contact: 'new.owner@example.com',
+    }).rpc).toBe('create_account_invite');
+    expect(magicInviteCall({
       homeId: 'home-1',
       helperName: 'Jamie Chen',
       role: 'co_owner',

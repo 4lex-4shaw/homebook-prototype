@@ -134,7 +134,7 @@ export function ProvidersPage() {
   const familyAndPetsCount = (state.householdMembers ?? []).length;
   const ownerCount = useHomeOwnerCount(demo);
   const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
-  if (!demo && state.persona === 'provider') return <Navigate to="/sp" replace />;
+  if (!demo && state.persona === 'provider') return <Navigate to="/invite-person" replace />;
   return (
     <div className="stack-lg people-directory">
       <HomeTopBar />
@@ -151,8 +151,8 @@ export function ProvidersPage() {
             Owners{ownerCount == null ? '' : ` (${ownerCount})`}
           </button>
         </div>
-        {canManage && tab === 'providers' ? (
-          <button className="hb-pill people-invite" type="button" onClick={() => navigate('/providers/new')}>+ Invite</button>
+        {canManage || (!demo && state.persona !== 'provider') ? (
+          <button className="hb-pill people-invite" type="button" onClick={() => navigate('/invite-person')}>+ Invite</button>
         ) : null}
       </div>
       {tab === 'owners' && canManage ? <CoOwnerPanel demo={demo} /> : null}

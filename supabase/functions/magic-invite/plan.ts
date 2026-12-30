@@ -13,10 +13,12 @@ export interface MagicInviteRequest {
   contact?: string;
   channel?: string;
   spId?: string | null;
+  email?: string;
+  phone?: string;
 }
 
 export interface MagicInviteCall {
-  rpc: 'invite_co_owner' | 'create_magic_invite';
+  rpc: 'invite_co_owner' | 'create_magic_invite' | 'create_account_invite';
   args: Record<string, string | null>;
 }
 
@@ -30,6 +32,18 @@ export function isCoOwnerInvite(body: MagicInviteRequest): boolean {
   return role === 'co_owner' || kind === 'co_owner';
 }
 
+export function isOwnerAccountInvite(body: MagicInviteRequest): boolean {
+  const role = normalizeRole(body.role);
+  const kind = normalizeRole(body.kind);
+  return role === 'owner' || kind === 'owner';
+}
+
+export function isUnattachedProviderInvite(body: MagicInviteRequest): boolean {
+  const kind = normalizeRole(body.kind);
+  const homeId = (body.homeId ?? '').trim();
+  return !homeId && (kind === 'provider' || kind === 'unattached_provider');
+}
+
 export function magicInviteCall(body: MagicInviteRequest): MagicInviteCall {
   const contact = (body.contact ?? '').trim();
   const homeId = (body.homeId ?? '').trim();
@@ -41,6 +55,21 @@ export function magicInviteCall(body: MagicInviteRequest): MagicInviteCall {
         p_home_id: homeId,
         p_email: contact,
         p_name: name,
+      },
+    };
+  }
+  if (isOwnerAccountInvite(body) || isUnattachedProviderInvite(body)) {
+    const email = (body.email ?? (contact.includes('@') ? contact : '')).trim();
+    const phone = (body.phone ?? (!contact.includes('@') && !contact.startsWith('qr-') ? contact : '')).trim();
+    return {
+      rpc: 'create_account_invite',
+      args: {
+        p_kind: isOwnerAccountInvite(body) ? 'owner' : 'provider',
+        p_email: email,
+        p_phone: phone,
+        p_role_label: isOwnerAccountInvite(body) ? 'owner' : (body.role ?? ''),
+        p_helper_name: (body.helperName || body.name || '').trim(),
+        p_contact: contact,
       },
     };
   }

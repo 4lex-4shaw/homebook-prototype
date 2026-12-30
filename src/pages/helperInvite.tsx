@@ -6,8 +6,9 @@ import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
-import { findMagicInvite, inviteCanBeAccepted, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
-import { acceptLiveHelperInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
+import { findMagicInvite, inviteCanBeAccepted, inviteKindOf, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
+import { acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
+import { rememberSignupRole } from '../lib/signupRole';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
 import { acceptOneTapCoOwner, INVITE_USED_COPY, verifyInviteSession } from '../lib/oneTapInvite';
 import { clearStaleDeletedUserSession } from '../lib/staleSession';
@@ -48,7 +49,15 @@ function markInviteJoined(token: string) {
 }
 
 function isCoOwnerInvite(invite: MagicInvite | null): boolean {
-  return invite?.role === 'co_owner';
+  return inviteKindOf(invite) === 'co_owner';
+}
+
+function isOwnerAccountInvite(invite: MagicInvite | null): boolean {
+  return inviteKindOf(invite) === 'owner';
+}
+
+function isUnattachedProviderInvite(invite: MagicInvite | null): boolean {
+  return inviteKindOf(invite) === 'provider' && !invite?.homeId;
 }
 
 export function HelperInvitePage() {
@@ -59,7 +68,7 @@ export function HelperInvitePage() {
   const [invite, setInvite] = useState<MagicInvite | null>(token.startsWith('demo-') || alreadyJoined ? local : null);
   const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined);
   const copy = packetCopy(invite?.language ?? 'en');
-  const { tryDemo, openAccountHome, closeHome, demo: inDemo } = useHousehold();
+  const { tryDemo, openAccountHome, closeHome, enterUnattachedRole, demo: inDemo } = useHousehold();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -182,6 +191,76 @@ export function HelperInvitePage() {
       return null;
     }
     return contacts;
+  };
+
+  const acceptOwnerAccount = async (current: MagicInvite) => {
+      const contacts = requireSignupContacts();
+      if (!contacts && !current.token.startsWith('demo-')) return;
+    setBusy(true);
+    setAcceptError('');
+    try {
+      if (!current.token.startsWith('demo-')) {
+        const signed = await sessionEmail();
+        if (!signed) {
+          rememberPendingInvite(current.token);
+          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          setLinkSent(true);
+          setError('Sign-in email sent. Open it in this browser, then continue.');
+          return;
+        }
+      }
+      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (!current.token.startsWith('demo-')) await acceptLiveOwnerInvite(current.token, contacts ?? undefined);
+      markInviteJoined(current.token);
+      acceptLocked.current = true;
+      rememberSignupRole('owner');
+      saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
+      const homes = await listAccountHomes({ fresh: true }).catch(() => []);
+      const owned = homes.find((home) => home.role === 'customer' || home.role === 'co_owner');
+      if (owned) {
+        await openAccountHome(owned);
+        setJoinedNext('/');
+      } else {
+        closeHome();
+        setJoinedNext('/');
+      }
+      setJoinedHome(true);
+    } catch (caught) {
+      setAcceptError(caught instanceof Error ? caught.message : 'The owner invite could not be accepted.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const acceptUnattachedProvider = async (current: MagicInvite) => {
+      const contacts = requireSignupContacts();
+      if (!contacts && !current.token.startsWith('demo-')) return;
+    setBusy(true);
+    setAcceptError('');
+    try {
+      if (!current.token.startsWith('demo-')) {
+        const signed = await sessionEmail();
+        if (!signed) {
+          rememberPendingInvite(current.token);
+          if (contacts) await requestEmailOtp(contacts.email, inviteAuthRedirect(current.token), { phone: contacts.phone, email: contacts.email });
+          setLinkSent(true);
+          setError('Sign-in email sent. Open it in this browser, then continue.');
+          return;
+        }
+      }
+      if (contacts) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
+      if (!current.token.startsWith('demo-')) await acceptLiveUnattachedProviderInvite(current.token, contacts ?? undefined);
+      markInviteJoined(current.token);
+      acceptLocked.current = true;
+      rememberSignupRole('sp');
+      enterUnattachedRole('provider');
+      setJoinedNext('/sp');
+      setJoinedHome(true);
+    } catch (caught) {
+      setAcceptError(caught instanceof Error ? caught.message : 'The provider invite could not be accepted.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const acceptCoOwner = async (current: MagicInvite) => {
@@ -307,7 +386,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!invite) return;
-    const prefilled = prefillSignupContacts(invite.contact, { email, phone: signupPhone });
+    const prefilled = prefillSignupContacts(invite.inviteeEmail || invite.contact, { email: email || invite.inviteeEmail, phone: signupPhone || invite.inviteePhone });
     if (prefilled.email && !email) setEmail(prefilled.email);
     if (prefilled.phone && !signupPhone) setSignupPhone(prefilled.phone);
     void (async () => {
@@ -323,7 +402,7 @@ export function HelperInvitePage() {
 
   useEffect(() => {
     if (!sessionReady) return;
-    if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || loading) return;
+    if (!invite || invite.token.startsWith('demo-') || isCoOwnerInvite(invite) || isOwnerAccountInvite(invite) || isUnattachedProviderInvite(invite) || loading) return;
     if (inviteLocked(invite.token) || joinedHome || opened) return;
     let stop = false;
     void sessionEmail().then((email) => {
@@ -358,11 +437,39 @@ export function HelperInvitePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invite?.token, loading, sessionReady]);
 
+  useEffect(() => {
+    if (!sessionReady || !invite || invite.token.startsWith('demo-') || loading) return;
+    if (!isOwnerAccountInvite(invite) && !isUnattachedProviderInvite(invite)) return;
+    if (inviteLocked(invite.token) || joinedHome) return;
+    let stop = false;
+    void sessionEmail().then((sessionMail) => {
+      if (stop || !sessionMail) return;
+      void Promise.all([sessionAccountEmail(), sessionAccountPhone()]).then(([mail, phone]) => {
+        if (stop) return;
+        if (mail) setEmail((current) => current || mail);
+        if (phone) setSignupPhone((current) => current || phone);
+        const ready = signupContactsReady({
+          email: mail || email || invite.inviteeEmail || '',
+          phone: phone || signupPhone || invite.inviteePhone || '',
+        });
+        if (!ready) return;
+        if (autoAcceptStarted.current === invite.token) return;
+        autoAcceptStarted.current = invite.token;
+        if (isOwnerAccountInvite(invite)) void acceptOwnerAccount(invite);
+        else void acceptUnattachedProvider(invite);
+      });
+    });
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite?.token, loading, sessionReady]);
+
   if (joinedHome || (inviteLocked() && !opened)) {
     const ownerJoin = isCoOwnerInvite(invite);
     return (
       <InviteJoinedSuccess
-        title={ownerJoin ? `You joined ${invite?.homeName || 'this home'} as an Owner` : `You joined ${invite?.homeName || 'this home'}`}
+        title={isOwnerAccountInvite(invite) ? 'Continue owner setup' : ownerJoin ? `You joined ${invite?.homeName || 'this home'} as an Owner` : isUnattachedProviderInvite(invite) ? `You joined Homebook as a ${invite?.role || 'Provider'}` : `You joined ${invite?.homeName || 'this home'}`}
         lede={invite?.token.startsWith('demo-') || inDemo ? HOME_SCREEN_DEMO_JOINED_LEDE : HOME_SCREEN_JOINED_LEDE}
         demo={invite?.token.startsWith('demo-') || inDemo}
         sessionEpoch={handoffEpoch}
@@ -425,6 +532,8 @@ export function HelperInvitePage() {
   const phone = contactIsPhone(invite.contact);
   const demo = invite.token.startsWith('demo-') || inDemo;
   const coOwner = isCoOwnerInvite(invite);
+  const ownerAccount = isOwnerAccountInvite(invite);
+  const unattachedProvider = isUnattachedProviderInvite(invite);
   const redirectTo = inviteAuthRedirect(invite.token);
 
   const enterHelperHome = async (destination: 'home' | 'chat') => {
@@ -553,6 +662,8 @@ export function HelperInvitePage() {
     void verifyEmailOtp(action.email, action.code)
       .then(async () => {
         if (coOwner && !demo) await acceptCoOwner(invite);
+        else if (ownerAccount && !demo) await acceptOwnerAccount(invite);
+        else if (unattachedProvider && !demo) await acceptUnattachedProvider(invite);
         else openPacket();
       })
       .catch((caught: unknown) => {
@@ -632,7 +743,23 @@ export function HelperInvitePage() {
     );
   }
 
-  if (coOwner && !demo) {
+  if ((coOwner || ownerAccount || unattachedProvider) && !demo) {
+    const title = ownerAccount
+      ? 'Join Homebook as an Owner'
+      : unattachedProvider
+        ? `Join Homebook as a ${invite.role || 'Provider'}`
+        : invite.helperName;
+    const lede = ownerAccount
+      ? 'Add both your email address and phone number. Next you will enter your own address and create your home.'
+      : unattachedProvider
+        ? 'Add both your email address and phone number. You will join as a provider with no home attached yet.'
+        : `Add both your email address and phone number to join ${invite.homeName} as an Owner.`;
+    const action = ownerAccount ? 'Continue as Owner' : unattachedProvider ? 'Join as Provider' : 'Join as Owner';
+    const accept = () => {
+      if (ownerAccount) void acceptOwnerAccount(invite);
+      else if (unattachedProvider) void acceptUnattachedProvider(invite);
+      else void acceptCoOwner(invite);
+    };
     return (
       <div className="onboard">
         <form
@@ -640,14 +767,15 @@ export function HelperInvitePage() {
           data-testid="helper-invite"
           onSubmit={(event) => {
             event.preventDefault();
-            void acceptCoOwner(invite);
+            accept();
           }}
         >
           <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
-          <h1 className="page-title">{invite.helperName}</h1>
-          <p className="lede">Add both your email address and phone number to join {invite.homeName} as an Owner.</p>
+          <h1 className="page-title">{title}</h1>
+          <p className="lede">{lede}</p>
           <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
+          {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then continue.</p> : null}
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
           {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
           <button
@@ -656,7 +784,7 @@ export function HelperInvitePage() {
             data-testid={acceptError ? 'invite-retry-co-owner' : undefined}
             disabled={busy || !signupContactsReady({ email, phone: signupPhone })}
           >
-            {acceptError ? 'Retry' : 'Join as Owner'}
+            {acceptError ? 'Retry' : action}
           </button>
           {usedInvite ? (
             <Link className="btn btn-ghost" to="/" data-testid="invite-used-sign-in">

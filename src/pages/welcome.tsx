@@ -441,7 +441,7 @@ export function Onboarding() {
               <div className="muted">View client Homebooks, clock in/out, build multi-session invoices with receipts, and get paid via Venmo/Zelle.</div>
             </button>
             <div className="card role-invite">
-              <p className="muted" style={{ margin: 0 }}><strong>Invited as an Owner?</strong> Tap <em>Scan Invite QR</em> or open your owner’s link to join their household.</p>
+              <p className="muted" style={{ margin: 0 }}><strong>Invited as an Owner?</strong> Open the invite to create your own home. <strong>Invited as a Co-Owner?</strong> Open that link to join the existing home.</p>
             </div>
             <div className="v3-bottom-cta">
               <button className="btn btn-block" type="button" onClick={() => { rememberSignupRole(role); setPickedRole(true); setAccountReady(false); }}>

@@ -23,6 +23,7 @@ import { MY_HOME_PATH, myHomePath } from './lib/myHome';
 import { BackupPage, Onboarding, RecoverPage, ResetPasswordPage, SetPasswordPage } from './pages/onboarding';
 import { RestoreHandoffPage } from './pages/restoreHandoff';
 import { AddHomePage } from './pages/welcome';
+import { InvitePersonPage } from './pages/invitePerson';
 import {
   HomeProfilePage,
   HouseholdPage,
@@ -308,6 +309,7 @@ function AppRoutes() {
             <Route path="/home-profile" element={<HomeProfilePage />} />
             <Route path="/photo" element={<PhotoPickerPage />} />
             <Route path="/invite-hub" element={<InviteHubPage />} />
+            <Route path="/invite-person" element={<InvitePersonPage />} />
             <Route path="/invite-qr" element={<InviteQrPage />} />
             <Route path="/visibility" element={<VisibilityPage />} />
             <Route path="/wallet" element={<WalletPage />} />

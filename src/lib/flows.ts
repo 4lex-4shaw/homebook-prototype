@@ -35,6 +35,7 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/home-profile', flow: 'account', step: 'home-profile', screen: 'HomeProfilePage' },
   { path: '/photo', flow: 'account', step: 'photo', screen: 'PhotoPickerPage' },
   { path: '/invite-hub', flow: 'invites', step: 'hub', screen: 'InviteHubPage' },
+  { path: '/invite-person', flow: 'invites', step: 'person', screen: 'InvitePersonPage' },
   { path: '/invite-qr', flow: 'invites', step: 'qr', screen: 'InviteQrPage' },
   { path: '/scan', flow: 'invites', step: 'scan', screen: 'ScanInvitePage' },
   { path: '/visibility', flow: 'knowledge', step: 'visibility', screen: 'VisibilityPage' },
