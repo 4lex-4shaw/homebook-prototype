@@ -43,8 +43,9 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
   const localById = new Map(local.map((message) => [message.id, message]));
   const remoteIds = new Set(remote.map((message) => message.id));
   const unsent = local
-    .filter((message) => !remoteIds.has(message.id) && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && !(message.proposal?.kind === 'event_request' && message.pending !== true))
+    .filter((message) => !remoteIds.has(message.id) && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && !message.id.startsWith('er-') && !(message.proposal?.kind === 'event_request' && message.pending !== true))
     .map((message) => ({ ...message, pending: true }));
+  const failedRequests = local.filter((message) => message.id.startsWith('er-') && Boolean(message.sendError) && !remoteIds.has(message.id));
   const delivered = remote.map((message) => {
     const existing = localById.get(message.id);
     const merged: Message = { ...message, pending: false, sendError: undefined };
@@ -82,7 +83,7 @@ export function mergeRemoteMessages(local: Message[], remote: Message[]): Messag
     if (typeof message.readByMe === 'boolean') merged.readByMe = message.readByMe;
     return merged;
   });
-  return [...delivered, ...unsent].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
+  return [...delivered, ...unsent, ...failedRequests].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 const SEEN_MESSAGES_KEY = 'homebook.seenMessages.v1';
@@ -559,6 +560,28 @@ export async function inviteProviderNow(provider: Provider, resend = false): Pro
   return inviteSentence(provider.name, provider.email, result);
 }
 
+const MESSAGE_RETRY_START_MS = 2_000;
+const MESSAGE_RETRY_MAX_MS = 60_000;
+const messageRetries = new Map<string, { at: number; waitMs: number; tries: number }>();
+
+export function messageRetryWaitMs(tries: number): number {
+  return Math.min(MESSAGE_RETRY_MAX_MS, MESSAGE_RETRY_START_MS * 2 ** Math.max(0, tries - 1));
+}
+
+function messageRetryReady(id: string): boolean {
+  const retry = messageRetries.get(id);
+  return !retry || Date.now() - retry.at >= retry.waitMs;
+}
+
+function noteMessageRetry(id: string, failed: boolean) {
+  if (!failed) {
+    messageRetries.delete(id);
+    return;
+  }
+  const tries = (messageRetries.get(id)?.tries ?? 0) + 1;
+  messageRetries.set(id, { at: Date.now(), waitMs: messageRetryWaitMs(tries), tries });
+}
+
 function localUpdates(messages: Message[], detail: string): DeliveryUpdate[] {
   return messages
     .filter((message) => !message.id.startsWith('sent-') && message.pending !== false)
@@ -570,7 +593,14 @@ export async function deliverUnsent(input: {
   messages: Message[];
   resend?: boolean;
 }): Promise<{ notice: string; updates: DeliveryUpdate[]; gate: ThreadGate }> {
-  const waiting = input.messages.filter((message) => !message.id.startsWith('sent-') && !message.id.startsWith('ed-') && !message.id.startsWith('ep-') && message.pending !== false);
+  const waiting = input.messages.filter((message) => (
+    !message.id.startsWith('sent-')
+    && !message.id.startsWith('ed-')
+    && !message.id.startsWith('ep-')
+    && !message.id.startsWith('er-')
+    && message.pending !== false
+    && messageRetryReady(message.id)
+  ));
   if (readMode() !== 'home') return { notice: '', updates: [], gate: { ...EMPTY_GATE, code: 'ok' } };
   let gate = await loadThreadGate(input.provider.id);
   if (gate.code === 'failed' && /not on the server/i.test(gate.emailError) && input.provider.email) {
@@ -617,6 +647,7 @@ export async function deliverUnsent(input: {
         media: message.media,
         proposal: message.proposal,
       });
+      noteMessageRetry(message.id, !outcome.stored);
       updates.push({
         id: message.id,
         pending: !outcome.stored,
@@ -642,6 +673,7 @@ export async function deliverUnsent(input: {
       media: message.media,
       proposal: message.proposal,
     });
+    noteMessageRetry(message.id, !outcome.stored);
     updates.push({
       id: message.id,
       pending: !outcome.stored,

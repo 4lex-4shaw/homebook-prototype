@@ -154,19 +154,46 @@ export async function confirmationRevoke(visitId: string): Promise<void> {
   }
 }
 
+export const CONFIRM_STATUS_RETRY_COPY = 'Could not check visit confirmations. Try again.';
+const CONFIRM_STATUS_BACKOFF_START_MS = 15_000;
+const CONFIRM_STATUS_BACKOFF_MAX_MS = 5 * 60_000;
+const confirmStatusFailures = new Map<string, { at: number; waitMs: number; tries: number; error: Error }>();
+
+export function confirmStatusWaitMs(tries: number): number {
+  return Math.min(CONFIRM_STATUS_BACKOFF_MAX_MS, CONFIRM_STATUS_BACKOFF_START_MS * 2 ** Math.max(0, tries - 1));
+}
+
+export function confirmationStatusErrorCopy(message: string): string {
+  if (/too many requests|too many attempts/i.test(message)) {
+    return 'Too many confirmation checks. Wait a bit and try again.';
+  }
+  return CONFIRM_STATUS_RETRY_COPY;
+}
+
 export async function confirmationStatus(key: string, token: string): Promise<'pending' | 'yes' | 'no' | 'canceled' | 'missing'> {
+  const failure = confirmStatusFailures.get(token);
+  if (failure && Date.now() - failure.at < failure.waitMs) {
+    throw failure.error;
+  }
   const { data, error } = await supabase.rpc('confirmation_status', { p_key: key, p_token: token });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const tries = (failure?.tries ?? 0) + 1;
+    const wrapped = new Error(error.message);
+    confirmStatusFailures.set(token, { at: Date.now(), waitMs: confirmStatusWaitMs(tries), tries, error: wrapped });
+    throw wrapped;
+  }
+  confirmStatusFailures.delete(token);
   if (data === 'yes' || data === 'no' || data === 'pending' || data === 'canceled' || data === 'missing') return data;
   return 'missing';
 }
 
-export async function settleConfirmations(key: string, state: State): Promise<State> {
+export async function settleConfirmations(key: string, state: State): Promise<{ state: State; error: string }> {
   const waiting = [
     ...state.visits.filter((visit) => visit.status === 'awaiting' && visit.confirmToken && visit.confirmSummary),
     ...state.appointments.filter((row) => row.confirmStatus === 'awaiting' && row.confirmToken && row.confirmSummary),
   ];
   let next = state;
+  let error = '';
   for (const item of waiting) {
     const token = item.confirmToken!;
     const summary = item.confirmSummary!;
@@ -178,9 +205,9 @@ export async function settleConfirmations(key: string, state: State): Promise<St
         status = 'pending';
       }
       if (status === 'yes') next = applyYes(next, token);
-    } catch {
-      /* The backup still runs. The YES is checked again on the next sync. */
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : CONFIRM_STATUS_RETRY_COPY;
     }
   }
-  return next;
+  return { state: next, error };
 }

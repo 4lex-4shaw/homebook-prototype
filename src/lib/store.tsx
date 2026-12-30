@@ -59,9 +59,9 @@ import { normalizeHomeState } from './homeStateGuard';
 import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
-import { readMode } from './householdCache';
+import { readMeta, readMode } from './householdCache';
 import { personNameLoaded, personNameNow } from './personName';
-import { browserTimeZone } from './recurrence';
+import { homeTimeZone } from './recurrence';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
@@ -121,7 +121,9 @@ export interface StoreApi {
     confirmSummary?: string;
     confirmProfile?: InviteProfile;
   }) => { ok: true; visitId: string } | { ok: false; reason: string };
-  requestTime: (input: { spId: string; start: string; end: string; note: string }) => string | null;
+  requestTime: (input: { spId: string; start: string; end: string; note: string }) => Promise<string | null>;
+  retryVisitSave: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  visitSaveError: string;
   requestReschedule: (visitId: string, note: string) => string | null;
   proposeSlots: (messageId: string, slots: { start: string; end: string }[]) => boolean;
   acceptSlot: (
@@ -200,6 +202,17 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
   const bootRef = useRef(boot);
   bootRef.current = boot;
   const [state, setState] = useState<State>(() => normalizeHomeState(ensureHomeRepo(ensurePhase4State(migrateAppointments(boot?.initial ?? loadState(), boot?.clientId ?? ALEX_ID), boot?.trackUpdates !== true), boot?.trackUpdates !== true)));
+  const [visitSaveError, setVisitSaveError] = useState('');
+  const failedSave = useRef<
+    | { kind: 'visit'; visitId: string }
+    | { kind: 'request'; visitId: string; input: { spId: string; start: string; end: string; note: string } }
+    | { kind: 'decline'; visitId: string }
+    | null
+  >(null);
+  const clearSaveError = () => {
+    if (!failedSave.current) setVisitSaveError('');
+  };
+  const homeZone = () => homeTimeZone(readMeta()?.address, readMeta()?.timezone);
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — In-memory ref is the optimistic buffer for CTAs before the next home pull. Native app should apply mutations against server-confirmed state.
   const ref = useRef(state);
   ref.current = state;
@@ -233,7 +246,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
     }
   }, [state]);
 
-  const api = useMemo<Omit<StoreApi, 'state'>>(() => {
+  const api = useMemo<Omit<StoreApi, 'state' | 'visitSaveError'>>(() => {
     const update = (fn: Updater): boolean => {
       const prev = ref.current;
       const drafted = fn(prev);
@@ -569,8 +582,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             eventStatus: 'pending' as const,
             confirmStatus: 'awaiting' as const,
             status: 'awaiting' as const,
-            tzOffsetMinutes: new Date().getTimezoneOffset(),
-            timezone: browserTimeZone(),
+            tzOffsetMinutes: stampSchedule('', new Date(), homeZone()).tzOffsetMinutes,
+            timezone: homeZone(),
             scheduleDate: `${new Date(input.start).getFullYear()}-${`${new Date(input.start).getMonth() + 1}`.padStart(2, '0')}-${`${new Date(input.start).getDate()}`.padStart(2, '0')}`,
           };
           result = { ok: true, visitId: visit.id };
@@ -604,36 +617,38 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               });
             } else {
               void publishEventVisit(saved).then((refused) => {
+                clearSaveError();
                 if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
-              }).catch(() => undefined);
+              }).catch((caught: unknown) => {
+                failedSave.current = { kind: 'visit', visitId: saved.id };
+                setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
+              });
             }
           }
         }
         return result;
       },
-      requestTime: (input) => {
+      requestTime: async (input) => {
         if (!ref.current.providers.some((provider) => provider.id === input.spId)) return null;
-        const id = uid('msg');
-        const body = input.note.trim() || `Could we book ${formatRange(input.start, input.end)}?`;
+        const visit = {
+          ...makeVisit(input.spId, input.start, input.end, providerById(input.spId)?.rate ?? 0, clientId()),
+          kind: 'booking' as const,
+          eventStatus: 'pending' as const,
+          confirmStatus: 'awaiting' as const,
+          status: 'awaiting' as const,
+          notes: input.note.trim(),
+        };
         let threadId = '';
         update((current) => {
           const ensured = ensureThread(current, input.spId);
           threadId = ensured.thread.id;
           return {
             ...current,
+            visits: current.visits.some((row) => row.id === visit.id) ? current.visits : [...current.visits, visit],
             threads: ensured.threads,
-            messages: [
-              ...current.messages,
-              {
-                id,
-                threadId: ensured.thread.id,
-                from: 'customer' as const,
-                body,
-                createdAt: new Date().toISOString(),
-                pending: true,
-                proposal: { kind: 'booking' as const, status: 'pending' as const, slots: [{ start: input.start, end: input.end }] },
-              },
-            ],
+            messages: current.messages.some((message) => message.id === `er-${visit.id}`)
+              ? current.messages
+              : [...current.messages, localEventRequestMessage(visit, ensured.thread.id, current.providers.find((row) => row.id === visit.spId)?.name)],
             notifications: pushNote(current, {
               persona: 'provider',
               spId: input.spId,
@@ -643,7 +658,58 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
-        return threadId ? id : null;
+        if (readMode() === 'home') {
+          const meta = readMeta();
+          if (!meta?.homeId) {
+            failedSave.current = { kind: 'request', visitId: visit.id, input };
+            setVisitSaveError('The home backup has not finished. Try again.');
+            update((current) => ({
+              ...current,
+              visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: true } : row)),
+              messages: current.messages.map((message) => (
+                message.id === `er-${visit.id}`
+                  ? { ...message, pending: false, sendError: 'Could not send that request. Try again.' }
+                  : message
+              )),
+            }));
+            return null;
+          }
+          const { supabase } = await import('./supabaseClient');
+          const { data, error } = await supabase.rpc('request_provider_time', {
+            p_home_id: meta.homeId,
+            p_sp_id: input.spId,
+            p_start: input.start,
+            p_end: input.end,
+            p_note: input.note,
+            p_visit_id: visit.id,
+          });
+          if (error) {
+            failedSave.current = { kind: 'request', visitId: visit.id, input };
+            setVisitSaveError(error.message || 'Could not send that request. Try again.');
+            update((current) => ({
+              ...current,
+              visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: true } : row)),
+              messages: current.messages.map((message) => (
+                message.id === `er-${visit.id}`
+                  ? { ...message, pending: false, sendError: error.message || 'Could not send that request. Try again.' }
+                  : message
+              )),
+            }));
+            return null;
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
+          update((current) => ({
+            ...current,
+            visits: current.visits.map((row) => (row.id === visit.id ? { ...row, requestFailed: undefined } : row)),
+            messages: current.messages.map((message) => (
+              message.id === `er-${visit.id}` ? { ...message, pending: false, sendError: undefined } : message
+            )),
+          }));
+          const row = data as { messageId?: string } | null;
+          return row?.messageId ?? `er-${visit.id}`;
+        }
+        return threadId ? `er-${visit.id}` : null;
       },
       requestReschedule: (visitId, note) => {
         const existing = ref.current.messages.find(
@@ -754,7 +820,13 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 : visit,
             );
           } else {
-            visits = [...visits, makeVisit(thread.spId, slot.start, slot.end, Number(provider.rate) || current.visits.find((visit) => visit.spId === thread.spId && visit.amount)?.amount || 0, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile)];
+            visits = [...visits, {
+              ...makeVisit(thread.spId, slot.start, slot.end, Number(provider.rate) || current.visits.find((visit) => visit.spId === thread.spId && visit.amount)?.amount || 0, clientId(), visitId, confirm?.token, confirm?.summary, confirm?.profile),
+              kind: 'booking' as const,
+              eventStatus: 'pending' as const,
+              confirmStatus: 'awaiting' as const,
+              status: 'awaiting' as const,
+            }];
           }
           const actor = current.persona === 'customer' ? residentLabelNow() : provider.name.split(' ')[0];
           const note =
@@ -841,23 +913,59 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: formatRange(visit.start, visit.end),
                   href: `/visits/${visitId}`,
                 };
+          const providerDecline = current.persona === 'provider' && (visit.eventStatus === 'pending' || visit.confirmStatus === 'awaiting' || visit.status === 'awaiting');
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? visitAfterWholeCancel(row, new Date().toISOString()) : row)),
+            visits: current.visits.map((row) => (
+              row.id === visitId
+                ? providerDecline
+                  ? { ...row, eventStatus: 'rejected' as const, confirmStatus: 'no' as const, status: row.status === 'completed' ? row.status : 'scheduled', updatedAt: new Date().toISOString() }
+                  : visitAfterWholeCancel(row, new Date().toISOString())
+                : row
+            )),
             notifications: pushNote(current, note),
           };
         });
         const visit = ref.current.visits.find((row) => row.id === visitId);
         if (visit) {
-          void saveProviderVisit({ ...visit, status: 'cancelled' }).catch(() => undefined);
-          void confirmationRevoke(visitId).catch(() => undefined);
+          const meta = readMeta();
+          if (ref.current.persona === 'provider' && meta?.homeId && readMode() === 'home') {
+            void import('./supabaseClient').then(({ supabase }) => supabase.rpc('provider_decline_visit', {
+              p_home_id: meta.homeId,
+              p_visit_id: visitId,
+              p_as_provider: true,
+            })).then(({ error }) => {
+              if (error) {
+                failedSave.current = { kind: 'decline', visitId };
+                setVisitSaveError(error.message || 'Could not record that decline. Try again.');
+              } else if (failedSave.current?.kind === 'decline' && failedSave.current.visitId === visitId) {
+                failedSave.current = null;
+                setVisitSaveError('');
+              } else {
+                clearSaveError();
+              }
+            }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'decline', visitId };
+              setVisitSaveError(caught instanceof Error ? caught.message : 'Could not record that decline. Try again.');
+            });
+          } else {
+            void saveProviderVisit({ ...visit, status: 'cancelled' }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'visit', visitId };
+              setVisitSaveError(caught instanceof Error ? caught.message : 'Could not cancel that visit. Try again.');
+            });
+            void confirmationRevoke(visitId).catch((caught: unknown) => {
+              setVisitSaveError(caught instanceof Error ? caught.message : 'Could not cancel that visit. Try again.');
+            });
+          }
         }
       },
       markCompleted: (visitId) => {
         update((current) => ({
           ...current,
           visits: current.visits.map((visit) =>
-            visit.id === visitId && visit.status === 'scheduled' ? { ...visit, status: 'completed', updatedAt: new Date().toISOString() } : visit,
+            visit.id === visitId && visit.status === 'scheduled' && visit.eventStatus !== 'rejected' && visit.confirmStatus !== 'no'
+              ? { ...visit, status: 'completed', updatedAt: new Date().toISOString() }
+              : visit,
           ),
         }));
         const visit = ref.current.visits.find((row) => row.id === visitId);
@@ -1152,7 +1260,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           built.value.recurrence,
           built.value.recurrenceSlots ?? [],
         );
-        const stamp = stampSchedule(bounds.scheduleDate);
+        const stamp = stampSchedule(bounds.scheduleDate, new Date(), homeZone());
         if (built.value.providerId) {
           const draft = {
             id,
@@ -1209,7 +1317,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             recurrenceSlots: built.value.recurrence === 'none' ? undefined : built.value.recurrenceSlots,
             scheduleDate: stamp.scheduleDate,
             tzOffsetMinutes: stamp.tzOffsetMinutes,
-            timezone: stamp.timezone,
+            timezone: homeZone() || stamp.timezone,
             occurrenceExceptions: previous?.occurrenceExceptions,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
@@ -1241,8 +1349,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const saved = ref.current.visits.find((row) => row.id === id);
         if (saved && readMode() === 'home') {
           void publishEventVisit(saved).then((refused) => {
+            clearSaveError();
             if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
-          }).catch(() => undefined);
+          }).catch((caught: unknown) => {
+            failedSave.current = { kind: 'visit', visitId: saved.id };
+            setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
+          });
         }
         if (saved?.spId && saved.eventStatus === 'pending') {
           if (readMode() !== 'home') {
@@ -1259,8 +1371,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             });
           } else {
             void publishEventVisit(saved).then((refused) => {
+              clearSaveError();
               if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
-            }).catch(() => undefined);
+            }).catch((caught: unknown) => {
+              failedSave.current = { kind: 'visit', visitId: saved.id };
+              setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
+            });
           }
         }
         return { ok: true, id };
@@ -1548,14 +1664,114 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         );
         if (problem) return { ok: false, reason: problem };
         const provider = providerById(input.spId);
-        const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
-        update((current) => ({ ...current, visits: [...current.visits, { ...visit, accessRefused: undefined, accessRefusedKey: undefined }] }));
+        const visit = {
+          ...makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile),
+          kind: 'booking' as const,
+          eventStatus: input.confirmToken ? 'pending' as const : undefined,
+          confirmStatus: input.confirmToken ? 'awaiting' as const : undefined,
+          status: input.confirmToken ? 'awaiting' as const : 'scheduled' as const,
+          accessRefused: undefined,
+          accessRefusedKey: undefined,
+        };
+        update((current) => ({ ...current, visits: [...current.visits, visit] }));
+        if (readMode() === 'home') {
+          void publishEventVisit(visit).then((refused) => {
+            clearSaveError();
+            if (refused.length) update((current) => markAccessRefused(current, refused, { [visit.id]: visitRefusalKey(visit) }));
+          }).catch((caught: unknown) => {
+            failedSave.current = { kind: 'visit', visitId: visit.id };
+            setVisitSaveError(caught instanceof Error ? caught.message : 'Could not save that visit. Try again.');
+          });
+        } else if (visit.spId && visit.eventStatus === 'pending') {
+          update((current) => {
+            const ensured = ensureThread(current, visit.spId);
+            if (current.messages.some((message) => message.id === `er-${visit.id}`)) {
+              return { ...current, threads: ensured.threads };
+            }
+            return {
+              ...current,
+              threads: ensured.threads,
+              messages: [...current.messages, localEventRequestMessage(visit, ensured.thread.id, current.providers.find((row) => row.id === visit.spId)?.name)],
+            };
+          });
+        }
         return { ok: true, id: visit.id };
+      },
+      retryVisitSave: async () => {
+        const failed = failedSave.current;
+        if (!failed) return { ok: false, reason: 'Nothing is waiting to retry.' };
+        if (failed.kind === 'request') {
+          const meta = readMeta();
+          if (!meta?.homeId) {
+            setVisitSaveError('The home backup has not finished. Try again.');
+            return { ok: false, reason: 'The home backup has not finished. Try again.' };
+          }
+          const { supabase } = await import('./supabaseClient');
+          const { data, error } = await supabase.rpc('request_provider_time', {
+            p_home_id: meta.homeId,
+            p_sp_id: failed.input.spId,
+            p_start: failed.input.start,
+            p_end: failed.input.end,
+            p_note: failed.input.note,
+            p_visit_id: failed.visitId,
+          });
+          if (error) {
+            setVisitSaveError(error.message || 'Could not send that request. Try again.');
+            return { ok: false, reason: error.message || 'Could not send that request. Try again.' };
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
+          update((current) => ({
+            ...current,
+            visits: current.visits.map((row) => (row.id === failed.visitId ? { ...row, requestFailed: undefined } : row)),
+            messages: current.messages.map((message) => (
+              message.id === `er-${failed.visitId}` ? { ...message, pending: false, sendError: undefined } : message
+            )),
+          }));
+          void data;
+          return { ok: true };
+        }
+        if (failed.kind === 'decline') {
+          const meta = readMeta();
+          if (!meta?.homeId) {
+            setVisitSaveError('The home backup has not finished. Try again.');
+            return { ok: false, reason: 'The home backup has not finished. Try again.' };
+          }
+          const { supabase } = await import('./supabaseClient');
+          const { error } = await supabase.rpc('provider_decline_visit', {
+            p_home_id: meta.homeId,
+            p_visit_id: failed.visitId,
+            p_as_provider: true,
+          });
+          if (error) {
+            setVisitSaveError(error.message || 'Could not record that decline. Try again.');
+            return { ok: false, reason: error.message || 'Could not record that decline. Try again.' };
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
+          return { ok: true };
+        }
+        const visit = ref.current.visits.find((row) => row.id === failed.visitId);
+        if (!visit) return { ok: false, reason: 'That visit is no longer on the schedule.' };
+        try {
+          const refused = await publishEventVisit(visit);
+          if (refused.length) {
+            update((current) => markAccessRefused(current, refused, { [visit.id]: visitRefusalKey(visit) }));
+            return { ok: false, reason: 'That provider cannot be booked.' };
+          }
+          failedSave.current = null;
+          setVisitSaveError('');
+          return { ok: true };
+        } catch (caught) {
+          const reason = caught instanceof Error ? caught.message : 'Could not save that visit. Try again.';
+          setVisitSaveError(reason);
+          return { ok: false, reason };
+        }
       },
     };
   }, []);
 
-  const value = useMemo<StoreApi>(() => ({ state, ...api }), [state, api]);
+  const value = useMemo<StoreApi>(() => ({ state, ...api, visitSaveError }), [state, api, visitSaveError]);
   setLiveProviders(state.providers);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
@@ -1589,8 +1805,8 @@ function makeVisit(
     confirmToken,
     confirmSummary,
     confirmProfile,
-    tzOffsetMinutes: new Date().getTimezoneOffset(),
-    timezone: browserTimeZone(),
+    tzOffsetMinutes: stampSchedule('', new Date(), homeTimeZone(readMeta()?.address, readMeta()?.timezone)).tzOffsetMinutes,
+    timezone: homeTimeZone(readMeta()?.address, readMeta()?.timezone),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

@@ -47,7 +47,7 @@ import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
 import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
-import { browserTimeZone } from '../lib/recurrence';
+import { homeTimeZone } from '../lib/recurrence';
 import {
   clearOccurrenceDraft,
   clearScheduleDraft,
@@ -631,7 +631,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                   recurrenceSlots: input.recurrenceSlots,
                   scheduleDate: input.date,
                   kind: input.recurrence !== 'none' ? 'recurring' : 'booking',
-                  timezone: browserTimeZone(),
+                  timezone: homeTimeZone(readMeta()?.address, readMeta()?.timezone),
                 },
               });
               const ask = askForYes({

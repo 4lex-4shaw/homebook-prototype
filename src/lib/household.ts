@@ -38,6 +38,7 @@ export interface HomeProfile {
   address: string;
   /** Absent on a server that has not added the column yet. Null means cleared. */
   phone?: string | null;
+  timezone?: string | null;
   updated_at: string;
 }
 
@@ -305,7 +306,7 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
-  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
+  const { confirmProfile: _confirmProfile, requestFailed: _requestFailed, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
   const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
@@ -410,7 +411,7 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     });
   }
   for (const visit of state.visits) {
-    if (visitAccessRefused(visit)) continue;
+    if (visitAccessRefused(visit) || visit.requestFailed) continue;
     push('visit', visit, visitPayload(visit));
   }
   for (const appointment of state.appointments) {
@@ -725,7 +726,7 @@ export function convergeHousehold(
     ...merged,
     providers: (merged.providers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
     items: split.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
-    visits: (merged.visits ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
+    visits: (merged.visits ?? []).filter((row) => row.accessRefused || row.requestFailed || keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
     appointments: (merged.appointments ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
     rooms: mergeRepoRows(merged.rooms ?? [], split.rooms, undefined).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
     emergency: mergeRepoRows(merged.emergency ?? [], split.emergency, undefined).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),

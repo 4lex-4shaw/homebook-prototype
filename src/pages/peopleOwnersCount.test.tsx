@@ -68,7 +68,7 @@ vi.mock('../lib/supabaseClient', () => ({
     removeChannel: vi.fn(),
     auth: {
       getSession: vi.fn(async () => ({ data: { session: { user: { id: 'user-alex' } } } })),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     },
     rpc: vi.fn(async () => ({ data: [], error: null })),
   },

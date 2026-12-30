@@ -505,22 +505,24 @@ export function BookPage() {
         className="card stack"
         onSubmit={(event) => {
           event.preventDefault();
+          void (async () => {
           const [year, month, date] = requestDate.split('-').map(Number);
           const start = withTime(new Date(year, (month || 1) - 1, date || 1), requestTimeValue);
           const end = addMinutes(start, provider.durationMin);
-          const messageId = requestTime({
+          const messageId = await requestTime({
             spId: provider.id,
             start: start.toISOString(),
             end: end.toISOString(),
             note: requestNote,
           });
           if (!messageId) {
-            toast('Could not send that request.');
+            toast('Could not send that request. Try again.');
             return;
           }
           const targetThreadId = state.threads.find((row) => row.spId === provider.id)?.id ?? threadIdFor(provider.id);
           toast('Request sent');
           navigate(`/messages/${targetThreadId}?message=${messageId}`);
+          })();
         }}
       >
         <h2 style={{ margin: 0 }}>Request a different time</h2>
@@ -611,7 +613,8 @@ function SlotSheet({
               type="button"
               className="btn"
               onClick={() => {
-                const messageId = requestTime({
+                void (async () => {
+                const messageId = await requestTime({
                   spId: providerId,
                   start,
                   end,
@@ -622,8 +625,9 @@ function SlotSheet({
                   toast('Request sent');
                   navigate(`/messages/${targetThreadId}?message=${messageId}`);
                 } else {
-                  toast('Could not send that request.');
+                  toast('Could not send that request. Try again.');
                 }
+                })();
               }}
             >
               Request this time anyway
