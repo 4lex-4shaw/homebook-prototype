@@ -10,6 +10,7 @@ import { registerPush } from '../lib/native';
 import { useStore } from '../lib/store';
 import { SettingsHubExtras } from './v3';
 import { ScreenHeader } from '../components/V3Header';
+import { AccountPhoneSettings } from '../components/AccountPhoneSettings';
 
 export function SettingsPage() {
   const { demo, closeHome, phone } = useHousehold();
@@ -68,6 +69,7 @@ export function SettingsPage() {
           <Link className="btn" to="/backup">Account recovery</Link>
         </section>
       ) : null}
+      {!demo ? <AccountPhoneSettings /> : null}
       {!demo ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Account</h2>

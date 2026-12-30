@@ -1,5 +1,6 @@
 import { clearDeviceHome } from './householdCache';
 import { friendlyHomeError } from './household';
+import { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -7,7 +8,8 @@ export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then
 export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password, or request a new sign-in link.';
 export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
 export const RECOVERY_CODE_FAILED_COPY = 'That restore code did not work. Request a new email and enter the new code in this app.';
-export const SIGN_IN_EMAIL_COPY = 'Use an email address. Text codes are turned off for this project.';
+export const SIGN_IN_EMAIL_COPY = 'Use an email address, or switch to phone sign-in.';
+export { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY };
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
@@ -121,7 +123,13 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
     return PHONE_CODES_OFF_COPY;
   }
   if (code === 'otp_expired' || code === 'flow_state_expired' || /email link is invalid|has expired/i.test(message)) {
-    return 'That link has expired. Request a new one.';
+    return 'That code or link has expired. Request a new one.';
+  }
+  if (/sign in with email, then add this phone/i.test(message)) {
+    return PHONE_LINK_EMAIL_COPY;
+  }
+  if (code === 'phone_exists' || /phone.*(already|registered|exists)/i.test(message)) {
+    return 'That phone is already on another account. Sign in with that account, or use a different number.';
   }
   if (code === 'same_password' || /should be different from the old password/i.test(message)) {
     return SAME_PASSWORD_COPY;
@@ -202,7 +210,20 @@ export async function verifyRecoveryOtp(email: string, token: string): Promise<v
   throw authFailure(recovery.error ?? signIn.error ?? { message: RECOVERY_CODE_FAILED_COPY });
 }
 
+async function preparePhoneSignIn(phone: string): Promise<void> {
+  const result = await supabase.functions.invoke('prepare-phone-sign-in', {
+    body: { phone: phone.trim() },
+  });
+  if (result.error) {
+    const status = (result.error as { context?: { status?: number } }).context?.status;
+    if (status === 429) throw new AccountAuthError('Too many attempts. Please try again in a little while.');
+  }
+  const payload = result.data && typeof result.data === 'object' ? result.data as { ok?: boolean; error?: string } : {};
+  if (payload.ok === false && payload.error) throw new AccountAuthError(payload.error);
+}
+
 export async function requestPhoneOtp(phone: string): Promise<void> {
+  await preparePhoneSignIn(phone);
   const { error } = await supabase.auth.signInWithOtp({
     phone: phone.trim(),
     options: { shouldCreateUser: true },
@@ -212,6 +233,25 @@ export async function requestPhoneOtp(phone: string): Promise<void> {
 
 export async function verifyPhoneOtp(phone: string, token: string): Promise<void> {
   const { error } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: token.trim(), type: 'sms' });
+  if (error) throw authFailure(error);
+}
+
+export async function sessionAuthPhone(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return (data.session?.user.phone ?? '').trim();
+}
+
+export async function requestPhoneChange(phone: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ phone: phone.trim() });
+  if (error) throw authFailure(error);
+}
+
+export async function verifyPhoneChange(phone: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({
+    phone: phone.trim(),
+    token: token.trim(),
+    type: 'phone_change',
+  });
   if (error) throw authFailure(error);
 }
 

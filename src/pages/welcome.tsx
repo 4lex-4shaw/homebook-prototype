@@ -5,6 +5,8 @@ import { generateHouseholdKey } from '../lib/household';
 import { profileForPush, savedCustomerPhone } from '../lib/customerPhone';
 import { knownAccountPhone, persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady, signupEmailProblem } from '../lib/signupContacts';
+import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
+import { EMAIL_SIGN_IN_LABEL, PHONE_SIGN_IN_LABEL } from '../lib/phoneSignIn';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import {
@@ -177,6 +179,7 @@ export function Onboarding() {
   const [accountReady, setAccountReady] = useState(false);
   const [ownerSetupPending, setOwnerSetupPending] = useState(false);
   const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
+  const [phoneMode, setPhoneMode] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
@@ -607,6 +610,21 @@ export function Onboarding() {
         {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady ? (
           <>
           {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
+          {phoneMode ? (
+            <div className="stack account-form v3-flow-page" data-testid="welcome-phone-signin">
+              <p className="otp-or">— OR PHONE —</p>
+              <PhoneSignInPanel
+                defaultPhone={signupPhone}
+                onSignedIn={() => {
+                  const phone = signupPhone;
+                  if (phone) void persistAccountPhone(phone).catch(() => undefined);
+                }}
+              />
+              <button className="btn btn-ghost btn-block" type="button" onClick={() => { setPhoneMode(false); setError(''); }}>
+                {EMAIL_SIGN_IN_LABEL}
+              </button>
+            </div>
+          ) : (
           <form
             className="stack account-form v3-flow-page"
             data-testid="welcome-email-signin"
@@ -721,6 +739,7 @@ export function Onboarding() {
               <span hidden>{step === 'code' ? 'Verify & Continue' : 'Send link'}</span>
               {signInMode ? (
                 <>
+                  <button className="btn btn-ghost btn-block" type="button" data-testid="use-phone-sign-in" onClick={() => { setError(''); setNotice(''); setPhoneMode(true); }}>{PHONE_SIGN_IN_LABEL}</button>
                   <button className="btn btn-ghost btn-block" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(true); }}>Use a password</button>
                   <Link className="btn btn-ghost btn-block" to="/restore-handoff">Paste restore ticket</Link>
                   <button
@@ -747,7 +766,10 @@ export function Onboarding() {
                   </button>
                 </>
               ) : (
-                <span hidden>Use a password</span>
+                <>
+                  <button className="btn btn-ghost btn-block" type="button" data-testid="use-phone-sign-in" onClick={() => { setError(''); setNotice(''); setPhoneMode(true); }}>Text a code to my phone</button>
+                  <span hidden>Use a password</span>
+                </>
               )}
               {isStandaloneApp() && signInMode ? (
                 <button
@@ -765,6 +787,7 @@ export function Onboarding() {
               ) : null}
             </div>
           </form>
+          )}
           </>
         ) : null}
 

@@ -85,6 +85,8 @@ export async function persistAccountPhone(value: string): Promise<string> {
 export async function sessionAccountPhone(): Promise<string> {
   try {
     const { data } = await supabase.auth.getSession();
+    const authPhone = typeof data.session?.user.phone === 'string' ? cleanPhone(data.session.user.phone) : '';
+    if (savedCustomerPhone(authPhone)) return authPhone;
     return knownAccountPhone({ metadata: data.session?.user.user_metadata ?? null });
   } catch {
     return readSignupPhone();

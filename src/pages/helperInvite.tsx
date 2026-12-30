@@ -32,6 +32,7 @@ import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, sig
 import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
 import { HOME_SCREEN_DEMO_JOINED_LEDE, HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SignupContactFields } from '../components/SignupContactFields';
+import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
 
 async function homeOnAccount(homeId: string, role: 'co_owner' | 'provider') {
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -820,6 +821,8 @@ export function HelperInvitePage() {
               Sign in if you already joined
             </Link>
           ) : null}
+          <p className="otp-or">— OR PHONE —</p>
+          <PhoneSignInPanel defaultPhone={signupPhone || invite.inviteePhone || ''} />
         </form>
       </div>
     );
@@ -881,6 +884,9 @@ export function HelperInvitePage() {
           <Link className="btn btn-ghost btn-block" to="/" onClick={() => clearPendingInvite()}>Decline Invite</Link>
         </div>
         {demo || signedIn ? null : (
+        <>
+        <p className="otp-or">— OR PHONE —</p>
+        <PhoneSignInPanel defaultPhone={signupPhone || (phone ? invite.contact : signupPhone)} />
         <form
           className="stack"
           onKeyDown={onFormKeyDown}
@@ -908,6 +914,7 @@ export function HelperInvitePage() {
             disabled={busy || !signupContactsReady({ email: email || (!phone && !qr ? invite.contact : email), phone: signupPhone || (phone ? invite.contact : signupPhone) })}
           />
         </form>
+        </>
         )}
         <span hidden>Check your email and tap the sign-in link, then open the packet.</span>
       </div>
