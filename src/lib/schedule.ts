@@ -1,5 +1,6 @@
 import { estimateTravel, formatKm } from './travel';
 import { formatRange, overlaps, withTime } from './time';
+import { expandedForConflict } from './recurrence';
 import type { Client, Provider, Visit } from './types';
 
 export interface Leg {
@@ -68,7 +69,7 @@ export function travelProblem(
   const end = +new Date(candidate.end);
   const here = clients.find((client) => client.id === candidate.clientId);
   if (!here) return 'That client is missing from the demo.';
-  const sorted = sortedVisits(activeVisits(visits).filter((visit) => visit.id !== ignoreId));
+  const sorted = sortedVisits(activeVisits(expandedForConflict(visits, candidate.start, candidate.end)).filter((visit) => visit.id !== ignoreId && !visit.id.startsWith(`${ignoreId}::`)));
 
   const overlap = sorted.find((visit) =>
     overlaps(start, end, +new Date(visit.start), +new Date(visit.end)),
@@ -109,7 +110,7 @@ export function travelProblem(
 export function overlapProblem(visits: Visit[], startIso: string, endIso: string, ignoreId?: string): string | null {
   const start = +new Date(startIso);
   const end = +new Date(endIso);
-  const hit = activeVisits(visits).find(
+  const hit = activeVisits(expandedForConflict(visits, startIso, endIso)).find(
     (visit) => visit.id !== ignoreId && overlaps(start, end, +new Date(visit.start), +new Date(visit.end)),
   );
   if (!hit) return null;

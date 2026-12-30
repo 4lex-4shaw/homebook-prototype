@@ -14,6 +14,7 @@ import type { Appointment, Client, KbItem, Provider, State, Visit } from './type
 import { noteAppliesTo, uniqueNotes, userHomeNotes } from './homeNotes';
 import { absorbV3Record, isV3Record, v3RecordPayloads } from './v3State';
 import { mergeVisitRecords, stableVisitStamp } from './visitMerge';
+import { assignedProviderId } from './calendar';
 
 export type RecordKind = 'provider' | 'note' | 'visit' | 'appointment';
 
@@ -303,8 +304,10 @@ function notePayload(item: KbItem): Record<string, unknown> {
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
   const { confirmProfile: _confirmProfile, ...rest } = visit;
+  const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
+    spId: spId || null,
     proof: visit.proof?.map((row) => ({ ...row, photoSrc: persistableImageSrc(row.photoSrc ?? '') })),
     checklist: visit.checklist?.map((task) => ({ ...task, photoSrc: task.photoSrc ? persistableImageSrc(task.photoSrc) : task.photoSrc })),
   };
@@ -347,7 +350,8 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
   for (const visit of state.visits) push('visit', visit, visitPayload(visit));
   for (const appointment of state.appointments) {
     const { confirmProfile: _confirmProfile, ...rest } = appointment;
-    push('appointment', appointment, { ...rest });
+    const providerId = assignedProviderId(appointment.providerId);
+    push('appointment', appointment, { ...rest, providerId: providerId || null });
   }
   for (const tomb of tombstones) {
     records.push({
@@ -666,8 +670,12 @@ export function applyProviderView(local: State, remote: RemoteRecord[], helper?:
       return rated ? { ...visibleProvider, rate: Number(rated.amount) } : visibleProvider;
     }),
     items: uniqueVisibleNotes(visible),
-    visits: merged.visits.map(stripPrivateVisitFields),
-    appointments: merged.appointments.map(stripPrivateVisitFields),
+    visits: merged.visits
+      .filter((visit) => Boolean(viewer?.id) && assignedProviderId(visit.spId) === viewer?.id)
+      .map(stripPrivateVisitFields),
+    appointments: merged.appointments
+      .filter((appointment) => Boolean(viewer?.id) && assignedProviderId(appointment.providerId) === viewer?.id)
+      .map(stripPrivateVisitFields),
   };
 }
 

@@ -28,6 +28,7 @@ import { Modal, useToast } from '../components/ui';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { kindLabel, type SpKind } from '../lib/types';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
+import { upcomingOccurrences } from '../lib/recurrence';
 import { parseWifiSecret } from '../lib/wifiQr';
 import {
   DEMO_VAULT_PIN,
@@ -109,12 +110,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
     state.visits.filter((visit) => (!demo || visit.clientId === ALEX_ID) && visit.status !== 'cancelled')
   ), [state.visits, demo]);
   const liveVisits = useMemo(() => visitsInProgress(ownerVisits), [ownerVisits]);
-  const upcomingVisits = useMemo(() => (
-    ownerVisits
-      .filter((visit) => (visit.status === 'scheduled' || visit.status === 'awaiting') && +new Date(visit.end) >= Date.now() - 60 * 60_000)
-      .sort((a, b) => +new Date(a.start) - +new Date(b.start))
-      .slice(0, 5)
-  ), [ownerVisits]);
+  const upcomingVisits = useMemo(() => upcomingOccurrences(ownerVisits, new Date(), 30, 5), [ownerVisits]);
   const activeProviders = useMemo(() => (
     state.providers
       .filter((provider) => isListedProvider(provider) && provider.active)
@@ -452,7 +448,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                 style={{ background: '#F7F6F1', color: '#165B33' }}
                 onClick={() => setBookingOpen(true)}
               >
-                Book a visit
+                Request a visit
               </button>
               <Link to="/knowledge/new" className="btn btn-ghost">+ Note</Link>
               <Link to="/messages" className="btn btn-ghost">Message</Link>

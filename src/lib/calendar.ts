@@ -1,5 +1,5 @@
-import { visitClock, visitDateKey } from './visit';
-import type { Appointment, AppointmentRecurrence, Visit } from './types';
+import { expandVisit, occurrenceEventId, seriesBounds, slotsOf, validateSlots } from './recurrence';
+import type { Appointment, AppointmentRecurrence, RecurrenceSlot, Visit } from './types';
 
 export interface CalendarEvent {
   id: string;
@@ -47,6 +47,11 @@ export function monthGrid(anchor: Date): Date[] {
 export function weekDays(anchor: Date): Date[] {
   const start = startOfWeek(anchor);
   return Array.from({ length: 7 }, (_, index) => addDays(start, index));
+}
+
+/** Empty, missing, and blank ids mean the event has no provider. */
+export function assignedProviderId(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 export function dateKey(date: Date): string {
@@ -109,7 +114,7 @@ export function appointmentEvents(appointments: Appointment[], rangeStart: Date,
         title: appointment.title,
         start: atTime(day, appointment.startTime),
         end: atTime(day, appointment.endTime),
-        providerId: appointment.providerId,
+        providerId: assignedProviderId(appointment.providerId),
         location: appointment.location,
         notes: appointment.confirmStatus === 'awaiting' ? 'Waiting on confirmation' : appointment.notes,
         recurrence: appointment.recurrence,
@@ -131,24 +136,11 @@ export function visitEvents(visits: Visit[], names: (id: string) => string, rang
       events.push(visitToEvent(visit, names, new Date(visit.start), new Date(visit.end)));
       continue;
     }
-    const asAppointment: Appointment = {
-      id: visit.id,
-      title: visit.title || names(visit.spId) || 'Visit',
-      date: visitDateKey(visit),
-      startTime: visitClock(visit.start),
-      endTime: visitClock(visit.end),
-      providerId: visit.spId,
-      location: visit.location ?? '',
-      notes: visit.notes ?? '',
-      recurrence,
-      createdAt: visit.createdAt ?? visit.start,
-    };
-    for (const day of occurrenceDates(asAppointment, start, end)) {
-      const dayStart = atTime(day, asAppointment.startTime);
-      const dayEnd = atTime(day, asAppointment.endTime);
+    for (const occurrence of expandVisit(visit, start, end)) {
       events.push({
-        ...visitToEvent(visit, names, dayStart, dayEnd),
-        id: `${visit.id}::${dateKey(day)}`,
+        ...visitToEvent(visit, names, new Date(occurrence.start), new Date(occurrence.end)),
+        id: occurrenceEventId(visit.id, occurrence.originalDate, occurrence.slotId),
+        providerId: occurrence.spId ?? visit.spId,
       });
     }
   }
@@ -162,7 +154,7 @@ function visitToEvent(visit: Visit, names: (id: string) => string, start: Date, 
     title: visit.title || names(visit.spId) || 'Visit',
     start,
     end,
-    providerId: visit.spId,
+    providerId: assignedProviderId(visit.spId),
     location: visit.location ?? '',
     notes: visit.status === 'awaiting' ? 'Waiting on confirmation' : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
     waiting: visit.status === 'awaiting',
@@ -184,23 +176,48 @@ export function validateAppointment(input: {
   location: string;
   notes: string;
   recurrence: AppointmentRecurrence;
+  recurrenceSlots?: RecurrenceSlot[];
 }): { ok: true; value: Omit<Appointment, 'id' | 'createdAt'> } | { ok: false; reason: string } {
   const title = input.title.replace(/\s+/g, ' ').trim();
   if (title.length < 2) return { ok: false, reason: 'Add a title.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { ok: false, reason: 'Choose a date.' };
-  if (!/^\d{2}:\d{2}$/.test(input.startTime) || !/^\d{2}:\d{2}$/.test(input.endTime)) return { ok: false, reason: 'Choose a start and end time.' };
-  if (input.endTime <= input.startTime) return { ok: false, reason: 'End time has to be after the start.' };
+  const repeatingWeekly = input.recurrence === 'weekly' || input.recurrence === 'biweekly';
+  let slots = input.recurrenceSlots;
+  let startTime = input.startTime;
+  let endTime = input.endTime;
+  if (repeatingWeekly) {
+    const seeded = slots?.length
+      ? slots
+      : [{ id: 'slot-1', weekday: new Date(`${input.date}T12:00:00`).getDay(), startTime: input.startTime, endTime: input.endTime }];
+    const checked = validateSlots(seeded);
+    if (!checked.ok) return checked;
+    slots = checked.value;
+    startTime = slots[0].startTime;
+    endTime = slots[0].endTime;
+  } else if (!/^\d{2}:\d{2}$/.test(input.startTime) || !/^\d{2}:\d{2}$/.test(input.endTime)) {
+    return { ok: false, reason: 'Choose a start and end time.' };
+  } else if (input.endTime <= input.startTime) {
+    return { ok: false, reason: 'End time has to be after the start.' };
+  }
+  if (input.recurrence === 'monthly') {
+    slots = slotsOf({
+      start: seriesBounds(input.date, startTime, endTime, 'none', []).start,
+      end: seriesBounds(input.date, startTime, endTime, 'none', []).end,
+      recurrence: 'monthly',
+    });
+  }
   return {
     ok: true,
     value: {
       title,
       date: input.date,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      providerId: input.providerId,
+      startTime,
+      endTime,
+      providerId: assignedProviderId(input.providerId),
       location: input.location.trim(),
       notes: input.notes.trim(),
       recurrence: input.recurrence,
+      recurrenceSlots: input.recurrence === 'none' ? undefined : slots,
     },
   };
 }

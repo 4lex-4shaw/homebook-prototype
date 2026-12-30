@@ -53,6 +53,7 @@ function noteFromRemote(state: State, seen: { primed: boolean; messages: Set<str
     const previous = seen.visits.get(visit.id);
     seen.visits.set(visit.id, stamp);
     if (first || !previous || previous === stamp) continue;
+    if (persona === 'provider' && (!visit.spId || visit.spId !== state.activeSpId)) continue;
     notes.push({
       id: uid('ntf'),
       createdAt: new Date().toISOString(),
@@ -576,6 +577,16 @@ export function HomeSync() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'household', table: 'records', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'visit_recurrence_slots', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'visit_occurrence_exceptions', filter: homeFilter },
             () => onInsert(),
           )
           .on(

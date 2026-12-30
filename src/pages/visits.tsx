@@ -18,6 +18,7 @@ import { askForYes } from '../lib/confirmVisit';
 import { firstContactProfile } from '../lib/inviteProfile';
 import { formatRange } from '../lib/time';
 import { kindLabel } from '../lib/types';
+import { recurrenceSummary, upcomingOccurrences } from '../lib/recurrence';
 import { CONFIRM_ON_PHONE } from '../lib/honest';
 import { KbCard } from '../components/blocks';
 import { LiveVisitPanel } from '../components/LiveVisitPanel';
@@ -33,10 +34,14 @@ export function VisitsPage() {
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
   const visits = state.visits
-    .filter((visit) => (demo ? (state.persona === 'customer' ? visit.clientId === ALEX_ID : visit.spId === state.activeSpId) : true))
+    .filter((visit) => {
+      if (state.persona === 'provider') return visit.spId === state.activeSpId && Boolean(visit.spId);
+      if (demo) return visit.clientId === ALEX_ID;
+      return true;
+    })
     .sort((a, b) => +new Date(b.start) - +new Date(a.start));
   const waiting = visits.filter((visit) => visit.status === 'awaiting');
-  const upcoming = visits.filter((visit) => visit.status === 'scheduled');
+  const upcoming = upcomingOccurrences(visits, new Date(), 60, 40);
   const done = visits.filter((visit) => visit.status === 'completed' || visit.status === 'cancelled');
   return (
     <div className="stack-lg">
@@ -117,7 +122,7 @@ export function VisitsPage() {
       <section className="stack">
         <h2 style={{ margin: 0 }}>Scheduled</h2>
         {upcoming.map((visit) => (
-          <VisitSummary key={visit.id} visit={visit} />
+          <VisitSummary key={visit.occurrenceKey} visit={visit} />
         ))}
         {upcoming.length === 0 ? <p className="empty">Nothing scheduled.</p> : null}
       </section>
@@ -137,7 +142,8 @@ export function VisitPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { demo, name, address, phone } = useHousehold();
-  const visit = state.visits.find((row) => row.id === id);
+  const found = state.visits.find((row) => row.id === id);
+  const visit = found && (state.persona !== 'provider' || (found.spId && found.spId === state.activeSpId)) ? found : undefined;
   const liveNow = Boolean(visit && state.persona === 'provider' && visit.checkedInAt && !visit.checkedOutAt && visit.status !== 'cancelled' && visit.status !== 'completed');
   const [note, setNote] = useState('Something came up — can we move this?');
   const [ask, setAsk] = useState(false);
@@ -205,6 +211,9 @@ export function VisitPage() {
         <div>
           <strong>{provider.name} · {provider.service}</strong>
           <div style={{ color: '#D6ECDF', fontSize: 12 }}>{client.shortName} · {formatRange(visit.start, visit.end)}</div>
+          {visit.recurrence && visit.recurrence !== 'none' ? (
+            <div style={{ color: '#D6ECDF', fontSize: 12 }} data-testid="visit-recurrence-summary">{recurrenceSummary(visit)}</div>
+          ) : null}
         </div>
       </div>
       )}
