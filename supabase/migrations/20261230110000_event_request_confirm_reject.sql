@@ -42,6 +42,12 @@ alter table household.event_requests add column if not exists kind_word text not
 alter table household.event_requests add column if not exists owner_name text not null default '';
 alter table household.event_requests add column if not exists provider_name text not null default '';
 alter table household.event_requests add column if not exists decision_message_id text;
+alter table household.event_requests add column if not exists request_id text;
+update household.event_requests
+set request_id = substr(replace(gen_random_uuid()::text, '-', ''), 1, 32)
+where request_id is null or request_id = '';
+alter table household.event_requests alter column request_id set default substr(replace(gen_random_uuid()::text, '-', ''), 1, 32);
+alter table household.event_requests alter column request_id set not null;
 
 alter table household.event_requests drop constraint if exists event_requests_status_check;
 alter table household.event_requests
@@ -394,11 +400,15 @@ begin
   end if;
   if household.caller_is_primary_owner(p_home_id) then
     update household.records
-    set payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object(
-          'id', 'owner-profile',
-          'recordType', 'owner_profile',
-          'name', v_name,
-          'title', v_name
+    set payload = jsonb_set(
+          coalesce(payload, '{}'::jsonb) || jsonb_build_object(
+            'id', 'owner-profile',
+            'recordType', 'owner_profile',
+            'name', v_name,
+            'title', v_name
+          ),
+          '{updatedAt}',
+          to_jsonb(now())
         ),
         updated_at = now()
     where home_id = p_home_id
@@ -418,7 +428,8 @@ begin
           'body', '',
           'category', 'general',
           'audience', jsonb_build_array('all'),
-          'images', '[]'::jsonb
+          'images', '[]'::jsonb,
+          'updatedAt', now()
         ),
         now()
       );
@@ -430,16 +441,54 @@ begin
       set display_name = excluded.display_name,
           updated_at = now();
   end if;
-  update auth.users
-  set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object(
-    'full_name', v_name,
-    'name', v_name,
-    'display_name', v_name
-  )
-  where id = auth.uid();
   return v_name;
 end;
 $$;
+
+create or replace function household.guard_owner_profile_name()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old_name text;
+  v_new_name text;
+begin
+  if new.record_id is distinct from 'owner-profile' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if not household.caller_is_primary_owner(new.home_id) then
+      new.payload := coalesce(new.payload, '{}'::jsonb) - 'name';
+    end if;
+    return new;
+  end if;
+  v_old_name := nullif(btrim(coalesce(old.payload->>'name', '')), '');
+  v_new_name := nullif(btrim(coalesce(new.payload->>'name', '')), '');
+  if not household.caller_is_primary_owner(new.home_id) then
+    new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{name}', to_jsonb(coalesce(old.payload->>'name', '')), true);
+    if coalesce(old.payload->>'title', '') <> '' then
+      new.payload := jsonb_set(new.payload, '{title}', to_jsonb(old.payload->>'title'), true);
+    end if;
+    return new;
+  end if;
+  if old.updated_at > new.updated_at and v_old_name is not null and v_new_name is distinct from v_old_name then
+    new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{name}', to_jsonb(old.payload->>'name'), true);
+    new.payload := jsonb_set(new.payload, '{title}', to_jsonb(coalesce(old.payload->>'title', old.payload->>'name')), true);
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function household.guard_owner_profile_name() from public, anon, authenticated;
+
+drop trigger if exists records_owner_profile_name_guard on household.records;
+create trigger records_owner_profile_name_guard
+before insert or update of payload, updated_at
+on household.records
+for each row
+execute function household.guard_owner_profile_name();
 
 revoke all on function public.save_my_person_name(uuid, text) from public, anon;
 grant execute on function public.save_my_person_name(uuid, text) to authenticated;
@@ -585,11 +634,12 @@ begin
   );
 
   insert into household.event_requests (
-    home_id, visit_id, sp_id, message_id, status, title, start_at, end_at, when_label, kind_word, owner_name, provider_name
+    home_id, visit_id, request_id, sp_id, message_id, status, title, start_at, end_at, when_label, kind_word, owner_name, provider_name
   )
   values (
     p_home_id,
     p_visit_id,
+    substr(replace(gen_random_uuid()::text, '-', ''), 1, 32),
     v_sp,
     v_message_id,
     'pending',
@@ -727,6 +777,13 @@ begin
 
   perform household.mark_event_request_message_canceled(p_home_id, v_row.message_id, p_visit_id);
 
+  update household.confirmations
+  set status = 'no',
+      answered_at = now()
+  where home_id = p_home_id
+    and visit_id = p_visit_id
+    and status = 'pending';
+
   update household.records
   set payload = payload - 'eventStatus' - 'confirmStatus',
       updated_at = now()
@@ -816,12 +873,9 @@ begin
   v_changed := coalesce(p_old->>'start', '') is distinct from coalesce(p_new->>'start', '')
     or coalesce(p_old->>'end', '') is distinct from coalesce(p_new->>'end', '')
     or coalesce(p_old->>'spId', '') is distinct from coalesce(p_new->>'spId', '')
-    or coalesce(p_old->>'recurrence', '') is distinct from coalesce(p_new->>'recurrence', '')
+    or coalesce(p_old->>'recurrence', 'none') is distinct from coalesce(p_new->>'recurrence', 'none')
     or coalesce(p_old->'recurrenceSlots', '[]'::jsonb) is distinct from coalesce(p_new->'recurrenceSlots', '[]'::jsonb)
-    or coalesce(p_old->>'scheduleDate', '') is distinct from coalesce(p_new->>'scheduleDate', '')
-    or coalesce(p_old->>'tzOffsetMinutes', '') is distinct from coalesce(p_new->>'tzOffsetMinutes', '')
-    or coalesce(p_old->>'timezone', '') is distinct from coalesce(p_new->>'timezone', '')
-    or coalesce(p_old->>'status', '') is distinct from coalesce(p_new->>'status', '');
+    or coalesce(p_old->>'scheduleDate', '') is distinct from coalesce(p_new->>'scheduleDate', '');
 
   v_sp := nullif(btrim(coalesce(p_new->>'spId', '')), '');
   if v_sp is null or coalesce(p_new->>'status', '') = 'cancelled' then
@@ -861,11 +915,27 @@ begin
 
   if v_row.status = 'pending' then
     perform household.mark_event_request_message_canceled(p_home_id, v_row.message_id, p_visit_id);
+  elsif v_row.status in ('confirmed', 'rejected') then
+    update household.home_messages
+    set proposal = coalesce(proposal, '{}'::jsonb) || jsonb_build_object(
+      'kind', 'event_request',
+      'status', 'superseded',
+      'visitId', p_visit_id
+    )
+    where home_id = p_home_id and id = v_row.message_id;
   end if;
+
+  update household.confirmations
+  set status = 'no',
+      answered_at = now()
+  where home_id = p_home_id
+    and visit_id = p_visit_id
+    and status = 'pending';
 
   v_message_id := household.next_event_request_message_id(p_visit_id, v_row.message_id);
   update household.event_requests
   set sp_id = v_sp,
+      request_id = substr(replace(gen_random_uuid()::text, '-', ''), 1, 32),
       message_id = v_message_id,
       status = 'pending',
       decided_at = null,
@@ -1073,7 +1143,7 @@ begin
       and visit_id = p_visit_id
       and status = 'pending';
 
-    v_decision_id := left('ed-' || p_visit_id || '-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10), 80);
+    v_decision_id := left('ed-' || coalesce(nullif(v_row.request_id, ''), p_visit_id), 80);
     v_body := left(
       household.event_request_first_name(v_row.provider_name)
       || case when v_row.status = 'confirmed' then ' confirmed the ' else ' rejected the ' end
@@ -1198,6 +1268,24 @@ declare
 begin
   perform household.hit_limit('confirm-yes:' || household.client_ip(), 30, interval '1 hour');
   select * into v_row from household.confirmations where token_hash = household.token_hash(p_token);
+  if not found then
+    return null;
+  end if;
+  perform 1
+  from household.records
+  where home_id = v_row.home_id
+    and kind = 'visit'
+    and record_id = v_row.visit_id
+  for update;
+  perform 1
+  from household.event_requests
+  where home_id = v_row.home_id
+    and visit_id = v_row.visit_id
+  for update;
+  select * into v_row
+  from household.confirmations
+  where token_hash = household.token_hash(p_token)
+  for update;
   if not found then
     return null;
   end if;
@@ -1341,29 +1429,33 @@ begin
   from household.event_requests r
   join household.home_messages m
     on m.home_id = r.home_id and m.id = r.message_id
+  join household.records v
+    on v.home_id = r.home_id and v.kind = 'visit' and v.record_id = r.visit_id
   where r.home_id = new.home_id
     and r.sp_id = v_sp
     and r.status = 'pending'
-    and m.thread_id = new.thread_id;
+    and m.thread_id = new.thread_id
+    and v.deleted_at is null
+    and coalesce(v.payload->>'status', '') is distinct from 'cancelled'
+    and nullif(btrim(coalesce(v.payload->>'spId', '')), '') = v_sp;
 
   if coalesce(array_length(v_ids, 1), 0) = 0 then
     return new;
   end if;
 
-  perform 1
-  from household.records
-  where home_id = new.home_id
-    and kind = 'visit'
-    and record_id = any (v_ids)
-  order by record_id
-  for update;
-
-  perform 1
-  from household.event_requests
-  where home_id = new.home_id
-    and visit_id = any (v_ids)
-  order by visit_id
-  for update;
+  if coalesce(array_length(v_ids, 1), 0) = 1 then
+    perform 1
+    from household.records
+    where home_id = new.home_id
+      and kind = 'visit'
+      and record_id = v_ids[1]
+    for update;
+    perform 1
+    from household.event_requests
+    where home_id = new.home_id
+      and visit_id = v_ids[1]
+    for update;
+  end if;
 
   select count(*)::integer into v_pending
   from household.event_requests r
@@ -1420,7 +1512,7 @@ begin
   return new;
 exception
   when others then
-    if sqlerrm = 'not allowed' then
+    if sqlerrm in ('not allowed', 'visit not found') then
       return new;
     end if;
     raise;

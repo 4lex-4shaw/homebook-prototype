@@ -17,16 +17,21 @@ export function EventRequestActions({
   const [error, setError] = useState('');
   const visitId = visit?.id ?? message?.proposal?.visitId ?? '';
   const current = visit ?? state.visits.find((row) => row.id === visitId);
-  const status = message?.proposal?.status === 'canceled'
-    ? null
+  const cardStatus = message?.proposal?.kind === 'event_request'
+    ? eventRequestStatusFromProposal(message.proposal)
+    : null;
+  const status = message?.proposal?.kind === 'event_request'
+    ? cardStatus
     : current
       ? eventRequestStatusOf(current)
-      : eventRequestStatusFromProposal(message?.proposal);
+      : null;
   const canAnswer =
     state.persona === 'provider'
     && Boolean(current)
     && current?.spId === state.activeSpId
-    && status === 'pending';
+    && status === 'pending'
+    && message?.proposal?.status !== 'canceled'
+    && message?.proposal?.status !== 'superseded';
 
   if (!visitId || !status) return null;
 

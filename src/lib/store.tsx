@@ -58,7 +58,7 @@ import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
 import { readMode } from './householdCache';
-import { personNameNow } from './personName';
+import { personNameLoaded, personNameNow } from './personName';
 import { browserTimeZone } from './recurrence';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { forgetHelperInvitesForProvider } from './magicInvite';
@@ -539,7 +539,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       bookVisit: (input) => {
         const provider = providerById(input.spId);
         if (!provider?.bookable) return { ok: false, reason: 'This provider isn’t taking new visits.' };
-        if (readMode() === 'home' && !personNameNow()) return { ok: false, reason: 'Add your name in My Profile before asking a provider to confirm.' };
+        if (readMode() === 'home' && personNameLoaded() && !personNameNow()) return { ok: false, reason: 'Add your name in My Profile before asking a provider to confirm.' };
         let result: { ok: true; visitId: string } | { ok: false; reason: string } = {
           ok: false,
           reason: 'That time isn’t open.',
@@ -1134,7 +1134,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveAppointment: (input) => {
         const built = validateAppointment(input);
         if (!built.ok) return built;
-        if (built.value.providerId && readMode() === 'home' && !personNameNow()) {
+        if (built.value.providerId && readMode() === 'home' && personNameLoaded() && !personNameNow()) {
           return { ok: false, reason: 'Add your name before asking a provider to confirm.' };
         }
         const id = input.id || uid('visit');

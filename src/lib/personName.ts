@@ -8,37 +8,49 @@ export function isPrimaryOwnerAccount(): boolean {
 }
 
 const KEY = 'homebook.personName.v1';
-let cached = '';
+let cachedUserId = '';
+let loaded = false;
 
-function storageKey(homeId: string): string {
-  return `${KEY}:${homeId}`;
+function storageKey(userId: string, homeId: string): string {
+  return `${KEY}:${userId}:${homeId}`;
+}
+
+async function currentUserId(): Promise<string> {
+  if (cachedUserId) return cachedUserId;
+  const { data } = await supabase.auth.getSession();
+  cachedUserId = data.session?.user.id ?? '';
+  return cachedUserId;
+}
+
+export function personNameLoaded(): boolean {
+  return loaded;
 }
 
 export function personNameNow(): string {
-  if (cached) return cached;
   const homeId = readMeta()?.homeId;
-  if (!homeId || typeof localStorage === 'undefined') return '';
-  cached = localStorage.getItem(storageKey(homeId))?.trim() || '';
-  return cached;
+  if (!homeId || !cachedUserId || typeof localStorage === 'undefined') return '';
+  return localStorage.getItem(storageKey(cachedUserId, homeId))?.trim() || '';
 }
 
 export function rememberPersonName(name: string): void {
-  cached = name.trim();
   const homeId = readMeta()?.homeId;
-  if (!homeId || typeof localStorage === 'undefined') return;
-  if (cached) localStorage.setItem(storageKey(homeId), cached);
-  else localStorage.removeItem(storageKey(homeId));
+  if (!homeId || !cachedUserId || typeof localStorage === 'undefined') return;
+  const clean = name.trim();
+  if (clean) localStorage.setItem(storageKey(cachedUserId, homeId), clean);
+  else localStorage.removeItem(storageKey(cachedUserId, homeId));
 }
 
 export async function loadPersonName(): Promise<string> {
   if (readMode() !== 'home') return personNameNow();
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const homeId = readMeta()?.homeId;
-    if (homeId) {
+    const userId = await currentUserId();
+    if (homeId && userId) {
       const { data, error } = await supabase.rpc('my_person_name', { p_home_id: homeId });
       if (!error) {
         const name = typeof data === 'string' ? data.trim() : '';
         rememberPersonName(name);
+        loaded = true;
         return name;
       }
     }
@@ -53,11 +65,12 @@ export async function savePersonName(name: string): Promise<string> {
   if (clean.length > 80) throw new Error('Use a shorter name.');
   const homeId = readMeta()?.homeId;
   if (readMode() === 'home' && homeId) {
+    await currentUserId();
     const { error } = await supabase.rpc('save_my_person_name', { p_home_id: homeId, p_name: clean });
     if (error) throw new Error(error.message);
-    await supabase.auth.updateUser({ data: { full_name: clean, name: clean, display_name: clean } });
   }
   rememberPersonName(clean);
+  loaded = true;
   return clean;
 }
 

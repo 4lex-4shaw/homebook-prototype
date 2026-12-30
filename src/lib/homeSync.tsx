@@ -125,7 +125,7 @@ async function deliverPending(state: State): Promise<State> {
   let next = state;
   const groups = new Map<string, State['messages']>();
   for (const message of next.messages) {
-    if (message.pending === false || message.id.startsWith('sent-')) continue;
+    if (message.pending === false || message.id.startsWith('sent-') || message.id.startsWith('ed-') || message.id.startsWith('ep-')) continue;
     const thread = next.threads.find((row) => row.id === message.threadId);
     if (!thread) continue;
     const list = groups.get(thread.spId) ?? [];

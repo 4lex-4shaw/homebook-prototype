@@ -628,8 +628,10 @@ function EventRequestMessageCard({ message }: { message: Message }) {
   return (
     <div className="proposal" data-testid="event-request-card">
       <p style={{ margin: 0 }}>{message.body}</p>
-      {message.proposal?.status === 'canceled' ? <p className="muted" style={{ margin: 0 }}>This request was canceled.</p> : <EventRequestActions visit={visit} message={message} />}
-      {visitId && message.proposal?.status !== 'canceled' ? (
+      {message.proposal?.status === 'canceled' || message.proposal?.status === 'superseded' ? (
+        <p className="muted" style={{ margin: 0 }}>{message.proposal.status === 'superseded' ? 'This request was replaced.' : 'This request was canceled.'}</p>
+      ) : <EventRequestActions visit={visit} message={message} />}
+      {visitId && message.proposal?.status !== 'canceled' && message.proposal?.status !== 'superseded' ? (
         <Link className="btn btn-small btn-ghost" to={`/visits/${visitId}`}>
           Open event
         </Link>

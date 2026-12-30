@@ -75,7 +75,7 @@ export type IssueStatus = 'open' | 'ordered' | 'restocked' | 'resolved';
 export type ReimburseStatus = 'submitted' | 'approved' | 'paid' | 'declined';
 export type PayMethod = 'venmo' | 'zelle' | 'apple_cash';
 export type ProposalKind = 'booking' | 'reschedule' | 'event_request';
-export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined' | 'canceled';
+export type ProposalStatus = 'pending' | 'proposed' | 'accepted' | 'declined' | 'canceled' | 'superseded';
 export type EventRequestStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface LatLng {

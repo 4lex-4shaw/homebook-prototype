@@ -46,7 +46,7 @@ export function eventRequestStatusFromProposal(proposal: Proposal | undefined): 
   if (!proposal || proposal.kind !== 'event_request') return null;
   if (proposal.status === 'accepted') return 'confirmed';
   if (proposal.status === 'declined') return 'rejected';
-  if (proposal.status === 'canceled') return null;
+  if (proposal.status === 'canceled' || proposal.status === 'superseded') return null;
   return 'pending';
 }
 
@@ -82,14 +82,14 @@ export function applyEventRequestDecision(state: State, visitId: string, status:
   });
   const decided = visits.find((visit) => visit.id === visitId);
   const decisionId = eventDecisionMessageId(visitId);
-  if (decided && (status === 'confirmed' || status === 'rejected') && !messages.some((message) => message.id === decisionId)) {
+  if (readMode() !== 'home' && decided && (status === 'confirmed' || status === 'rejected') && !messages.some((message) => message.id === decisionId)) {
     const provider = (state.providers ?? []).find((row) => row.id === decided.spId);
     const threadId = (state.threads ?? []).find((thread) => thread.spId === decided.spId)?.id ?? `thread-${decided.spId}`;
     messages.push({
       id: decisionId,
       threadId,
-      from: 'provider',
-      authorName: provider?.name || 'Provider',
+      from: 'customer',
+      authorName: 'Homebook',
       body: eventDecisionBody(decided, provider?.name, status),
       createdAt: at,
     });
