@@ -145,11 +145,17 @@ async function uploadChatAudio(homeId: string, mediaId: string, blob: Blob, mime
 async function syncChatMediaPath(message: Message): Promise<void> {
   const meta = readMeta();
   if (!meta?.homeId || !message.media?.mediaPath || message.pending) return;
-  await supabase.rpc('update_home_message_media', {
+  const { error } = await supabase.rpc('update_home_message_media', {
     p_home_id: meta.homeId,
     p_message_id: message.id,
     p_media: message.media,
   });
+  if (error) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('homebook:thread-error', { detail: error.message }));
+    }
+    throw new Error(error.message);
+  }
 }
 
 async function publishChatMedia(message: Message): Promise<Message> {
@@ -181,7 +187,7 @@ async function publishChatMedia(message: Message): Promise<Message> {
       mediaPath: mediaPath || (photoSrc && isStorageSrc(photoSrc) ? storageObjectPath(photoSrc) : media.mediaPath),
     },
   };
-  await syncChatMediaPath(next).catch(() => undefined);
+  await syncChatMediaPath(next);
   return next;
 }
 

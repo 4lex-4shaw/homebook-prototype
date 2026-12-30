@@ -1166,9 +1166,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
               ) : null}
               {saved && message.id !== 'msg-jordan-v3-out' ? <div className="faint" hidden>Also saved to Homebook</div> : null}
               {message.savedAsKbItemId && !demoJordan ? <div className="faint">Also saved to Homebook</div> : null}
-              {isSelected && !(provider.directoryHidden || provider.removedAt || provider.leftAt || provider.active === false) ? (
+              {isSelected ? (
                 <div className="cluster reaction-row" data-testid="reaction-row">
-                  {REACTION_CHOICES.map((emoji) => (
+                  {provider.directoryHidden || provider.removedAt || provider.leftAt || provider.active === false ? null : REACTION_CHOICES.map((emoji) => (
                     <button
                       key={emoji}
                       type="button"

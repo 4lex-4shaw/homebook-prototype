@@ -209,6 +209,25 @@ describe('home photo upload and sync', () => {
     expect(published.state.messages[0]?.media?.mediaPath).toBe('ca2845ea-1d75-475d-984a-f5d1ef8cc5bc/messages/voice-1');
   });
 
+  it('surfaces a refused chat media update', async () => {
+    const { publishHomePhotos } = await import('./photoUpload');
+    rpc.mockResolvedValue({ data: null, error: { message: 'provider does not have access' } });
+    const local = emptyHomeState();
+    local.messages = [{
+      id: 'msg-photo',
+      threadId: 'thread-pat',
+      from: 'customer',
+      body: 'Photo',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      kind: 'photo',
+      media: { mediaId: 'img-chat', photoSrc: 'media:img-chat', mimeType: 'image/jpeg' },
+    }];
+    cache.set('img-chat', new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
+    const published = await publishHomePhotos(local, '2026-12-22T12:03:00.000Z');
+    expect(rpc).toHaveBeenCalledWith('update_home_message_media', expect.objectContaining({ p_message_id: 'msg-photo' }));
+    expect(published.failed).toBe(true);
+  });
+
   it('does not rewrite chat media that already has a storage path', async () => {
     const { publishHomePhotos } = await import('./photoUpload');
     const local = emptyHomeState();

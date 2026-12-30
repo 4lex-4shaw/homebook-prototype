@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FeedbackEditor, PaymentBox, ProposalCard, ThemeList, VisitSummary } from '../components/blocks';
 import { VoiceFeedbackForm } from '../components/VoiceFeedbackForm';
@@ -161,6 +161,14 @@ export function VisitPage() {
   const [ask, setAsk] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmVoiceId, setConfirmVoiceId] = useState('');
+  useEffect(() => {
+    const onError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail) toast(detail);
+    };
+    window.addEventListener('homebook:thread-error', onError);
+    return () => window.removeEventListener('homebook:thread-error', onError);
+  }, [toast]);
   useOverlayStep(ask ? 'reschedule-visit' : confirmCancel ? 'cancel-visit' : null);
   if (!visit) return <PageHeader title="That visit isn’t on the calendar" />;
   const listedProvider = state.providers.find((row) => row.id === visit.spId);

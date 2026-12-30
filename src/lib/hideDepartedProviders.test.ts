@@ -164,4 +164,20 @@ describe('hide departed providers', () => {
     expect(form).toContain('readdHomeProvider');
     expect(form).not.toContain('relinkProviderAccount');
   });
+
+  it('keeps Save to Homebook on archived messages and rolls back a refused reaction or proposal', () => {
+    const thread = readFileSync(new URL('../components/blocks.tsx', import.meta.url), 'utf8');
+    const store = readFileSync(new URL('./store.tsx', import.meta.url), 'utf8');
+    const upload = readFileSync(new URL('./photoUpload.ts', import.meta.url), 'utf8');
+    const visit = readFileSync(new URL('../pages/visits.tsx', import.meta.url), 'utf8');
+    expect(thread).toContain('Save to Homebook');
+    expect(thread).toContain('{isSelected ? (');
+    expect(thread).toContain('provider.active === false ? null : REACTION_CHOICES.map');
+    expect(store).toContain('reactions: previousReactions');
+    expect(store).toContain('proposal: previousProposal');
+    expect(upload).toContain("window.dispatchEvent(new CustomEvent('homebook:thread-error'");
+    expect(upload).not.toContain('syncChatMediaPath(next).catch(() => undefined)');
+    expect(visit).toContain("window.addEventListener('homebook:thread-error', onError)");
+    expect(thread).toContain('const archived = Boolean(liveProvider');
+  });
 });
