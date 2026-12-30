@@ -159,6 +159,14 @@ export type AppointmentRecurrence = 'none' | 'weekly' | 'biweekly' | 'monthly';
 export type VisitRecurrence = AppointmentRecurrence;
 export type VisitKind = 'booking' | 'recurring' | 'adhoc';
 
+/** One weekly time inside a unified recurrence. Weekday matches Date.getDay() (0 = Sunday). */
+export interface RecurrenceSlot {
+  id: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+}
+
 export interface Appointment {
   id: string;
   title: string;
@@ -169,6 +177,7 @@ export interface Appointment {
   location: string;
   notes: string;
   recurrence: AppointmentRecurrence;
+  recurrenceSlots?: RecurrenceSlot[];
   createdAt: string;
   confirmToken?: string;
   confirmSummary?: string;
@@ -338,6 +347,12 @@ export interface Visit {
   location?: string;
   notes?: string;
   recurrence?: VisitRecurrence;
+  /** Multiple weekly times that belong to this one series. */
+  recurrenceSlots?: RecurrenceSlot[];
+  /** Local calendar date the series starts on (YYYY-MM-DD). */
+  scheduleDate?: string;
+  /** Browser timezone offset at save, used when expanding the series. */
+  tzOffsetMinutes?: number;
   kind?: VisitKind;
   createdAt?: string;
   updatedAt?: string;

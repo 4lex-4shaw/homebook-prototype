@@ -580,6 +580,11 @@ export function HomeSync() {
           )
           .on(
             'postgres_changes',
+            { event: '*', schema: 'household', table: 'visit_recurrence_slots', filter: homeFilter },
+            () => onInsert(),
+          )
+          .on(
+            'postgres_changes',
             { event: '*', schema: 'household', table: 'homes', filter: `id=eq.${homeListen}` },
             () => onInsert(),
           )
