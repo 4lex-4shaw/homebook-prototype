@@ -13,6 +13,8 @@ import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
 import { noteReadyToSave, residentLabelNow, stampState } from './household';
 import { noteForFutureProviders } from './homeNotes';
+import { liveSharedHome } from './sharedPhoto';
+import { settleTasks } from './tasks';
 import { overlapProblem, travelProblem } from './schedule';
 import { addLocalDays, atLocalTime, expandVisit, parseLocalDate, seriesBounds, stampSchedule, upsertException } from './recurrence';
 import { cachedBusySlotProblem } from './providerBusy';
@@ -1128,6 +1130,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             provider.id === spId ? { ...provider, active: false, removedAt } : provider
           )),
         }));
+        // In a shared home the server moves this provider's tasks. Moving them here too would push this device's
+        // copy of each task over text another device may have saved since.
+        if (!liveSharedHome()) update((current) => ({ ...current, items: settleTasks(current.items, current.providers, removedAt) }));
         if (currentProvider) forgetHelperInvitesForProvider(currentProvider);
         void revokeProviderAccess(spId);
       },

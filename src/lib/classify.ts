@@ -121,6 +121,7 @@ const CATEGORY_WHY: Record<CategoryId, string> = {
   furniture: groupWhy('rooms_large_items'),
   rooms_large_items: groupWhy('rooms_large_items'),
   general: groupWhy('rooms_large_items'),
+  tasks: groupWhy('tasks'),
 };
 
 export function keywordHits(text: string): KeywordHit[] {

@@ -34,8 +34,9 @@ function note(patch: Partial<KbItem>): KbItem {
 }
 
 describe('note categories and provider gating', () => {
-  it('keeps exactly three required first-layer categories', () => {
-    expect(NOTE_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets']);
+  it('keeps the first-layer categories, with Tasks last', () => {
+    expect(NOTE_GROUPS.map((group) => group.label)).toEqual(['Rooms/Large Items', 'Family', 'Pets', 'Tasks']);
+    expect(noteGroupForCategory('tasks')).toBe('tasks');
   });
 
   it('merges Rooms and Furniture/Items into Rooms/Large Items', () => {

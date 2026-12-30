@@ -1,5 +1,6 @@
 import { classify, type Classification } from './classify';
 import { noteAppliesTo, uniqueNotes } from './homeNotes';
+import { isTask, taskWhy } from './tasks';
 import { CATEGORIES, type Audience, type CategoryId, type KbItem, type Provider, type SpKind, type Visit, audienceLabel } from './types';
 
 export function itemText(item: KbItem): string {
@@ -14,6 +15,9 @@ export function effective(item: KbItem): Classification & { mode: 'auto' | 'over
       signals: ['Override · only you'],
       mode: 'override',
     };
+  }
+  if (isTask(item)) {
+    return { audience: item.taskSpKind ? [item.taskSpKind] : [], why: taskWhy(item), signals: ['Task'], mode: 'override' };
   }
   const auto = classify(item.category, itemText(item));
   if (item.audienceMode === 'override') {

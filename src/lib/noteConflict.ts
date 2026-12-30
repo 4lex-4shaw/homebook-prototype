@@ -1,4 +1,5 @@
-import type { KbItem } from './types';
+import { isTask } from './tasks';
+import type { KbItem, SpKind } from './types';
 
 export const NOTE_CONFLICT_COPY = 'This note changed on another device. Review the newer text, then save again.';
 export const NOTE_REMOTE_WHILE_TYPING_COPY = 'This note changed on another device. Your typing is still here. Save again after you review the newer text.';
@@ -26,7 +27,8 @@ export function noteDraftIsDirty(
 
 export function noteFromRemotePayload(payload: Record<string, unknown>, id: string, updatedAt: string): KbItem | null {
   if (typeof payload.title !== 'string' && typeof payload.body !== 'string') return null;
-  return {
+  const text = (key: string) => (typeof payload[key] === 'string' && payload[key] ? payload[key] as string : undefined);
+  const note: KbItem = {
     id,
     title: typeof payload.title === 'string' ? payload.title : '',
     body: typeof payload.body === 'string' ? payload.body : '',
@@ -37,5 +39,18 @@ export function noteFromRemotePayload(payload: Record<string, unknown>, id: stri
     images: Array.isArray(payload.images) ? payload.images as KbItem['images'] : [],
     createdAt: typeof payload.createdAt === 'string' ? payload.createdAt : updatedAt,
     updatedAt,
+  };
+  const noteGroup = payload.noteGroup as KbItem['noteGroup'];
+  if (!isTask({ category: note.category, noteGroup })) return note;
+  return {
+    ...note,
+    noteGroup: 'tasks',
+    contributedBy: payload.contributedBy as KbItem['contributedBy'],
+    source: payload.source as KbItem['source'],
+    taskSpId: text('taskSpId'),
+    taskSpKind: text('taskSpKind') as SpKind | undefined,
+    taskAssignedAt: text('taskAssignedAt'),
+    taskPastSpId: text('taskPastSpId'),
+    taskDoneAt: text('taskDoneAt'),
   };
 }
