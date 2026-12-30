@@ -8,6 +8,7 @@ import { exportHeader, packetSave } from '../lib/honest';
 import { PhotoImg } from '../components/PhotoImg';
 import { effective, splitPacket, splitPacketForProvider } from '../lib/packet';
 import { useStore } from '../lib/store';
+import { isTask, taskAssigneeLabel } from '../lib/tasks';
 import { formatDay } from '../lib/time';
 import { CATEGORIES, SP_KINDS, audienceLabel, categoryMeta, kindMeta, type KbItem, type SpKind } from '../lib/types';
 
@@ -200,6 +201,7 @@ export function ExportPage() {
           category: item.category,
           audience: info.audience,
           why: info.why,
+          ...(isTask(item) ? { assignedTo: taskAssigneeLabel(item, state.providers), doneAt: item.taskDoneAt } : {}),
           images: item.images,
           createdAt: item.createdAt,
         };
@@ -247,7 +249,7 @@ export function ExportPage() {
                 return (
                   <section className="card" key={item.id}>
                     <h3 style={{ marginTop: 0 }}>{item.title}</h3>
-                    <p className="faint">{audienceLabel(info.audience)}</p>
+                    <p className="faint">{isTask(item) ? `${taskAssigneeLabel(item, state.providers)}${item.taskDoneAt ? ' · Done' : ''}` : audienceLabel(info.audience)}</p>
                     <Paragraphs text={item.body} />
                     <p className="muted">{info.why}</p>
                     {item.images.map((image) => (

@@ -5,18 +5,25 @@ export function NoteCategoryFields({
   item,
   requiredEmpty,
   allowedGroups,
+  onPickTask,
   onChange,
 }: {
   item: KbItem;
   requiredEmpty?: boolean;
   allowedGroups?: NoteGroupId[];
+  /** Tasks have their own form. Without this the picker leaves Tasks out. */
+  onPickTask?: () => void;
   onChange: (next: KbItem) => void;
 }) {
   const selected = item.noteGroup ?? (requiredEmpty ? '' : noteGroupForItem(item));
   const detail = item.detail ?? (requiredEmpty && !item.noteGroup ? '' : noteDetailForItem(item));
-  const groups = allowedGroups?.length ? NOTE_GROUPS.filter((group) => allowedGroups.includes(group.id)) : NOTE_GROUPS;
+  const groups = allowedGroups?.length ? NOTE_GROUPS.filter((group) => allowedGroups.includes(group.id)) : NOTE_GROUPS.filter((group) => group.id !== 'tasks' || onPickTask);
 
   const setGroup = (group: NoteGroupId) => {
+    if (group === 'tasks') {
+      onPickTask?.();
+      return;
+    }
     onChange(applyNoteCategory({ ...item, detail }, group, detail));
   };
 

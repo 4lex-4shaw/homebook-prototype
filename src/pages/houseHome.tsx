@@ -17,6 +17,7 @@ import { HomePhotoAdd } from '../components/HomePhotoAdd';
 import { HOMEBOOK_ROOM_GROUPS, bookGroupForRoom, roomById, roomsInBookGroup, type RoomGuide } from '../lib/rooms';
 import { noteAppliesTo, noteBelongsToMember, noteBelongsToRoom, notesForMember, notesForRoom, userHomeNotes } from '../lib/homeNotes';
 import { noteGroupForItem } from '../lib/noteCategories';
+import { groupTasks, isTask, settleTasks, taskAssigneeLabel, taskCountLabel } from '../lib/tasks';
 import { splitPacket } from '../lib/packet';
 import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { useStore } from '../lib/store';
@@ -26,7 +27,7 @@ import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } f
 import { canRemoveHomeEntries, oneTimeRemovalSummary, roomPhotos, roomRemovalSummary, roomWithoutClip, roomWithoutPhoto } from '../lib/homeRemoval';
 import { Modal, useToast } from '../components/ui';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
-import { kindLabel, type SpKind } from '../lib/types';
+import { kindLabel, type KbItem, type SpKind } from '../lib/types';
 import { visitsInProgress, liveVisitLabel } from '../lib/visitLive';
 import { upcomingOccurrences } from '../lib/recurrence';
 import { parseWifiSecret } from '../lib/wifiQr';
@@ -161,10 +162,13 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   };
 
   const helperProvider = helper ? state.providers.find((row) => row.id === state.activeSpId) : undefined;
-  const notes = userHomeNotes(state.items).filter((item) => {
+  // Shows a move the moment the provider is removed, while the server's copy is still on its way.
+  const settledItems = useMemo(() => settleTasks(state.items, state.providers), [state.items, state.providers]);
+  const notes = userHomeNotes(settledItems).filter((item) => {
     if (helper && (!helperProvider || !noteAppliesTo(item, helperProvider))) return false;
     if (categoryParam && item.category !== categoryParam) return false;
     if (query && !`${item.title} ${item.body}`.toLowerCase().includes(query.toLowerCase())) return false;
+    if (trade !== 'all' && isTask(item)) return item.taskSpKind === trade;
     if (trade !== 'all') {
       const sample = { id: '', name: '', kind: trade as SpKind };
       if (!noteAppliesTo(item, sample as never)) return false;
@@ -729,6 +733,11 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                       ))}
                     </div>
                   </article>
+                  <TaskGroup
+                    items={altDemoProperty ? [] : notes.filter(isTask)}
+                    helperSpId={helper ? state.activeSpId : ''}
+                    filtered={Boolean(query || categoryParam || trade !== 'all')}
+                  />
                 </>
               );
             })()}
@@ -861,6 +870,43 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+function TaskGroup({ items, helperSpId, filtered }: { items: KbItem[]; helperSpId: string; filtered: boolean }) {
+  const { state } = useStore();
+  const { assigned, byKind } = groupTasks(items);
+  const row = (item: KbItem) => (
+    <Link key={item.id} to={`/knowledge/${item.id}`} className="v3-tree-row" data-testid={`task-row-${item.id}`}>
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <strong style={item.taskDoneAt ? { textDecoration: 'line-through' } : undefined}>{item.title}</strong>
+        {item.taskSpId ? <span className="muted" style={{ display: 'block', fontSize: 13 }}>{taskAssigneeLabel(item, state.providers, helperSpId)}</span> : null}
+      </span>
+      <span className={`hb-pill${item.taskDoneAt ? ' hb-pill-muted' : ''}`}>{item.taskDoneAt ? 'Done' : 'To do'}</span>
+    </Link>
+  );
+  return (
+    <article className="stack" data-testid="homebook-group-tasks">
+      <div className="split">
+        <strong>▾ Tasks</strong>
+        <span className="cluster" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <span className="hb-pill" data-testid="task-count">{taskCountLabel(items)}</span>
+          {!helperSpId ? <Link to="/knowledge/new?group=tasks" className="hb-pill" data-testid="add-category-tasks">Add Task</Link> : null}
+        </span>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted" style={{ margin: 0 }}>
+          {filtered ? 'No tasks match.' : helperSpId ? 'No tasks for you in this home.' : 'No tasks yet. Add one and assign it to a provider.'}
+        </p>
+      ) : null}
+      {assigned.length ? <div className="tree-children" data-testid="tasks-assigned">{assigned.map(row)}</div> : null}
+      {byKind.map((group) => (
+        <div key={group.label} className="stack" style={{ gap: 6 }} data-testid={`tasks-kind-${group.kind ?? 'none'}`}>
+          <span className="muted" style={{ fontSize: 13 }}>{group.kind ? `Any ${group.label}` : group.label}</span>
+          <div className="tree-children">{group.items.map(row)}</div>
+        </div>
+      ))}
+    </article>
   );
 }
 
