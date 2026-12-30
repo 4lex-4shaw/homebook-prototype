@@ -55,20 +55,65 @@ export async function createProviderInviteSession(homeName: string): Promise<Pro
   return { ...session, homeName };
 }
 
-/** True when the saved QR token is expired, used, revoked, or missing. Network errors stay false. */
-export async function providerInviteSessionHasEnded(token: string): Promise<boolean> {
+export interface ProviderInvitePeekResult {
+  token: string;
+  valid: boolean;
+  ended: boolean;
+  expiresAt: number | null;
+  checkedAt: number;
+  networkError: boolean;
+}
+
+function endedMessage(message: string): boolean {
+  const next = message.toLowerCase();
+  return next.includes('invalid') || next.includes('expired') || next.includes('ended') || next.includes('already used');
+}
+
+/** Peek a provider QR token. Network errors are not treated as a confirmed valid or ended result. */
+export async function peekProviderInviteCheck(token: string): Promise<ProviderInvitePeekResult> {
   const next = token.trim().toLowerCase();
-  if (!next) return true;
+  const checkedAt = Date.now();
+  if (!next) {
+    return { token: next, valid: false, ended: true, expiresAt: null, checkedAt, networkError: false };
+  }
   const local = readLocalProviderInviteSession(next);
-  if (local && !sessionIsOpen(local)) return true;
+  if (local && !sessionIsOpen(local)) {
+    return {
+      token: next,
+      valid: false,
+      ended: true,
+      expiresAt: Date.parse(local.expiresAt) || null,
+      checkedAt,
+      networkError: false,
+    };
+  }
   const { data, error } = await supabase.rpc('peek_provider_invite_session', { p_token: next });
   if (error) {
-    const message = (error.message ?? '').toLowerCase();
-    return message.includes('invalid') || message.includes('expired') || message.includes('ended') || message.includes('already used');
+    if (endedMessage(error.message ?? '')) {
+      return { token: next, valid: false, ended: true, expiresAt: null, checkedAt, networkError: false };
+    }
+    return { token: next, valid: false, ended: false, expiresAt: null, checkedAt, networkError: true };
   }
   const session = asSession({ ...(data as object), token: next }, 'Home');
-  if (!session) return true;
-  return !sessionIsOpen(session);
+  if (!session) {
+    return { token: next, valid: false, ended: true, expiresAt: null, checkedAt, networkError: false };
+  }
+  const expiresAt = Date.parse(session.expiresAt);
+  const valid = sessionIsOpen(session, checkedAt);
+  return {
+    token: next,
+    valid,
+    ended: !valid,
+    expiresAt: Number.isFinite(expiresAt) ? expiresAt : null,
+    checkedAt,
+    networkError: false,
+  };
+}
+
+/** True when the saved QR token is expired, used, revoked, or missing. Network errors stay false. */
+export async function providerInviteSessionHasEnded(token: string): Promise<boolean> {
+  const result = await peekProviderInviteCheck(token);
+  return result.ended;
 }
 
 export async function peekProviderInviteSession(token: string): Promise<ProviderInviteSession> {

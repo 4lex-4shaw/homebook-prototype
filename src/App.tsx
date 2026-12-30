@@ -17,7 +17,7 @@ import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
 import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
-import { clearEndedSavedProviderInvite } from './lib/pendingProviderInviteCheck';
+import { clearEndedSavedProviderInvite, peekSavedProviderInvite } from './lib/pendingProviderInviteCheck';
 import { refreshOwnerSetupPending } from './lib/ownerSetup';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
@@ -163,11 +163,16 @@ export function InviteArrival() {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
         if (pendingProvider) {
-          await clearEndedSavedProviderInvite();
+          const checked = await peekSavedProviderInvite(pendingProvider);
           if (cancel) return;
+          if (checked?.ended) {
+            await clearEndedSavedProviderInvite();
+          }
           const stillPending = readPendingProviderInvite();
-          if (!stillPending) {
-            /* The saved QR token ended and was cleared. */
+          const confirmed = stillPending ? await peekSavedProviderInvite(stillPending) : null;
+          if (cancel) return;
+          if (!stillPending || !confirmed?.valid || (confirmed.expiresAt != null && Date.now() >= confirmed.expiresAt)) {
+            /* Wait for a confirmed, unexpired QR result before opening the capture page. */
           } else if (await refreshOwnerSetupPending().catch(() => false)) {
             return;
           } else if (!location.pathname.startsWith('/provider-invite/')) {

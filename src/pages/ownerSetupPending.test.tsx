@@ -44,6 +44,14 @@ vi.mock('../lib/providerInviteSessionRemote', async () => {
   return {
     ...actual,
     providerInviteSessionHasEnded: vi.fn(async () => true),
+    peekProviderInviteCheck: vi.fn(async (token: string) => ({
+      token,
+      valid: false,
+      ended: true,
+      expiresAt: Date.now() - 1000,
+      checkedAt: Date.now(),
+      networkError: false,
+    })),
     peekProviderInviteSession: vi.fn(async () => {
       throw new Error('invalid invite');
     }),

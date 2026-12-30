@@ -70,39 +70,46 @@ export function OwnerSetupGate() {
       await supabase.removeChannel(current);
     };
 
-    const watchUser = (userId: string) => enqueueChannel(async () => {
-      if (stop) return;
-      if (userId === watchedUserId && channel) {
-        await apply();
-        return;
-      }
-      await dropChannel();
-      watchedUserId = userId;
-      if (!userId) return;
-      channel = supabase
-        .channel(`owner-setup-${userId}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'household', table: 'owner_setup_pending', filter: `user_id=eq.${userId}` },
-          () => {
-            void apply();
-          },
-        )
-        .subscribe();
-      await apply();
-    });
+    const watchUser = (userId: string) => {
+      const switched = enqueueChannel(async () => {
+        if (stop) return;
+        if (userId === watchedUserId && channel) return;
+        await dropChannel();
+        watchedUserId = userId;
+        if (!userId) return;
+        channel = supabase
+          .channel(`owner-setup-${userId}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'household', table: 'owner_setup_pending', filter: `user_id=eq.${userId}` },
+            () => {
+              void apply();
+            },
+          )
+          .subscribe();
+      });
+      void switched.then(() => {
+        if (!stop) void apply();
+      });
+      return switched;
+    };
 
     void sessionUserId().then((userId) => {
       void watchUser(userId ?? '');
     });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') return;
-      void watchUser(session?.user.id ?? '');
+      const nextId = session?.user.id ?? '';
+      if (!nextId || nextId !== watchedUserId) {
+        void dropChannel();
+        watchedUserId = '';
+      }
+      void watchUser(nextId);
     });
     return () => {
       stop = true;
       window.clearTimeout(retryTimer);
-      void enqueueChannel(dropChannel);
+      void dropChannel();
       data.subscription.unsubscribe();
     };
   }, []);
