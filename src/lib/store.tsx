@@ -944,7 +944,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         update((current) => ({
           ...current,
           visits: current.visits.map((visit) =>
-            visit.id === visitId && visit.status === 'scheduled' ? { ...visit, status: 'completed', updatedAt: new Date().toISOString() } : visit,
+            visit.id === visitId && visit.status === 'scheduled' && visit.eventStatus !== 'rejected' && visit.confirmStatus !== 'no'
+              ? { ...visit, status: 'completed', updatedAt: new Date().toISOString() }
+              : visit,
           ),
         }));
         const visit = ref.current.visits.find((row) => row.id === visitId);

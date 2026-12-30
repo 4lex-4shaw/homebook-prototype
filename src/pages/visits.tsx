@@ -26,6 +26,7 @@ import { LiveVisitPanel } from '../components/LiveVisitPanel';
 import { EventRequestActions } from '../components/EventRequestActions';
 import { voiceRemovalSummary } from '../lib/homeRemoval';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { liveVisitLabel, visitDeclined } from '../lib/visitLive';
 import { AccessLookupNotice } from '../components/AccessLookupNotice';
 
 export function VisitsPage() {
@@ -195,8 +196,9 @@ export function VisitPage() {
   });
   const map = googleMapsDirUrl([client]);
 
+  const declined = visitDeclined(visit);
   const visitStarted = visit.status === 'completed' || Boolean(visit.checkedInAt) || +new Date(visit.start) <= Date.now();
-  const canLeaveFeedback = visit.status !== 'cancelled' && visit.status !== 'awaiting' && visitStarted;
+  const canLeaveFeedback = visit.status !== 'cancelled' && visit.status !== 'awaiting' && !declined && visitStarted;
 
   return (
     <div className={liveNow ? 'flow08-page' : 'stack-lg'}>
@@ -208,13 +210,15 @@ export function VisitPage() {
               ? (state.persona === 'provider' ? 'Confirm Appointment' : `${provider.name} · Awaiting Confirmation`)
               : visit.status === 'cancelled'
                 ? `${provider.name} · Cancelled`
+                : declined
+                  ? `${provider.name} · Rejected`
                 : visit.checkedOutAt || visit.status === 'completed'
                   ? `${provider.name} · Checked out`
                   : `${provider.name} · Visit`
         }
         sub={liveNow ? `${provider.name} · ${provider.service || kindLabel(provider.kind)}` : state.persona === 'provider' && visit.checkedInAt ? `${provider.name} · ${provider.service}` : formatRange(visit.start, visit.end)}
         backTo={state.persona === 'provider' ? '/sp' : '/schedule'}
-        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Awaiting' : liveNow ? '● LIVE' : visit.status === 'cancelled' ? 'Cancelled' : visit.checkedOutAt || visit.status === 'completed' ? 'Checked out' : visit.checkedInAt ? 'Here now' : 'Scheduled'}</span>}
+        right={<span className={`hb-pill${liveNow ? ' flow08-pill-on' : ' hb-pill-warn'}`}>{visit.status === 'awaiting' ? 'Awaiting' : liveNow ? '● LIVE' : visit.status === 'cancelled' ? 'Cancelled' : declined ? 'Rejected' : visit.checkedOutAt || visit.status === 'completed' ? 'Checked out' : visit.checkedInAt ? 'Here now' : liveVisitLabel(visit)}</span>}
       />
       {liveNow ? null : (
       <div className="hb-card-forest person">
@@ -239,9 +243,11 @@ export function VisitPage() {
           </a>
         ) : null}
         <div className="cluster">
+          {declined ? null : (
           <a className={visit.status === 'awaiting' ? 'btn btn-ghost' : 'btn'} href={calendar} target="_blank" rel="noreferrer">
             Add to Google Calendar
           </a>
+          )}
           {client.lat ? (
             <a className="btn btn-ghost" href={map} target="_blank" rel="noreferrer">
               Open in Google Maps
@@ -259,7 +265,7 @@ export function VisitPage() {
         {visit.status === 'awaiting' && visit.confirmToken && visit.eventStatus !== 'confirmed' && visit.eventStatus !== 'rejected' && state.persona === 'provider' ? (
           <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>
         ) : null}
-        {visit.status === 'scheduled' || visit.status === 'awaiting' ? (
+        {!declined && (visit.status === 'scheduled' || visit.status === 'awaiting') ? (
           <div className="cluster">
             {visit.status === 'scheduled' ? (
               <button type="button" className="btn btn-soft" onClick={() => markCompleted(visit.id)}>
@@ -285,13 +291,13 @@ export function VisitPage() {
       </div>
       )}
       {proposalMessage ? <ProposalCard message={proposalMessage} /> : null}
-      {visit.status !== 'cancelled' && visit.status !== 'awaiting' ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
-      {liveNow ? null : <PaymentBox visit={visit} />}
+      {visit.status !== 'cancelled' && visit.status !== 'awaiting' && !declined ? <LiveVisitPanel visit={state.visits.find((row) => row.id === visit.id) ?? visit} /> : null}
+      {liveNow || declined ? null : <PaymentBox visit={visit} />}
       {liveNow ? null : (
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Feedback</h2>
-        {visit.status === 'cancelled' ? (
-          <p className="muted">Cancelled visits don’t take feedback.</p>
+        {visit.status === 'cancelled' || declined ? (
+          <p className="muted">{declined ? 'Rejected visits don’t take feedback.' : 'Cancelled visits don’t take feedback.'}</p>
         ) : !canLeaveFeedback ? (
           <p className="muted" style={{ margin: 0 }}>Feedback unlocks once this visit has started or been completed.</p>
         ) : (

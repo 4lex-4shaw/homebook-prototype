@@ -20,10 +20,14 @@ export function ensureVisitLists(visit: Visit): Visit {
   };
 }
 
+export function visitDeclined(visit: Pick<Visit, 'eventStatus' | 'confirmStatus'>): boolean {
+  return visit.eventStatus === 'rejected' || visit.confirmStatus === 'no';
+}
+
 export function liveVisitLabel(visit: Visit): string {
   if (visit.checkedOutAt || visit.status === 'completed') return 'Checked out';
   if (visit.checkedInAt) return 'Here now';
-  if (visit.eventStatus === 'rejected' || visit.confirmStatus === 'no') return 'Rejected';
+  if (visitDeclined(visit)) return 'Rejected';
   if (visit.eventStatus === 'confirmed') return 'Confirmed';
   if (visit.status === 'scheduled') return 'Scheduled';
   if (visit.eventStatus === 'pending') return 'Pending';
@@ -40,7 +44,7 @@ export function visitSectionLabel(visit: Visit): string {
 }
 
 export function checkInVisit(visit: Visit, at = new Date().toISOString()): Visit {
-  if (visit.status === 'cancelled' || visit.status === 'completed') return visit;
+  if (visit.status === 'cancelled' || visit.status === 'completed' || visitDeclined(visit)) return visit;
   const ready = ensureVisitLists(visit);
   return { ...ready, checkedInAt: ready.checkedInAt ?? at, status: ready.status === 'awaiting' ? 'scheduled' : ready.status, updatedAt: at };
 }
