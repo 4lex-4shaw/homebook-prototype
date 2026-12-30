@@ -49,6 +49,24 @@ psql(`
        or (p_email is not null and email = lower(p_email))
     limit 1
   $$;
+  create or replace function household.provider_lacks_home_access(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
+  create or replace function household.provider_access_status(p_home uuid, p_sp text) returns text language sql stable as $$ select 'active' $$;
+  create or replace function household.caller_sp_id(p_home uuid) returns text language sql stable as $$ select 'sp-profile' $$;
+  create or replace function household.provider_public_profile(p_profile jsonb) returns jsonb language sql immutable as $$ select coalesce(p_profile, '{}'::jsonb) $$;
+  create or replace function household.upsert_provider_account(p_user uuid, p_phone text, p_email text, p_profile jsonb) returns household.provider_accounts language plpgsql as $$
+  declare
+    v_row household.provider_accounts;
+  begin
+    insert into household.provider_accounts (user_id, share_code, phone_digits, email, profile)
+    values (p_user, 'share-' || left(p_user::text, 8), nullif(household.normalize_phone_digits(p_phone), ''), nullif(household.normalize_email(p_email), ''), coalesce(p_profile, '{}'::jsonb))
+    on conflict (user_id) do update
+      set phone_digits = coalesce(excluded.phone_digits, household.provider_accounts.phone_digits),
+          email = coalesce(excluded.email, household.provider_accounts.email),
+          profile = excluded.profile
+    returning * into v_row;
+    return v_row;
+  end;
+  $$;
 `);
 psql(migration);
 
@@ -333,6 +351,107 @@ const relinkAccepted = JSON.parse(asUser(owner, 'owner@example.com', `
 `).split('\n').at(-1));
 if (relinkAccepted.linked !== true) {
   throw new Error(`phone plus confirmed email should relink: ${JSON.stringify(relinkAccepted)}`);
+}
+
+const linkPhone = '18181818-1818-1818-1818-181818181818';
+const linkOk = '19191919-1919-1919-1919-191919191919';
+const linkEmail = '20202020-2020-2020-2020-202020202020';
+const syncPhone = '21212121-2121-2121-2121-212121212121';
+const syncOk = '23232323-2323-2323-2323-232323232323';
+const syncEmail = '24242424-2424-2424-2424-242424242424';
+const otherHome = '25252525-2525-2525-2525-252525252525';
+psql(`
+  insert into household.homes (id, name, address, phone) values ('${otherHome}', 'Other home', '2 Visit St', '9175550100');
+  insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data) values
+    ('${linkPhone}', '19175550181', now(), '{}'),
+    ('${syncPhone}', '19175550212', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${linkPhone}', 'phone'), ('${syncPhone}', 'phone');
+  insert into auth.users (id, phone, phone_confirmed_at, email, email_confirmed_at, raw_user_meta_data) values
+    ('${linkOk}', '19175550191', now(), 'link-ok@example.com', now(), '{}'),
+    ('${syncOk}', '19175550232', now(), 'sync-ok@example.com', now(), '{}');
+  insert into auth.identities (user_id, provider) values
+    ('${linkOk}', 'phone'), ('${linkOk}', 'email'),
+    ('${syncOk}', 'phone'), ('${syncOk}', 'email');
+  insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
+    ('${linkEmail}', 'link-email@example.com', null, '{}'),
+    ('${syncEmail}', 'sync-email@example.com', null, '{}');
+  insert into auth.identities (user_id, provider) values ('${linkEmail}', 'email'), ('${syncEmail}', 'email');
+  insert into household.provider_accounts (user_id, share_code, phone_digits, email, profile) values
+    ('${linkPhone}', 'share-link-phone', '9175550181', null, '{}'),
+    ('${linkOk}', 'share-link-ok', '9175550191', 'link-ok@example.com', '{}'),
+    ('${linkEmail}', 'share-link-email', null, 'link-email@example.com', '{}'),
+    ('${syncPhone}', 'share-sync-phone', '9175550212', null, '{}'),
+    ('${syncOk}', 'share-sync-ok', '9175550232', 'sync-ok@example.com', '{}'),
+    ('${syncEmail}', 'share-sync-email', null, 'sync-email@example.com', '{}');
+  insert into household.records (home_id, kind, record_id, payload) values
+    ('${home}', 'provider', 'sp-link-phone', '{"phone":"9175550181","notes":"keep"}'),
+    ('${home}', 'provider', 'sp-link-ok', '{"phone":"9175550191","email":"link-ok@example.com"}'),
+    ('${home}', 'provider', 'sp-link-email', '{"email":"link-email@example.com"}'),
+    ('${otherHome}', 'provider', 'sp-sync-phone', '{"phone":"9175550212"}'),
+    ('${otherHome}', 'provider', 'sp-sync-ok', '{"phone":"9175550232","email":"sync-ok@example.com"}'),
+    ('${otherHome}', 'provider', 'sp-sync-email', '{"email":"sync-email@example.com"}'),
+    ('${home}', 'provider', 'sp-profile', '{"phone":"9175550212"}');
+  insert into household.memberships (home_id, user_id, role, sp_id) values
+    ('${home}', '${syncPhone}', 'provider', 'sp-profile');
+`);
+
+const linkBlocked = JSON.parse(asUser(owner, 'owner@example.com', `
+  select public.link_provider_account('${home}', 'sp-link-phone');
+`).split('\n').at(-1));
+if (linkBlocked.status !== 'add_email_required' || linkBlocked.linked !== false) {
+  throw new Error(`phone-only link_provider_account must skip membership: ${JSON.stringify(linkBlocked)}`);
+}
+if (!String(linkBlocked.message || '').includes('This person needs to add and verify an email before they can join')) {
+  throw new Error(`link_provider_account must return the admin message: ${JSON.stringify(linkBlocked)}`);
+}
+if (psql(`select count(*) from household.memberships where home_id = '${home}' and user_id = '${linkPhone}'`) !== '0') {
+  throw new Error('link_provider_account joined a phone-only account');
+}
+if (psql(`select payload->>'notes' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'keep') {
+  throw new Error('link_provider_account did not keep the provider record');
+}
+
+const linkJoined = JSON.parse(asUser(owner, 'owner@example.com', `
+  select public.link_provider_account('${home}', 'sp-link-ok');
+`).split('\n').at(-1));
+if (linkJoined.linked !== true) throw new Error(`confirmed phone should link: ${JSON.stringify(linkJoined)}`);
+
+const linkEmailJoined = JSON.parse(asUser(owner, 'owner@example.com', `
+  select public.link_provider_account('${home}', 'sp-link-email');
+`).split('\n').at(-1));
+if (linkEmailJoined.linked !== true) throw new Error(`email account link changed: ${JSON.stringify(linkEmailJoined)}`);
+
+const ensureSkipped = JSON.parse(asUser(syncPhone, '', `
+  select public.ensure_provider_account('{"phone":"9175550212"}'::jsonb);
+`).split('\n').at(-1));
+if (ensureSkipped.ok !== true) throw new Error(`ensure_provider_account should still save: ${JSON.stringify(ensureSkipped)}`);
+if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncPhone}'`) !== '0') {
+  throw new Error('ensure_provider_account synced a phone-only account');
+}
+
+const profileSkipped = JSON.parse(asUser(syncPhone, '', `
+  select public.provider_profile_save('${home}', '{"phone":"9175550212","email":"typed@example.com"}'::jsonb);
+`).split('\n').at(-1));
+if (profileSkipped.ok !== true) throw new Error(`provider_profile_save should still save: ${JSON.stringify(profileSkipped)}`);
+if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncPhone}'`) !== '0') {
+  throw new Error('provider_profile_save synced a phone-only account');
+}
+
+asUser(syncOk, 'sync-ok@example.com', `select public.ensure_provider_account('{"phone":"9175550232","email":"sync-ok@example.com"}'::jsonb)`);
+if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncOk}'`) !== '1') {
+  throw new Error('confirmed phone should sync into the matching home');
+}
+
+asUser(syncEmail, 'sync-email@example.com', `select public.ensure_provider_account('{"email":"sync-email@example.com"}'::jsonb)`);
+if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncEmail}'`) !== '1') {
+  throw new Error('email account sync changed');
+}
+
+psql(`update auth.users set email = 'sync-phone@example.com', email_confirmed_at = now() where id = '${syncPhone}'`);
+psql(`insert into auth.identities (user_id, provider) values ('${syncPhone}', 'email')`);
+asUser(syncPhone, 'sync-phone@example.com', `select public.sync_my_provider_homes()`);
+if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncPhone}'`) !== '1') {
+  throw new Error('sync after email confirmation should join the matching home');
 }
 
 console.log('phone otp sql tests passed');

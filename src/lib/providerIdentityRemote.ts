@@ -111,6 +111,9 @@ export async function linkProviderAccount(spId: string): Promise<ProviderAccount
   if (error) throw new Error(error.message);
   if (!data || typeof data !== 'object') return null;
   const row = data as Record<string, unknown>;
+  if (row.status === 'add_email_required') {
+    throw new Error(typeof row.message === 'string' && row.message ? row.message : 'This person needs to add and verify an email before they can join');
+  }
   if (row.linked !== true) return null;
   return asLookup({
     share_code: row.share_code,
@@ -118,6 +121,11 @@ export async function linkProviderAccount(spId: string): Promise<ProviderAccount
     email: (row.profile && typeof row.profile === 'object' ? (row.profile as { email?: string }).email : '') || '',
     profile: row.profile,
   });
+}
+
+export async function syncMyProviderHomes(): Promise<void> {
+  const { error } = await supabase.rpc('sync_my_provider_homes');
+  if (error) throw new Error(error.message);
 }
 
 export async function pullProviderScheduleAcrossHomes(): Promise<ProviderHomeSchedule[]> {

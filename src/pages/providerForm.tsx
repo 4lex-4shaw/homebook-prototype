@@ -232,7 +232,12 @@ export function ProviderFormPage() {
               }
             } else if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
-              await linkProviderAccount(result.id).catch(() => undefined);
+              try {
+                await linkProviderAccount(result.id);
+              } catch (caught) {
+                const message = caught instanceof Error ? caught.message : '';
+                if (message.includes('needs to add and verify an email')) throw caught;
+              }
             }
             if (isNew) {
               markInvited(result.id);

@@ -1377,3 +1377,387 @@ begin
   );
 end;
 $function$;
+
+-- Rebuilt from live pg_get_functiondef. Backstop: the target user must pass
+-- account_email_ok before any membership insert.
+create or replace function household.remember_provider_role(p_home uuid, p_user uuid, p_sp text)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_role text;
+begin
+  if p_home is null or p_user is null then
+    raise exception 'provider join failed';
+  end if;
+  if not household.account_email_ok(p_user) then
+    raise exception 'add_email_required';
+  end if;
+  if p_sp is not null and household.provider_lacks_home_access(p_home, p_sp) then
+    raise exception 'invite ended';
+  end if;
+  if p_sp is not null and household.provider_access_status(p_home, p_sp) = 'left' then
+    raise exception 'invite ended';
+  end if;
+  if p_sp is not null and exists (
+    select 1
+    from household.memberships m
+    where m.home_id = p_home
+      and m.role = 'provider'
+      and m.sp_id = p_sp
+      and m.user_id is distinct from p_user
+  ) then
+    raise exception 'invite ended';
+  end if;
+  if p_sp is not null and exists (
+    select 1
+    from household.provider_memberships m
+    where m.home_id = p_home
+      and m.sp_id = p_sp
+      and m.user_id is distinct from p_user
+  ) then
+    raise exception 'invite ended';
+  end if;
+
+  select role into v_role
+  from household.memberships
+  where home_id = p_home and user_id = p_user;
+
+  if v_role is null then
+    insert into household.memberships (home_id, user_id, role, is_owner, sp_id)
+    values (p_home, p_user, 'provider', false, p_sp);
+    return;
+  end if;
+  if v_role = 'provider' then
+    update household.memberships
+    set sp_id = coalesce(p_sp, sp_id)
+    where home_id = p_home and user_id = p_user and role = 'provider';
+    return;
+  end if;
+  insert into household.provider_memberships (home_id, user_id, sp_id)
+  values (p_home, p_user, p_sp)
+  on conflict (home_id, user_id) do update
+    set sp_id = excluded.sp_id;
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. Skip joining when the account still
+-- needs a confirmed email. Profile saves stay successful.
+create or replace function household.sync_provider_account_homes(p_user uuid)
+returns integer
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_account household.provider_accounts;
+  v_home uuid;
+  v_sp text;
+  v_payload jsonb;
+  v_linked integer := 0;
+  v_locked uuid;
+begin
+  if p_user is null then
+    return 0;
+  end if;
+  if not household.account_email_ok(p_user) then
+    return 0;
+  end if;
+  select * into v_account from household.provider_accounts where user_id = p_user;
+  if not found then
+    return 0;
+  end if;
+
+  for v_locked in
+    select distinct r.home_id
+    from household.records r
+    where r.kind = 'provider'
+      and r.deleted_at is null
+      and coalesce(r.payload->>'removedAt', '') = ''
+      and (
+        (v_account.phone_digits is not null and household.normalize_phone_digits(r.payload->>'phone') = v_account.phone_digits)
+        or (v_account.email is not null and household.normalize_email(r.payload->>'email') = v_account.email)
+      )
+    order by 1
+  loop
+    perform household.lock_home_for_event_decision(v_locked);
+  end loop;
+
+  for v_home, v_sp, v_payload in
+    select r.home_id, r.record_id, r.payload
+    from household.records r
+    where r.kind = 'provider'
+      and r.deleted_at is null
+      and coalesce(r.payload->>'removedAt', '') = ''
+      and (
+        (v_account.phone_digits is not null and household.normalize_phone_digits(r.payload->>'phone') = v_account.phone_digits)
+        or (v_account.email is not null and household.normalize_email(r.payload->>'email') = v_account.email)
+      )
+    order by r.home_id, r.record_id
+  loop
+    if household.provider_lacks_home_access(v_home, v_sp) then
+      continue;
+    end if;
+    if household.provider_access_status(v_home, v_sp) = 'left' then
+      continue;
+    end if;
+    -- A first match with no earlier account id can still join. A provider
+    -- who already joined and then lost membership stays out until re-invite.
+    if coalesce(v_payload->>'accountUserId', '') <> ''
+       and not household.provider_has_membership(v_home, v_sp) then
+      continue;
+    end if;
+    perform household.remember_provider_role(v_home, p_user, v_sp);
+    update household.records
+    set payload = v_payload
+          || household.provider_share_profile(v_account.profile)
+          || jsonb_build_object(
+            'accountUserId', p_user::text,
+            'phone', coalesce(nullif(v_payload->>'phone', ''), v_account.profile->>'phone', v_payload->>'phone'),
+            'email', coalesce(nullif(v_payload->>'email', ''), v_account.profile->>'email', v_payload->>'email'),
+            'rate', v_payload->'rate',
+            'updatedAt', now()
+          ),
+        updated_at = now()
+    where home_id = v_home
+      and kind = 'provider'
+      and record_id = v_sp
+      and deleted_at is null;
+    v_linked := v_linked + 1;
+  end loop;
+  return v_linked;
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. ensure_account_from_membership also
+-- calls sync_provider_account_homes, which now skips joins until email is ok.
+create or replace function household.ensure_account_from_membership(p_user uuid)
+returns household.provider_accounts
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_phone text := '';
+  v_email text := '';
+  v_profile jsonb := '{}'::jsonb;
+  v_row household.provider_accounts;
+begin
+  select
+    coalesce(nullif(household.normalize_phone_digits(r.payload->>'phone'), ''), ''),
+    coalesce(nullif(household.normalize_email(r.payload->>'email'), ''), ''),
+    household.provider_public_profile(r.payload)
+  into v_phone, v_email, v_profile
+  from (
+    select m.home_id, m.sp_id
+    from household.memberships m
+    where m.user_id = p_user and m.role = 'provider' and m.sp_id is not null
+    union
+    select p.home_id, p.sp_id
+    from household.provider_memberships p
+    where p.user_id = p_user
+  ) roles
+  join household.records r
+    on r.home_id = roles.home_id
+   and r.kind = 'provider'
+   and r.record_id = roles.sp_id
+   and r.deleted_at is null
+  order by r.updated_at desc
+  limit 1;
+
+  v_row := household.upsert_provider_account(p_user, v_phone, v_email, coalesce(v_profile, '{}'::jsonb));
+  perform household.sync_provider_account_homes(p_user);
+  return v_row;
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef.
+create or replace function public.ensure_provider_account(p_profile jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.provider_accounts;
+  v_phone text;
+  v_email text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('provider-account:' || v_uid::text, 60, interval '1 hour');
+  v_phone := coalesce(p_profile->>'phone', '');
+  v_email := coalesce(p_profile->>'email', '');
+  if v_phone = '' and v_email = '' then
+    v_row := household.ensure_account_from_membership(v_uid);
+  else
+    v_row := household.upsert_provider_account(v_uid, v_phone, v_email, coalesce(p_profile, '{}'::jsonb));
+    perform household.sync_provider_account_homes(v_uid);
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'share_code', v_row.share_code,
+    'phone', coalesce(v_row.phone_digits, ''),
+    'email', coalesce(v_row.email, ''),
+    'profile', v_row.profile
+  );
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef.
+create or replace function public.provider_profile_save(p_home_id uuid, p_profile jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_sp text;
+  v_existing jsonb;
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  v_sp := household.caller_sp_id(p_home_id);
+  if v_sp is null then
+    raise exception 'not allowed';
+  end if;
+  select payload into v_existing
+  from household.records
+  where home_id = p_home_id and kind = 'provider' and record_id = v_sp and deleted_at is null;
+  if v_existing is null then
+    raise exception 'provider not found';
+  end if;
+  update household.records
+  set payload = v_existing || jsonb_build_object(
+        'phone', coalesce(p_profile->>'phone', v_existing->>'phone'),
+        'venmo', coalesce(p_profile->>'venmo', v_existing->>'venmo'),
+        'zelle', coalesce(p_profile->>'zelle', v_existing->>'zelle'),
+        'email', coalesce(p_profile->>'email', v_existing->>'email'),
+        'updatedAt', now()
+      ),
+      updated_at = now()
+  where home_id = p_home_id and kind = 'provider' and record_id = v_sp;
+  perform household.upsert_provider_account(
+    v_uid,
+    coalesce(p_profile->>'phone', v_existing->>'phone'),
+    coalesce(p_profile->>'email', v_existing->>'email'),
+    v_existing || p_profile
+  );
+  perform household.sync_provider_account_homes(v_uid);
+  return jsonb_build_object('ok', true);
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. Save the provider record even when
+-- the matched account still needs a confirmed email, and do not join.
+create or replace function public.link_provider_account(p_home_id uuid, p_sp_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_payload jsonb;
+  v_account household.provider_accounts;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_home_id is null then
+    raise exception 'home not found';
+  end if;
+  if p_sp_id is null or p_sp_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+  perform household.hit_limit('provider-link:' || v_uid::text, 60, interval '1 hour');
+  if not household.caller_is_home_admin(p_home_id) then
+    raise exception 'not allowed';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  select payload into v_payload
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+  if v_payload is null then
+    raise exception 'provider not found';
+  end if;
+  if household.provider_lacks_home_access(p_home_id, p_sp_id)
+     or household.provider_access_status(p_home_id, p_sp_id) = 'left' then
+    return jsonb_build_object('ok', true, 'linked', false);
+  end if;
+  v_account := household.provider_account_by_keys(v_payload->>'phone', v_payload->>'email');
+  if v_account.user_id is null then
+    return jsonb_build_object('ok', true, 'linked', false);
+  end if;
+  if not household.account_email_ok(v_account.user_id) then
+    update household.records
+    set payload = v_payload
+          || household.provider_share_profile(v_account.profile)
+          || jsonb_build_object(
+            'notes', coalesce(v_payload->>'notes', ''),
+            'rate', v_payload->'rate',
+            'updatedAt', now()
+          ),
+        updated_at = now()
+    where home_id = p_home_id
+      and kind = 'provider'
+      and record_id = p_sp_id;
+    return jsonb_build_object(
+      'ok', true,
+      'linked', false,
+      'status', 'add_email_required',
+      'message', 'This person needs to add and verify an email before they can join'
+    );
+  end if;
+  if household.provider_access_status(p_home_id, p_sp_id) is distinct from 'invited' then
+    perform household.remember_provider_role(p_home_id, v_account.user_id, p_sp_id);
+  end if;
+  update household.records
+  set payload = v_payload
+        || household.provider_share_profile(v_account.profile)
+        || jsonb_build_object(
+          'accountUserId', v_account.user_id::text,
+          'notes', coalesce(v_payload->>'notes', ''),
+          'rate', v_payload->'rate',
+          'updatedAt', now()
+        ),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id;
+  return jsonb_build_object(
+    'ok', true,
+    'linked', true,
+    'share_code', v_account.share_code,
+    'profile', household.provider_share_profile(v_account.profile)
+  );
+end;
+$function$;
+
+create or replace function public.sync_my_provider_homes()
+returns integer
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  return household.sync_provider_account_homes(v_uid);
+end;
+$function$;
+
+revoke all on function public.sync_my_provider_homes() from public, anon;
+grant execute on function public.sync_my_provider_homes() to authenticated;

@@ -4,6 +4,7 @@ import { persistAccountContacts } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { signupEmailProblem } from '../lib/signupContacts';
 import { CONFIRM_EMAIL_COPY } from '../lib/account';
+import { syncMyProviderHomes } from '../lib/providerIdentityRemote';
 import { supabase } from '../lib/supabaseClient';
 
 type GateState = 'checking' | 'ready' | 'blocked';
@@ -69,9 +70,12 @@ export function ConfirmedEmailGate({ children, onConfirmed }: { children?: React
 
   useEffect(() => {
     let stop = false;
+    let wasBlocked = false;
     const refresh = async () => {
       const next = await readGateState();
       if (stop) return;
+      if (wasBlocked && next === 'ready') void syncMyProviderHomes().catch(() => undefined);
+      wasBlocked = next === 'blocked';
       setState(next);
       if (next === 'ready') onConfirmed?.();
     };

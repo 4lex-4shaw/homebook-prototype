@@ -526,7 +526,12 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
       return 'The home backup has not finished.';
     }
     if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false) {
-      await linkProviderAccount(provider.id).catch(() => undefined);
+      try {
+        await linkProviderAccount(provider.id);
+      } catch (caught) {
+        const message = caught instanceof Error ? caught.message : '';
+        if (message.includes('needs to add and verify an email')) return message;
+      }
     }
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
