@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderAddProblem, requiredProviderContactProblem, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
+import { PROVIDER_CONTACT_REQUIRED_COPY, PROVIDER_PHONE_REQUIRED_COPY, REMOVED_THREAD_COPY, cleanPhone, duplicateProviderEmail, emailOk, isListedProvider, kindForTrade, phoneOk, phoneProblem, providerIdForSave, removeProviderCopy, requiredProviderAddProblem, requiredProviderContactProblem, requiredProviderPhoneProblem, tradeFromKind, validateProvider, websiteHref } from './providers';
 
 describe('provider contacts', () => {
   it('accepts a lightly valid phone and email and rejects the obvious misses', () => {
@@ -184,5 +184,9 @@ describe('provider contacts', () => {
     expect(providerIdForSave(people, 'ada@example.com')).toBeUndefined();
     expect(providerIdForSave(people, 'pat@example.com', 'sp-new')).toBe('sp-new');
     expect(providerIdForSave([{ id: 'sp-gail', phone: '2125550101', removedAt: '2026-12-25T18:07:30.000Z' }], '', undefined, '212-555-0101')).toBe('sp-gail');
+    expect(providerIdForSave([{ id: 'sp-left', email: 'left@example.com', leftAt: '2026-12-30T00:00:00.000Z', active: true }], 'left@example.com')).toBe('sp-left');
+    expect(isListedProvider({ leftAt: '2026-12-30T00:00:00.000Z', active: true })).toBe(false);
+    expect(isListedProvider({ directoryHidden: true, active: false })).toBe(false);
+    expect(isListedProvider({ active: true })).toBe(true);
   });
 });

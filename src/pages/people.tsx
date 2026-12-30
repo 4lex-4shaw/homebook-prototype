@@ -4,7 +4,7 @@ import { useOverlayStep } from '../lib/useFlowStep';
 import { PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, alex, clients, providerById } from '../data/load';
 import { useHousehold } from '../lib/householdContext';
-import { isListedProvider, telHref, tradeFromKind, tradeLabel } from '../lib/providers';
+import { isDepartedProvider, isListedProvider, telHref, tradeFromKind, tradeLabel } from '../lib/providers';
 import { googleCalendarUrl } from '../lib/links';
 import { instructionsFor } from '../lib/homeNotes';
 import { messagePath, threadIdFor } from '../lib/inbox';
@@ -28,56 +28,8 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
 import { useProviderAccess } from '../lib/useProviderAccess';
-import { providerAccessLabel, providerNeedsReinvite } from '../lib/providerAccess';
-import { inviteProviderNow } from '../lib/homeMessages';
+import { providerAccessLabel } from '../lib/providerAccess';
 import { AccessLookupNotice } from '../components/AccessLookupNotice';
-import { createLiveMagicInvite } from '../lib/inviteRemote';
-import { inviteUrl, makeMagicInvite, saveMagicInvite } from '../lib/magicInvite';
-import { supabase } from '../lib/supabaseClient';
-
-async function createProviderMagicInvite(input: {
-  homeName: string;
-  address: string;
-  helperName: string;
-  role: string;
-  language: string;
-  contact: string;
-  spId: string;
-  channel: 'whatsapp' | 'qr';
-}): Promise<string> {
-  try {
-    const result = await createLiveMagicInvite(input);
-    return result.url || inviteUrl(result.invite.token);
-  } catch (caught) {
-    const homeId = readMeta()?.homeId;
-    if (!homeId) throw caught;
-    const { data, error } = await supabase.rpc('create_magic_invite', {
-      p_home_id: homeId,
-      p_helper_name: input.helperName,
-      p_role_label: input.role,
-      p_language: input.language,
-      p_contact: input.contact,
-      p_sp_id: input.spId,
-    });
-    if (error) throw new Error(error.message);
-    const token = data && typeof data === 'object' && typeof (data as { token?: unknown }).token === 'string'
-      ? (data as { token: string }).token
-      : '';
-    if (!token) throw caught;
-    const invite = saveMagicInvite(makeMagicInvite({
-      homeName: input.homeName,
-      address: input.address,
-      helperName: input.helperName,
-      role: input.role,
-      language: input.language,
-      contact: input.contact,
-      token,
-      spId: input.spId,
-      homeId,
-    }));
-    return inviteUrl(invite.token);
-  }
-}
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -125,7 +77,9 @@ export function ProvidersPage() {
   const listed = state.providers.filter((provider) => {
     if (demo) return isListedProvider(provider);
     const status = access.statusFor(provider.id);
-    return isListedProvider(provider) || status === 'left' || status === 'no_access';
+    if (status === 'left' || status === 'no_access') return false;
+    if (status === 'active' || status === 'invited') return true;
+    return isListedProvider(provider);
   }).sort((a, b) => {
     if (!demo) return 0;
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
@@ -227,10 +181,8 @@ export function ProvidersPage() {
 export function ProviderPage() {
   const { spId = '' } = useParams();
   const { state } = useStore();
-  const { demo, name, address } = useHousehold();
-  const toast = useToast();
+  const { demo } = useHousehold();
   const access = useProviderAccess(demo);
-  const [magicUrl, setMagicUrl] = useState('');
   const provider = state.providers.find((person) => person.id === spId);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
   if (!demo && access.error) {
@@ -246,7 +198,7 @@ export function ProviderPage() {
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
   const serverStatus = demo ? undefined : access.statusFor(provider.id);
-  const archived = Boolean(provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
+  const archived = Boolean(isDepartedProvider(provider) || serverStatus === 'left' || serverStatus === 'no_access');
   const statusText = demo
     ? (archived ? 'Past · Archived' : 'Active')
     : providerAccessLabel(serverStatus, archived ? 'No access' : 'Active');
@@ -272,80 +224,12 @@ export function ProviderPage() {
       </div>
       {archived ? (
         <div className="card stack">
-          <strong>{serverStatus === 'left' ? 'Left this home' : 'No access'}</strong>
+          <strong>Not on this home</strong>
           <p className="muted" style={{ margin: 0 }}>
-            {serverStatus === 'left'
-              ? 'This provider left. They stay out until an owner re-invites them.'
-              : 'This provider does not have access. Re-invite them before booking or assigning work.'}
+            This provider is no longer on this home. Past visits, notes, and messages still show their name. Add them again from People to invite them back.
           </p>
           <div className="cluster">
-            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) ? (
-              <button
-                type="button"
-                className="btn btn-small"
-                data-testid="provider-reinvite"
-                onClick={() => {
-                  const revived = { ...provider, removedAt: undefined, active: true, leftAt: undefined };
-                  if (provider.email?.trim()) {
-                    void inviteProviderNow(revived, true).then((sentence) => {
-                      access.retry();
-                      toast(sentence || 'Invite sent.');
-                    });
-                    return;
-                  }
-                  if (!provider.phone?.trim()) {
-                    toast('Add a phone number or email, then re-invite them.');
-                    return;
-                  }
-                  void createProviderMagicInvite({
-                    homeName: name || 'Home',
-                    address: address || '',
-                    helperName: provider.name,
-                    role: trade,
-                    language: provider.language || 'en',
-                    contact: provider.phone,
-                    spId: provider.id,
-                    channel: 'whatsapp',
-                  }).then((url) => {
-                    setMagicUrl(url);
-                    access.retry();
-                    toast('WhatsApp invite ready. Send the link to re-invite them.');
-                  }).catch((caught: unknown) => {
-                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
-                  });
-                }}
-              >
-                Re-invite
-              </button>
-            ) : null}
-            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) && !provider.email?.trim() && provider.phone?.trim() ? (
-              <button
-                type="button"
-                className="btn btn-small btn-soft"
-                data-testid="provider-reinvite-qr"
-                onClick={() => {
-                  void createProviderMagicInvite({
-                    homeName: name || 'Home',
-                    address: address || '',
-                    helperName: provider.name,
-                    role: trade,
-                    language: provider.language || 'en',
-                    contact: provider.phone || '',
-                    spId: provider.id,
-                    channel: 'qr',
-                  }).then((url) => {
-                    setMagicUrl(url);
-                    access.retry();
-                    toast('QR invite ready. Show the link to re-invite them.');
-                  }).catch((caught: unknown) => {
-                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
-                  });
-                }}
-              >
-                Show QR invite
-              </button>
-            ) : null}
-            {magicUrl ? <p className="muted" data-testid="provider-reinvite-link" style={{ overflowWrap: 'anywhere' }}>{magicUrl}</p> : null}
+            {canManage ? <Link className="btn btn-small" to="/providers/new">Add Provider</Link> : null}
             <Link className="btn btn-small btn-soft" to={messagePath(provider.id, state.threads)}>Read archived thread</Link>
             <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>Preview {trade.toLowerCase()} packet</Link>
           </div>

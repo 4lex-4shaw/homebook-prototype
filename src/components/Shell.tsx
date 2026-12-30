@@ -20,6 +20,7 @@ import { notificationsFor, useStore } from '../lib/store';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import type { Persona } from '../lib/types';
 import { kindLabel } from '../lib/types';
+import { isListedProvider } from '../lib/providers';
 import { Avatar, Modal } from './ui';
 import { FlowProvider, useOverlayStep } from '../lib/useFlowStep';
 import { primaryNav, type NavIcon, type ShellName } from '../shells/nav';
@@ -316,7 +317,7 @@ function ShellFrame() {
               </span>
               {state.persona === 'customer' ? <span className="chip">Current</span> : null}
             </button>
-            {state.providers.filter((person) => !person.removedAt).map((person) => (
+            {state.providers.filter((person) => isListedProvider(person)).map((person) => (
               <button type="button" className="card person" key={person.id} onClick={() => choose('provider', person.id)}>
                 <Avatar name={person.name} color={person.color} />
                 <span>

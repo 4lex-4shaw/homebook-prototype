@@ -1219,6 +1219,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               accountUserId: built.provider.accountUserId ?? existing.accountUserId,
               active: true,
               removedAt: undefined,
+              leftAt: undefined,
+              directoryHidden: undefined,
             }
           : built.provider;
         const stored = update((current) => ({

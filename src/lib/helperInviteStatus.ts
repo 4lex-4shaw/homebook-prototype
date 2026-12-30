@@ -90,8 +90,8 @@ export async function listOpenHelperInvites(): Promise<HelperInviteRow[]> {
   return pendingInvitesForOpenHelpers(live, accepted);
 }
 
-export async function helperAlreadyJoined(provider: { id: string; email?: string; phone?: string; removedAt?: string }): Promise<boolean> {
-  if (provider.removedAt) return false;
+export async function helperAlreadyJoined(provider: { id: string; email?: string; phone?: string; removedAt?: string; leftAt?: string; directoryHidden?: boolean; active?: boolean }): Promise<boolean> {
+  if (provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false) return false;
   try {
     const gate = await loadThreadGate(provider.id);
     if (gate.member) return true;

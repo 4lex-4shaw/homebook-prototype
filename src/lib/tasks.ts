@@ -1,14 +1,14 @@
 import { noteGroupForItem, providerKinds } from './noteCategories';
 import { kindLabel, type KbItem, type Provider, type SpKind } from './types';
 
-type ProviderPresence = Pick<Provider, 'id' | 'removedAt' | 'active'>;
+type ProviderPresence = Pick<Provider, 'id' | 'removedAt' | 'leftAt' | 'directoryHidden' | 'active'>;
 
 export function isTask(item: Pick<KbItem, 'category' | 'noteGroup'>): boolean {
   return noteGroupForItem(item) === 'tasks';
 }
 
 export function providerIsInHome(provider: ProviderPresence | undefined): boolean {
-  return Boolean(provider && !provider.removedAt && provider.active !== false);
+  return Boolean(provider && !provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false);
 }
 
 export function assignableProviders(providers: Provider[]): Provider[] {

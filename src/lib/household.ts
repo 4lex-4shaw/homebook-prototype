@@ -391,7 +391,10 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     }
     records.push({ kind, id: row.id, payload: body, updated_at, deleted_at: null });
   };
-  for (const provider of state.providers) push('provider', provider, { ...provider });
+  for (const provider of state.providers) {
+    const { directoryHidden: _directoryHidden, ...payload } = provider;
+    push('provider', provider, payload);
+  }
   for (const item of state.items) {
     if (isRoomRecord(item as { recordType?: unknown }) || isEmergencyRecord(item as { recordType?: unknown }) || isV3Record(item as { recordType?: unknown })) continue;
     push('note', item, notePayload(item));

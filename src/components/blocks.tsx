@@ -1030,7 +1030,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   return (
     <div className="v3-thread" data-testid="rich-thread">
       <h1 className="page-title" hidden>{state.persona === 'provider' ? (name || 'Home') : provider.name}</h1>
-      {provider.removedAt ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
+      {provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false ? <p className="notice">{REMOVED_THREAD_COPY}</p> : null}
       <div className="stack thread-scroll v3-thread-scroll" ref={threadScroll}>
         {messages.map((message) => {
           const mine = message.authorUserId && viewerUserId
@@ -1220,7 +1220,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
         ) : null}
       </div>
       {messages.length === 0 ? <p className="muted">{emptyThreadCopy(demo)}</p> : null}
-      {provider.removedAt ? null : (
+      {provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false ? null : (
       <form
         className="composer v3-composer"
         data-testid="inbox-composer"

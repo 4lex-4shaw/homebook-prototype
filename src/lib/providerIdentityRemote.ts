@@ -72,6 +72,33 @@ export async function relinkProviderAccount(spId: string): Promise<ProviderAccou
   });
 }
 
+export async function readdHomeProvider(provider: {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  trade?: string;
+  kind?: string;
+  language?: string;
+  rate?: number;
+  notes?: string;
+}): Promise<{ spId: string; status: string; token?: string }> {
+  const homeId = readMeta()?.homeId;
+  if (!liveHome() || !homeId) throw new Error('This home is not open.');
+  const { data, error } = await supabase.rpc('readd_home_provider', {
+    p_home_id: homeId,
+    p_payload: provider,
+  });
+  if (error) throw new Error(error.message);
+  const row = data && typeof data === 'object' ? data as { sp_id?: unknown; status?: unknown; token?: unknown } : null;
+  if (!row || typeof row.sp_id !== 'string') throw new Error('That provider could not be added again.');
+  return {
+    spId: row.sp_id,
+    status: typeof row.status === 'string' ? row.status : 'invited',
+    token: typeof row.token === 'string' ? row.token : undefined,
+  };
+}
+
 export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | null> {
   const homeId = readMeta()?.homeId;
   if (!liveHome() || !homeId || !spId) return null;

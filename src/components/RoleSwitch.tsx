@@ -16,6 +16,7 @@ import {
   type RoleSide,
 } from '../lib/roleView';
 import { useStore } from '../lib/store';
+import { isListedProvider } from '../lib/providers';
 import { classifySyncFailure } from '../lib/syncFailure';
 import { Modal } from './ui';
 
@@ -100,7 +101,7 @@ export function RoleSwitch({ variant = 'header' }: { variant?: 'header' | 'pill'
   const switchSide = () => run(async () => {
     const next: RoleSide = side === 'provider' ? 'owner' : 'provider';
     if (demo) {
-      if (next === 'provider') setPersona('provider', state.providers.find((person) => !person.removedAt)?.id);
+      if (next === 'provider') setPersona('provider', state.providers.find((person) => isListedProvider(person))?.id);
       else setPersona('customer');
       land(next);
       return;

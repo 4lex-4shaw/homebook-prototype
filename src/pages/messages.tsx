@@ -72,7 +72,7 @@ export function MessagesPage() {
   }, []);
   const people = state.persona === 'provider'
     ? state.providers.filter((provider) => provider.id === state.activeSpId)
-    : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider) || conversationFor(state, provider.id).messages.length > 0)).sort((a, b) => {
+    : [...state.providers].filter((provider) => (demo ? ['sp-jordan', 'sp-maria', 'sp-lena'].includes(provider.id) : isListedProvider(provider))).sort((a, b) => {
         const latest = (id: string) => {
           const { messages } = conversationFor(state, id);
           const last = messages[messages.length - 1];
@@ -201,7 +201,7 @@ export function ThreadPage() {
     ? 'Provider'
     : liveVisit || (demo && provider?.id === 'sp-jordan')
       ? 'On Site'
-      : provider && (!provider.active || provider.removedAt)
+      : provider && (!provider.active || provider.removedAt || provider.leftAt || provider.directoryHidden)
         ? 'Past'
         : 'Active';
   const statusClass = state.persona === 'provider'

@@ -632,7 +632,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                 <button type="button" className={`hb-pill${trade === 'dog_walker' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('dog_walker')}>Walker</button>
                 <button type="button" className={`hb-pill${trade === 'piano_teacher' ? ' hb-pill-dark' : ''}`} onClick={() => setTrade('piano_teacher')}>Tutor</button>
               </>
-            ) : [...new Map(state.providers.filter((provider) => !provider.removedAt).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
+            ) : [...new Map(state.providers.filter(isListedProvider).map((provider) => [provider.kind, provider])).values()].slice(0, 3).map((provider) => (
               <button key={provider.kind} type="button" className={`hb-pill${trade === provider.kind ? ' hb-pill-dark' : ''}`} onClick={() => setTrade(provider.kind)}>
                 {kindLabel(provider.kind)}
               </button>

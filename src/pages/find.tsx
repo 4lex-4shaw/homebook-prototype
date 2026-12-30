@@ -5,7 +5,7 @@ import { ScreenHeader } from '../components/V3Header';
 import { providerById } from '../data/load';
 import { threadIdFor } from '../lib/inbox';
 import { helperSeesNote } from '../lib/permissions';
-import { providerSearchText } from '../lib/providers';
+import { isListedProvider, providerSearchText } from '../lib/providers';
 import { useHousehold } from '../lib/householdContext';
 import { notificationsFor, useStore } from '../lib/store';
 import { formatDayTime } from '../lib/time';
@@ -26,7 +26,7 @@ export function SearchPage() {
       })
     : [];
   const providers = needle && !helper
-    ? state.providers.filter((provider) => !provider.removedAt && providerSearchText(provider).includes(needle))
+    ? state.providers.filter((provider) => isListedProvider(provider) && providerSearchText(provider).includes(needle))
     : [];
   const ownThreadIds = helper
     ? new Set([

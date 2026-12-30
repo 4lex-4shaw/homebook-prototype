@@ -137,8 +137,10 @@ export interface Provider {
   invitedAt?: string;
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
   removedAt?: string;
-  /** Set when the provider leaves this home. Owners see Left until they re-invite. */
+  /** Set when the provider leaves this home. Owners no longer see them on this home's lists. */
   leftAt?: string;
+  /** Server pull overlay: this provider is kept for history names and hidden from live lists. */
+  directoryHidden?: boolean;
   updatedAt?: string;
   /** Linked provider-account user when phone or email matched an existing account. */
   accountUserId?: string;

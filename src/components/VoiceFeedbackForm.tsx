@@ -9,6 +9,7 @@ import { canRecordAudio, liveCaptionsAvailable, speechRecognitionCtor, type Brow
 import { transcribeBlob } from '../lib/transcribe';
 import { uid } from '../lib/time';
 import { useStore } from '../lib/store';
+import { isListedProvider } from '../lib/providers';
 import { NOTE_CATEGORIES, type CategoryId } from '../lib/types';
 import { createVoiceFeedback, finishRecorder, isAudioFile, pickRecorderMime } from '../lib/voiceFeedback';
 import { useOverlayStep } from '../lib/useFlowStep';
@@ -406,7 +407,7 @@ export function VoiceFeedbackForm({
         <span className="field-label">Provider</span>
         <select value={spId} onChange={(event) => setSpId(event.target.value)}>
           <option value="">Choose a provider</option>
-          {state.providers.filter((provider) => !provider.removedAt).map((provider) => (
+          {state.providers.filter((provider) => isListedProvider(provider)).map((provider) => (
             <option key={provider.id} value={provider.id}>
               {provider.name} · {provider.service}
             </option>

@@ -7,7 +7,7 @@ describe('UX and consistency fixes', () => {
     const visits = readFileSync(new URL('../pages/visits.tsx', import.meta.url), 'utf8');
     const home = readFileSync(new URL('../pages/home.tsx', import.meta.url), 'utf8');
     expect(visits).toContain("name: visit.title || 'Home visit'");
-    expect(home).toContain('!provider.removedAt');
+    expect(home).toContain('isListedProvider');
   });
 
   it('uses one booking label, neutral feedback tags, and readable sync errors', () => {

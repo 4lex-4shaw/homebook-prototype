@@ -523,7 +523,7 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
     } else {
       return 'The home backup has not finished.';
     }
-    if (!provider.removedAt && provider.active !== false) {
+    if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false) {
       await linkProviderAccount(provider.id).catch(() => undefined);
     }
   } catch (caught) {
