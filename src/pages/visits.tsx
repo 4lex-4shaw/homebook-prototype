@@ -7,7 +7,7 @@ import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, alex, clientById, providerById } from '../data/load';
-import { householdClient } from '../lib/household';
+import { householdClient, visitAccessRefused } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
 import { useProviderAccess } from '../lib/useProviderAccess';
@@ -254,7 +254,7 @@ export function VisitPage() {
           ) : null}
         </div>
         {visit.eventStatus ? <EventRequestActions visit={visit} /> : null}
-        {visit.accessRefused ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
+        {visitAccessRefused(visit) ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
         {visit.status === 'awaiting' && !visit.eventStatus ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
         {visit.status === 'awaiting' && visit.confirmToken && visit.eventStatus !== 'confirmed' && visit.eventStatus !== 'rejected' && state.persona === 'provider' ? (
           <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>

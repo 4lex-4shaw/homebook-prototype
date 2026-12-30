@@ -203,6 +203,8 @@ export interface Appointment {
   updatedAt?: string;
   /** Local only. The server refused this booking because the provider does not have access. */
   accessRefused?: boolean;
+  /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */
+  accessRefusedKey?: string;
 }
 
 export interface KbImage {
@@ -399,6 +401,8 @@ export interface Visit {
   proof?: VisitProof[];
   /** Local only. The server refused this booking because the provider does not have access. */
   accessRefused?: boolean;
+  /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */
+  accessRefusedKey?: string;
 }
 
 export interface VisitTask {

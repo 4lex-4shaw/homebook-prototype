@@ -1,9 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { emptyHomeState } from '../data/load';
+import { markAccessRefused, recordsFromState } from './household';
+import type { Visit } from './types';
 
 const HOME = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01';
 const OWNER = 'f33f554d-80c8-4970-b5b7-955ae48ec56a';
 const GAIL = '84c9873f-d242-47c7-b9d5-68e7f66dcccf';
+const COOWNER = '44444444-4444-4444-4444-444444444444';
 
 function dbAvailable(): boolean {
   try {
@@ -32,6 +36,13 @@ function asGail(): string {
   return `
 select set_config('request.jwt.claim.sub', '${GAIL}', true);
 select set_config('request.jwt.claims', '{"sub":"${GAIL}","email":"gail.browser@example.com","role":"authenticated"}', true);
+`;
+}
+
+function asCoOwner(): string {
+  return `
+select set_config('request.jwt.claim.sub', '${COOWNER}', true);
+select set_config('request.jwt.claims', '{"sub":"${COOWNER}","email":"coowner-qa@example.com","role":"authenticated"}', true);
 `;
 }
 
@@ -315,5 +326,98 @@ rollback;
     expect(out).toContain('not-left');
     expect(out).toContain('invited');
     expect(out).not.toContain('marked-left');
+  });
+
+  it('sends a whole-visit cancel after a refused occurrence change', () => {
+    const series: Visit = {
+      id: 'visit-series-cancel',
+      spId: 'sp-gail',
+      clientId: HOME,
+      start: '2026-12-31T14:00:00.000Z',
+      end: '2026-12-31T15:00:00.000Z',
+      status: 'scheduled',
+      paymentStatus: 'unpaid',
+      amount: 40,
+      recurrence: 'weekly',
+      occurrenceExceptions: [],
+      updatedAt: '2026-12-30T12:00:00.000Z',
+    };
+    const changed: Visit = {
+      ...series,
+      occurrenceExceptions: [{ date: '2026-12-31', slotId: 'slot-1', spId: 'sp-blocked' }],
+      updatedAt: '2026-12-30T12:30:00.000Z',
+    };
+    const refused = markAccessRefused({ ...emptyHomeState(), visits: [changed] }, [series.id]);
+    expect(recordsFromState(refused, [], '2026-12-30T12:30:00.000Z').records.some((row) => row.id === series.id)).toBe(false);
+
+    const cancelled = {
+      ...refused,
+      visits: refused.visits.map((row) => ({
+        ...row,
+        status: 'cancelled' as const,
+        accessRefused: undefined,
+        accessRefusedKey: undefined,
+        updatedAt: '2099-01-02T00:00:00.000Z',
+      })),
+    };
+    const packed = recordsFromState(cancelled, [], '2099-01-02T00:00:00.000Z');
+    const cancelRecord = packed.records.find((row) => row.id === series.id);
+    expect(cancelRecord?.payload.status).toBe('cancelled');
+
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+insert into household.memberships (home_id, user_id, role, is_owner, sp_id)
+values ('${HOME}', '${COOWNER}', 'co_owner', false, null)
+on conflict (home_id, user_id) do update
+  set role = 'co_owner', is_owner = false, sp_id = null;
+insert into household.records (home_id, kind, record_id, payload, updated_at)
+values
+  (
+    '${HOME}', 'provider', 'sp-blocked',
+    '{"id":"sp-blocked","name":"Blocked Helper","kind":"cleaner","trade":"cleaner","rate":40,"email":"blocked.helper@example.com","phone":"2125550188","active":true}'::jsonb,
+    now()
+  ),
+  (
+    '${HOME}', 'visit', 'visit-series-cancel',
+    '{"id":"visit-series-cancel","spId":"sp-gail","status":"scheduled","recurrence":"weekly","occurrenceExceptions":[],"start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z"}'::jsonb,
+    '2099-01-01T00:00:00Z'
+  );
+${asOwner()}
+select household.provider_access_status('${HOME}', 'sp-blocked');
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"visit","id":"visit-series-cancel","updated_at":"2099-01-01T12:00:00Z","payload":{"id":"visit-series-cancel","spId":"sp-gail","status":"scheduled","recurrence":"weekly","occurrenceExceptions":[{"date":"2026-12-31","slotId":"slot-1","spId":"sp-blocked"}]}}]'::jsonb,
+  null
+)::text;
+select payload->>'status' from household.records where home_id = '${HOME}' and record_id = 'visit-series-cancel';
+select public.member_push(
+  '${HOME}',
+  '${JSON.stringify([cancelRecord]).replace(/'/g, "''")}'::jsonb,
+  null
+)::text;
+select payload->>'status' from household.records where home_id = '${HOME}' and record_id = 'visit-series-cancel';
+select rec->'payload'->>'status'
+from jsonb_array_elements(public.member_pull('${HOME}')->'records') rec
+where rec->>'id' = 'visit-series-cancel';
+${asCoOwner()}
+select rec->'payload'->>'status'
+from jsonb_array_elements(public.member_pull('${HOME}')->'records') rec
+where rec->>'id' = 'visit-series-cancel';
+${asGail()}
+select rec->'payload'->>'status'
+from jsonb_array_elements(public.provider_pull('${HOME}')->'records') rec
+where rec->>'id' = 'visit-series-cancel';
+rollback;
+`);
+    expect(cancelRecord?.payload.occurrenceExceptions).toEqual([
+      { date: '2026-12-31', slotId: 'slot-1', spId: 'sp-blocked' },
+    ]);
+    expect(out).toContain('no_access');
+    expect(out).toContain('{"ok": true, "refused": ["visit-series-cancel"]}');
+    expect(out).toContain('{"ok": true, "refused": []}');
+    const statuses = out.split('\n').filter((line) => line === 'scheduled' || line === 'cancelled');
+    expect(statuses[0]).toBe('scheduled');
+    expect(statuses.slice(1)).toEqual(['cancelled', 'cancelled', 'cancelled', 'cancelled']);
   });
 });

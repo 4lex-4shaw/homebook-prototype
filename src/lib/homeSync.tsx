@@ -3,7 +3,7 @@ import { isHomeAdminMeta } from './coOwner';
 import { forgetSideMeta, forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, markAccessRefused, privacyPushBatches, recordsFromState, recordsNeedPush, stampPrivacySync } from './household';
+import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, pushedBookingIds, recordsFromState, recordsNeedPush, settleAccessPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
@@ -229,11 +229,11 @@ export function HomeSync() {
                 updated_at: current.profileUpdatedAt || now,
                 ...(memberPlan.phone ? { phone: memberPlan.phone } : {}),
               }));
-              if (refused.length) {
-                const marked = markAccessRefused(stateRef.current, refused);
+              const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(built.records), refused);
+              if (settledAccess !== stateRef.current) {
                 skip.current = true;
-                stateRef.current = marked;
-                replaceState(marked);
+                stateRef.current = settledAccess;
+                replaceState(settledAccess);
               }
               forgetTombstones(tombs);
             }
@@ -364,11 +364,11 @@ export function HomeSync() {
               ...(chunkPlan.phone ? { phone: chunkPlan.phone } : {}),
             }));
           }
-          if (refused.length) {
-            const marked = markAccessRefused(stateRef.current, refused);
+          const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(stamped), refused);
+          if (settledAccess !== stateRef.current) {
             skip.current = true;
-            stateRef.current = marked;
-            replaceState(marked);
+            stateRef.current = settledAccess;
+            replaceState(settledAccess);
           }
           forgetTombstones(tombs);
         }

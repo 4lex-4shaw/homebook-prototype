@@ -1186,6 +1186,11 @@ begin
   if found then
     v_old_sp := nullif(btrim(coalesce(v_old->>'spId', v_old->>'providerId', '')), '');
   end if;
+  -- A whole cancel of a visit already on the server must land even when a
+  -- refused occurrence still names a provider who does not have access.
+  if found and coalesce(p_payload->>'status', '') = 'cancelled' then
+    return;
+  end if;
   if v_sp is not null
      and (not found or v_old_sp is distinct from v_sp)
      and household.provider_access_status(p_home_id, v_sp) is distinct from 'active' then

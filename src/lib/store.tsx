@@ -843,7 +843,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', updatedAt: new Date().toISOString() } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', accessRefused: undefined, accessRefusedKey: undefined, updatedAt: new Date().toISOString() } : row)),
             notifications: pushNote(current, note),
           };
         });
@@ -1228,6 +1228,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             proof: previous?.proof,
             updatedAt: new Date().toISOString(),
             accessRefused: undefined,
+            accessRefusedKey: undefined,
           };
           return {
             ...current,
@@ -1290,6 +1291,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             ...row,
             occurrenceExceptions: upsertException(row.occurrenceExceptions, exception),
             accessRefused: undefined,
+            accessRefusedKey: undefined,
             updatedAt: new Date().toISOString(),
           } : row),
         }));
@@ -1304,6 +1306,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             ...row,
             occurrenceExceptions: upsertException(row.occurrenceExceptions, { date, slotId, cancelled: true }),
             accessRefused: undefined,
+            accessRefusedKey: undefined,
             updatedAt: new Date().toISOString(),
           } : row),
         }));
@@ -1543,7 +1546,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (problem) return { ok: false, reason: problem };
         const provider = providerById(input.spId);
         const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
-        update((current) => ({ ...current, visits: [...current.visits, { ...visit, accessRefused: undefined }] }));
+        update((current) => ({ ...current, visits: [...current.visits, { ...visit, accessRefused: undefined, accessRefusedKey: undefined }] }));
         return { ok: true, id: visit.id };
       },
     };

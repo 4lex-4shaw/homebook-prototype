@@ -114,6 +114,7 @@ function normalizeVisit(visit: Partial<Visit> | null | undefined, index: number)
     leaveChecklist: visit?.leaveChecklist,
     proof: visit?.proof,
     accessRefused: visit?.accessRefused === true ? true : undefined,
+    accessRefusedKey: visit?.accessRefused === true && typeof visit.accessRefusedKey === 'string' ? visit.accessRefusedKey : undefined,
   };
 }
 

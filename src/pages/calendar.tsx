@@ -33,6 +33,7 @@ import {
 } from '../lib/recurrence';
 import type { RecurrenceSlot } from '../lib/types';
 import { firstContactProfile } from '../lib/inviteProfile';
+import { visitAccessRefused } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
@@ -717,7 +718,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
-      {visit?.accessRefused ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
+      {visit && visitAccessRefused(visit) ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
       {visit && requestStatus ? <EventRequestActions visit={visit} hideStatus /> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}

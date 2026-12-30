@@ -305,7 +305,7 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
-  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, ...rest } = visit;
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = visit;
   const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
@@ -313,6 +313,31 @@ function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
     proof: visit.proof?.map((row) => ({ ...row, photoSrc: persistableImageSrc(row.photoSrc ?? '') })),
     checklist: visit.checklist?.map((task) => ({ ...task, photoSrc: task.photoSrc ? persistableImageSrc(task.photoSrc) : task.photoSrc })),
   };
+}
+
+function appointmentPayload(appointment: Appointment): Record<string, unknown> {
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = appointment;
+  const providerId = assignedProviderId(appointment.providerId);
+  return { ...rest, providerId: providerId || null };
+}
+
+function bookingRefusalKey(kind: 'visit' | 'appointment', row: Visit | Appointment): string {
+  const payload = kind === 'visit' ? visitPayload(row as Visit) : appointmentPayload(row as Appointment);
+  const { updatedAt: _updatedAt, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = payload;
+  return stableJson(rest);
+}
+
+/** True while this booking is still the payload the server refused. */
+export function visitAccessRefused(visit: Visit): boolean {
+  if (!visit.accessRefused) return false;
+  if (!visit.accessRefusedKey) return true;
+  return bookingRefusalKey('visit', visit) === visit.accessRefusedKey;
+}
+
+function appointmentAccessRefused(appointment: Appointment): boolean {
+  if (!appointment.accessRefused) return false;
+  if (!appointment.accessRefusedKey) return true;
+  return bookingRefusalKey('appointment', appointment) === appointment.accessRefusedKey;
 }
 
 export function visitPayloadRecord(visit: State['visits'][number]): Record<string, unknown> {
@@ -354,14 +379,12 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
     });
   }
   for (const visit of state.visits) {
-    if (visit.accessRefused) continue;
+    if (visitAccessRefused(visit)) continue;
     push('visit', visit, visitPayload(visit));
   }
   for (const appointment of state.appointments) {
-    if (appointment.accessRefused) continue;
-    const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, ...rest } = appointment;
-    const providerId = assignedProviderId(appointment.providerId);
-    push('appointment', appointment, { ...rest, providerId: providerId || null });
+    if (appointmentAccessRefused(appointment)) continue;
+    push('appointment', appointment, appointmentPayload(appointment));
   }
   for (const tomb of tombstones) {
     records.push({
@@ -521,18 +544,67 @@ export function markAccessRefused(state: State, ids: string[]): State {
   const refused = new Set(ids);
   return {
     ...state,
-    visits: (state.visits ?? []).map((row) => (refused.has(row.id) ? { ...row, accessRefused: true } : row)),
-    appointments: (state.appointments ?? []).map((row) => (refused.has(row.id) ? { ...row, accessRefused: true } : row)),
+    visits: (state.visits ?? []).map((row) => (
+      refused.has(row.id)
+        ? { ...row, accessRefused: true, accessRefusedKey: bookingRefusalKey('visit', row) }
+        : row
+    )),
+    appointments: (state.appointments ?? []).map((row) => (
+      refused.has(row.id)
+        ? { ...row, accessRefused: true, accessRefusedKey: bookingRefusalKey('appointment', row) }
+        : row
+    )),
   };
 }
 
+function clearAccessRefusal<T extends { accessRefused?: boolean; accessRefusedKey?: string }>(row: T): T {
+  if (!row.accessRefused && !row.accessRefusedKey) return row;
+  return { ...row, accessRefused: undefined, accessRefusedKey: undefined };
+}
+
+/** After a save, re-mark refused bookings and clear the mark on records the server accepted. */
+export function settleAccessPush(state: State, pushedIds: string[], refusedIds: string[]): State {
+  const pushed = new Set(pushedIds);
+  const refused = new Set(refusedIds);
+  let changed = false;
+  const visits = (state.visits ?? []).map((row) => {
+    if (refused.has(row.id)) {
+      changed = true;
+      return { ...row, accessRefused: true as const, accessRefusedKey: bookingRefusalKey('visit', row) };
+    }
+    if (row.accessRefused && pushed.has(row.id)) {
+      changed = true;
+      return clearAccessRefusal(row);
+    }
+    return row;
+  });
+  const appointments = (state.appointments ?? []).map((row) => {
+    if (refused.has(row.id)) {
+      changed = true;
+      return { ...row, accessRefused: true as const, accessRefusedKey: bookingRefusalKey('appointment', row) };
+    }
+    if (row.accessRefused && pushed.has(row.id)) {
+      changed = true;
+      return clearAccessRefusal(row);
+    }
+    return row;
+  });
+  return changed ? { ...state, visits, appointments } : state;
+}
+
+export function pushedBookingIds(records: { kind: string; id: string; deleted_at: string | null }[]): string[] {
+  return records
+    .filter((row) => (row.kind === 'visit' || row.kind === 'appointment') && !row.deleted_at)
+    .map((row) => row.id);
+}
+
 function keepRefusedVisit(prev: Visit | undefined, incoming: Visit): Visit {
-  if (prev?.accessRefused) return { ...prev, accessRefused: true };
+  if (prev?.accessRefused) return { ...prev, accessRefused: true, accessRefusedKey: prev.accessRefusedKey };
   return mergeVisitRecords(prev, incoming);
 }
 
 function keepRefusedAppointment(prev: Appointment | undefined, incoming: Appointment): Appointment {
-  if (prev?.accessRefused) return { ...prev, accessRefused: true };
+  if (prev?.accessRefused) return { ...prev, accessRefused: true, accessRefusedKey: prev.accessRefusedKey };
   return {
     ...incoming,
     confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
