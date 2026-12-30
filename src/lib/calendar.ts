@@ -13,6 +13,15 @@ export interface CalendarEvent {
   href?: string;
   recurrence?: AppointmentRecurrence;
   waiting?: boolean;
+  confirmed?: boolean;
+}
+
+/** Confirmed visits belong on every owner's calendar and the assigned provider's calendar. */
+export function visitOnConfirmedCalendar(visit: Pick<Visit, 'status' | 'eventStatus' | 'confirmStatus'>): boolean {
+  if (visit.status === 'cancelled' || visit.status === 'awaiting') return false;
+  if (visit.eventStatus === 'pending' || visit.eventStatus === 'rejected') return false;
+  if (visit.confirmStatus === 'awaiting' || visit.confirmStatus === 'no') return false;
+  return visit.eventStatus === 'confirmed' || visit.confirmStatus === 'yes' || visit.status === 'scheduled' || visit.status === 'completed';
 }
 
 export function startOfMonth(date: Date): Date {
@@ -164,6 +173,7 @@ function visitToEvent(visit: Visit, names: (id: string) => string, start: Date, 
           ? 'Waiting on confirmation'
           : visit.notes || (visit.status === 'completed' ? 'Completed visit' : 'Scheduled visit'),
     waiting: visit.eventStatus === 'pending' || visit.status === 'awaiting',
+    confirmed: visitOnConfirmedCalendar(visit),
     href: `/visits/${visit.id}`,
     recurrence: visit.recurrence,
   };

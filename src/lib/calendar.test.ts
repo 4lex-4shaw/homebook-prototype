@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { appointmentEvents, assignedProviderId, dateKey, eventIcs, foldIcsLine, icsFilename, monthGrid, validateAppointment, type CalendarEvent } from './calendar';
-import type { Appointment } from './types';
+import { appointmentEvents, assignedProviderId, dateKey, eventIcs, foldIcsLine, icsFilename, monthGrid, validateAppointment, visitEvents, visitOnConfirmedCalendar, type CalendarEvent } from './calendar';
+import { applyEventRequestDecision } from './eventRequest';
+import { emptyHomeState } from '../data/load';
+import type { Appointment, Visit } from './types';
 
 const weekly: Appointment = {
   id: 'apt-1',
@@ -101,6 +103,65 @@ describe('calendar', () => {
     expect(icsFilename(title).endsWith('.ics')).toBe(true);
     expect(icsFilename(title).length).toBeLessThanOrEqual(44);
     expect(icsFilename('   ')).toBe('event.ics');
+  });
+});
+
+describe('confirmed visits on the in-app calendar', () => {
+  const pending: Visit = {
+    id: 'visit-piano1',
+    spId: 'sp-lena',
+    clientId: 'home',
+    start: '2026-12-30T18:00:00.000Z',
+    end: '2026-12-30T19:00:00.000Z',
+    status: 'awaiting',
+    paymentStatus: 'unpaid',
+    amount: 0,
+    title: 'Piano lesson',
+    kind: 'booking',
+    eventStatus: 'pending',
+    confirmStatus: 'awaiting',
+  };
+
+  it('keeps a pending visit off the confirmed calendar and puts it on after confirm', () => {
+    expect(visitOnConfirmedCalendar(pending)).toBe(false);
+    const waiting = visitEvents([pending], () => 'Lena');
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]?.confirmed).toBe(false);
+    expect(waiting[0]?.waiting).toBe(true);
+
+    const confirmed = applyEventRequestDecision({ ...emptyHomeState(), visits: [pending] }, pending.id, 'confirmed', '2026-12-29T18:00:00.000Z');
+    expect(visitOnConfirmedCalendar(confirmed.visits[0]!)).toBe(true);
+    const events = visitEvents(confirmed.visits, () => 'Lena');
+    expect(events[0]?.confirmed).toBe(true);
+    expect(events[0]?.waiting).toBe(false);
+  });
+
+  it('does not treat a rejected visit as confirmed', () => {
+    const rejected = applyEventRequestDecision({ ...emptyHomeState(), visits: [pending] }, pending.id, 'rejected', '2026-12-29T18:00:00.000Z');
+    expect(visitOnConfirmedCalendar(rejected.visits[0]!)).toBe(false);
+    expect(visitEvents(rejected.visits, () => 'Lena')[0]?.confirmed).toBe(false);
+  });
+
+  it('puts every remaining occurrence of a confirmed multi-slot series on the calendar', () => {
+    const series: Visit = {
+      ...pending,
+      id: 'visit-series',
+      status: 'scheduled',
+      eventStatus: 'confirmed',
+      confirmStatus: 'yes',
+      recurrence: 'weekly',
+      scheduleDate: '2026-12-28',
+      start: new Date('2026-12-28T13:00:00').toISOString(),
+      end: new Date('2026-12-28T15:00:00').toISOString(),
+      recurrenceSlots: [
+        { id: 'mon', weekday: 1, startTime: '13:00', endTime: '15:00' },
+        { id: 'wed', weekday: 3, startTime: '14:00', endTime: '16:00' },
+      ],
+      occurrenceExceptions: [{ date: '2026-12-30', slotId: 'wed', cancelled: true }],
+    };
+    const events = visitEvents([series], () => 'Lena', new Date(2026, 11, 28), new Date(2027, 0, 3));
+    expect(events.map((event) => event.id)).toEqual(['visit-series::2026-12-28::mon']);
+    expect(events.every((event) => event.confirmed)).toBe(true);
   });
 });
 

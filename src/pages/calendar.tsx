@@ -10,8 +10,6 @@ import {
   addDays,
   assignedProviderId,
   dateKey,
-  eventIcs,
-  icsFilename,
   eventsOnDay,
   sameDay,
   visitEvents,
@@ -687,21 +685,10 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
 
 function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEvent; providerName: string; canEdit: boolean; onEdit: () => void }) {
   const { state } = useStore();
-  const toast = useToast();
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === visitIdFromEventId(event.id)) : undefined;
   const requestStatus = visit ? eventRequestStatusOf(visit) : null;
-  const download = () => {
-    const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = icsFilename(event.title);
-    link.click();
-    URL.revokeObjectURL(url);
-    toast('Calendar file downloaded (.ics)');
-  };
   return (
-    <article className="card stack">
+    <article className="card stack" data-testid="schedule-event" data-confirmed={event.confirmed ? 'yes' : 'no'}>
       <div className="split">
         <strong>{event.title}</strong>
         <span className="chip">{requestStatus ? eventRequestLabel(requestStatus) : event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
@@ -719,7 +706,6 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
         {canEdit ? <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button> : null}
-        <button type="button" className="btn btn-small btn-ghost" onClick={download}>Add to my calendar</button>
       </div>
     </article>
   );
