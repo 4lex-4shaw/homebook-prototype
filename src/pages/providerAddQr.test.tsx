@@ -15,6 +15,7 @@ import { ProviderInviteCapturePage } from './providerInviteCapture';
 vi.mock('../lib/providerIdentityRemote', () => ({
   lookupProviderAccount: vi.fn(async () => null),
   linkProviderAccount: vi.fn(async () => null),
+  relinkProviderAccount: vi.fn(async () => null),
   ensureProviderAccount: vi.fn(async () => null),
   myProviderAccount: vi.fn(async () => null),
   pullProviderBusySlots: vi.fn(async () => []),

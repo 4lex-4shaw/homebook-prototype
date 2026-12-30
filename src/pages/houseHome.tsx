@@ -27,6 +27,7 @@ import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } f
 import { canRemoveHomeEntries, oneTimeRemovalSummary, roomPhotos, roomRemovalSummary, roomWithoutClip, roomWithoutPhoto } from '../lib/homeRemoval';
 import { useProviderAccess } from '../lib/useProviderAccess';
 import { providerAccessLabel } from '../lib/providerAccess';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
 import { Modal, useToast } from '../components/ui';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { kindLabel, type KbItem, type SpKind } from '../lib/types';
@@ -560,6 +561,10 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                     </Link>
                   ))}
                 </div>
+              ) : !demo && access.error ? (
+                <AccessLookupNotice message={access.error} onRetry={access.retry} />
+              ) : !demo && !access.ready ? (
+                <p className="muted" style={{ margin: 0 }}>Loading providers.</p>
               ) : activeProviders.length === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>No providers yet. Tap Add Provider to add your first domestic helper.</p>
               ) : (

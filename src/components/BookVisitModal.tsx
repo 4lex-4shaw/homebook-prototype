@@ -12,6 +12,7 @@ import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from './OwnerBusySlots';
 import { useStore } from '../lib/store';
 import { useProviderAccess } from '../lib/useProviderAccess';
+import { AccessLookupNotice } from './AccessLookupNotice';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 
 function localDateInput(date: Date) {
@@ -64,7 +65,9 @@ export function BookVisitModal({
           </p>
         </div>
 
-        {bookable.length === 0 ? (
+        {!demo && access.error ? (
+          <AccessLookupNotice message={access.error} onRetry={access.retry} />
+        ) : bookable.length === 0 ? (
           <div className="stack">
             <p className="muted">Add an active provider with calendar booking enabled to request a visit.</p>
             <Link className="btn" to="/providers/new" onClick={onClose}>Add a provider</Link>

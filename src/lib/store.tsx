@@ -1512,8 +1512,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }));
       },
       saveVisit: (input) => {
-        if (!input.spId || !ref.current.providers.some((provider) => provider.id === input.spId)) {
+        const chosen = ref.current.providers.find((provider) => provider.id === input.spId);
+        if (!input.spId || !chosen) {
           return { ok: false, reason: 'Choose a provider.' };
+        }
+        if (chosen.removedAt || chosen.leftAt || chosen.active === false || chosen.bookable === false) {
+          return { ok: false, reason: 'That provider cannot be booked.' };
         }
         const start = +new Date(input.start);
         const end = +new Date(input.end);

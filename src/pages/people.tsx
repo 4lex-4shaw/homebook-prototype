@@ -30,6 +30,54 @@ import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
 import { useProviderAccess } from '../lib/useProviderAccess';
 import { providerAccessLabel, providerNeedsReinvite } from '../lib/providerAccess';
 import { inviteProviderNow } from '../lib/homeMessages';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
+import { createLiveMagicInvite } from '../lib/inviteRemote';
+import { inviteUrl, makeMagicInvite, saveMagicInvite } from '../lib/magicInvite';
+import { supabase } from '../lib/supabaseClient';
+
+async function createProviderMagicInvite(input: {
+  homeName: string;
+  address: string;
+  helperName: string;
+  role: string;
+  language: string;
+  contact: string;
+  spId: string;
+  channel: 'whatsapp' | 'qr';
+}): Promise<string> {
+  try {
+    const result = await createLiveMagicInvite(input);
+    return result.url || inviteUrl(result.invite.token);
+  } catch (caught) {
+    const homeId = readMeta()?.homeId;
+    if (!homeId) throw caught;
+    const { data, error } = await supabase.rpc('create_magic_invite', {
+      p_home_id: homeId,
+      p_helper_name: input.helperName,
+      p_role_label: input.role,
+      p_language: input.language,
+      p_contact: input.contact,
+      p_sp_id: input.spId,
+    });
+    if (error) throw new Error(error.message);
+    const token = data && typeof data === 'object' && typeof (data as { token?: unknown }).token === 'string'
+      ? (data as { token: string }).token
+      : '';
+    if (!token) throw caught;
+    const invite = saveMagicInvite(makeMagicInvite({
+      homeName: input.homeName,
+      address: input.address,
+      helperName: input.helperName,
+      role: input.role,
+      language: input.language,
+      contact: input.contact,
+      token,
+      spId: input.spId,
+      homeId,
+    }));
+    return inviteUrl(invite.token);
+  }
+}
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -118,14 +166,15 @@ export function ProvidersPage() {
           onSent={() => setHelperInviteTick((value) => value + 1)}
         />
       ) : null}
-      {tab === 'providers' && listed.length === 0 ? (
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
+      {tab === 'providers' && !access.error && listed.length === 0 ? (
         <p className="empty">
           {canManage
             ? 'No providers yet. Add the first person who works in your home.'
             : 'Start a home on this account before inviting providers for that home.'}
         </p>
       ) : null}
-      {tab === 'providers' ? listed.map((provider) => {
+      {tab === 'providers' && !access.error && (demo || access.ready) ? listed.map((provider) => {
         const next = nextOccurrenceForProvider(
           state.visits.filter((visit) => (demo ? visit.clientId === ALEX_ID : true)),
           provider.id,
@@ -142,7 +191,7 @@ export function ProvidersPage() {
           ? 'On Site'
           : demo
             ? (past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active')
-            : providerAccessLabel(serverStatus, past ? 'No access' : 'Invited');
+            : providerAccessLabel(serverStatus, 'No access');
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
             <PhotoAvatar
@@ -178,11 +227,15 @@ export function ProvidersPage() {
 export function ProviderPage() {
   const { spId = '' } = useParams();
   const { state } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name, address } = useHousehold();
   const toast = useToast();
   const access = useProviderAccess(demo);
+  const [magicUrl, setMagicUrl] = useState('');
   const provider = state.providers.find((person) => person.id === spId);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
+  if (!demo && access.error) {
+    return <AccessLookupNotice message={access.error} onRetry={access.retry} />;
+  }
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true))
@@ -232,14 +285,67 @@ export function ProviderPage() {
                 className="btn btn-small"
                 data-testid="provider-reinvite"
                 onClick={() => {
-                  void inviteProviderNow({ ...provider, removedAt: undefined, active: true, leftAt: undefined }, true).then((sentence) => {
-                    toast(sentence || 'Invite sent.');
+                  const revived = { ...provider, removedAt: undefined, active: true, leftAt: undefined };
+                  if (provider.email?.trim()) {
+                    void inviteProviderNow(revived, true).then((sentence) => {
+                      access.retry();
+                      toast(sentence || 'Invite sent.');
+                    });
+                    return;
+                  }
+                  if (!provider.phone?.trim()) {
+                    toast('Add a phone number or email, then re-invite them.');
+                    return;
+                  }
+                  void createProviderMagicInvite({
+                    homeName: name || 'Home',
+                    address: address || '',
+                    helperName: provider.name,
+                    role: trade,
+                    language: provider.language || 'en',
+                    contact: provider.phone,
+                    spId: provider.id,
+                    channel: 'whatsapp',
+                  }).then((url) => {
+                    setMagicUrl(url);
+                    access.retry();
+                    toast('WhatsApp invite ready. Send the link to re-invite them.');
+                  }).catch((caught: unknown) => {
+                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
                   });
                 }}
               >
                 Re-invite
               </button>
             ) : null}
+            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) && !provider.email?.trim() && provider.phone?.trim() ? (
+              <button
+                type="button"
+                className="btn btn-small btn-soft"
+                data-testid="provider-reinvite-qr"
+                onClick={() => {
+                  void createProviderMagicInvite({
+                    homeName: name || 'Home',
+                    address: address || '',
+                    helperName: provider.name,
+                    role: trade,
+                    language: provider.language || 'en',
+                    contact: provider.phone || '',
+                    spId: provider.id,
+                    channel: 'qr',
+                  }).then((url) => {
+                    setMagicUrl(url);
+                    access.retry();
+                    toast('QR invite ready. Show the link to re-invite them.');
+                  }).catch((caught: unknown) => {
+                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
+                  });
+                }}
+              >
+                Show QR invite
+              </button>
+            ) : null}
+            {magicUrl ? <p className="muted" data-testid="provider-reinvite-link" style={{ overflowWrap: 'anywhere' }}>{magicUrl}</p> : null}
             <Link className="btn btn-small btn-soft" to={messagePath(provider.id, state.threads)}>Read archived thread</Link>
             <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>Preview {trade.toLowerCase()} packet</Link>
           </div>
@@ -247,7 +353,7 @@ export function ProviderPage() {
       ) : (
         <div className="provider-action-cards">
           <Link className="provider-action-card" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
-          <Link className="provider-action-card" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
+          <Link className="provider-action-card" to={provider.bookable && (demo || access.canBook(provider.id)) ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
           {provider.phone ? <a className="provider-action-card" href={telHref(provider.phone)}>📞 Call</a> : <span className="provider-action-card">📞 Call</span>}
         </div>
       )}
@@ -289,6 +395,9 @@ export function BookPage() {
   const busySlots = useProviderBusySlots(provider?.id ?? '');
   const access = useProviderAccess(demo);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
+  if (!demo && access.error) {
+    return <AccessLookupNotice message={access.error} onRetry={access.retry} />;
+  }
   if (!demo && access.ready && !access.canBook(provider.id)) {
     return (
       <div className="stack">

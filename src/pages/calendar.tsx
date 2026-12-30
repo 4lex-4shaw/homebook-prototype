@@ -43,6 +43,7 @@ import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { useProviderAccess } from '../lib/useProviderAccess';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
 import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
@@ -975,10 +976,11 @@ function AppointmentForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || (Boolean(existing) && provider.id === person))).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
+        {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
         {!person ? <span className="faint">Owners only. This note stays with the home, not a provider.</span> : null}
       </label>
       <label className="field">
@@ -1088,6 +1090,7 @@ function OccurrenceForm({
           {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
+          {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
         </select>
       </label>
       <div className="cluster">

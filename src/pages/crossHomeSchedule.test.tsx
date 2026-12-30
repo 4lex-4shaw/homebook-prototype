@@ -46,6 +46,8 @@ vi.mock('../lib/useProviderAccess', () => ({
     byId: { 'sp-gail': { sp_id: 'sp-gail', status: 'active', bookable: true } },
     statusFor: () => 'active',
     canBook: () => true,
+    error: '',
+    retry: () => undefined,
   }),
 }));
 

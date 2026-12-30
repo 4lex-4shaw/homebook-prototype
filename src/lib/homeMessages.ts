@@ -534,10 +534,10 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
 export async function inviteProviderNow(provider: Provider, resend = false): Promise<string> {
   if (readMode() !== 'home') return 'The sample apartment does not send email.';
   if ((provider.removedAt || provider.active === false) && !provider.email?.trim()) {
-    return `${provider.name.trim() || 'This person'} was removed from this home. Add an email, then re-invite them.`;
+    return `${provider.name.trim() || 'This person'} was removed from this home. Send a phone or QR invite to re-invite them.`;
   }
   if (provider.leftAt && !provider.email?.trim()) {
-    return `${provider.name.trim() || 'This person'} left this home. Add an email, then re-invite them.`;
+    return `${provider.name.trim() || 'This person'} left this home. Send a phone or QR invite to re-invite them.`;
   }
   if (!provider.email?.trim()) return threadNotice(provider.name, { ...EMPTY_GATE, code: 'no_email' }).text;
   const pushed = await ensureProviderOnServer(provider);

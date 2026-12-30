@@ -10,7 +10,7 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { ensureProviderOnServer, inviteProviderNow } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
-import { linkProviderAccount } from '../lib/providerIdentityRemote';
+import { linkProviderAccount, relinkProviderAccount } from '../lib/providerIdentityRemote';
 import { draftFromInviteProfile } from '../lib/providerInviteSession';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
@@ -213,7 +213,13 @@ export function ProviderFormPage() {
           const afterSave = async () => {
             if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
-              if (!existing?.removedAt) await linkProviderAccount(result.id).catch(() => undefined);
+              if (existing?.removedAt || existing?.active === false || existing?.leftAt) {
+                if (existing.accountUserId || result.provider.accountUserId) {
+                  await relinkProviderAccount(result.id);
+                }
+              } else {
+                await linkProviderAccount(result.id).catch(() => undefined);
+              }
             }
             if (isNew) {
               markInvited(result.id);
@@ -245,7 +251,9 @@ export function ProviderFormPage() {
             }
             navigate(`/providers/${result.id}`);
           };
-          void afterSave();
+          void afterSave().catch((caught: unknown) => {
+            toast(caught instanceof Error ? caught.message : 'That provider could not be restored.');
+          });
         }}
       >
         {isNew ? (
