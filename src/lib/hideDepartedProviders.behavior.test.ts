@@ -217,6 +217,41 @@ rollback;
     expect(out).not.toContain('sp-new-gail');
   });
 
+  it('re-adds a phone-only provider with an explicit magic-invite delivery', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+update household.records
+set payload = (payload - 'email') || '{"phone":"2125550199"}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select public.remove_provider_by_home('${HOME}', 'sp-gail');
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T21:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+insert into household.magic_invites (
+  home_id, token_hash, helper_name, role_label, language, contact, sp_id, created_by, expires_at, invite_kind, delivery
+) values (
+  '${HOME}', 'qr-null-contact', 'Open QR', 'cleaner', 'en', null, 'sp-other', '${OWNER}', now() + interval '1 day', 'provider', 'qr'
+);
+select public.readd_home_provider(
+  '${HOME}',
+  '{"id":"sp-gail","name":"Gail","phone":"2125550199","kind":"cleaner","trade":"cleaner","rate":40}'::jsonb
+)::text;
+select delivery || ':' || contact
+from household.magic_invites
+where home_id = '${HOME}' and sp_id = 'sp-gail' and revoked_at is null and accepted_at is null
+order by created_at desc
+limit 1;
+select count(*) from household.magic_invites
+where home_id = '${HOME}' and token_hash = 'qr-null-contact' and revoked_at is null;
+rollback;
+`);
+    expect(out).toContain('invited');
+    expect(out).toContain('whatsapp:2125550199');
+    expect(out).toMatch(/(^|\n)1(\n|$)/);
+  });
+
   it('refuses a stale removal that predates the latest re-add, and blocks reactions and proposal edits', () => {
     const out = sql(`
 begin;
@@ -243,6 +278,7 @@ select public.remove_provider_by_home('${HOME}', 'sp-gail');
 update household.records
 set payload = payload || jsonb_build_object('removedAt', now()::text, 'active', false)
 where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select household.provider_access_status('${HOME}', 'sp-gail');
 do $$
 begin
   perform public.toggle_message_reaction('${HOME}', 'msg-before-readd', 'thread-sp-gail', '👍');

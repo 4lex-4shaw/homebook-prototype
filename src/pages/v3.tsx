@@ -12,7 +12,7 @@ import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
 import { ownerHandleSummary } from '../lib/ownerHandles';
 import { money } from '../lib/time';
-import { tradeFromKind, tradeLabel } from '../lib/providers';
+import { isListedProvider, tradeFromKind, tradeLabel } from '../lib/providers';
 import { activeHomeName } from '../lib/honest';
 import { isTask } from '../lib/tasks';
 import { NOTE_CATEGORIES, kindLabel } from '../lib/types';

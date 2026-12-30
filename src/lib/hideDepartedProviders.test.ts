@@ -5,7 +5,7 @@ import { recordsFromState, recordsNeedPush } from './household';
 import { emptyHomeState } from '../data/load';
 import type { Provider } from './types';
 
-const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261230210000_hide_departed_providers.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261230213000_hide_departed_providers.sql', import.meta.url), 'utf8');
 
 function provider(partial: Partial<Provider> & Pick<Provider, 'id' | 'name'>): Provider {
   return {
@@ -156,6 +156,11 @@ describe('hide departed providers', () => {
     expect(MIGRATION).toContain('perform household.clear_provider_departure(p_home_id, v_sp);');
     expect(MIGRATION).toContain("household.provider_account_by_keys");
     expect(MIGRATION).toContain("'status', 'invited'");
+    expect(MIGRATION).toContain("v_delivery := case");
+    expect(MIGRATION).toContain("then 'sms'");
+    expect(MIGRATION).toContain("else 'whatsapp'");
+    expect(MIGRATION).toContain('contact is not null and household.normalize_phone_digits(contact) = v_phone');
+    expect(MIGRATION).toContain('invite_kind, invitee_phone, delivery');
     expect(MIGRATION).toContain("raise exception 'provider invite failed'");
     const people = readFileSync(new URL('../pages/people.tsx', import.meta.url), 'utf8');
     const form = readFileSync(new URL('../pages/providerForm.tsx', import.meta.url), 'utf8');

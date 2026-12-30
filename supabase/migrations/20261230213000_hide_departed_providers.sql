@@ -1,6 +1,7 @@
 -- Hide providers who left or were removed from a home.
 -- Records stay so visit, task, note, and message history can still show the name.
 -- Live project ffhmsxgqzmljpyyidfrz is the source of every redefined function body.
+-- Rebuilt from live pg_get_functiondef after 20261230211855 owner_coowner_provider_invites.
 -- This file is not applied to live from this change.
 
 create or replace function household.provider_on_live_directory(p_home_id uuid, p_sp_id text)
@@ -184,6 +185,7 @@ begin
 end;
 $function$;
 
+
 -- Live member_pull from pg_get_functiondef, with the same directory overlay.
 CREATE OR REPLACE FUNCTION public.member_pull(p_home_id uuid)
  RETURNS jsonb
@@ -238,6 +240,7 @@ begin
   );
 end;
 $function$;
+
 
 -- Live home_push from pg_get_functiondef. Departure markers stay until readd_home_provider.
 CREATE OR REPLACE FUNCTION public.home_push(p_key text, p_records jsonb, p_profile jsonb DEFAULT NULL::jsonb)
@@ -465,6 +468,7 @@ begin
 end;
 $function$;
 
+
 -- Live member_push from pg_get_functiondef. Same departure preserve as home_push.
 CREATE OR REPLACE FUNCTION public.member_push(p_home_id uuid, p_records jsonb, p_profile jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
@@ -556,6 +560,7 @@ begin
 end;
 $function$;
 
+
 -- Live link_provider_account from pg_get_functiondef.
 -- Attach the existing account, but do not restore membership while the provider is only Invited.
 CREATE OR REPLACE FUNCTION public.link_provider_account(p_home_id uuid, p_sp_id text)
@@ -624,6 +629,7 @@ begin
   );
 end;
 $function$;
+
 
 -- Live post_home_message from pg_get_functiondef. Departed providers cannot receive a new message.
 CREATE OR REPLACE FUNCTION public.post_home_message(p_key text, p_id text, p_thread_id text, p_sp_id text, p_role text, p_body text, p_home_id uuid DEFAULT NULL::uuid, p_kind text DEFAULT NULL::text, p_media jsonb DEFAULT NULL::jsonb, p_proposal jsonb DEFAULT NULL::jsonb)
@@ -786,6 +792,7 @@ begin
 end;
 $function$;
 
+
 create or replace function public.readd_home_provider(p_home_id uuid, p_payload jsonb)
 returns jsonb
 language plpgsql
@@ -803,6 +810,8 @@ declare
   v_token text;
   v_invite_id uuid;
   v_name text;
+  v_contact text;
+  v_delivery text;
 begin
   if v_uid is null then
     raise exception 'sign in first';
@@ -907,29 +916,42 @@ begin
           email_sent_at = null,
           email_error = null;
   elsif v_phone <> '' then
+    v_contact := nullif(left(btrim(coalesce(v_payload->>'phone', '')), 160), '');
+    if v_contact is null then
+      raise exception 'provider has no email';
+    end if;
+    v_delivery := case
+      when lower(btrim(coalesce(v_payload->>'delivery', ''))) = 'sms' then 'sms'
+      else 'whatsapp'
+    end;
     update household.magic_invites
     set revoked_at = now()
     where home_id = p_home_id
       and accepted_at is null
       and revoked_at is null
       and role_label is distinct from 'co_owner'
+      and invite_kind = 'provider'
       and (
-        household.normalize_phone_digits(contact) = v_phone
+        (contact is not null and household.normalize_phone_digits(contact) = v_phone)
         or sp_id = v_sp
       );
     v_token := encode(extensions.gen_random_bytes(18), 'hex');
     insert into household.magic_invites (
-      home_id, token_hash, helper_name, role_label, language, contact, sp_id, created_by, expires_at
+      home_id, token_hash, helper_name, role_label, language, contact, sp_id, created_by, expires_at,
+      invite_kind, invitee_phone, delivery
     ) values (
       p_home_id,
       household.token_hash(v_token),
       v_name,
       left(btrim(coalesce(v_payload->>'trade', v_payload->>'kind', 'provider')), 40),
       left(coalesce(nullif(btrim(coalesce(v_payload->>'language', '')), ''), 'en'), 8),
-      left(btrim(coalesce(v_payload->>'phone', '')), 160),
+      v_contact,
       v_sp,
       v_uid,
-      now() + interval '14 days'
+      now() + interval '14 days',
+      'provider',
+      v_phone,
+      v_delivery
     )
     returning id into v_invite_id;
   else
@@ -986,6 +1008,7 @@ begin
     and deleted_at is null;
 end;
 $function$;
+
 
 -- Live relink_provider_account from pg_get_functiondef. clear_provider_departure stamps readdedAt.
 CREATE OR REPLACE FUNCTION public.relink_provider_account(p_home_id uuid, p_sp_id text)
@@ -1070,6 +1093,7 @@ begin
 end;
 $function$;
 
+
 -- Live toggle_message_reaction from pg_get_functiondef. A departed provider's thread is read-only.
 CREATE OR REPLACE FUNCTION public.toggle_message_reaction(p_home_id uuid, p_message_id text, p_thread_id text, p_emoji text)
  RETURNS jsonb
@@ -1129,6 +1153,7 @@ begin
 end;
 $function$;
 
+
 -- Live update_home_message_proposal from pg_get_functiondef. Same read-only rule as a new message.
 CREATE OR REPLACE FUNCTION public.update_home_message_proposal(p_home_id uuid, p_id text, p_proposal jsonb)
  RETURNS void
@@ -1173,6 +1198,7 @@ begin
   where home_id = p_home_id and id = p_id;
 end;
 $function$;
+
 
 -- Live update_home_message_media from pg_get_functiondef. Departed threads stay read-only.
 CREATE OR REPLACE FUNCTION public.update_home_message_media(p_home_id uuid, p_message_id text, p_media jsonb)
@@ -1236,6 +1262,7 @@ begin
   end if;
 end;
 $function$;
+
 
 -- Realtime so owner and co-owner devices hide a removal as soon as membership or the directory row changes.
 alter table household.provider_access_revocations replica identity full;
