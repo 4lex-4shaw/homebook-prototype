@@ -91,6 +91,14 @@ Deno.serve(async (req) => {
 
   let membership = null;
   if (callerId) {
+    const emailOk = await admin.rpc('service_user_email_ok', { p_user_id: callerId });
+    if (emailOk.error || emailOk.data !== true) {
+      return json({
+        ok: false,
+        status: 'add_email_required',
+        error: 'Add and verify an email address.',
+      }, 403);
+    }
     const member = await admin.rpc('service_membership_for_user', { p_home_id: row.home_id, p_user_id: callerId });
     membership = readMembership(member.data);
   }
@@ -119,6 +127,14 @@ Deno.serve(async (req) => {
     });
     if (restored.error) {
       return json({ ok: false, error: restored.error.message || 'The owner invite could not be accepted.' }, 400);
+    }
+    const restoredRow = restored.data && typeof restored.data === 'object' ? restored.data as { status?: string } : null;
+    if (restoredRow?.status === 'add_email_required') {
+      return json({
+        ok: false,
+        status: 'add_email_required',
+        error: 'Add and verify an email address.',
+      }, 403);
     }
     return json({
       ok: true,
@@ -173,6 +189,14 @@ Deno.serve(async (req) => {
     if (message.includes('invite used')) return json({ ok: false, error: INVITE_USED_ERROR }, 410);
     if (message.includes('invite ended')) return json({ ok: false, error: INVITE_ENDED_ERROR }, 410);
     return json({ ok: false, error: message || 'The owner invite could not be accepted.' }, 400);
+  }
+  const writtenRow = written.data && typeof written.data === 'object' ? written.data as { status?: string } : null;
+  if (writtenRow?.status === 'add_email_required') {
+    return json({
+      ok: false,
+      status: 'add_email_required',
+      error: 'Add and verify an email address.',
+    }, 403);
   }
 
   return json({

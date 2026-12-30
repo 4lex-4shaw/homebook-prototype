@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { applyYes, confirmationPreview, confirmationYes, joinConfirmedHome, type ConfirmationPreview } from '../lib/confirmVisit';
 import { sessionEmail } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
@@ -9,6 +10,14 @@ import { useOptionalStore } from '../lib/store';
 import type { InviteProfile } from '../lib/types';
 
 export function ConfirmYesPage() {
+  return (
+    <ConfirmedEmailGate>
+      <ConfirmYesScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function ConfirmYesScreen() {
   const { token = '' } = useParams();
   const store = useOptionalStore();
   const { openAccountHome } = useHousehold();

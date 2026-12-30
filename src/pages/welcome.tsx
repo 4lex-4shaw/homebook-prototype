@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
@@ -52,6 +52,7 @@ import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { magicInviteHasEnded } from '../lib/inviteRemote';
 import { refreshOwnerSetupPending, rememberOwnerSetupPending, subscribeOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
@@ -142,6 +143,14 @@ export function AddHomePage() {
 }
 
 export function Onboarding() {
+  return (
+    <ConfirmedEmailGate>
+      <OnboardingScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function OnboardingScreen() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
   const [contact, setContact] = useState(() => readPendingRestore()?.email ?? '');
@@ -172,6 +181,8 @@ export function Onboarding() {
   const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
   const [accountPhone, setAccountPhone] = useState(() => readSignupPhone());
   const [phoneReady, setPhoneReady] = useState(() => Boolean(readSignupPhone()));
+  const [phoneAccount, setPhoneAccount] = useState(false);
+  const emailConfirmedRef = useRef<boolean | null>(null);
   const [trade, setTrade] = useState('Cleaner');
   const [rate, setRate] = useState('');
   const [venmo, setVenmo] = useState('');
@@ -219,6 +230,9 @@ export function Onboarding() {
         const known = verifiedPhone || await sessionAccountPhone();
         if (!stop && known) setAccountPhone(known);
         const knownEmail = await sessionVerifiedEmail();
+        const authPhone = (await supabase.auth.getSession()).data.session?.user.phone ?? '';
+        if (!stop) setPhoneAccount(Boolean(authPhone));
+        if (!stop) emailConfirmedRef.current = Boolean(knownEmail);
         if (!stop && knownEmail) {
           setSignupEmail(knownEmail);
           setAccountEmail(knownEmail);
@@ -325,7 +339,16 @@ export function Onboarding() {
       }
     };
     void load();
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'USER_UPDATED') {
+        const confirmed = Boolean(
+          session?.user?.email
+          && session.user.email_confirmed_at
+          && !session.user.email.toLowerCase().endsWith('@invite.homebook.local'),
+        );
+        if (emailConfirmedRef.current === confirmed) return;
+        emailConfirmedRef.current = confirmed;
+      }
       void load();
     });
     return () => {
@@ -408,7 +431,7 @@ export function Onboarding() {
   const needsOwnerHome = ownerSetupPending && !ownsHome;
   const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
   const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
-  const needsAccountEmail = signedIn && phoneReady && !homesLoading && !needsAccountPhone && !accountEmail;
+  const needsAccountEmail = signedIn && phoneAccount && phoneReady && !homesLoading && !needsAccountPhone && !accountEmail;
   const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsAccountEmail && !needsOwnerHome && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)

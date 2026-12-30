@@ -35,6 +35,7 @@ psql(`
   create or replace function household.caller_owns_home() returns boolean language sql stable as $$ select false $$;
   create or replace function household.close_sibling_account_invites(p_invite_id uuid, p_kind text, p_email text, p_phone text) returns void language plpgsql as $$ begin end; $$;
   create or replace function household.lock_home_for_event_decision(p_home uuid) returns void language plpgsql as $$ begin end; $$;
+  create or replace function household.hit_limit(p_bucket text, p_max integer, p_window interval) returns void language plpgsql as $$ begin end; $$;
 `);
 psql(migration);
 
@@ -86,7 +87,8 @@ if (migration.includes("'attach'") || migration.includes('phone_otp_prepare') ||
   throw new Error('migration still contains the attach or prepare path');
 }
 if (!migration.includes('caller_verified_auth_phone')) throw new Error('accept path must read the verified Auth phone');
-if (!migration.includes('caller_confirmed_email')) throw new Error('accept path must require a confirmed Auth email');
+if (!migration.includes('caller_email_ok')) throw new Error('accept path must use household.caller_email_ok');
+if (!migration.includes('account_email_ok')) throw new Error('service accept must check the joining user email rule');
 if (migration.includes("nullif(v_row.invitee_email, '')")) throw new Error('invitee_email must not satisfy the caller email check');
 
 const phoneOnly = '66666666-6666-6666-6666-666666666666';
@@ -132,5 +134,84 @@ const emailAccepted = JSON.parse(asUser(emailUser, 'owner@example.com', `
   select public.accept_owner_invite('owner-email-token', 'owner@example.com', '9175550177');
 `).split('\n').at(-1));
 if (emailAccepted.status !== 'accepted') throw new Error(`email-account accept changed: ${JSON.stringify(emailAccepted)}`);
+
+const unconfirmedEmail = '88888888-8888-8888-8888-888888888888';
+const phoneJoin = '99999999-9999-9999-9999-999999999999';
+const phoneJoinOk = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+psql(`
+  insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+    values ('${unconfirmedEmail}', 'legacy@example.com', null, '{}');
+  insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data)
+    values ('${phoneJoin}', '19175550188', now(), '{"email":"typed-form@example.com"}');
+  insert into auth.users (id, phone, phone_confirmed_at, email, email_confirmed_at, raw_user_meta_data)
+    values ('${phoneJoinOk}', '19175550189', now(), 'phone-ok@example.com', now(), '{}');
+  update household.homes set name = 'Visit home', address = '1 Visit St' where id = '${home}';
+  insert into household.magic_invites (id, token_hash, invite_kind, role_label, home_id, expires_at)
+    values
+      ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'co-owner-one-tap-phone', 'co_owner', 'co_owner', '${home}', now() + interval '2 days'),
+      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'co-owner-one-tap-ok', 'co_owner', 'co_owner', '${home}', now() + interval '2 days'),
+      ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'co-owner-unconfirmed-email', 'co_owner', 'co_owner', '${home}', now() + interval '2 days');
+  insert into household.records (home_id, kind, record_id, payload)
+    values ('${home}', 'visit', 'visit-1', '{"spId":"sp-visit"}');
+  insert into household.confirmations (token_hash, home_id, visit_id, status)
+    values
+      ('join-phone-token', '${home}', 'visit-1', 'yes'),
+      ('join-ok-token', '${home}', 'visit-1', 'yes'),
+      ('join-email-token', '${home}', 'visit-1', 'yes');
+`);
+
+const unconfirmedAccepted = JSON.parse(asUser(unconfirmedEmail, 'legacy@example.com', `
+  insert into household.magic_invites (token_hash, invite_kind, role_label, invitee_email, invitee_phone, expires_at)
+    values ('owner-unconfirmed-email-token', 'owner', 'owner', 'legacy@example.com', '9175550188', now() + interval '2 days');
+  select public.accept_owner_invite('owner-unconfirmed-email-token', 'legacy@example.com', '9175550188');
+`).split('\n').at(-1));
+if (unconfirmedAccepted.status !== 'accepted') {
+  throw new Error(`email account with unconfirmed email_confirmed_at must still accept: ${JSON.stringify(unconfirmedAccepted)}`);
+}
+
+const unconfirmedCo = JSON.parse(asUser(unconfirmedEmail, 'legacy@example.com', `
+  select public.accept_co_owner('co-owner-unconfirmed-email');
+`).split('\n').at(-1));
+if (unconfirmedCo.status !== 'accepted') {
+  throw new Error(`unconfirmed email account co-owner accept changed: ${JSON.stringify(unconfirmedCo)}`);
+}
+
+const oneTapRefused = JSON.parse(psql(`
+  select public.service_accept_co_owner_invite('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '${phoneJoin}');
+`).split('\n').at(-1));
+if (oneTapRefused.status !== 'add_email_required') {
+  throw new Error(`phone-only one-tap co-owner must wait for confirmed email: ${JSON.stringify(oneTapRefused)}`);
+}
+if (psql(`select accepted_at is null from household.magic_invites where token_hash = 'co-owner-one-tap-phone'`) !== 't') {
+  throw new Error('one-tap co-owner invite was consumed before email confirmation');
+}
+if (psql(`select public.service_user_email_ok('${phoneJoin}')`) !== 'f') {
+  throw new Error('typed metadata email must not satisfy service_user_email_ok');
+}
+
+const joinRefused = JSON.parse(asUser(phoneJoin, '', `select public.join_confirmed_home('join-phone-token')`).split('\n').at(-1));
+if (joinRefused.status !== 'add_email_required') {
+  throw new Error(`phone-only join_confirmed_home must wait for confirmed email: ${JSON.stringify(joinRefused)}`);
+}
+if (psql(`select count(*) from household.memberships where home_id = '${home}' and user_id = '${phoneJoin}'`) !== '0') {
+  throw new Error('join_confirmed_home wrote membership before email confirmation');
+}
+
+const oneTapAccepted = JSON.parse(psql(`
+  select public.service_accept_co_owner_invite('cccccccc-cccc-cccc-cccc-cccccccccccc', '${phoneJoinOk}');
+`).split('\n').at(-1));
+if (oneTapAccepted.status !== 'accepted') {
+  throw new Error(`phone plus confirmed email should accept one-tap co-owner: ${JSON.stringify(oneTapAccepted)}`);
+}
+
+const joinAccepted = JSON.parse(asUser(phoneJoinOk, 'phone-ok@example.com', `select public.join_confirmed_home('join-ok-token')`).split('\n').at(-1));
+if (joinAccepted.role !== 'provider' || joinAccepted.sp_id !== 'sp-visit') {
+  throw new Error(`phone plus confirmed email should join confirmed home: ${JSON.stringify(joinAccepted)}`);
+}
+
+const emailJoin = JSON.parse(asUser(unconfirmedEmail, 'legacy@example.com', `select public.join_confirmed_home('join-email-token')`).split('\n').at(-1));
+if (emailJoin.role !== 'provider') {
+  throw new Error(`email account join_confirmed_home changed: ${JSON.stringify(emailJoin)}`);
+}
 
 console.log('phone otp sql tests passed');

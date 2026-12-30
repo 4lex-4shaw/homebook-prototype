@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { requestAccountEmail, sessionSignedIn, sessionVerifiedEmail } from '../lib/account';
 import { persistAccountContacts } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
@@ -6,36 +6,27 @@ import { signupEmailProblem } from '../lib/signupContacts';
 import { CONFIRM_EMAIL_COPY } from '../lib/account';
 import { supabase } from '../lib/supabaseClient';
 
-export function ConfirmedEmailGate({ onConfirmed }: { onConfirmed?: () => void }) {
-  const [needed, setNeeded] = useState(false);
+type GateState = 'checking' | 'ready' | 'blocked';
+
+async function readGateState(): Promise<GateState> {
+  try {
+    const signedIn = await sessionSignedIn();
+    if (!signedIn) return 'ready';
+    const { data } = await supabase.auth.getSession();
+    const phoneAccount = Boolean(data.session?.user?.phone);
+    if (!phoneAccount) return 'ready';
+    const confirmed = await sessionVerifiedEmail();
+    return confirmed ? 'ready' : 'blocked';
+  } catch {
+    return 'ready';
+  }
+}
+
+function ConfirmedEmailForm({ onConfirmed }: { onConfirmed?: () => void }) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    let stop = false;
-    const refresh = async () => {
-      const signedIn = await sessionSignedIn();
-      const confirmed = signedIn ? await sessionVerifiedEmail() : '';
-      if (stop) return;
-      const block = signedIn && !confirmed;
-      setNeeded(block);
-      if (!block) onConfirmed?.();
-    };
-    void refresh();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-        void refresh();
-      }
-    });
-    return () => {
-      stop = true;
-      data.subscription.unsubscribe();
-    };
-  }, [onConfirmed]);
-
-  if (!needed) return null;
 
   return (
     <form
@@ -55,6 +46,7 @@ export function ConfirmedEmailGate({ onConfirmed }: { onConfirmed?: () => void }
             const phone = await sessionAccountPhone().catch(() => '');
             if (phone) await persistAccountContacts({ email, phone }).catch(() => undefined);
             setNotice(CONFIRM_EMAIL_COPY);
+            onConfirmed?.();
           })
           .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The email address could not be saved.'))
           .finally(() => setBusy(false));
@@ -73,18 +65,41 @@ export function ConfirmedEmailGate({ onConfirmed }: { onConfirmed?: () => void }
   );
 }
 
+export function ConfirmedEmailGate({ children, onConfirmed }: { children?: ReactNode; onConfirmed?: () => void }) {
+  const [state, setState] = useState<GateState>('checking');
+
+  useEffect(() => {
+    let stop = false;
+    const refresh = async () => {
+      const next = await readGateState();
+      if (stop) return;
+      setState(next);
+      if (next === 'ready') onConfirmed?.();
+    };
+    void refresh();
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
+        void refresh();
+      }
+    });
+    return () => {
+      stop = true;
+      data.subscription.unsubscribe();
+    };
+  }, [onConfirmed]);
+
+  if (state === 'checking') return null;
+  if (state === 'blocked') return <ConfirmedEmailForm onConfirmed={onConfirmed} />;
+  return children ?? null;
+}
+
 export function useConfirmedEmailReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let stop = false;
     const refresh = async () => {
-      const signedIn = await sessionSignedIn();
-      if (!signedIn) {
-        if (!stop) setReady(true);
-        return;
-      }
-      const confirmed = await sessionVerifiedEmail();
-      if (!stop) setReady(Boolean(confirmed));
+      const next = await readGateState();
+      if (!stop) setReady(next === 'ready');
     };
     void refresh();
     const { data } = supabase.auth.onAuthStateChange(() => {

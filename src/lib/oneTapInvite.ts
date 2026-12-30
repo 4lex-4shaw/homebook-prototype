@@ -42,7 +42,9 @@ export async function acceptOneTapCoOwner(token: string, contacts?: { email: str
   });
   const payload = asRecord(await response.json().catch(() => null));
   if (!response.ok || !payload || payload.ok !== true) {
-    const message = text(payload?.error) || (response.status === 410 ? INVITE_ENDED_COPY : 'The owner invite could not be accepted.');
+    const message = payload?.status === 'add_email_required'
+      ? 'add_email_required'
+      : text(payload?.error) || (response.status === 410 ? INVITE_ENDED_COPY : 'The owner invite could not be accepted.');
     throw oneTapInviteError(message, response.status);
   }
   return {

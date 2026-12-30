@@ -30,7 +30,45 @@ create table if not exists auth.users (
 
 create table if not exists household.homes (
   id uuid primary key,
+  name text,
+  address text,
   phone text
+);
+
+create table if not exists household.confirmations (
+  token_hash text primary key,
+  home_id uuid,
+  visit_id text,
+  status text
+);
+
+create table if not exists household.provider_memberships (
+  home_id uuid not null,
+  user_id uuid not null,
+  sp_id text,
+  primary key (home_id, user_id)
+);
+
+create table if not exists household.home_transfers (
+  id uuid primary key,
+  home_id uuid,
+  from_user uuid,
+  to_user uuid,
+  to_email text,
+  status text
+);
+
+create table if not exists household.invites (
+  home_id uuid,
+  email text,
+  sp_id text,
+  created_at timestamptz
+);
+
+create table if not exists household.home_keys (
+  home_id uuid primary key,
+  recovery_key text,
+  sealed bytea
 );
 
 create table if not exists household.memberships (

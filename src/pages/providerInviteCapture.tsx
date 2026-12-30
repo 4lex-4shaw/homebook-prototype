@@ -53,6 +53,14 @@ function localProviderProfile(): ProviderAccountProfile | null {
 }
 
 export function ProviderInviteCapturePage() {
+  return (
+    <ConfirmedEmailGate>
+      <ProviderInviteCaptureScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function ProviderInviteCaptureScreen() {
   const { token = '' } = useParams();
   const navigate = useNavigate();
   const [status, setStatus] = useState('Checking this invite QR…');
@@ -172,7 +180,6 @@ export function ProviderInviteCapturePage() {
           <button className="btn btn-ghost" type="button" onClick={() => navigate('/?signin=1')}>Sign in to continue</button>
         </div>
       ) : null}
-      {signedIn && !done && !expired ? <ConfirmedEmailGate /> : null}
       {signedIn && !done && !expired && !error ? (
         <form
           className="stack"

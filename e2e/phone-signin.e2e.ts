@@ -59,6 +59,8 @@ test('phone sign-in sends a code and accepts a mocked 6-digit OTP', async ({ pag
   await page.getByTestId('phone-otp-code').fill('123456');
   await page.getByTestId('phone-verify-code').click();
   await expect(page.getByTestId('phone-sign-in-error')).toHaveCount(0);
+  await expect(page.getByTestId('confirmed-email-gate')).toBeVisible();
+  await expect(page.getByTestId('welcome-onboarding')).toHaveCount(0);
 });
 
 test('email sign-in stays available beside phone sign-in', async ({ page }) => {

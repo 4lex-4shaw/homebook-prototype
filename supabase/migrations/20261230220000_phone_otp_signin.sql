@@ -209,6 +209,58 @@ $$;
 
 revoke all on function household.caller_confirmed_email() from public, anon, authenticated;
 
+-- Email accounts (auth.users.phone IS NULL) keep today's behavior, including
+-- rows whose email_confirmed_at is still null. Phone accounts must have a
+-- confirmed Auth email. Form-typed or metadata emails never satisfy this.
+create or replace function household.account_email_ok(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (
+      select
+        u.phone is null
+        or (
+          nullif(household.normalize_email(u.email), '') is not null
+          and u.email_confirmed_at is not null
+        )
+      from auth.users u
+      where u.id = p_user_id
+    ),
+    false
+  );
+$$;
+
+revoke all on function household.account_email_ok(uuid) from public, anon, authenticated;
+
+create or replace function household.caller_email_ok()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select household.account_email_ok((select auth.uid()));
+$$;
+
+revoke all on function household.caller_email_ok() from public, anon, authenticated;
+
+create or replace function public.service_user_email_ok(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select household.account_email_ok(p_user_id);
+$$;
+
+revoke all on function public.service_user_email_ok(uuid) from public, anon, authenticated;
+grant execute on function public.service_user_email_ok(uuid) to service_role;
+
 create or replace function household.add_email_required_result()
 returns jsonb
 language sql
@@ -257,7 +309,7 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
-  if household.caller_confirmed_email() = '' then
+  if not household.caller_email_ok() then
     return household.add_email_required_result();
   end if;
   if p_token is null or length(trim(p_token)) < 8 then
@@ -400,7 +452,7 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
-  if household.caller_confirmed_email() = '' then
+  if not household.caller_email_ok() then
     return household.add_email_required_result();
   end if;
   select * into v_row
@@ -498,7 +550,7 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
-  if household.caller_confirmed_email() = '' then
+  if not household.caller_email_ok() then
     return household.add_email_required_result();
   end if;
   select * into v_row
@@ -623,7 +675,7 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
-  if household.caller_confirmed_email() = '' then
+  if not household.caller_email_ok() then
     return household.add_email_required_result();
   end if;
   if v_token = '' or v_token !~ '^[a-z0-9]{24,80}$' then
@@ -709,7 +761,7 @@ begin
   if v_uid is null then
     raise exception 'sign in first';
   end if;
-  if household.caller_confirmed_email() = '' then
+  if not household.caller_email_ok() then
     return household.add_email_required_result();
   end if;
   select * into v_row
@@ -765,5 +817,384 @@ begin
   end if;
 
   return jsonb_build_object('home_id', v_row.home_id, 'role', 'co_owner', 'status', 'accepted');
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. Service role has no auth.uid(), so the
+-- joining user is checked with account_email_ok. Typed form emails never count.
+create or replace function public.service_accept_co_owner_invite(p_invite_id uuid, p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_row household.magic_invites;
+  v_member household.memberships;
+begin
+  if p_invite_id is null or p_user_id is null then
+    raise exception 'invite ended';
+  end if;
+  if not household.account_email_ok(p_user_id) then
+    return household.add_email_required_result();
+  end if;
+  select * into v_row
+  from household.magic_invites
+  where id = p_invite_id;
+  if not found
+    or v_row.role_label is distinct from 'co_owner'
+    or v_row.invite_kind is distinct from 'co_owner'
+    or v_row.home_id is null
+    or v_row.revoked_at is not null
+    or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
+
+  perform household.lock_home_for_event_decision(v_row.home_id);
+  select * into v_row
+  from household.magic_invites
+  where id = p_invite_id
+  for update;
+  if not found
+    or v_row.role_label is distinct from 'co_owner'
+    or v_row.invite_kind is distinct from 'co_owner'
+    or v_row.home_id is null
+    or v_row.revoked_at is not null
+    or v_row.expires_at <= now() then
+    raise exception 'invite ended';
+  end if;
+
+  select * into v_member
+  from household.memberships
+  where home_id = v_row.home_id
+    and user_id = p_user_id;
+
+  if v_member.user_id is not null and v_member.role = 'customer' and v_member.is_owner then
+    raise exception 'invite is for the invited co-owner';
+  end if;
+
+  if v_row.accepted_at is not null then
+    if v_row.accepted_by is distinct from p_user_id
+      and (v_member.user_id is null or v_member.role is distinct from 'co_owner') then
+      raise exception 'invite used';
+    end if;
+  end if;
+
+  if v_member.user_id is not null and v_member.role = 'provider' and v_member.sp_id is not null then
+    insert into household.provider_memberships (home_id, user_id, sp_id)
+    values (v_row.home_id, p_user_id, v_member.sp_id)
+    on conflict (home_id, user_id) do update
+      set sp_id = excluded.sp_id;
+  end if;
+
+  insert into household.memberships (home_id, user_id, role, is_owner)
+  values (v_row.home_id, p_user_id, 'co_owner', false)
+  on conflict (home_id, user_id) do update
+    set role = 'co_owner', is_owner = false, sp_id = null
+    where household.memberships.role is distinct from 'customer'
+       or household.memberships.is_owner = false;
+
+  update household.magic_invites
+  set accepted_at = coalesce(accepted_at, now()),
+      accepted_by = coalesce(accepted_by, p_user_id)
+  where id = v_row.id
+    and accepted_at is null
+    and revoked_at is null;
+
+  return pg_catalog.jsonb_build_object(
+    'ok', true,
+    'status', 'accepted',
+    'home_id', v_row.home_id,
+    'role', 'co_owner',
+    'already_accepted', v_row.accepted_at is not null
+  );
+end;
+$function$;
+
+revoke all on function public.service_accept_co_owner_invite(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.service_accept_co_owner_invite(uuid, uuid) to service_role;
+
+-- Rebuilt from live pg_get_functiondef.
+create or replace function public.join_confirmed_home(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.confirmations;
+  v_home household.homes;
+  v_sp text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_email_ok() then
+    return household.add_email_required_result();
+  end if;
+  perform household.hit_limit('join:' || v_uid::text, 30, interval '1 hour');
+  select * into v_row
+  from household.confirmations
+  where token_hash = household.token_hash(p_token);
+  if not found or v_row.status <> 'yes' then
+    raise exception 'confirmation not found';
+  end if;
+  select * into v_home from household.homes where id = v_row.home_id;
+  if not found then
+    raise exception 'home not found';
+  end if;
+  if exists (
+    select 1 from household.memberships
+    where home_id = v_home.id and user_id = v_uid and role = 'customer'
+  ) then
+    return pg_catalog.jsonb_build_object(
+      'role', 'customer',
+      'id', v_home.id,
+      'name', v_home.name,
+      'address', v_home.address,
+      'phone', v_home.phone,
+      'sp_id', null
+    );
+  end if;
+  select payload->>'spId' into v_sp
+  from household.records
+  where home_id = v_home.id and kind = 'visit' and record_id = v_row.visit_id;
+  if v_sp is null or v_sp = '' then
+    select payload->>'providerId' into v_sp
+    from household.records
+    where home_id = v_home.id and kind = 'appointment' and record_id = v_row.visit_id;
+  end if;
+  if v_sp is null or v_sp !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'provider not found';
+  end if;
+  insert into household.memberships (home_id, user_id, role, sp_id)
+  values (v_home.id, v_uid, 'provider', v_sp)
+  on conflict (home_id, user_id) do update
+    set sp_id = coalesce(household.memberships.sp_id, excluded.sp_id)
+    where household.memberships.role = 'provider';
+  return pg_catalog.jsonb_build_object(
+    'role', 'provider',
+    'id', v_home.id,
+    'name', v_home.name,
+    'address', v_home.address,
+    'phone', v_home.phone,
+    'sp_id', v_sp
+  );
+end;
+$function$;
+
+revoke all on function public.join_confirmed_home(text) from public, anon;
+grant execute on function public.join_confirmed_home(text) to authenticated;
+
+-- Rebuilt from live pg_get_functiondef. Caller join paths use the same helper.
+create or replace function public.claim_home(p_key text)
+returns uuid
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_home_id uuid;
+  v_uid uuid := auth.uid();
+  v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_phone text;
+  v_already boolean := false;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_email_ok() then
+    raise exception 'add_email_required';
+  end if;
+  perform household.hit_limit('claim:' || v_uid::text, 30, interval '1 hour');
+  select id, phone into v_home_id, v_phone
+  from household.homes
+  where key_hash = household.key_hash(p_key);
+  if v_home_id is null then
+    raise exception 'home not found';
+  end if;
+  v_already := exists (
+    select 1 from household.memberships
+    where home_id = v_home_id and user_id = v_uid and role = 'customer'
+  );
+  if not v_already then
+    if exists (
+      select 1 from household.memberships
+      where home_id = v_home_id and role = 'customer'
+    ) then
+      raise exception 'this home already belongs to an account';
+    end if;
+    if exists (
+      select 1 from household.memberships
+      where home_id = v_home_id and user_id = v_uid and role = 'provider'
+    ) then
+      raise exception 'not allowed';
+    end if;
+    if household.address_is_owned((select address_key from household.homes where id = v_home_id), v_home_id) then
+      raise exception 'address_owned';
+    end if;
+    perform household.require_signup_contacts(v_email, coalesce(v_phone, ''));
+  end if;
+  insert into household.memberships (home_id, user_id, role)
+  values (v_home_id, v_uid, 'customer')
+  on conflict (home_id, user_id) do nothing;
+  insert into household.home_keys (home_id, recovery_key, sealed)
+  values (
+    v_home_id,
+    '',
+    extensions.pgp_sym_encrypt(p_key, household.recovery_secret())
+  )
+  on conflict (home_id) do update
+    set
+      sealed = coalesce(household.home_keys.sealed, excluded.sealed),
+      recovery_key = ''
+    where household.home_keys.sealed is null;
+  return v_home_id;
+end;
+$function$;
+
+create or replace function public.accept_home_transfer(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_row household.home_transfers;
+  v_key text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_email_ok() then
+    raise exception 'add_email_required';
+  end if;
+  perform household.hit_limit('transfer-accept:' || v_uid::text, 10, interval '1 hour');
+  select * into v_row
+  from household.home_transfers
+  where id = p_id
+    and status = 'pending'
+    and (
+      to_user = v_uid
+      or (to_user is null and v_email <> '' and to_email = v_email)
+    );
+  if not found then
+    raise exception 'request not found';
+  end if;
+  if not exists (
+    select 1 from household.memberships
+    where home_id = v_row.home_id
+      and user_id = v_row.from_user
+      and ((role = 'customer' and is_owner) or role = 'co_owner')
+  ) then
+    raise exception 'request not found';
+  end if;
+  if exists (
+    select 1 from household.memberships
+    where home_id = v_row.home_id and user_id = v_uid and role = 'provider'
+  ) then
+    raise exception 'recipient_is_provider';
+  end if;
+  v_key := rtrim(translate(encode(extensions.gen_random_bytes(16), 'base64'), '+/', '-_'), '=');
+  update household.homes
+  set key_hash = household.key_hash(v_key)
+  where id = v_row.home_id;
+  insert into household.home_keys (home_id, recovery_key, sealed)
+  values (v_row.home_id, '', extensions.pgp_sym_encrypt(v_key, household.recovery_secret()))
+  on conflict (home_id) do update
+    set recovery_key = '', sealed = excluded.sealed;
+  update household.memberships
+  set is_owner = false
+  where home_id = v_row.home_id and is_owner and user_id <> v_uid;
+  insert into household.memberships (home_id, user_id, role, is_owner)
+  values (v_row.home_id, v_uid, 'customer', true)
+  on conflict (home_id, user_id) do update
+    set role = 'customer', sp_id = null, is_owner = true
+    where household.memberships.user_id = v_uid;
+  delete from household.memberships
+  where home_id = v_row.home_id
+    and user_id = v_row.from_user
+    and user_id <> v_uid
+    and role in ('customer', 'co_owner');
+  update household.home_transfers
+  set status = 'accepted', to_user = v_uid, decided_at = pg_catalog.now()
+  where id = v_row.id;
+end;
+$function$;
+
+create or replace function public.accept_invites()
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_email text;
+  v_invite household.invites;
+  v_locked uuid;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_email_ok() then
+    return '[]'::jsonb;
+  end if;
+  perform household.hit_limit('accept:' || v_uid::text, 60, interval '1 hour');
+  v_email := lower(coalesce(auth.jwt() ->> 'email', ''));
+  if v_email = '' then
+    return '[]'::jsonb;
+  end if;
+  for v_locked in
+    select distinct i.home_id
+    from household.invites i
+    where i.email = v_email
+    order by 1
+  loop
+    perform household.lock_home_for_event_decision(v_locked);
+  end loop;
+  for v_invite in
+    select *
+    from household.invites i
+    where i.email = v_email
+  loop
+    if v_invite.sp_id is not null
+       and (
+         household.provider_lacks_home_access(v_invite.home_id, v_invite.sp_id)
+         or household.provider_access_status(v_invite.home_id, v_invite.sp_id) = 'left'
+         or not household.provider_invite_is_current(v_invite.home_id, v_invite.sp_id, v_invite.created_at)
+       ) then
+      continue;
+    end if;
+    perform household.remember_provider_role(v_invite.home_id, v_uid, v_invite.sp_id);
+  end loop;
+  perform household.ensure_account_from_membership(v_uid);
+  return coalesce((
+    select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+      'home_id', roles.home_id,
+      'sp_id', roles.sp_id
+    ))
+    from (
+      select m.home_id, m.sp_id
+      from household.memberships m
+      where m.user_id = v_uid
+        and m.role = 'provider'
+        and exists (
+          select 1 from household.invites i
+          where i.home_id = m.home_id and i.email = v_email
+        )
+      union
+      select p.home_id, p.sp_id
+      from household.provider_memberships p
+      where p.user_id = v_uid
+        and exists (
+          select 1 from household.invites i
+          where i.home_id = p.home_id and i.email = v_email
+        )
+    ) roles
+  ), '[]'::jsonb);
 end;
 $function$;

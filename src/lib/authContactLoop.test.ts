@@ -78,9 +78,12 @@ describe('auth metadata writes and invite acceptance do not loop', () => {
     expect(updateUser).toHaveBeenCalledWith({ data: { phone: '9175550148' } });
   });
 
-  it('ignores USER_UPDATED on the welcome homes loader so updateUser cannot retrigger accept_invites', () => {
+  it('reloads welcome homes on USER_UPDATED only when email confirmation changes', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(welcome).toContain("if (event === 'USER_UPDATED') return;");
+    expect(welcome).toContain("if (event === 'USER_UPDATED')");
+    expect(welcome).toContain('email_confirmed_at');
+    expect(welcome).toContain('emailConfirmedRef.current === confirmed');
+    expect(welcome).not.toContain("if (event === 'USER_UPDATED') return;");
     expect(welcome).toContain('await acceptInvites()');
   });
 });

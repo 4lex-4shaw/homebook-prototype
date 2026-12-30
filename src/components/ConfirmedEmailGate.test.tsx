@@ -1,0 +1,85 @@
+/** @vitest-environment jsdom */
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmedEmailGate } from './ConfirmedEmailGate';
+
+const sessionSignedIn = vi.fn();
+const sessionVerifiedEmail = vi.fn();
+const getSession = vi.fn();
+
+vi.mock('../lib/account', () => ({
+  sessionSignedIn: (...args: unknown[]) => sessionSignedIn(...args),
+  sessionVerifiedEmail: (...args: unknown[]) => sessionVerifiedEmail(...args),
+  requestAccountEmail: vi.fn(async () => undefined),
+  CONFIRM_EMAIL_COPY: 'Check your email.',
+}));
+
+vi.mock('../lib/signupPhone', () => ({
+  sessionAccountPhone: vi.fn(async () => ''),
+}));
+
+vi.mock('../lib/signupContacts', () => ({
+  persistAccountContacts: vi.fn(async () => undefined),
+  signupEmailProblem: vi.fn(() => ''),
+}));
+
+vi.mock('../lib/supabaseClient', () => ({
+  supabase: {
+    auth: {
+      getSession: (...args: unknown[]) => getSession(...args),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+    },
+  },
+}));
+
+describe('ConfirmedEmailGate', () => {
+  afterEach(() => {
+    cleanup();
+    sessionSignedIn.mockReset();
+    sessionVerifiedEmail.mockReset();
+    getSession.mockReset();
+  });
+
+  it('never gates an email account, even when email_confirmed_at is empty', async () => {
+    sessionSignedIn.mockResolvedValue(true);
+    sessionVerifiedEmail.mockResolvedValue('');
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'email-user', email: 'legacy@example.com' } } } });
+    render(
+      <ConfirmedEmailGate>
+        <p>Home page</p>
+      </ConfirmedEmailGate>,
+    );
+    expect(await screen.findByText('Home page')).toBeTruthy();
+    expect(screen.queryByTestId('confirmed-email-gate')).toBeNull();
+  });
+
+  it('renders only the email step for a phone account without a confirmed email', async () => {
+    sessionSignedIn.mockResolvedValue(true);
+    sessionVerifiedEmail.mockResolvedValue('');
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'phone-user', phone: '19175550100' } } } });
+    render(
+      <ConfirmedEmailGate>
+        <p>Home page</p>
+      </ConfirmedEmailGate>,
+    );
+    expect(await screen.findByTestId('confirmed-email-gate')).toBeTruthy();
+    expect(screen.queryByText('Home page')).toBeNull();
+  });
+
+  it('lets a phone account through after the email is confirmed', async () => {
+    sessionSignedIn.mockResolvedValue(true);
+    sessionVerifiedEmail.mockResolvedValue('phone@example.com');
+    getSession.mockResolvedValue({
+      data: { session: { user: { id: 'phone-user', phone: '19175550100', email: 'phone@example.com', email_confirmed_at: '2026-12-30T00:00:00Z' } } },
+    });
+    render(
+      <ConfirmedEmailGate>
+        <p>Home page</p>
+      </ConfirmedEmailGate>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Home page')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('confirmed-email-gate')).toBeNull();
+  });
+});

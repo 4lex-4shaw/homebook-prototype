@@ -125,9 +125,10 @@ export default function App() {
   return (
     <HashRouter>
       <HouseholdProvider>
-        <OwnerSetupGate />
-        <ConfirmedEmailGate />
-        <AppRoutes />
+        <ConfirmedEmailGate>
+          <OwnerSetupGate />
+          <AppRoutes />
+        </ConfirmedEmailGate>
       </HouseholdProvider>
     </HashRouter>
   );

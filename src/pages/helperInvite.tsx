@@ -66,6 +66,14 @@ function isUnattachedProviderInvite(invite: MagicInvite | null): boolean {
 }
 
 export function HelperInvitePage() {
+  return (
+    <ConfirmedEmailGate>
+      <HelperInviteScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function HelperInviteScreen() {
   const { token: routeToken = '' } = useParams();
   const token = routeToken || readPendingInvite();
   const local = token ? findMagicInvite(token) : null;
@@ -817,7 +825,6 @@ export function HelperInvitePage() {
           <p className="kicker">Homebook</p>
           <h1 className="page-title">{title}</h1>
           <p className="lede">{lede}</p>
-          <ConfirmedEmailGate />
           <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
           {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then continue.</p> : null}
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
@@ -897,7 +904,6 @@ export function HelperInvitePage() {
           </button>
           <Link className="btn btn-ghost btn-block" to="/" onClick={() => clearPendingInvite()}>Decline Invite</Link>
         </div>
-        {signedIn ? <ConfirmedEmailGate /> : null}
         {demo || signedIn ? null : (
         <>
         <p className="otp-or">— OR PHONE —</p>
