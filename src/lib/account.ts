@@ -230,6 +230,27 @@ export async function sessionAuthPhone(): Promise<string> {
   return user.phone.trim();
 }
 
+/** Phone signup leaves only a phone identity. Email, magic link, OTP, and password signups keep a non-phone identity even when the email is still unconfirmed. */
+export function sessionIsPhoneAccount(user: { identities?: readonly { provider?: string | null }[] | null } | null | undefined): boolean {
+  const identities = user?.identities;
+  if (!identities || identities.length === 0) return false;
+  return identities.every((row) => (row.provider ?? '') === 'phone');
+}
+
+export async function sessionPhoneAccount(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return false;
+    if (Array.isArray(user.identities) && user.identities.length > 0) return sessionIsPhoneAccount(user);
+    if (typeof supabase.auth.getUser !== 'function') return false;
+    const fresh = await supabase.auth.getUser();
+    return sessionIsPhoneAccount(fresh.data.user);
+  } catch {
+    return false;
+  }
+}
+
 export async function sessionVerifiedEmail(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;

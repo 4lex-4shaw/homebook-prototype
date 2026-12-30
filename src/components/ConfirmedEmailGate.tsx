@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { requestAccountEmail, sessionSignedIn, sessionVerifiedEmail } from '../lib/account';
+import { requestAccountEmail, sessionPhoneAccount, sessionSignedIn, sessionVerifiedEmail } from '../lib/account';
 import { persistAccountContacts } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { signupEmailProblem } from '../lib/signupContacts';
@@ -12,8 +12,7 @@ async function readGateState(): Promise<GateState> {
   try {
     const signedIn = await sessionSignedIn();
     if (!signedIn) return 'ready';
-    const { data } = await supabase.auth.getSession();
-    const phoneAccount = Boolean(data.session?.user?.phone);
+    const phoneAccount = await sessionPhoneAccount();
     if (!phoneAccount) return 'ready';
     const confirmed = await sessionVerifiedEmail();
     return confirmed ? 'ready' : 'blocked';

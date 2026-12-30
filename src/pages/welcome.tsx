@@ -20,6 +20,7 @@ import {
   requestAccountEmail,
   sessionEmail,
   sessionSignedIn,
+  sessionPhoneAccount,
   sessionVerifiedEmail,
   sessionUserId,
   signInAccount,
@@ -230,8 +231,8 @@ function OnboardingScreen() {
         const known = verifiedPhone || await sessionAccountPhone();
         if (!stop && known) setAccountPhone(known);
         const knownEmail = await sessionVerifiedEmail();
-        const authPhone = (await supabase.auth.getSession()).data.session?.user.phone ?? '';
-        if (!stop) setPhoneAccount(Boolean(authPhone));
+        const phoneSignup = await sessionPhoneAccount();
+        if (!stop) setPhoneAccount(phoneSignup);
         if (!stop) emailConfirmedRef.current = Boolean(knownEmail);
         if (!stop && knownEmail) {
           setSignupEmail(knownEmail);

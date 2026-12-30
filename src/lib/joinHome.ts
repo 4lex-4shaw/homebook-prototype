@@ -132,10 +132,13 @@ export async function findHomeByAddress(address: PostalAddress): Promise<boolean
   return Boolean(data && typeof data === 'object' && (data as { exists_owned?: boolean }).exists_owned);
 }
 
+export const JOIN_EMAIL_REQUIRED_COPY = 'This person needs to add and verify an email before they can join';
+
 export async function requestJoinHome(address: PostalAddress, note: string): Promise<string> {
   const { data, error } = await supabase.rpc('request_join_home', { ...parts(address), p_note: note });
   if (error) throw new Error(friendlyHomeError(error.message));
   const status = data && typeof data === 'object' && 'status' in data ? String((data as { status: string }).status) : 'pending';
+  if (status === 'add_email_required') throw new Error('Add and verify an email address.');
   return joinRequestSentence(status);
 }
 
@@ -156,7 +159,10 @@ export async function listJoinRequests(homeId: string): Promise<OwnerJoinRequest
 
 export async function approveJoinRequest(id: string): Promise<void> {
   const { error } = await supabase.rpc('approve_join_request', { p_id: id });
-  if (error) throw new Error(friendlyHomeError(error.message));
+  if (error) {
+    if (error.message.includes(JOIN_EMAIL_REQUIRED_COPY)) throw new Error(JOIN_EMAIL_REQUIRED_COPY);
+    throw new Error(friendlyHomeError(error.message));
+  }
 }
 
 export async function denyJoinRequest(id: string): Promise<void> {

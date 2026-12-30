@@ -10,6 +10,11 @@ const getSession = vi.fn();
 vi.mock('../lib/account', () => ({
   sessionSignedIn: (...args: unknown[]) => sessionSignedIn(...args),
   sessionVerifiedEmail: (...args: unknown[]) => sessionVerifiedEmail(...args),
+  sessionPhoneAccount: async () => {
+    const { data } = await getSession();
+    const identities = data?.session?.user?.identities ?? [];
+    return identities.length > 0 && identities.every((row: { provider?: string }) => row.provider === 'phone');
+  },
   requestAccountEmail: vi.fn(async () => undefined),
   CONFIRM_EMAIL_COPY: 'Check your email.',
 }));
@@ -43,7 +48,7 @@ describe('ConfirmedEmailGate', () => {
   it('never gates an email account, even when email_confirmed_at is empty', async () => {
     sessionSignedIn.mockResolvedValue(true);
     sessionVerifiedEmail.mockResolvedValue('');
-    getSession.mockResolvedValue({ data: { session: { user: { id: 'email-user', email: 'legacy@example.com' } } } });
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'email-user', email: 'legacy@example.com', identities: [{ provider: 'email' }] } } } });
     render(
       <ConfirmedEmailGate>
         <p>Home page</p>
@@ -56,7 +61,7 @@ describe('ConfirmedEmailGate', () => {
   it('renders only the email step for a phone account without a confirmed email', async () => {
     sessionSignedIn.mockResolvedValue(true);
     sessionVerifiedEmail.mockResolvedValue('');
-    getSession.mockResolvedValue({ data: { session: { user: { id: 'phone-user', phone: '19175550100' } } } });
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'phone-user', phone: '19175550100', identities: [{ provider: 'phone' }] } } } });
     render(
       <ConfirmedEmailGate>
         <p>Home page</p>
@@ -70,7 +75,7 @@ describe('ConfirmedEmailGate', () => {
     sessionSignedIn.mockResolvedValue(true);
     sessionVerifiedEmail.mockResolvedValue('phone@example.com');
     getSession.mockResolvedValue({
-      data: { session: { user: { id: 'phone-user', phone: '19175550100', email: 'phone@example.com', email_confirmed_at: '2026-12-30T00:00:00Z' } } },
+      data: { session: { user: { id: 'phone-user', phone: '19175550100', email: 'phone@example.com', email_confirmed_at: '2026-12-30T00:00:00Z', identities: [{ provider: 'phone' }, { provider: 'email' }] } } },
     });
     render(
       <ConfirmedEmailGate>
@@ -80,6 +85,21 @@ describe('ConfirmedEmailGate', () => {
     await waitFor(() => {
       expect(screen.getByText('Home page')).toBeTruthy();
     });
+    expect(screen.queryByTestId('confirmed-email-gate')).toBeNull();
+  });
+
+  it('does not gate an email account that later verified a phone and still has an unconfirmed email', async () => {
+    sessionSignedIn.mockResolvedValue(true);
+    sessionVerifiedEmail.mockResolvedValue('');
+    getSession.mockResolvedValue({
+      data: { session: { user: { id: 'email-user', email: 'legacy@example.com', phone: '19175550100', identities: [{ provider: 'email' }, { provider: 'phone' }] } } },
+    });
+    render(
+      <ConfirmedEmailGate>
+        <p>Home page</p>
+      </ConfirmedEmailGate>,
+    );
+    expect(await screen.findByText('Home page')).toBeTruthy();
     expect(screen.queryByTestId('confirmed-email-gate')).toBeNull();
   });
 });

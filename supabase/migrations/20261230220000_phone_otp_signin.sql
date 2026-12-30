@@ -209,9 +209,13 @@ $$;
 
 revoke all on function household.caller_confirmed_email() from public, anon, authenticated;
 
--- Email accounts (auth.users.phone IS NULL) keep today's behavior, including
--- rows whose email_confirmed_at is still null. Phone accounts must have a
--- confirmed Auth email. Form-typed or metadata emails never satisfy this.
+-- A phone account is one created by phone signup: it has no auth.identities
+-- row whose provider is not 'phone'. Email, magic-link, OTP, and password
+-- signups create an 'email' identity even while email_confirmed_at is null.
+-- Verifying a phone in Settings adds a 'phone' identity and leaves the email
+-- identity in place. Adding an email to a phone account creates the email
+-- identity only after confirmation, so an unconfirmed email change does not
+-- unlock joins. Form-typed or metadata emails never satisfy this.
 create or replace function household.account_email_ok(p_user_id uuid)
 returns boolean
 language sql
@@ -222,7 +226,12 @@ as $$
   select coalesce(
     (
       select
-        u.phone is null
+        exists (
+          select 1
+          from auth.identities i
+          where i.user_id = u.id
+            and i.provider <> 'phone'
+        )
         or (
           nullif(household.normalize_email(u.email), '') is not null
           and u.email_confirmed_at is not null
@@ -1196,5 +1205,175 @@ begin
         )
     ) roles
   ), '[]'::jsonb);
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef.
+create or replace function public.request_join_home(p_line1 text, p_line2 text, p_city text, p_state text, p_zip text, p_note text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_key text;
+  v_home uuid;
+  v_note text := left(btrim(coalesce(p_note, '')), 500);
+  v_address text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not household.caller_email_ok() then
+    return household.add_email_required_result();
+  end if;
+  perform household.hit_limit('join-request:' || v_uid::text, 20, interval '1 hour');
+  v_key := household.address_key_from_parts(p_line1, p_line2, p_city, p_state, p_zip);
+  v_home := household.owned_home_for_address(v_key);
+  if v_home is null then
+    return pg_catalog.jsonb_build_object('status', 'received');
+  end if;
+  if exists (
+    select 1 from household.memberships
+    where home_id = v_home and user_id = v_uid and role = 'customer'
+  ) then
+    return pg_catalog.jsonb_build_object('status', 'already_member');
+  end if;
+  v_address := household.submitted_address_text(p_line1, p_line2, p_city, p_state, p_zip);
+  if exists (
+    select 1 from household.home_join_requests
+    where home_id = v_home and requester_id = v_uid and status = 'pending'
+  ) then
+    return pg_catalog.jsonb_build_object('status', 'received');
+  end if;
+  insert into household.home_join_requests (home_id, requester_id, note, status, submitted_address)
+  values (v_home, v_uid, v_note, 'pending', v_address);
+  return pg_catalog.jsonb_build_object('status', 'received');
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. The request stays pending when the
+-- requester still needs a confirmed email.
+create or replace function public.approve_join_request(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_row household.home_join_requests;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('decide-join:' || v_uid::text, 30, interval '1 hour');
+  select * into v_row from household.home_join_requests where id = p_id and status = 'pending';
+  if not found then
+    raise exception 'request not found';
+  end if;
+  if not household.caller_is_home_admin(v_row.home_id) then
+    raise exception 'not allowed';
+  end if;
+  if not household.account_email_ok(v_row.requester_id) then
+    raise exception 'This person needs to add and verify an email before they can join';
+  end if;
+  insert into household.memberships (home_id, user_id, role, is_owner)
+  values (v_row.home_id, v_row.requester_id, 'co_owner', false)
+  on conflict (home_id, user_id) do update
+    set role = 'co_owner', sp_id = null, is_owner = false
+    where household.memberships.role = 'provider'
+       or (household.memberships.role = 'customer' and household.memberships.is_owner = false);
+  update household.home_join_requests
+  set status = 'approved', decided_at = pg_catalog.now(), decided_by = v_uid
+  where id = p_id;
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. Check the matched account before any
+-- departure clear or membership restore.
+create or replace function public.relink_provider_account(p_home_id uuid, p_sp_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_payload jsonb;
+  v_account household.provider_accounts;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_home_id is null then
+    raise exception 'home not found';
+  end if;
+  if p_sp_id is null or p_sp_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+  if not household.caller_is_home_admin(p_home_id) then
+    raise exception 'not allowed';
+  end if;
+  perform household.lock_home_for_event_decision(p_home_id);
+  select payload into v_payload
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id
+    and deleted_at is null;
+  if v_payload is null then
+    raise exception 'provider not found';
+  end if;
+  v_account := household.provider_account_by_keys(v_payload->>'phone', v_payload->>'email');
+  if v_account.user_id is null then
+    raise exception 'provider account not found';
+  end if;
+  if not household.account_email_ok(v_account.user_id) then
+    raise exception 'This person needs to add and verify an email before they can join';
+  end if;
+  perform household.clear_provider_departure(p_home_id, p_sp_id);
+  -- After the clear, the unmarked-leaver rule would still read Left until
+  -- membership exists. Insert that membership here so a failed restore
+  -- rolls the clear back with the rest of this transaction.
+  if exists (
+    select 1 from household.memberships m
+    where m.home_id = p_home_id and m.user_id = v_account.user_id and m.role in ('customer', 'co_owner')
+  ) then
+    insert into household.provider_memberships (home_id, user_id, sp_id)
+    values (p_home_id, v_account.user_id, p_sp_id)
+    on conflict (home_id, user_id) do update
+      set sp_id = excluded.sp_id;
+  else
+    insert into household.memberships (home_id, user_id, role, is_owner, sp_id)
+    values (p_home_id, v_account.user_id, 'provider', false, p_sp_id)
+    on conflict (home_id, user_id) do update
+      set role = 'provider',
+          is_owner = false,
+          sp_id = excluded.sp_id;
+  end if;
+  if not household.provider_has_membership(p_home_id, p_sp_id) then
+    raise exception 'provider join failed';
+  end if;
+  update household.records
+  set payload = v_payload
+        || household.provider_share_profile(v_account.profile)
+        || jsonb_build_object(
+          'accountUserId', v_account.user_id::text,
+          'notes', coalesce(v_payload->>'notes', ''),
+          'rate', v_payload->'rate',
+          'updatedAt', now()
+        ),
+      updated_at = now()
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = p_sp_id;
+  return jsonb_build_object(
+    'ok', true,
+    'linked', true,
+    'share_code', v_account.share_code,
+    'profile', household.provider_share_profile(v_account.profile)
+  );
 end;
 $function$;

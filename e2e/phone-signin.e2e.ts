@@ -38,7 +38,13 @@ async function mockPhoneAuth(page: import('@playwright/test').Page) {
           refresh_token: 'phone-refresh',
           token_type: 'bearer',
           expires_in: 3600,
-          user: { id: 'phone-user', phone: body.phone ?? '+19175550100', aud: 'authenticated', role: 'authenticated' },
+          user: {
+            id: 'phone-user',
+            phone: body.phone ?? '+19175550100',
+            aud: 'authenticated',
+            role: 'authenticated',
+            identities: [{ id: 'phone-user', provider: 'phone' }],
+          },
         }),
       });
       return;

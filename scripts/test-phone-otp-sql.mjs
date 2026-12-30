@@ -36,6 +36,19 @@ psql(`
   create or replace function household.close_sibling_account_invites(p_invite_id uuid, p_kind text, p_email text, p_phone text) returns void language plpgsql as $$ begin end; $$;
   create or replace function household.lock_home_for_event_decision(p_home uuid) returns void language plpgsql as $$ begin end; $$;
   create or replace function household.hit_limit(p_bucket text, p_max integer, p_window interval) returns void language plpgsql as $$ begin end; $$;
+  create or replace function household.address_key_from_parts(p_line1 text, p_line2 text, p_city text, p_state text, p_zip text) returns text language sql immutable as $$ select 'owned-address' $$;
+  create or replace function household.owned_home_for_address(p_key text) returns uuid language sql stable as $$ select '44444444-4444-4444-4444-444444444444'::uuid $$;
+  create or replace function household.submitted_address_text(p_line1 text, p_line2 text, p_city text, p_state text, p_zip text) returns text language sql immutable as $$ select '1 Visit St' $$;
+  create or replace function household.caller_is_home_admin(p_home uuid) returns boolean language sql stable as $$ select true $$;
+  create or replace function household.clear_provider_departure(p_home uuid, p_sp text) returns void language plpgsql as $$ begin end; $$;
+  create or replace function household.provider_has_membership(p_home uuid, p_sp text) returns boolean language sql stable as $$ select true $$;
+  create or replace function household.provider_share_profile(p_profile jsonb) returns jsonb language sql immutable as $$ select coalesce(p_profile, '{}'::jsonb) $$;
+  create or replace function household.provider_account_by_keys(p_phone text, p_email text) returns household.provider_accounts language sql stable as $$
+    select * from household.provider_accounts
+    where (p_phone is not null and phone_digits = household.normalize_phone_digits(p_phone))
+       or (p_email is not null and email = lower(p_email))
+    limit 1
+  $$;
 `);
 psql(migration);
 
@@ -90,14 +103,17 @@ if (!migration.includes('caller_verified_auth_phone')) throw new Error('accept p
 if (!migration.includes('caller_email_ok')) throw new Error('accept path must use household.caller_email_ok');
 if (!migration.includes('account_email_ok')) throw new Error('service accept must check the joining user email rule');
 if (migration.includes("nullif(v_row.invitee_email, '')")) throw new Error('invitee_email must not satisfy the caller email check');
+if (migration.includes('u.phone is null')) throw new Error('phone accounts must be classified by identities, not auth.users.phone');
 
 const phoneOnly = '66666666-6666-6666-6666-666666666666';
 const emailUser = '77777777-7777-7777-7777-777777777777';
 psql(`
   insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data)
     values ('${phoneOnly}', '19175550166', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${phoneOnly}', 'phone');
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
     values ('${emailUser}', 'owner@example.com', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${emailUser}', 'email');
   insert into household.magic_invites (token_hash, invite_kind, role_label, invitee_email, invitee_phone, expires_at)
     values ('owner-phone-token', 'owner', 'owner', null, '9175550166', now() + interval '2 days');
   insert into household.magic_invites (token_hash, invite_kind, role_label, invitee_email, invitee_phone, expires_at)
@@ -141,10 +157,13 @@ const phoneJoinOk = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 psql(`
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
     values ('${unconfirmedEmail}', 'legacy@example.com', null, '{}');
+  insert into auth.identities (user_id, provider) values ('${unconfirmedEmail}', 'email');
   insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data)
     values ('${phoneJoin}', '19175550188', now(), '{"email":"typed-form@example.com"}');
+  insert into auth.identities (user_id, provider) values ('${phoneJoin}', 'phone');
   insert into auth.users (id, phone, phone_confirmed_at, email, email_confirmed_at, raw_user_meta_data)
     values ('${phoneJoinOk}', '19175550189', now(), 'phone-ok@example.com', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${phoneJoinOk}', 'phone'), ('${phoneJoinOk}', 'email');
   update household.homes set name = 'Visit home', address = '1 Visit St' where id = '${home}';
   insert into household.magic_invites (id, token_hash, invite_kind, role_label, home_id, expires_at)
     values
@@ -212,6 +231,108 @@ if (joinAccepted.role !== 'provider' || joinAccepted.sp_id !== 'sp-visit') {
 const emailJoin = JSON.parse(asUser(unconfirmedEmail, 'legacy@example.com', `select public.join_confirmed_home('join-email-token')`).split('\n').at(-1));
 if (emailJoin.role !== 'provider') {
   throw new Error(`email account join_confirmed_home changed: ${JSON.stringify(emailJoin)}`);
+}
+
+const emailPlusPhone = '12121212-1212-1212-1212-121212121212';
+const joinRequester = '13131313-1313-1313-1313-131313131313';
+const joinRequesterOk = '14141414-1414-1414-1414-141414141414';
+const relinkPhone = '15151515-1515-1515-1515-151515151515';
+const relinkOk = '16161616-1616-1616-1616-161616161616';
+psql(`
+  insert into auth.users (id, email, email_confirmed_at, phone, phone_confirmed_at, raw_user_meta_data)
+    values ('${emailPlusPhone}', 'legacy-phone@example.com', null, '19175550121', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${emailPlusPhone}', 'email'), ('${emailPlusPhone}', 'phone');
+  insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data)
+    values
+      ('${joinRequester}', '19175550131', now(), '{}'),
+      ('${relinkPhone}', '19175550151', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${joinRequester}', 'phone'), ('${relinkPhone}', 'phone');
+  insert into auth.users (id, phone, phone_confirmed_at, email, email_confirmed_at, raw_user_meta_data)
+    values
+      ('${joinRequesterOk}', '19175550141', now(), 'join-ok@example.com', now(), '{}'),
+      ('${relinkOk}', '19175550161', now(), 'relink-ok@example.com', now(), '{}');
+  insert into auth.identities (user_id, provider) values
+    ('${joinRequesterOk}', 'phone'), ('${joinRequesterOk}', 'email'),
+    ('${relinkOk}', 'phone'), ('${relinkOk}', 'email');
+  insert into household.provider_accounts (user_id, share_code, phone_digits, email, profile)
+    values
+      ('${relinkPhone}', 'share-phone', '9175550151', null, '{}'),
+      ('${relinkOk}', 'share-ok', '9175550161', 'relink-ok@example.com', '{}');
+  insert into household.records (home_id, kind, record_id, payload)
+    values
+      ('${home}', 'provider', 'sp-relink-phone', '{"phone":"9175550151"}'),
+      ('${home}', 'provider', 'sp-relink-ok', '{"phone":"9175550161","email":"relink-ok@example.com"}');
+`);
+
+const emailPhoneAccepted = JSON.parse(asUser(emailPlusPhone, 'legacy-phone@example.com', `
+  insert into household.magic_invites (token_hash, invite_kind, role_label, invitee_email, invitee_phone, expires_at)
+    values ('owner-email-plus-phone', 'owner', 'owner', 'legacy-phone@example.com', '9175550121', now() + interval '2 days');
+  select public.accept_owner_invite('owner-email-plus-phone', 'legacy-phone@example.com', '9175550121');
+`).split('\n').at(-1));
+if (emailPhoneAccepted.status !== 'accepted') {
+  throw new Error(`email account with unconfirmed email plus verified phone must still accept: ${JSON.stringify(emailPhoneAccepted)}`);
+}
+
+const joinRequestRefused = JSON.parse(asUser(joinRequester, '', `
+  select public.request_join_home('1 Visit St', '', 'City', 'NY', '10001', 'please');
+`).split('\n').at(-1));
+if (joinRequestRefused.status !== 'add_email_required') {
+  throw new Error(`phone-only request_join_home must wait for confirmed email: ${JSON.stringify(joinRequestRefused)}`);
+}
+if (psql(`select count(*) from household.home_join_requests where requester_id = '${joinRequester}'`) !== '0') {
+  throw new Error('request_join_home filed a request before email confirmation');
+}
+
+psql(`
+  insert into household.home_join_requests (id, home_id, requester_id, note, status, submitted_address)
+    values ('17171717-1717-1717-1717-171717171717', '${home}', '${joinRequester}', 'please', 'pending', '1 Visit St');
+`);
+let approveBlocked = '';
+try {
+  asUser(owner, 'owner@example.com', `select public.approve_join_request('17171717-1717-1717-1717-171717171717')`);
+} catch (caught) {
+  approveBlocked = caught instanceof Error ? caught.message : String(caught);
+}
+if (!approveBlocked.includes('This person needs to add and verify an email before they can join')) {
+  throw new Error(`approve_join_request must tell the admin about the missing email: ${approveBlocked}`);
+}
+if (psql(`select status from household.home_join_requests where id = '17171717-1717-1717-1717-171717171717'`) !== 'pending') {
+  throw new Error('approve_join_request closed the request before email confirmation');
+}
+if (psql(`select count(*) from household.memberships where home_id = '${home}' and user_id = '${joinRequester}'`) !== '0') {
+  throw new Error('approve_join_request inserted membership before email confirmation');
+}
+
+const joinRequestOk = JSON.parse(asUser(joinRequesterOk, 'join-ok@example.com', `
+  select public.request_join_home('1 Visit St', '', 'City', 'NY', '10001', 'please');
+`).split('\n').at(-1));
+if (joinRequestOk.status !== 'received') {
+  throw new Error(`phone plus confirmed email should file a join request: ${JSON.stringify(joinRequestOk)}`);
+}
+const pendingOk = psql(`select id from household.home_join_requests where requester_id = '${joinRequesterOk}' and status = 'pending'`);
+asUser(owner, 'owner@example.com', `select public.approve_join_request('${pendingOk}')`);
+if (psql(`select status from household.home_join_requests where id = '${pendingOk}'`) !== 'approved') {
+  throw new Error('phone plus confirmed email join request was not approved');
+}
+
+let relinkBlocked = '';
+try {
+  asUser(owner, 'owner@example.com', `select public.relink_provider_account('${home}', 'sp-relink-phone')`);
+} catch (caught) {
+  relinkBlocked = caught instanceof Error ? caught.message : String(caught);
+}
+if (!relinkBlocked.includes('This person needs to add and verify an email before they can join')) {
+  throw new Error(`relink_provider_account must tell the admin about the missing email: ${relinkBlocked}`);
+}
+if (psql(`select count(*) from household.memberships where home_id = '${home}' and user_id = '${relinkPhone}'`) !== '0') {
+  throw new Error('relink_provider_account restored membership before email confirmation');
+}
+
+const relinkAccepted = JSON.parse(asUser(owner, 'owner@example.com', `
+  select public.relink_provider_account('${home}', 'sp-relink-ok');
+`).split('\n').at(-1));
+if (relinkAccepted.linked !== true) {
+  throw new Error(`phone plus confirmed email should relink: ${JSON.stringify(relinkAccepted)}`);
 }
 
 console.log('phone otp sql tests passed');

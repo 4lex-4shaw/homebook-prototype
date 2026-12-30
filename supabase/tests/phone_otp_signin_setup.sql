@@ -28,6 +28,12 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
 
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  provider text not null
+);
+
 create table if not exists household.homes (
   id uuid primary key,
   name text,
@@ -71,6 +77,18 @@ create table if not exists household.home_keys (
   sealed bytea
 );
 
+create table if not exists household.home_join_requests (
+  id uuid primary key default gen_random_uuid(),
+  home_id uuid,
+  requester_id uuid,
+  note text,
+  status text,
+  created_at timestamptz default now(),
+  decided_at timestamptz,
+  decided_by uuid,
+  submitted_address text
+);
+
 create table if not exists household.memberships (
   home_id uuid not null,
   user_id uuid not null,
@@ -82,7 +100,10 @@ create table if not exists household.memberships (
 
 create table if not exists household.provider_accounts (
   user_id uuid primary key,
-  phone_digits text
+  share_code text,
+  phone_digits text,
+  email text,
+  profile jsonb not null default '{}'::jsonb
 );
 
 create table if not exists household.magic_invites (
@@ -122,6 +143,7 @@ create table if not exists household.records (
   record_id text not null,
   payload jsonb not null default '{}'::jsonb,
   deleted_at timestamptz,
+  updated_at timestamptz,
   primary key (home_id, kind, record_id)
 );
 
