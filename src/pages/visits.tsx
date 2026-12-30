@@ -10,6 +10,7 @@ import { ALEX_ID, alex, clientById, providerById } from '../data/load';
 import { householdClient } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
+import { useProviderAccess } from '../lib/useProviderAccess';
 import { threadIdFor } from '../lib/inbox';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacketForProvider } from '../lib/packet';
@@ -29,6 +30,7 @@ import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
 export function VisitsPage() {
   const { state, saveVisit, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
+  const access = useProviderAccess(demo);
   const toast = useToast();
   const [spId, setSpId] = useState(state.providers[0]?.id ?? '');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -88,7 +90,7 @@ export function VisitsPage() {
             <span className="field-label">Provider</span>
             <select value={spId} onChange={(event) => setSpId(event.target.value)}>
               <option value="">Choose</option>
-              {state.providers.filter(isListedProvider).map((provider) => (
+              {state.providers.filter((provider) => isListedProvider(provider) && (demo || access.canBook(provider.id) || provider.id === spId)).map((provider) => (
                 <option key={provider.id} value={provider.id}>{provider.name}</option>
               ))}
             </select>

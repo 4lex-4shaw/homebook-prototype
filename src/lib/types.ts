@@ -137,6 +137,8 @@ export interface Provider {
   invitedAt?: string;
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
   removedAt?: string;
+  /** Set when the provider leaves this home. Owners see Left until they re-invite. */
+  leftAt?: string;
   updatedAt?: string;
   /** Linked provider-account user when phone or email matched an existing account. */
   accountUserId?: string;

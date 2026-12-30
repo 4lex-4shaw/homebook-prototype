@@ -42,6 +42,7 @@ import { eventRequestSentence } from '../lib/eventRequestCopy';
 import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
+import { useProviderAccess } from '../lib/useProviderAccess';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
 import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
@@ -759,6 +760,7 @@ function AppointmentForm({
 }) {
   const { state } = useStore();
   const { demo, address } = useHousehold();
+  const access = useProviderAccess(demo);
   const existing = id ? state.visits.find((row) => row.id === id) : undefined;
   const baselineSlots = existing && existing.recurrence && existing.recurrence !== 'none'
     ? slotsOf(existing)
@@ -973,7 +975,7 @@ function AppointmentForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
@@ -1022,6 +1024,8 @@ function OccurrenceForm({
   onCancelDay: () => void;
 }) {
   const { state } = useStore();
+  const { demo } = useHousehold();
+  const access = useProviderAccess(demo);
   const visit = state.visits.find((row) => row.id === visitId);
   const occurrence = visit
     ? expandVisit(visit, parseLocalDate(date), parseLocalDate(date)).find((row) => row.originalDate === date && row.slotId === slotId)
@@ -1081,7 +1085,7 @@ function OccurrenceForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)}>
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>

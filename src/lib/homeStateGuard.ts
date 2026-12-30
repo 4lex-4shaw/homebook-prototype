@@ -74,6 +74,7 @@ export function normalizeProvider(provider: Partial<Provider> | null | undefined
     appleCash: provider?.appleCash,
     invitedAt: provider?.invitedAt,
     removedAt: provider?.removedAt,
+    leftAt: provider?.leftAt,
     updatedAt: provider?.updatedAt,
     accountUserId: provider?.accountUserId,
   };

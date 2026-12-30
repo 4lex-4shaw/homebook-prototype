@@ -39,6 +39,16 @@ const future = vi.hoisted(() => {
   return { start: start.toISOString(), end: end.toISOString() };
 });
 
+vi.mock('../lib/useProviderAccess', () => ({
+  useProviderAccess: () => ({
+    ready: true,
+    rows: [{ sp_id: 'sp-gail', status: 'active', bookable: true }],
+    byId: { 'sp-gail': { sp_id: 'sp-gail', status: 'active', bookable: true } },
+    statusFor: () => 'active',
+    canBook: () => true,
+  }),
+}));
+
 vi.mock('../lib/providerIdentityRemote', () => ({
   lookupProviderAccount: vi.fn(async () => null),
   linkProviderAccount: vi.fn(async () => null),

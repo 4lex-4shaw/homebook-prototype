@@ -11,6 +11,7 @@ import { visitsWithBusySlots } from '../lib/providerIdentity';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from './OwnerBusySlots';
 import { useStore } from '../lib/store';
+import { useProviderAccess } from '../lib/useProviderAccess';
 import { addMinutes, formatRange, formatTime, money, upcomingDays, withTime } from '../lib/time';
 
 function localDateInput(date: Date) {
@@ -33,7 +34,8 @@ export function BookVisitModal({
   const navigate = useNavigate();
   const toast = useToast();
 
-  const bookable = state.providers.filter((provider) => isListedProvider(provider) && provider.active && provider.bookable);
+  const access = useProviderAccess(demo);
+  const bookable = state.providers.filter((provider) => isListedProvider(provider) && provider.active && provider.bookable && (demo || access.canBook(provider.id)));
   const [spId, setSpId] = useState(() =>
     initialProviderId && bookable.some((p) => p.id === initialProviderId) ? initialProviderId : (bookable[0]?.id ?? ''),
   );

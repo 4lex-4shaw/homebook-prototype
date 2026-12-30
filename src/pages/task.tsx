@@ -139,6 +139,7 @@ function TaskForm({ id }: { id?: string }) {
     const watch = watchHomeTables(`task-assignees-${homeId}`, [
       { table: 'memberships', filter: homeIdFilter(homeId) },
       { table: 'provider_memberships', filter: homeIdFilter(homeId) },
+      { table: 'records', filter: homeIdFilter(homeId) },
     ], load);
     return () => {
       stop = true;

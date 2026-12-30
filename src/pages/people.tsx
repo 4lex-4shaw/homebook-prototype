@@ -27,6 +27,9 @@ import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
+import { useProviderAccess } from '../lib/useProviderAccess';
+import { providerAccessLabel, providerNeedsReinvite } from '../lib/providerAccess';
+import { inviteProviderNow } from '../lib/homeMessages';
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -70,7 +73,12 @@ export function ProvidersPage() {
     : rawTab === 'owners' || rawTab === 'coowners'
       ? 'owners'
       : 'providers';
-  const listed = state.providers.filter(isListedProvider).sort((a, b) => {
+  const access = useProviderAccess(demo);
+  const listed = state.providers.filter((provider) => {
+    if (demo) return isListedProvider(provider);
+    const status = access.statusFor(provider.id);
+    return isListedProvider(provider) || status === 'left' || status === 'no_access';
+  }).sort((a, b) => {
     if (!demo) return 0;
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
     return order.indexOf(a.id) - order.indexOf(b.id);
@@ -126,9 +134,15 @@ export function ProvidersPage() {
         const demoCopy = demo ? demoDirectoryCopy(provider.id) : null;
         const photo = DEMO_PROVIDER_PHOTOS[provider.id];
         const onSite = Boolean(live || demoCopy?.onSite);
-        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active);
+        const serverStatus = demo ? undefined : access.statusFor(provider.id);
+        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
         const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
         const rateBit = provider.kind === 'dog_walker' ? `${money(provider.rate)}/walk` : `${money(provider.rate)}/hr`;
+        const statusLabel = onSite
+          ? 'On Site'
+          : demo
+            ? (past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active')
+            : providerAccessLabel(serverStatus, past ? 'No access' : 'Invited');
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
             <PhotoAvatar
@@ -142,8 +156,9 @@ export function ProvidersPage() {
                 <strong>{provider.name}</strong>
                 <span
                   className={`hb-pill${onSite ? ' hb-pill-onsite' : past ? ' hb-pill-muted' : ''}`}
+                  data-testid={`provider-status-${provider.id}`}
                 >
-                  {onSite ? 'On Site' : past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active'}
+                  {statusLabel}
                 </span>
               </div>
               <div className="people-role">
@@ -164,6 +179,8 @@ export function ProviderPage() {
   const { spId = '' } = useParams();
   const { state } = useStore();
   const { demo } = useHousehold();
+  const toast = useToast();
+  const access = useProviderAccess(demo);
   const provider = state.providers.find((person) => person.id === spId);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
@@ -175,15 +192,20 @@ export function ProviderPage() {
   const next = visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting').sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
-  const archived = Boolean(provider.removedAt || !provider.active);
+  const serverStatus = demo ? undefined : access.statusFor(provider.id);
+  const archived = Boolean(provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
+  const statusText = demo
+    ? (archived ? 'Past · Archived' : 'Active')
+    : providerAccessLabel(serverStatus, archived ? 'No access' : 'Active');
   const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr ($135 / 3h)' : `${money(provider.rate)} / hr`;
+  const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   return (
     <div className="stack-lg provider-hub">
       <ScreenHeader
         title={provider.name}
-        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${archived ? 'Past · Archived' : 'Active'}`}
+        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${statusText}`}
         backTo="/people"
-        right={!archived && canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached }) ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
+        right={!archived && canManage ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
       />
       <div className="hb-card-forest split">
         <div className="person">
@@ -197,11 +219,27 @@ export function ProviderPage() {
       </div>
       {archived ? (
         <div className="card stack">
-          <strong>Past provider · Read-only history</strong>
+          <strong>{serverStatus === 'left' ? 'Left this home' : 'No access'}</strong>
           <p className="muted" style={{ margin: 0 }}>
-            Access has been revoked. Past chat history and home notes stay archived for continuity.
+            {serverStatus === 'left'
+              ? 'This provider left. They stay out until an owner re-invites them.'
+              : 'This provider does not have access. Re-invite them before booking or assigning work.'}
           </p>
           <div className="cluster">
+            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) ? (
+              <button
+                type="button"
+                className="btn btn-small"
+                data-testid="provider-reinvite"
+                onClick={() => {
+                  void inviteProviderNow({ ...provider, removedAt: undefined, active: true, leftAt: undefined }, true).then((sentence) => {
+                    toast(sentence || 'Invite sent.');
+                  });
+                }}
+              >
+                Re-invite
+              </button>
+            ) : null}
             <Link className="btn btn-small btn-soft" to={messagePath(provider.id, state.threads)}>Read archived thread</Link>
             <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>Preview {trade.toLowerCase()} packet</Link>
           </div>
@@ -249,7 +287,15 @@ export function BookPage() {
   const [requestNote, setRequestNote] = useState('');
   const [bookedId, setBookedId] = useState<string | null>(null);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
+  const access = useProviderAccess(demo);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
+  if (!demo && access.ready && !access.canBook(provider.id)) {
+    return (
+      <div className="stack">
+        <PageHeader title={`${provider.name} cannot be booked`} lede="This provider does not have access to this home." back={{ to: `/providers/${provider.id}`, label: provider.name }} />
+      </div>
+    );
+  }
   if (!provider.bookable) {
     return (
       <div className="stack">
