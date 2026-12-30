@@ -121,6 +121,8 @@ export function friendlyHomeError(message: string): string {
   if (text.includes('acceptance_required')) return 'That transfer needs the other person to accept it. The home stays with you until then.';
   if (text.includes('account not found')) return 'That email does not have a Homebook account yet.';
   if (text.includes('request not found')) return 'That request is no longer waiting.';
+  if (text.includes('needs to add and verify an email')) return 'This person needs to add and verify an email before they can join';
+  if (text.includes('add_email_required')) return 'Add and verify an email address.';
   if (text.includes('sign in first')) return 'Sign in, then try again.';
   if (text.includes('not allowed')) return 'Only the home owner can do that.';
   if (text.includes('already belongs')) {

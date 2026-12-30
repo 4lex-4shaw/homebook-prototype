@@ -60,7 +60,12 @@ export async function relinkProviderAccount(spId: string): Promise<ProviderAccou
   const homeId = readMeta()?.homeId;
   if (!liveHome() || !homeId || !spId) return null;
   const { data, error } = await supabase.rpc('relink_provider_account', { p_home_id: homeId, p_sp_id: spId });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.message.includes('This person needs to add and verify an email before they can join')) {
+      throw new Error('This person needs to add and verify an email before they can join');
+    }
+    throw new Error(error.message);
+  }
   if (!data || typeof data !== 'object') return null;
   const row = data as Record<string, unknown>;
   if (row.linked !== true) throw new Error('That provider could not be restored.');
@@ -99,13 +104,26 @@ export async function readdHomeProvider(provider: {
   };
 }
 
-export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | null> {
+export function readdWaitingOnEmail(status: string): boolean {
+  return status === 'pending_email' || status === 'add_email_required';
+}
+
+export function providerEmailPendingNotice(name: string): string {
+  return `Saved. ${name.trim() || 'This person'} will join this home after they add and verify their email.`;
+}
+
+export function isPendingEmailLink(value: unknown): value is { pendingEmail: true } {
+  return Boolean(value && typeof value === 'object' && (value as { pendingEmail?: boolean }).pendingEmail === true);
+}
+
+export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | { pendingEmail: true } | null> {
   const homeId = readMeta()?.homeId;
   if (!liveHome() || !homeId || !spId) return null;
   const { data, error } = await supabase.rpc('link_provider_account', { p_home_id: homeId, p_sp_id: spId });
   if (error) throw new Error(error.message);
   if (!data || typeof data !== 'object') return null;
   const row = data as Record<string, unknown>;
+  if (row.status === 'add_email_required') return { pendingEmail: true };
   if (row.linked !== true) return null;
   return asLookup({
     share_code: row.share_code,
@@ -113,6 +131,11 @@ export async function linkProviderAccount(spId: string): Promise<ProviderAccount
     email: (row.profile && typeof row.profile === 'object' ? (row.profile as { email?: string }).email : '') || '',
     profile: row.profile,
   });
+}
+
+export async function syncMyProviderHomes(): Promise<void> {
+  const { error } = await supabase.rpc('sync_my_provider_homes');
+  if (error) throw new Error(error.message);
 }
 
 export async function pullProviderScheduleAcrossHomes(): Promise<ProviderHomeSchedule[]> {

@@ -1,6 +1,6 @@
 import { readMeta, readMode, writeMeta } from './householdCache';
 import { notifyUnreadBadgeChanged } from './unreadBadge';
-import { linkProviderAccount } from './providerIdentityRemote';
+import { isPendingEmailLink, linkProviderAccount, providerEmailPendingNotice } from './providerIdentityRemote';
 import { isHomeAdminMeta } from './coOwner';
 import { friendlyHomeError } from './household';
 import { homeCreate, homePush, memberPush } from './householdRemote';
@@ -526,7 +526,12 @@ export async function ensureProviderOnServer(provider: Provider): Promise<string
       return 'The home backup has not finished.';
     }
     if (!provider.removedAt && !provider.leftAt && !provider.directoryHidden && provider.active !== false) {
-      await linkProviderAccount(provider.id).catch(() => undefined);
+      try {
+        const linked = await linkProviderAccount(provider.id);
+        if (isPendingEmailLink(linked)) return providerEmailPendingNotice(provider.name);
+      } catch {
+        // Linking is best-effort. A key conflict or rate limit must not block the save or invite.
+      }
     }
   } catch (caught) {
     return caught instanceof Error ? caught.message : 'The provider could not be saved on the server.';
@@ -544,6 +549,7 @@ export async function inviteProviderNow(provider: Provider, resend = false): Pro
   }
   if (!provider.email?.trim()) return threadNotice(provider.name, { ...EMPTY_GATE, code: 'no_email' }).text;
   const pushed = await ensureProviderOnServer(provider);
+  if (pushed.startsWith('Saved. ') && pushed.includes('will join this home after they add and verify their email.')) return pushed;
   if (pushed) return pushed;
   const gate = await loadThreadGate(provider.id);
   if (gate.code === 'sign_in' || gate.code === 'claim' || gate.code === 'no_email' || gate.code === 'not_allowed' || gate.code === 'not_synced') {
@@ -607,12 +613,16 @@ export async function deliverUnsent(input: {
   let gate = await loadThreadGate(input.provider.id);
   if (gate.code === 'failed' && /not on the server/i.test(gate.emailError) && input.provider.email) {
     const pushed = await ensureProviderOnServer(input.provider);
-    if (pushed) return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    if (pushed && !(pushed.startsWith('Saved. ') && pushed.includes('will join this home after they add and verify their email.'))) {
+      return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    }
     gate = await loadThreadGate(input.provider.id);
   }
   if (shouldEmail(gate, input.resend === true)) {
     const pushed = await ensureProviderOnServer(input.provider);
-    if (pushed) return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    if (pushed && !(pushed.startsWith('Saved. ') && pushed.includes('will join this home after they add and verify their email.'))) {
+      return { notice: pushed, updates: localUpdates(waiting, pushed), gate };
+    }
     const meta = readMeta();
     if (!meta?.homeId) {
       const missing = threadNotice(input.provider.name, { ...EMPTY_GATE, code: 'not_synced' });

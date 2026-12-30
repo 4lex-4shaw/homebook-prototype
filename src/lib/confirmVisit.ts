@@ -122,7 +122,8 @@ export interface JoinedHome {
 export async function joinConfirmedHome(token: string): Promise<JoinedHome> {
   const { data, error } = await supabase.rpc('join_confirmed_home', { p_token: token });
   if (error) throw new Error(error.message);
-  const row = data as Partial<JoinedHome> | null;
+  const row = data as Partial<JoinedHome> & { status?: string } | null;
+  if (row?.status === 'add_email_required') throw new Error('add_email_required');
   if (!row?.id || (row.role !== 'customer' && row.role !== 'provider')) throw new Error('Could not open that home.');
   return {
     role: row.role,

@@ -40,7 +40,7 @@ describe('SMS invite sign-in', () => {
     expect(message.toLowerCase()).toContain('email');
     const page = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(page).not.toContain('requestPhoneOtp');
+    expect(page).toContain('PhoneSignInPanel');
     expect(page).not.toContain('signInWithOtp');
     expect(page).not.toContain('If this invite is live');
     expect(page).toContain('Open the home packet');

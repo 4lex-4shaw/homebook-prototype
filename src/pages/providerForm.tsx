@@ -10,7 +10,7 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { ensureProviderOnServer, inviteProviderNow } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
-import { linkProviderAccount, readdHomeProvider } from '../lib/providerIdentityRemote';
+import { isPendingEmailLink, linkProviderAccount, providerEmailPendingNotice, readdHomeProvider, readdWaitingOnEmail } from '../lib/providerIdentityRemote';
 import { draftFromInviteProfile } from '../lib/providerInviteSession';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
@@ -211,8 +211,10 @@ export function ProviderFormPage() {
           const previousEmail = existing?.email ?? '';
           const emailChanged = (result.provider.email ?? '') !== previousEmail;
           const afterSave = async () => {
+            let readdedStatus = '';
             if (!demo && isNew) {
               const readded = await readdHomeProvider(result.provider);
+              readdedStatus = readded.status;
               if (readded.spId !== result.id) {
                 result.id = readded.spId;
               }
@@ -232,11 +234,16 @@ export function ProviderFormPage() {
               }
             } else if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
-              await linkProviderAccount(result.id).catch(() => undefined);
+              const linked = await linkProviderAccount(result.id).catch(() => null);
+              if (isPendingEmailLink(linked)) {
+                toast(providerEmailPendingNotice(result.provider.name));
+                navigate(`/providers/${result.id}`);
+                return;
+              }
             }
             if (isNew) {
               markInvited(result.id);
-              toast('Invite sent!');
+              toast(readdWaitingOnEmail(readdedStatus) ? providerEmailPendingNotice(result.provider.name) : 'Invite sent!');
               setSent(true);
               return;
             }

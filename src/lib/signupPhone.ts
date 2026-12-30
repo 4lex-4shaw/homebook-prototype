@@ -69,6 +69,10 @@ export async function persistAccountPhone(value: string): Promise<string> {
   const phone = rememberSignupPhone(value);
   const { data } = await supabase.auth.getSession();
   if (!data.session) return phone;
+  const verified = data.session.user?.phone_confirmed_at ? cleanPhone(data.session.user.phone ?? '') : '';
+  if (verified && savedCustomerPhone(verified) && phoneDigits(verified) !== phoneDigits(phone)) {
+    return verified;
+  }
   const current = data.session.user?.user_metadata?.phone;
   if (typeof current === 'string' && phoneDigits(current) === phoneDigits(phone)) return phone;
   const { error } = await supabase.auth.updateUser({ data: { phone } });
@@ -85,6 +89,8 @@ export async function persistAccountPhone(value: string): Promise<string> {
 export async function sessionAccountPhone(): Promise<string> {
   try {
     const { data } = await supabase.auth.getSession();
+    const authPhone = typeof data.session?.user.phone === 'string' ? cleanPhone(data.session.user.phone) : '';
+    if (savedCustomerPhone(authPhone)) return authPhone;
     return knownAccountPhone({ metadata: data.session?.user.user_metadata ?? null });
   } catch {
     return readSignupPhone();

@@ -22,7 +22,7 @@ describe('sign-in and onboarding fixes', () => {
     expect(welcome).toContain('Your homes');
     expect(welcome).toContain('rows.length === 1');
     expect(welcome).not.toContain("signInWithProvider('google')");
-    expect(welcome).not.toContain('requestPhoneOtp');
+    expect(welcome).toContain('PhoneSignInPanel');
     expect(welcome).toContain('Create new account');
     expect(welcome).toContain('Send link');
   });

@@ -1,0 +1,54 @@
+import { contactKind, otpProblem } from './onboarding';
+import { cleanPhone, phoneDigits } from './providers';
+
+export const DEFAULT_COUNTRY_CODE = '+1';
+export const PHONE_CODE_SENT_COPY = 'If this number can receive texts, we sent a 6-digit code.';
+export const PHONE_LINK_EMAIL_COPY = 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.';
+export const PHONE_SIGN_IN_LABEL = 'Use a phone number';
+export const EMAIL_SIGN_IN_LABEL = 'Use email instead';
+
+export const COUNTRY_CODES = [
+  { code: '+1', label: 'United States / Canada (+1)' },
+  { code: '+44', label: 'United Kingdom (+44)' },
+  { code: '+61', label: 'Australia (+61)' },
+  { code: '+353', label: 'Ireland (+353)' },
+  { code: '+52', label: 'Mexico (+52)' },
+  { code: '+33', label: 'France (+33)' },
+  { code: '+49', label: 'Germany (+49)' },
+  { code: '+91', label: 'India (+91)' },
+] as const;
+
+export function nationalPhoneDigits(value: string): string {
+  return phoneDigits(value);
+}
+
+export function composeE164(countryCode: string, national: string): string | null {
+  const trimmed = cleanPhone(national);
+  if (!trimmed) return null;
+  if (trimmed.startsWith('+')) {
+    const digits = phoneDigits(trimmed);
+    if (digits.length < 10 || digits.length > 15) return null;
+    return `+${digits}`;
+  }
+  const country = countryCode.startsWith('+') ? countryCode : `+${countryCode.replace(/\D/g, '')}`;
+  let digits = phoneDigits(trimmed);
+  if (country === '+1' && digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+  if (country === '+1' && digits.length !== 10) return null;
+  if (digits.length < 7 || digits.length > 15) return null;
+  const combined = `${country}${digits}`.replace(/\D/g, '');
+  if (combined.length < 10 || combined.length > 15) return null;
+  return `+${combined}`;
+}
+
+export function phoneSignInProblem(countryCode: string, national: string): string | null {
+  if (!composeE164(countryCode, national)) return 'Enter a valid phone number.';
+  return null;
+}
+
+export function phoneOtpProblem(code: string): string | null {
+  return otpProblem(code);
+}
+
+export function looksLikePhoneContact(value: string): boolean {
+  return contactKind(value) === 'phone';
+}

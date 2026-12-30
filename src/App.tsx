@@ -13,6 +13,7 @@ import { clearStaleDeletedUserSession } from './lib/staleSession';
 import { magicInviteHasEnded } from './lib/inviteRemote';
 import { HouseholdProvider, useHousehold } from './lib/householdContext';
 import { OwnerSetupGate } from './components/OwnerSetupGate';
+import { ConfirmedEmailGate } from './components/ConfirmedEmailGate';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
@@ -124,8 +125,10 @@ export default function App() {
   return (
     <HashRouter>
       <HouseholdProvider>
-        <OwnerSetupGate />
-        <AppRoutes />
+        <ConfirmedEmailGate>
+          <OwnerSetupGate />
+          <AppRoutes />
+        </ConfirmedEmailGate>
       </HouseholdProvider>
     </HashRouter>
   );

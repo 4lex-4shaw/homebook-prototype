@@ -4,7 +4,9 @@ import { AddToHomeScreenGuide } from '../components/AddToHomeScreenGuide';
 import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { InviteHomeScreenPrompt } from '../components/InviteHomeScreenPrompt';
 import { PageHeader } from '../components/ui';
-import { sessionEmail } from '../lib/account';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
+import { sessionSignedIn } from '../lib/account';
+import { supabase } from '../lib/supabaseClient';
 import { STORAGE_KEY } from '../data/load';
 import { homeStateStorageKey, readMode } from '../lib/householdCache';
 import { myProviderAccount } from '../lib/providerIdentityRemote';
@@ -51,6 +53,14 @@ function localProviderProfile(): ProviderAccountProfile | null {
 }
 
 export function ProviderInviteCapturePage() {
+  return (
+    <ConfirmedEmailGate>
+      <ProviderInviteCaptureScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function ProviderInviteCaptureScreen() {
   const { token = '' } = useParams();
   const navigate = useNavigate();
   const [status, setStatus] = useState('Checking this invite QR…');
@@ -91,12 +101,12 @@ export function ProviderInviteCapturePage() {
           return;
         }
         setStatus('Share your Provider profile with the homeowner. Hourly rate stays with each home.');
-        const email = await sessionEmail().catch(() => null);
+        const signed = await sessionSignedIn().catch(() => false);
         const local = localProviderProfile();
-        if (!stop) setSignedIn(Boolean(email) || readMode() === 'demo' || Boolean(local));
+        if (!stop) setSignedIn(signed || readMode() === 'demo' || Boolean(local));
         const sessionPhone = await sessionAccountPhone().catch(() => '');
-        const sessionMail = email || await sessionAccountEmail().catch(() => '');
-        if (readMode() === 'home' && email) {
+        const sessionMail = await sessionAccountEmail().catch(() => '');
+        if (readMode() === 'home' && signed) {
           const account = await myProviderAccount().catch(() => null);
           if (!stop && account) {
             setProfile(shareProfileWithoutRate({
@@ -122,6 +132,13 @@ export function ProviderInviteCapturePage() {
       stop = true;
     };
   }, [token]);
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      void sessionSignedIn().then(setSignedIn);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   const share = async () => {
     const contactIssue = signupContactsProblem({ email: profile.email ?? '', phone: profile.phone ?? '' });

@@ -17,6 +17,8 @@ vi.mock('../lib/providerIdentityRemote', () => ({
   linkProviderAccount: vi.fn(async () => null),
   relinkProviderAccount: vi.fn(async () => null),
   readdHomeProvider: vi.fn(async (provider: { id: string }) => ({ spId: provider.id, status: 'invited' })),
+  readdWaitingOnEmail: (status: string) => status === 'pending_email' || status === 'add_email_required',
+  providerEmailPendingNotice: (name: string) => `Saved. ${name.trim() || 'This person'} will join this home after they add and verify their email.`,
   ensureProviderAccount: vi.fn(async () => null),
   myProviderAccount: vi.fn(async () => null),
   pullProviderBusySlots: vi.fn(async () => []),

@@ -28,7 +28,7 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
 import { useProviderAccess } from '../lib/useProviderAccess';
-import { providerAccessLabel } from '../lib/providerAccess';
+import { providerAccessLabel, providerWaitingForEmail } from '../lib/providerAccess';
 import { AccessLookupNotice } from '../components/AccessLookupNotice';
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
@@ -77,6 +77,7 @@ export function ProvidersPage() {
   const listed = state.providers.filter((provider) => {
     if (demo) return isListedProvider(provider);
     const status = access.statusFor(provider.id);
+    if (providerWaitingForEmail(status)) return isListedProvider(provider);
     if (status === 'left' || status === 'no_access') return false;
     if (status === 'active' || status === 'invited') return true;
     return isListedProvider(provider);
@@ -138,14 +139,17 @@ export function ProvidersPage() {
         const photo = DEMO_PROVIDER_PHOTOS[provider.id];
         const onSite = Boolean(live || demoCopy?.onSite);
         const serverStatus = demo ? undefined : access.statusFor(provider.id);
-        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
+        const waitingEmail = !demo && providerWaitingForEmail(serverStatus);
+        const past = Boolean(!waitingEmail && (demoCopy?.past || provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access'));
         const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
         const rateBit = provider.kind === 'dog_walker' ? `${money(provider.rate)}/walk` : `${money(provider.rate)}/hr`;
         const statusLabel = onSite
           ? 'On Site'
           : demo
             ? (past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active')
-            : providerAccessLabel(serverStatus, 'No access');
+            : waitingEmail
+              ? providerAccessLabel('pending_email')
+              : providerAccessLabel(serverStatus, 'No access');
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
             <PhotoAvatar
@@ -198,10 +202,13 @@ export function ProviderPage() {
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
   const serverStatus = demo ? undefined : access.statusFor(provider.id);
-  const archived = Boolean(isDepartedProvider(provider) || serverStatus === 'left' || serverStatus === 'no_access');
+  const waitingEmail = !demo && providerWaitingForEmail(serverStatus);
+  const archived = Boolean(!waitingEmail && (isDepartedProvider(provider) || serverStatus === 'left' || serverStatus === 'no_access'));
   const statusText = demo
     ? (archived ? 'Past · Archived' : 'Active')
-    : providerAccessLabel(serverStatus, archived ? 'No access' : 'Active');
+    : waitingEmail
+      ? providerAccessLabel('pending_email')
+      : providerAccessLabel(serverStatus, archived ? 'No access' : 'Active');
   const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr ($135 / 3h)' : `${money(provider.rate)} / hr`;
   const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   return (

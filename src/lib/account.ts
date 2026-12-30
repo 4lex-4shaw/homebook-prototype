@@ -1,5 +1,6 @@
 import { clearDeviceHome } from './householdCache';
 import { friendlyHomeError } from './household';
+import { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -7,7 +8,8 @@ export const CONFIRM_EMAIL_COPY = 'Check your email to confirm the account, then
 export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password, or request a new sign-in link.';
 export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
 export const RECOVERY_CODE_FAILED_COPY = 'That restore code did not work. Request a new email and enter the new code in this app.';
-export const SIGN_IN_EMAIL_COPY = 'Use an email address. Text codes are turned off for this project.';
+export const SIGN_IN_EMAIL_COPY = 'Use an email address, or switch to phone sign-in.';
+export { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY };
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
@@ -121,7 +123,13 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
     return PHONE_CODES_OFF_COPY;
   }
   if (code === 'otp_expired' || code === 'flow_state_expired' || /email link is invalid|has expired/i.test(message)) {
-    return 'That link has expired. Request a new one.';
+    return 'That code or link has expired. Request a new one.';
+  }
+  if (/linked to an existing Homebook account/i.test(message) || /sign in with email, then add this phone/i.test(message)) {
+    return PHONE_LINK_EMAIL_COPY;
+  }
+  if (code === 'phone_exists' || /phone.*(already|registered|exists)/i.test(message)) {
+    return 'That phone is already on another account. Sign in with that account, or use a different number.';
   }
   if (code === 'same_password' || /should be different from the old password/i.test(message)) {
     return SAME_PASSWORD_COPY;
@@ -212,6 +220,62 @@ export async function requestPhoneOtp(phone: string): Promise<void> {
 
 export async function verifyPhoneOtp(phone: string, token: string): Promise<void> {
   const { error } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: token.trim(), type: 'sms' });
+  if (error) throw authFailure(error);
+}
+
+export async function sessionAuthPhone(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (!user?.phone || !user.phone_confirmed_at) return '';
+  return user.phone.trim();
+}
+
+/** Phone signup leaves only a phone identity. Email, magic link, OTP, and password signups keep a non-phone identity even when the email is still unconfirmed. */
+export function sessionIsPhoneAccount(user: { identities?: readonly { provider?: string | null }[] | null } | null | undefined): boolean {
+  const identities = user?.identities;
+  if (!identities || identities.length === 0) return false;
+  return identities.every((row) => (row.provider ?? '') === 'phone');
+}
+
+export async function sessionPhoneAccount(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return false;
+    if (Array.isArray(user.identities) && user.identities.length > 0) return sessionIsPhoneAccount(user);
+    if (typeof supabase.auth.getUser !== 'function') return false;
+    const fresh = await supabase.auth.getUser();
+    return sessionIsPhoneAccount(fresh.data.user);
+  } catch {
+    return false;
+  }
+}
+
+export async function sessionVerifiedEmail(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  const email = (user?.email ?? '').trim();
+  if (!email || email.toLowerCase().endsWith('@invite.homebook.local')) return '';
+  if (!user?.email_confirmed_at) return '';
+  return email;
+}
+
+export async function requestAccountEmail(email: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ email: email.trim() });
+  if (error) throw authFailure(error);
+}
+
+export async function requestPhoneChange(phone: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ phone: phone.trim() });
+  if (error) throw authFailure(error);
+}
+
+export async function verifyPhoneChange(phone: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({
+    phone: phone.trim(),
+    token: token.trim(),
+    type: 'phone_change',
+  });
   if (error) throw authFailure(error);
 }
 

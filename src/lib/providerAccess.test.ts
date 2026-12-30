@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { providerAccessLabel, providerHasHomeAccess, providerNeedsReinvite } from './providerAccess';
+import { providerAccessLabel, providerHasHomeAccess, providerNeedsReinvite, providerWaitingForEmail } from './providerAccess';
 
 const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261230170000_provider_leave_and_access.sql', import.meta.url), 'utf8');
 
@@ -10,6 +10,16 @@ describe('provider access labels', () => {
     expect(providerAccessLabel('invited')).toBe('Invited');
     expect(providerAccessLabel('left')).toBe('Left');
     expect(providerAccessLabel('no_access')).toBe('No access');
+    expect(providerAccessLabel('pending_email')).toBe('Pending · waiting for email');
+  });
+
+  it('treats only the email-wait marker as pending, and leaves departed providers needing a reinvite', () => {
+    expect(providerWaitingForEmail('pending_email')).toBe(true);
+    expect(providerWaitingForEmail('no_access')).toBe(false);
+    expect(providerWaitingForEmail('left')).toBe(false);
+    expect(providerWaitingForEmail(undefined)).toBe(false);
+    expect(providerNeedsReinvite('pending_email')).toBe(false);
+    expect(providerHasHomeAccess('pending_email')).toBe(false);
   });
 
   it('lets only an active provider be booked', () => {

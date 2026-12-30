@@ -68,7 +68,7 @@ describe('signup screens require both email and phone', () => {
   it('blocks new owner account creation until both contacts are valid', async () => {
     const user = userEvent.setup();
     renderWelcome();
-    await user.click(screen.getByRole('button', { name: 'Create new account' }));
+    await user.click(await screen.findByRole('button', { name: 'Create new account' }));
     await user.click(screen.getByRole('button', { name: 'Continue as Homeowner →' }));
     const send = screen.getByRole('button', { name: 'Send link' });
     expect(send).toHaveProperty('disabled', true);
@@ -84,7 +84,7 @@ describe('signup screens require both email and phone', () => {
   it('blocks new provider account creation until both contacts are valid', async () => {
     const user = userEvent.setup();
     renderWelcome();
-    await user.click(screen.getByRole('button', { name: 'Create new account' }));
+    await user.click(await screen.findByRole('button', { name: 'Create new account' }));
     await user.click(screen.getByRole('button', { name: /Service Provider/ }));
     await user.click(screen.getByRole('button', { name: 'Continue as Provider →' }));
     const send = screen.getByRole('button', { name: 'Send link' });
@@ -98,7 +98,7 @@ describe('signup screens require both email and phone', () => {
   it('keeps sign-in available with email only', async () => {
     const user = userEvent.setup();
     renderWelcome();
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }));
     expect(screen.queryByTestId('signup-phone')).toBeNull();
     expect(screen.getByRole('button', { name: 'Send link' })).toHaveProperty('disabled', false);
   });

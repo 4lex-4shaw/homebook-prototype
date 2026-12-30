@@ -175,6 +175,8 @@ describe('one-tap invite sources', () => {
     expect(fn).toContain("generateLink({ type: 'magiclink'");
     expect(readFileSync(new URL('./oneTapInvite.ts', import.meta.url), 'utf8')).toContain('/functions/v1/accept-magic-invite');
     expect(fn).toContain('service_accept_co_owner_invite');
+    expect(fn).toContain('service_user_email_ok');
+    expect(fn).toContain('add_email_required');
     expect(fn).toContain('membership?.role === \'co_owner\'');
     expect(sql).toContain('grant execute on function public.service_accept_co_owner_invite(uuid, uuid) to service_role');
     const restore = readFileSync(new URL('../../supabase/migrations/20261224190000_restore_co_owner_invite_membership.sql', import.meta.url), 'utf8');

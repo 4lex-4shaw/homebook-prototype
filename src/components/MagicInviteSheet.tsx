@@ -9,7 +9,7 @@ import { Modal } from './ui';
 import { HELPER_LANGUAGES } from '../lib/languages';
 import { useHousehold } from '../lib/householdContext';
 import { savedCustomerPhone } from '../lib/customerPhone';
-import { readdHomeProvider } from '../lib/providerIdentityRemote';
+import { providerEmailPendingNotice, readdHomeProvider, readdWaitingOnEmail } from '../lib/providerIdentityRemote';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
 import { qrInviteContact, type InviteChannel } from '../lib/inviteContact';
 import {
@@ -102,6 +102,7 @@ export function MagicInviteSheet({
       let next: MagicInvite;
       let emailed = false;
       let emailError = '';
+      let readdedStatus = '';
       if (demo) {
         next = saveMagicInvite(makeMagicInvite({
           homeName,
@@ -115,6 +116,7 @@ export function MagicInviteSheet({
         }));
       } else {
         const readded = await readdHomeProvider(ensured.provider);
+        readdedStatus = readded.status;
         const live = await createLiveMagicInvite({
           homeName,
           address,
@@ -161,9 +163,10 @@ export function MagicInviteSheet({
       }
       setInvite(next);
       setSender(senderName);
-      setNotice(line);
+      const shown = !demo && readdWaitingOnEmail(readdedStatus) ? providerEmailPendingNotice(name) : line;
+      setNotice(shown);
       setShareOpened(opened);
-      onSent(next, line);
+      onSent(next, shown);
     } catch (caught) {
       cancelInviteHandoff(handoff);
       setError(caught instanceof Error ? caught.message : 'The invite could not be sent.');

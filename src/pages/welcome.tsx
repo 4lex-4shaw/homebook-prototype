@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
 import { profileForPush, savedCustomerPhone } from '../lib/customerPhone';
 import { knownAccountPhone, persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady, signupEmailProblem } from '../lib/signupContacts';
+import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
+import { EMAIL_SIGN_IN_LABEL, PHONE_SIGN_IN_LABEL } from '../lib/phoneSignIn';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { homeCreate, homePush } from '../lib/householdRemote';
 import {
@@ -15,8 +17,11 @@ import {
   listAccountHomes,
   nextHomeAfterLoss,
   requestEmailOtp,
+  requestAccountEmail,
   sessionEmail,
   sessionSignedIn,
+  sessionPhoneAccount,
+  sessionVerifiedEmail,
   sessionUserId,
   signInAccount,
   signOutAccount,
@@ -48,6 +53,7 @@ import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { magicInviteHasEnded } from '../lib/inviteRemote';
 import { refreshOwnerSetupPending, rememberOwnerSetupPending, subscribeOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
+import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
@@ -138,6 +144,14 @@ export function AddHomePage() {
 }
 
 export function Onboarding() {
+  return (
+    <ConfirmedEmailGate>
+      <OnboardingScreen />
+    </ConfirmedEmailGate>
+  );
+}
+
+function OnboardingScreen() {
   const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
   const navigate = useNavigate();
   const [contact, setContact] = useState(() => readPendingRestore()?.email ?? '');
@@ -164,9 +178,12 @@ export function Onboarding() {
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [signupEmail, setSignupEmail] = useState(() => readPendingRestore()?.email ?? '');
+  const [accountEmail, setAccountEmail] = useState('');
   const [signupPhone, setSignupPhone] = useState(() => readSignupPhone());
   const [accountPhone, setAccountPhone] = useState(() => readSignupPhone());
   const [phoneReady, setPhoneReady] = useState(() => Boolean(readSignupPhone()));
+  const [phoneAccount, setPhoneAccount] = useState(false);
+  const emailConfirmedRef = useRef<boolean | null>(null);
   const [trade, setTrade] = useState('Cleaner');
   const [rate, setRate] = useState('');
   const [venmo, setVenmo] = useState('');
@@ -177,6 +194,7 @@ export function Onboarding() {
   const [accountReady, setAccountReady] = useState(false);
   const [ownerSetupPending, setOwnerSetupPending] = useState(false);
   const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
+  const [phoneMode, setPhoneMode] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
@@ -206,13 +224,22 @@ export function Onboarding() {
       setSession(who);
       if (who) {
         const pendingPhone = readSignupPhone();
-        if (pendingPhone) {
+        const verifiedPhone = await sessionAccountPhone();
+        if (pendingPhone && (!verifiedPhone || pendingPhone.replace(/\D/g, '') === verifiedPhone.replace(/\D/g, ''))) {
           void persistAccountPhone(pendingPhone).catch(() => undefined);
         }
-        const known = await sessionAccountPhone();
+        const known = verifiedPhone || await sessionAccountPhone();
         if (!stop && known) setAccountPhone(known);
-        const knownEmail = await sessionAccountEmail();
-        if (!stop && knownEmail) setSignupEmail(knownEmail);
+        const knownEmail = await sessionVerifiedEmail();
+        const phoneSignup = await sessionPhoneAccount();
+        if (!stop) setPhoneAccount(phoneSignup);
+        if (!stop) emailConfirmedRef.current = Boolean(knownEmail);
+        if (!stop && knownEmail) {
+          setSignupEmail(knownEmail);
+          setAccountEmail(knownEmail);
+        } else if (!stop) {
+          setAccountEmail('');
+        }
         if (!stop) setPhoneReady(true);
       } else if (!stop) {
         setPhoneReady(true);
@@ -313,8 +340,16 @@ export function Onboarding() {
       }
     };
     void load();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED') return;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'USER_UPDATED') {
+        const confirmed = Boolean(
+          session?.user?.email
+          && session.user.email_confirmed_at
+          && !session.user.email.toLowerCase().endsWith('@invite.homebook.local'),
+        );
+        if (emailConfirmedRef.current === confirmed) return;
+        emailConfirmedRef.current = confirmed;
+      }
       void load();
     });
     return () => {
@@ -322,6 +357,12 @@ export function Onboarding() {
       data.subscription.unsubscribe();
     };
   }, [homesReload]);
+
+  useEffect(() => {
+    const refresh = () => setHomesReload((value) => value + 1);
+    window.addEventListener('homebook:homes-changed', refresh);
+    return () => window.removeEventListener('homebook:homes-changed', refresh);
+  }, []);
 
   useEffect(() => subscribeOwnerSetupPending((pending) => {
     setOwnerSetupPending(pending);
@@ -340,6 +381,7 @@ export function Onboarding() {
       handle = watchHomeTables(`welcome-access-${userId}`, [
         { table: 'home_transfers' },
         { table: 'memberships', filter: `user_id=eq.${userId}` },
+        { table: 'provider_memberships', filter: `user_id=eq.${userId}` },
         { table: 'home_join_requests', filter: `requester_id=eq.${userId}` },
         { table: 'owner_setup_pending', filter: `user_id=eq.${userId}` },
       ], () => {
@@ -397,12 +439,13 @@ export function Onboarding() {
   const needsOwnerHome = ownerSetupPending && !ownsHome;
   const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
   const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
-  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsOwnerHome && (
+  const needsAccountEmail = signedIn && phoneAccount && phoneReady && !homesLoading && !needsAccountPhone && !accountEmail;
+  const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsAccountEmail && !needsOwnerHome && (
     (!signedIn && !splash && pickedRole && accountReady)
     || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)
   );
-  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone;
+  const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail) || (!signedIn && !splash && pickedRole && !accountReady);
+  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
 
   return (
     <div className="onboard onboard-flow">
@@ -607,6 +650,21 @@ export function Onboarding() {
         {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady ? (
           <>
           {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
+          {phoneMode ? (
+            <div className="stack account-form v3-flow-page" data-testid="welcome-phone-signin">
+              <p className="otp-or">— OR PHONE —</p>
+              <PhoneSignInPanel
+                defaultPhone={signupPhone}
+                onSignedIn={() => {
+                  const phone = signupPhone;
+                  if (phone) void persistAccountPhone(phone).catch(() => undefined);
+                }}
+              />
+              <button className="btn btn-ghost btn-block" type="button" onClick={() => { setPhoneMode(false); setError(''); }}>
+                {EMAIL_SIGN_IN_LABEL}
+              </button>
+            </div>
+          ) : (
           <form
             className="stack account-form v3-flow-page"
             data-testid="welcome-email-signin"
@@ -721,6 +779,7 @@ export function Onboarding() {
               <span hidden>{step === 'code' ? 'Verify & Continue' : 'Send link'}</span>
               {signInMode ? (
                 <>
+                  <button className="btn btn-ghost btn-block" type="button" data-testid="use-phone-sign-in" onClick={() => { setError(''); setNotice(''); setPhoneMode(true); }}>{PHONE_SIGN_IN_LABEL}</button>
                   <button className="btn btn-ghost btn-block" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(true); }}>Use a password</button>
                   <Link className="btn btn-ghost btn-block" to="/restore-handoff">Paste restore ticket</Link>
                   <button
@@ -747,7 +806,10 @@ export function Onboarding() {
                   </button>
                 </>
               ) : (
-                <span hidden>Use a password</span>
+                <>
+                  <button className="btn btn-ghost btn-block" type="button" data-testid="use-phone-sign-in" onClick={() => { setError(''); setNotice(''); setPhoneMode(true); }}>Text a code to my phone</button>
+                  <span hidden>Use a password</span>
+                </>
               )}
               {isStandaloneApp() && signInMode ? (
                 <button
@@ -765,6 +827,7 @@ export function Onboarding() {
               ) : null}
             </div>
           </form>
+          )}
           </>
         ) : null}
 
@@ -809,6 +872,42 @@ export function Onboarding() {
             >
               Forgot password
             </button>
+          </form>
+        ) : null}
+
+        {needsAccountEmail ? (
+          <form
+            className="card stack"
+            data-testid="signup-email-step"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const emailIssue = signupEmailProblem(signupEmail);
+              if (emailIssue) {
+                setError(emailIssue);
+                return;
+              }
+              setBusy(true);
+              setError('');
+              void requestAccountEmail(signupEmail)
+                .then(() => persistAccountContacts({ email: signupEmail, phone: accountPhone || signupPhone }).catch(() => undefined))
+                .then(() => sessionVerifiedEmail())
+                .then((confirmed) => {
+                  if (confirmed) setAccountEmail(confirmed);
+                  setNotice('Add and verify an email address. Check your inbox for the confirmation link.');
+                })
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The email address could not be saved.'))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <h2 style={{ margin: 0 }}>Add and verify an email address</h2>
+            <p className="muted" style={{ margin: 0 }}>Add and verify an email address before finishing setup.</p>
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input type="email" value={signupEmail} onChange={(event) => setSignupEmail(event.target.value)} data-testid="signup-email-verify" />
+            </label>
+            {notice ? <p className="notice">{notice}</p> : null}
+            {error ? <p className="notice">{error}</p> : null}
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save email'}</button>
           </form>
         ) : null}
 
