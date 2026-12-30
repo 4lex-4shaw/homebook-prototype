@@ -106,15 +106,13 @@ export function mergeVisitRecords(local: Visit | undefined, incoming: Visit): Vi
 }
 
 function mergeEventStatus(local?: Visit['eventStatus'], remote?: Visit['eventStatus']): Visit['eventStatus'] {
-  if (local === 'confirmed' || local === 'rejected') return local;
-  if (remote === 'confirmed' || remote === 'rejected') return remote;
-  return remote ?? local;
+  if (remote === 'pending' || remote === 'confirmed' || remote === 'rejected') return remote;
+  return local;
 }
 
 function mergeConfirmStatus(local?: Visit['confirmStatus'], remote?: Visit['confirmStatus']): Visit['confirmStatus'] {
-  if (local === 'yes' || local === 'no') return local;
-  if (remote === 'yes' || remote === 'no') return remote;
-  return remote ?? local;
+  if (remote === 'awaiting' || remote === 'yes' || remote === 'no') return remote;
+  return local;
 }
 
 export function stableVisitStamp(visit: Pick<Visit, 'updatedAt' | 'createdAt' | 'start'>): string {

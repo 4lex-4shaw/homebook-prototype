@@ -102,10 +102,9 @@ export function applyTypedEventReply(state: State, threadId: string, body: strin
   if (!action) return state;
   const thread = state.threads.find((row) => row.id === threadId);
   if (!thread || thread.spId !== state.activeSpId) return state;
-  const pending = [...state.messages]
-    .reverse()
-    .find((message) => message.threadId === threadId && message.proposal?.kind === 'event_request' && message.proposal.status === 'pending');
-  const visitId = pending?.proposal?.visitId;
+  const pending = state.messages.filter((message) => message.threadId === threadId && message.proposal?.kind === 'event_request' && message.proposal.status === 'pending');
+  if (pending.length !== 1) return state;
+  const visitId = pending[0]?.proposal?.visitId;
   if (!visitId) return state;
   const visit = state.visits.find((row) => row.id === visitId);
   if (!visit || visit.spId !== state.activeSpId || visit.eventStatus !== 'pending') return state;

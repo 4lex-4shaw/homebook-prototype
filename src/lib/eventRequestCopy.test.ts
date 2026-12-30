@@ -39,6 +39,12 @@ describe('event request wording', () => {
     };
     expect(formatRecurringWhen(visit)).toBe('Mondays 1 to 3 PM and Wednesdays 2 to 4 PM starting Jan 4');
     expect(eventRequestSentence({ providerName: 'Lena', ownerName: 'Sam', visit })).toContain('recurring appointment');
+    expect(formatRecurringWhen({ ...visit, recurrence: 'biweekly' })).toBe('every other Monday 1 to 3 PM and every other Wednesday 2 to 4 PM starting Jan 4');
+    expect(formatRecurringWhen({
+      ...visit,
+      recurrence: 'monthly',
+      recurrenceSlots: [{ id: 'slot-1', weekday: 1, startTime: '13:00', endTime: '15:00' }],
+    })).toBe('monthly on the 4th, 1 to 3 PM starting Jan 4');
   });
 
   it('accepts YES and NO replies and ignores ordinary chat', () => {

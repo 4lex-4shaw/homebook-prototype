@@ -564,6 +564,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             eventStatus: 'pending' as const,
             confirmStatus: 'awaiting' as const,
             status: 'awaiting' as const,
+            tzOffsetMinutes: new Date().getTimezoneOffset(),
+            scheduleDate: `${new Date(input.start).getFullYear()}-${`${new Date(input.start).getMonth() + 1}`.padStart(2, '0')}-${`${new Date(input.start).getDate()}`.padStart(2, '0')}`,
           };
           result = { ok: true, visitId: visit.id };
           bookedId = visit.id;
@@ -1211,7 +1213,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         });
         if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
         const saved = ref.current.visits.find((row) => row.id === id);
-        if (saved?.spId && saved.eventStatus === 'pending' && !input.id) {
+        if (saved?.spId && saved.eventStatus === 'pending') {
           if (readMode() !== 'home') {
             update((current) => {
               const ensured = ensureThread(current, saved.spId);
@@ -1544,6 +1546,7 @@ function makeVisit(
     confirmToken,
     confirmSummary,
     confirmProfile,
+    tzOffsetMinutes: new Date().getTimezoneOffset(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

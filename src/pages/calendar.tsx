@@ -71,7 +71,8 @@ function startOfDay(date: Date): Date {
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited } = useStore();
-  const { demo, name, address: homeAddress } = useHousehold();
+  const { demo, address: homeAddress } = useHousehold();
+  const creatorName = demo ? 'Alex' : (state.ownerProfile?.name || state.ownerProfile?.nickname || '').trim();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -566,10 +567,10 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               }, seriesStart, addLocalDays(seriesStart, 62))[0];
               const start = first ? new Date(first.start) : new Date(`${input.date}T${input.startTime}`);
               const end = first ? new Date(first.end) : new Date(`${input.date}T${input.endTime}`);
-              const profile = provider ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: input.location || homeAddress }) : undefined;
+              const profile = provider ? firstContactProfile(provider, { name: creatorName, address: input.location || homeAddress }) : undefined;
               const requestText = eventRequestSentence({
                 providerName: provider?.name,
-                ownerName: demo ? 'Alex' : name,
+                ownerName: creatorName,
                 visit: {
                   start: start.toISOString(),
                   end: end.toISOString(),
@@ -601,6 +602,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 return;
               }
               if (profile && provider) markInvited(provider.id);
+              if (ask.href) window.location.href = ask.href;
               toast(CONFIRM_ON_PHONE);
             } else {
               const result = saveAppointment(input);

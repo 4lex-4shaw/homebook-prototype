@@ -165,6 +165,9 @@ declare
   v_joined text;
   v_date date;
   v_weekdays text[] := array['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'];
+  v_weekday_names text[] := array['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  v_slot_label text;
+  v_day integer;
   v_short text[] := array['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   v_months text[] := array['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   v_start_clock timestamp;
@@ -179,11 +182,12 @@ begin
         begin
           v_start_clock := ('2026-01-01 ' || coalesce(v_slot->>'startTime', '09:00'))::timestamp;
           v_end_clock := ('2026-01-01 ' || coalesce(v_slot->>'endTime', '10:00'))::timestamp;
-          v_parts := v_parts || (
-            v_weekdays[coalesce((v_slot->>'weekday')::integer, 0) + 1]
-            || ' '
-            || household.event_request_clock_range(v_start_clock, v_end_clock)
-          );
+          v_slot_label := case
+            when v_recurrence = 'biweekly' then 'every other ' || v_weekday_names[coalesce((v_slot->>'weekday')::integer, 0) + 1]
+            when v_recurrence = 'monthly' then 'monthly'
+            else v_weekdays[coalesce((v_slot->>'weekday')::integer, 0) + 1]
+          end;
+          v_parts := v_parts || (v_slot_label || ' ' || household.event_request_clock_range(v_start_clock, v_end_clock));
         exception
           when others then
             continue;
@@ -191,7 +195,15 @@ begin
       end loop;
     end if;
     if coalesce(array_length(v_parts, 1), 0) = 0 and v_start is not null and v_end is not null then
-      v_parts := array[v_weekdays[extract(dow from v_start)::integer + 1] || ' ' || household.event_request_clock_range(v_start, v_end)];
+      v_parts := array[
+        case
+          when v_recurrence = 'biweekly' then 'every other ' || v_weekday_names[extract(dow from v_start)::integer + 1]
+          when v_recurrence = 'monthly' then 'monthly'
+          else v_weekdays[extract(dow from v_start)::integer + 1]
+        end
+        || ' '
+        || household.event_request_clock_range(v_start, v_end)
+      ];
     end if;
     if coalesce(array_length(v_parts, 1), 0) = 1 then
       v_joined := v_parts[1];
@@ -206,6 +218,22 @@ begin
       when others then
         v_date := v_start::date;
     end;
+    v_day := extract(day from v_date)::integer;
+    if v_recurrence = 'monthly' then
+      v_joined := 'monthly on the ' || v_day::text || case
+        when v_day % 100 between 11 and 13 then 'th'
+        when v_day % 10 = 1 then 'st'
+        when v_day % 10 = 2 then 'nd'
+        when v_day % 10 = 3 then 'rd'
+        else 'th'
+      end || case
+        when v_start is not null and v_end is not null then ', ' || household.event_request_clock_range(
+          ('2026-01-01 ' || to_char(v_start, 'HH24:MI'))::timestamp,
+          ('2026-01-01 ' || to_char(v_end, 'HH24:MI'))::timestamp
+        )
+        else ''
+      end;
+    end if;
     return coalesce(v_joined, 'the series') || ' starting ' || v_months[extract(month from v_date)::integer] || ' ' || extract(day from v_date)::integer;
   end if;
   if v_start is null or v_end is null then
@@ -232,6 +260,28 @@ set search_path = ''
 as $$
   select coalesce(
     household.public_display_name((
+      select nullif(btrim(r.payload->>'name'), '')
+      from household.records r
+      where r.home_id = p_home_id
+        and r.record_id = 'owner-profile'
+        and r.deleted_at is null
+        and exists (
+          select 1 from household.memberships m
+          where m.home_id = p_home_id and m.user_id = auth.uid() and m.role = 'customer'
+        )
+    )),
+    household.public_display_name((
+      select nullif(btrim(r.payload->>'nickname'), '')
+      from household.records r
+      where r.home_id = p_home_id
+        and r.record_id = 'owner-profile'
+        and r.deleted_at is null
+        and exists (
+          select 1 from household.memberships m
+          where m.home_id = p_home_id and m.user_id = auth.uid() and m.role = 'customer'
+        )
+    )),
+    household.public_display_name((
       select inv.helper_name
       from household.magic_invites inv
       where inv.home_id = p_home_id
@@ -248,8 +298,7 @@ as $$
       )
       from auth.users u
       where u.id = auth.uid()
-    )),
-    'the owner'
+    ))
   );
 $$;
 
@@ -356,6 +405,7 @@ declare
   v_end text;
   v_message_id text;
   v_body text;
+  v_owner text;
   v_inserted integer := 0;
 begin
   if p_home_id is null or p_visit_id is null or p_payload is null then
@@ -371,6 +421,10 @@ begin
   if v_sp !~ '^[A-Za-z0-9_-]{1,80}$' or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
     return;
   end if;
+  v_owner := household.event_request_owner_name(p_home_id);
+  if v_owner is null then
+    return;
+  end if;
 
   v_title := left(coalesce(nullif(btrim(p_payload->>'title'), ''), 'Visit'), 200);
   v_start := coalesce(p_payload->>'start', '');
@@ -379,7 +433,7 @@ begin
   v_body := left(
     household.event_request_first_name(household.event_request_provider_name(p_home_id, v_sp))
     || ', '
-    || household.event_request_owner_name(p_home_id)
+    || v_owner
     || ' has requested a '
     || case when coalesce(p_payload->>'recurrence', 'none') in ('', 'none') then 'one-time' else 'recurring' end
     || ' appointment for '
@@ -402,7 +456,7 @@ begin
     v_end,
     household.event_request_when_label(p_payload),
     case when coalesce(p_payload->>'recurrence', 'none') in ('', 'none') then 'one-time' else 'recurring' end,
-    household.event_request_owner_name(p_home_id),
+    v_owner,
     household.event_request_provider_name(p_home_id, v_sp)
   )
   on conflict (home_id, visit_id) do nothing;
@@ -447,6 +501,82 @@ $$;
 
 revoke all on function household.ensure_event_request(uuid, text, jsonb) from public, anon, authenticated;
 
+create or replace function household.refresh_pending_event_request(
+  p_home_id uuid,
+  p_visit_id text,
+  p_old jsonb,
+  p_new jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row household.event_requests;
+  v_sp text;
+  v_owner text;
+  v_body text;
+  v_changed boolean;
+begin
+  select * into v_row
+  from household.event_requests
+  where home_id = p_home_id and visit_id = p_visit_id and status = 'pending'
+  for update;
+  if not found then
+    return;
+  end if;
+  v_changed := coalesce(p_old->>'start', '') is distinct from coalesce(p_new->>'start', '')
+    or coalesce(p_old->>'end', '') is distinct from coalesce(p_new->>'end', '')
+    or coalesce(p_old->>'spId', '') is distinct from coalesce(p_new->>'spId', '')
+    or coalesce(p_old->>'recurrence', '') is distinct from coalesce(p_new->>'recurrence', '')
+    or coalesce(p_old->'recurrenceSlots', '[]'::jsonb) is distinct from coalesce(p_new->'recurrenceSlots', '[]'::jsonb)
+    or coalesce(p_old->>'scheduleDate', '') is distinct from coalesce(p_new->>'scheduleDate', '')
+    or coalesce(p_old->>'tzOffsetMinutes', '') is distinct from coalesce(p_new->>'tzOffsetMinutes', '');
+  if not v_changed then
+    return;
+  end if;
+  v_sp := nullif(btrim(coalesce(p_new->>'spId', '')), '');
+  v_owner := coalesce(nullif(v_row.owner_name, ''), household.event_request_owner_name(p_home_id));
+  if v_owner is null or v_sp is null then
+    return;
+  end if;
+  v_body := left(
+    household.event_request_first_name(household.event_request_provider_name(p_home_id, v_sp))
+    || ', '
+    || v_owner
+    || ' has requested a '
+    || case when coalesce(p_new->>'recurrence', 'none') in ('', 'none') then 'one-time' else 'recurring' end
+    || ' appointment for '
+    || household.event_request_when_label(p_new)
+    || '. Please reply YES to confirm, or NO to reject.',
+    4000
+  );
+  update household.event_requests
+  set sp_id = v_sp,
+      start_at = coalesce(p_new->>'start', ''),
+      end_at = coalesce(p_new->>'end', ''),
+      when_label = household.event_request_when_label(p_new),
+      kind_word = case when coalesce(p_new->>'recurrence', 'none') in ('', 'none') then 'one-time' else 'recurring' end,
+      provider_name = household.event_request_provider_name(p_home_id, v_sp),
+      owner_name = v_owner
+  where home_id = p_home_id and visit_id = p_visit_id and status = 'pending';
+  update household.home_messages
+  set body = v_body,
+      sp_id = v_sp,
+      thread_id = 'thread-' || v_sp,
+      proposal = coalesce(proposal, '{}'::jsonb) || jsonb_build_object(
+        'kind', 'event_request',
+        'status', 'pending',
+        'visitId', p_visit_id,
+        'slots', jsonb_build_array(jsonb_build_object('start', coalesce(p_new->>'start', ''), 'end', coalesce(p_new->>'end', '')))
+      )
+  where home_id = p_home_id and id = v_row.message_id;
+end;
+$$;
+
+revoke all on function household.refresh_pending_event_request(uuid, text, jsonb, jsonb) from public, anon, authenticated;
+
 create or replace function household.sync_event_request_from_visit()
 returns trigger
 language plpgsql
@@ -466,6 +596,13 @@ begin
   select status into v_status
   from household.event_requests
   where home_id = new.home_id and visit_id = new.record_id;
+
+  if v_status = 'pending' and tg_op = 'UPDATE' then
+    perform household.refresh_pending_event_request(new.home_id, new.record_id, old.payload, new.payload);
+    select status into v_status
+    from household.event_requests
+    where home_id = new.home_id and visit_id = new.record_id;
+  end if;
 
   if v_status is not null then
     if coalesce(new.payload->>'eventStatus', '') is distinct from v_status
@@ -668,6 +805,16 @@ begin
   if v_row.sp_id is distinct from v_sp then
     raise exception 'not allowed';
   end if;
+  if not exists (
+    select 1 from household.records
+    where home_id = p_home_id
+      and kind = 'visit'
+      and record_id = p_visit_id
+      and deleted_at is null
+      and nullif(btrim(coalesce(payload->>'spId', '')), '') = v_sp
+  ) then
+    raise exception 'not allowed';
+  end if;
   if household.provider_lacks_home_access(p_home_id, v_sp) then
     raise exception 'not allowed';
   end if;
@@ -722,17 +869,9 @@ begin
     return null;
   end if;
   if v_row.status = 'pending' and not household.confirmation_visit_live(v_row.home_id, v_row.visit_id, p_token) then
-    if exists (
-      select 1
-      from household.records
-      where home_id = v_row.home_id
-        and record_id = v_row.visit_id
-        and kind in ('visit', 'appointment')
-    ) then
-      update household.confirmations
-      set status = 'no', answered_at = pg_catalog.now()
-      where token_hash = v_row.token_hash and status = 'pending';
-    end if;
+    update household.confirmations
+    set status = 'no', answered_at = pg_catalog.now()
+    where token_hash = v_row.token_hash and status = 'pending';
     return pg_catalog.jsonb_build_object('status', 'no', 'summary', v_row.summary, 'profile', null);
   end if;
   update household.confirmations
@@ -797,30 +936,21 @@ begin
     v_status := 'pending';
   end if;
   v_hash := household.token_hash(p_token);
-  insert into household.confirmations (token_hash, home_id, visit_id, summary, profile, status, answered_at)
-  values (
-    v_hash,
-    v_home,
-    p_visit_id,
-    btrim(p_summary),
-    p_profile,
-    v_status,
-    case when v_status = 'pending' then null else now() end
-  )
+  insert into household.confirmations (token_hash, home_id, visit_id, summary, profile)
+  values (v_hash, v_home, p_visit_id, btrim(p_summary), p_profile)
   on conflict (token_hash) do update
     set
       summary = excluded.summary,
-      profile = coalesce(excluded.profile, household.confirmations.profile),
-      status = case
-        when household.confirmations.status = 'pending' and excluded.status <> 'pending' then excluded.status
-        else household.confirmations.status
-      end,
-      answered_at = case
-        when household.confirmations.status = 'pending' and excluded.status <> 'pending' then now()
-        else household.confirmations.answered_at
-      end
+      profile = coalesce(excluded.profile, household.confirmations.profile)
     where household.confirmations.home_id = excluded.home_id
       and household.confirmations.status = 'pending';
+  if v_status in ('yes', 'no') then
+    update household.confirmations
+    set status = v_status, answered_at = now()
+    where token_hash = v_hash
+      and home_id = v_home
+      and status = 'pending';
+  end if;
 end;
 $$;
 
@@ -849,6 +979,7 @@ declare
   v_action text;
   v_visit_id text;
   v_sp text;
+  v_pending integer := 0;
 begin
   if new.author_role is distinct from 'provider' then
     return new;
@@ -871,12 +1002,42 @@ begin
     return new;
   end if;
 
-  select visit_id into v_visit_id
-  from household.event_requests
-  where home_id = new.home_id
-    and sp_id = v_sp
-    and status = 'pending'
-  order by created_at desc
+  select count(*)::integer into v_pending
+  from household.event_requests r
+  join household.home_messages m
+    on m.home_id = r.home_id and m.id = r.message_id
+  where r.home_id = new.home_id
+    and r.sp_id = v_sp
+    and r.status = 'pending'
+    and m.thread_id = new.thread_id;
+  if v_pending = 0 then
+    return new;
+  end if;
+  if v_pending > 1 then
+    insert into household.home_messages (
+      home_id, id, thread_id, sp_id, author_role, author_user_id, body
+    )
+    values (
+      new.home_id,
+      left('ep-' || new.id, 80),
+      new.thread_id,
+      v_sp,
+      'customer',
+      null,
+      'More than one appointment is waiting. Tap Confirm or Reject on the specific request.'
+    )
+    on conflict (home_id, id) do nothing;
+    return new;
+  end if;
+
+  select r.visit_id into v_visit_id
+  from household.event_requests r
+  join household.home_messages m
+    on m.home_id = r.home_id and m.id = r.message_id
+  where r.home_id = new.home_id
+    and r.sp_id = v_sp
+    and r.status = 'pending'
+    and m.thread_id = new.thread_id
   limit 1;
   if v_visit_id is null then
     return new;
