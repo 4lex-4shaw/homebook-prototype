@@ -57,7 +57,7 @@ test('New event form opens on screen without scrolling', async ({ page }, testIn
     if (pane) pane.scrollTop = pane.scrollHeight;
   });
 
-  await page.getByRole('button', { name: 'New event' }).click();
+  await page.getByTestId('schedule-new-event').click();
   const form = page.getByTestId('appointment-form');
   await expect(form).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'New event' })).toBeVisible();
@@ -106,8 +106,8 @@ test('New event form opens on screen without scrolling', async ({ page }, testIn
   await page.getByPlaceholder('Boiler check').fill('Weekly piano');
   await page.getByLabel('Repeats').selectOption('weekly');
   await page.getByRole('button', { name: 'Add event' }).click();
-  await expect(page.getByText('Weekly piano')).toBeVisible();
-  await page.getByRole('article').filter({ hasText: 'Weekly piano' }).getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByText('Weekly piano').first()).toBeVisible();
+  await page.getByRole('article').filter({ hasText: 'Weekly piano' }).first().getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByRole('dialog', { name: 'Edit repeating event' })).toBeVisible();
   await expect(page.getByTestId('edit-this-event')).toBeVisible();
   if (testInfo.project.name.includes('iphone')) {
