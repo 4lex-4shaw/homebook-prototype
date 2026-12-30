@@ -1957,36 +1957,20 @@ set search_path = ''
 as $$
 declare
   v_home uuid;
-  v_key_home uuid;
 begin
-  if auth.uid() is null then
-    raise exception 'sign in first';
-  end if;
   if p_visit_id is null or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
     raise exception 'invalid confirmation';
   end if;
   if p_home_id is not null then
     v_home := p_home_id;
-    if p_key is not null and p_key <> '' then
-      select id into v_key_home from household.homes where key_hash = household.key_hash(p_key);
-      if v_key_home is not null and v_key_home is distinct from v_home then
-        raise exception 'not allowed';
-      end if;
+    if auth.uid() is null then
+      raise exception 'sign in first';
     end if;
     if not household.caller_is_home_admin(v_home) and household.caller_sp_id(v_home) is null then
       raise exception 'not allowed';
     end if;
   elsif p_key is not null and p_key <> '' then
     select id into v_home from household.homes where key_hash = household.key_hash(p_key);
-    if v_home is not null then
-      perform household.require_owner(v_home);
-      if exists (
-        select 1 from household.memberships
-        where home_id = v_home and role = 'customer'
-      ) and not household.caller_is_home_admin(v_home) then
-        raise exception 'not allowed';
-      end if;
-    end if;
   end if;
   if v_home is null then
     raise exception 'home not found';
@@ -2089,68 +2073,32 @@ declare
   v_id text := p_visit->>'id';
   v_sp text;
   v_existing jsonb;
-  v_deleted timestamptz;
-  v_payload jsonb;
-  v_admin boolean;
 begin
   if auth.uid() is null then
     raise exception 'sign in first';
   end if;
-  if v_id is null or v_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+  perform household.lock_home_for_event_decision(p_home_id);
+  if v_id is null or v_id = '' then
+    raise exception 'visit not found';
+  end if;
+  if not household.provider_can_write_visit(p_home_id, v_id) then
+    raise exception 'not allowed';
+  end if;
+  select payload into v_existing
+  from household.records
+  where home_id = p_home_id and kind = 'visit' and record_id = v_id and deleted_at is null;
+  if v_existing is null then
     raise exception 'visit not found';
   end if;
   v_sp := household.caller_sp_id(p_home_id);
-  v_admin := household.caller_is_home_admin(p_home_id);
-  if v_sp is null and not v_admin then
+  if v_sp is not null and v_existing->>'spId' is distinct from v_sp then
     raise exception 'not allowed';
-  end if;
-  if v_sp is not null and coalesce(p_visit->>'spId', v_sp) is distinct from v_sp then
-    raise exception 'not allowed';
-  end if;
-  perform household.lock_home_for_event_decision(p_home_id);
-  select payload, deleted_at into v_existing, v_deleted
-  from household.records
-  where home_id = p_home_id and kind = 'visit' and record_id = v_id
-  for update;
-  if found and v_deleted is not null then
-    raise exception 'visit not found';
-  end if;
-  if v_existing is null then
-    if v_sp is null then
-      raise exception 'visit not found';
-    end if;
-    if coalesce(p_visit->>'start', '') = '' or coalesce(p_visit->>'end', '') = '' then
-      raise exception 'visit not found';
-    end if;
-    v_payload := jsonb_build_object(
-      'id', v_id,
-      'spId', v_sp,
-      'clientId', coalesce(nullif(p_visit->>'clientId', ''), 'self'),
-      'start', p_visit->>'start',
-      'end', p_visit->>'end',
-      'status', coalesce(nullif(p_visit->>'status', ''), 'scheduled'),
-      'paymentStatus', coalesce(nullif(p_visit->>'paymentStatus', ''), 'unpaid'),
-      'amount', coalesce((p_visit->>'amount')::numeric, 0),
-      'updatedAt', now()
-    );
-    insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
-    values (p_home_id, 'visit', v_id, v_payload, now(), null);
-    v_existing := v_payload;
-  else
-    if not household.provider_can_write_visit(p_home_id, v_id) then
-      raise exception 'not allowed';
-    end if;
-    if v_sp is not null and v_existing->>'spId' is distinct from v_sp then
-      raise exception 'not allowed';
-    end if;
   end if;
   update household.records
   set payload = v_existing
         || jsonb_build_object(
           'status', coalesce(p_visit->>'status', v_existing->>'status'),
           'paymentStatus', coalesce(p_visit->>'paymentStatus', v_existing->>'paymentStatus'),
-          'start', coalesce(p_visit->>'start', v_existing->>'start'),
-          'end', coalesce(p_visit->>'end', v_existing->>'end'),
           'checkedInAt', coalesce(p_visit->>'checkedInAt', v_existing->>'checkedInAt'),
           'checkedOutAt', coalesce(p_visit->>'checkedOutAt', v_existing->>'checkedOutAt'),
           'checklist', coalesce(p_visit->'checklist', v_existing->'checklist'),
@@ -2160,7 +2108,7 @@ begin
           'updatedAt', now()
         ),
       updated_at = now()
-  where home_id = p_home_id and kind = 'visit' and record_id = v_id and deleted_at is null;
+  where home_id = p_home_id and kind = 'visit' and record_id = v_id;
   insert into household.visit_live (home_id, visit_id, sp_id, checked_in_at, checked_out_at, checklist, leave_checklist, proof, updated_at)
   values (
     p_home_id,
