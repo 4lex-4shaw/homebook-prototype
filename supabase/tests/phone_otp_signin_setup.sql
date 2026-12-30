@@ -68,7 +68,18 @@ create table if not exists household.invites (
   home_id uuid,
   email text,
   sp_id text,
-  created_at timestamptz
+  created_at timestamptz,
+  email_sent_at timestamptz,
+  email_error text,
+  unique (home_id, email)
+);
+
+create table if not exists household.provider_access_revocations (
+  home_id uuid not null,
+  sp_id text not null,
+  revoked_at timestamptz,
+  reason text,
+  primary key (home_id, sp_id)
 );
 
 create table if not exists household.home_keys (
@@ -113,9 +124,14 @@ create table if not exists household.magic_invites (
   helper_name text,
   role_label text,
   contact text,
+  sp_id text,
   invitee_email text,
   invitee_phone text,
   invite_kind text,
+  language text,
+  created_by uuid,
+  delivery text,
+  created_at timestamptz default now(),
   accepted_at timestamptz,
   accepted_by uuid,
   revoked_at timestamptz,
@@ -146,6 +162,16 @@ create table if not exists household.records (
   updated_at timestamptz,
   primary key (home_id, kind, record_id)
 );
+
+create schema if not exists extensions;
+create or replace function extensions.gen_random_bytes(p_len integer)
+returns bytea
+language sql
+as $$
+  select public.gen_random_bytes(p_len);
+$$;
+
+grant usage on schema household to authenticated;
 
 create or replace function household.normalize_phone_digits(p_phone text)
 returns text

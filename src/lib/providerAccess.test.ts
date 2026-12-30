@@ -15,9 +15,9 @@ describe('provider access labels', () => {
 
   it('treats only the email-wait marker as pending, and leaves departed providers needing a reinvite', () => {
     expect(providerWaitingForEmail('pending_email')).toBe(true);
-    expect(providerWaitingForEmail('no_access', true)).toBe(true);
     expect(providerWaitingForEmail('no_access')).toBe(false);
-    expect(providerWaitingForEmail('left', false)).toBe(false);
+    expect(providerWaitingForEmail('left')).toBe(false);
+    expect(providerWaitingForEmail(undefined)).toBe(false);
     expect(providerNeedsReinvite('pending_email')).toBe(false);
     expect(providerHasHomeAccess('pending_email')).toBe(false);
   });

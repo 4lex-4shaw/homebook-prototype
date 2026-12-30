@@ -21,12 +21,9 @@ export function providerAccessLabel(status: ProviderAccessStatus | undefined, fa
   return fallback;
 }
 
-/** True only for the server marker that a matched account still needs email. */
-export function providerWaitingForEmail(
-  status: ProviderAccessStatus | undefined,
-  marked?: boolean,
-): boolean {
-  return status === 'pending_email' || marked === true;
+/** True only when the server status says this provider is waiting on email. */
+export function providerWaitingForEmail(status: ProviderAccessStatus | undefined): boolean {
+  return status === 'pending_email';
 }
 
 export function providerHasHomeAccess(status: ProviderAccessStatus | undefined): boolean {
@@ -67,6 +64,7 @@ export function watchHomeProviderAccess(homeId: string, onChange: () => void): (
       { table: 'invites', filter: homeIdFilter(homeId) },
       { table: 'magic_invites', filter: homeIdFilter(homeId) },
       { table: 'provider_access_revocations', filter: homeIdFilter(homeId) },
+      { table: 'provider_pending_email', filter: homeIdFilter(homeId) },
     ],
     onChange,
   );

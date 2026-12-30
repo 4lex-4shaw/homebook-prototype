@@ -1248,7 +1248,6 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               venmo: built.provider.venmo || existing.venmo,
               zelle: built.provider.zelle || existing.zelle,
               accountUserId: built.provider.accountUserId ?? existing.accountUserId,
-              pendingEmailVerification: existing.pendingEmailVerification,
               active: true,
               removedAt: undefined,
               leftAt: undefined,

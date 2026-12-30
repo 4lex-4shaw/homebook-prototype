@@ -1357,7 +1357,7 @@ begin
     raise exception 'provider join failed';
   end if;
   update household.records
-  set payload = (v_payload - 'pendingEmailVerification')
+  set payload = v_payload
         || household.provider_share_profile(v_account.profile)
         || jsonb_build_object(
           'accountUserId', v_account.user_id::text,
@@ -1479,6 +1479,13 @@ begin
       and (
         (v_account.phone_digits is not null and household.normalize_phone_digits(r.payload->>'phone') = v_account.phone_digits)
         or (v_account.email is not null and household.normalize_email(r.payload->>'email') = v_account.email)
+        or exists (
+          select 1
+          from household.provider_pending_email pending
+          where pending.home_id = r.home_id
+            and pending.provider_record_id = r.record_id
+            and pending.account_user_id = p_user
+        )
       )
     order by 1
   loop
@@ -1494,6 +1501,13 @@ begin
       and (
         (v_account.phone_digits is not null and household.normalize_phone_digits(r.payload->>'phone') = v_account.phone_digits)
         or (v_account.email is not null and household.normalize_email(r.payload->>'email') = v_account.email)
+        or exists (
+          select 1
+          from household.provider_pending_email pending
+          where pending.home_id = r.home_id
+            and pending.provider_record_id = r.record_id
+            and pending.account_user_id = p_user
+        )
       )
     order by r.home_id, r.record_id
   loop
@@ -1505,13 +1519,24 @@ begin
     end if;
     -- A first match with no earlier account id can still join. A provider
     -- who already joined and then lost membership stays out until re-invite.
+    -- A pending email row is the join key when accountUserId was never written.
     if coalesce(v_payload->>'accountUserId', '') <> ''
-       and not household.provider_has_membership(v_home, v_sp) then
+       and not household.provider_has_membership(v_home, v_sp)
+       and not exists (
+         select 1
+         from household.provider_pending_email pending
+         where pending.home_id = v_home
+           and pending.provider_record_id = v_sp
+           and pending.account_user_id = p_user
+       ) then
       continue;
     end if;
     perform household.remember_provider_role(v_home, p_user, v_sp);
+    delete from household.provider_pending_email
+    where home_id = v_home
+      and provider_record_id = v_sp;
     update household.records
-    set payload = (v_payload - 'pendingEmailVerification')
+    set payload = v_payload
           || household.provider_share_profile(v_account.profile)
           || jsonb_build_object(
             'accountUserId', p_user::text,
@@ -1696,14 +1721,16 @@ begin
   end if;
   v_account := household.provider_account_by_keys(v_payload->>'phone', v_payload->>'email');
   if v_account.user_id is null then
+    delete from household.provider_pending_email
+    where home_id = p_home_id
+      and provider_record_id = p_sp_id;
     return jsonb_build_object('ok', true, 'linked', false);
   end if;
   if not household.account_email_ok(v_account.user_id) then
     update household.records
-    set payload = v_payload
+    set payload = (v_payload - 'accountUserId')
           || household.provider_share_profile(v_account.profile)
           || jsonb_build_object(
-            'pendingEmailVerification', true,
             'notes', coalesce(v_payload->>'notes', ''),
             'rate', v_payload->'rate',
             'updatedAt', now()
@@ -1712,6 +1739,11 @@ begin
     where home_id = p_home_id
       and kind = 'provider'
       and record_id = p_sp_id;
+    insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+    values (p_home_id, p_sp_id, v_account.user_id)
+    on conflict (home_id, provider_record_id) do update
+      set account_user_id = excluded.account_user_id,
+          created_at = now();
     return jsonb_build_object(
       'ok', true,
       'linked', false,
@@ -1719,11 +1751,12 @@ begin
       'message', 'This person needs to add and verify an email before they can join'
     );
   end if;
-  if household.provider_access_status(p_home_id, p_sp_id) is distinct from 'invited' then
+  if household.provider_access_status(p_home_id, p_sp_id) is distinct from 'invited'
+     and household.provider_access_status(p_home_id, p_sp_id) is distinct from 'pending_email' then
     perform household.remember_provider_role(p_home_id, v_account.user_id, p_sp_id);
   end if;
   update household.records
-  set payload = (v_payload - 'pendingEmailVerification')
+  set payload = v_payload
         || household.provider_share_profile(v_account.profile)
         || jsonb_build_object(
           'accountUserId', v_account.user_id::text,
@@ -1735,6 +1768,9 @@ begin
   where home_id = p_home_id
     and kind = 'provider'
     and record_id = p_sp_id;
+  delete from household.provider_pending_email
+  where home_id = p_home_id
+    and provider_record_id = p_sp_id;
   return jsonb_build_object(
     'ok', true,
     'linked', true,
@@ -1802,6 +1838,15 @@ begin
     return 'no_access';
   end if;
 
+  if exists (
+    select 1
+    from household.provider_pending_email pending
+    where pending.home_id = p_home_id
+      and pending.provider_record_id = p_sp_id
+  ) then
+    return 'pending_email';
+  end if;
+
   if household.provider_pending_invite(p_home_id, p_sp_id) then
     return 'invited';
   end if;
@@ -1813,10 +1858,6 @@ begin
   if v_account <> ''
      and not household.provider_has_membership(p_home_id, p_sp_id) then
     return 'left';
-  end if;
-
-  if coalesce(v_payload->>'pendingEmailVerification', '') in ('true', 't') then
-    return 'pending_email';
   end if;
 
   return 'no_access';
@@ -1852,3 +1893,347 @@ begin
   );
 end;
 $function$;
+
+-- Server-owned wait list. Clients can read their home's rows and cannot write them.
+create table if not exists household.provider_pending_email (
+  home_id uuid not null references household.homes(id) on delete cascade,
+  provider_record_id text not null,
+  account_user_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key (home_id, provider_record_id)
+);
+
+create index if not exists provider_pending_email_account_idx
+  on household.provider_pending_email (account_user_id);
+
+alter table household.provider_pending_email replica identity full;
+alter table household.provider_pending_email enable row level security;
+revoke all on table household.provider_pending_email from public, anon, authenticated;
+grant select on table household.provider_pending_email to authenticated;
+
+drop policy if exists provider_pending_email_admin_select on household.provider_pending_email;
+create policy provider_pending_email_admin_select
+  on household.provider_pending_email
+  for select
+  to authenticated
+  using (household.caller_is_home_admin(home_id));
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1
+       from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'household'
+         and tablename = 'provider_pending_email'
+     ) then
+    alter publication supabase_realtime add table household.provider_pending_email;
+  end if;
+end;
+$$;
+
+create or replace function household.clear_provider_pending_email()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if tg_table_name = 'provider_access_revocations' then
+    delete from household.provider_pending_email
+    where home_id = new.home_id
+      and provider_record_id = new.sp_id;
+    return new;
+  end if;
+
+  if tg_table_name = 'records' then
+    if new.kind = 'provider'
+       and (
+         coalesce(new.payload->>'removedAt', '') <> ''
+         or coalesce(new.payload->>'leftAt', '') <> ''
+         or new.deleted_at is not null
+       ) then
+      delete from household.provider_pending_email
+      where home_id = new.home_id
+        and provider_record_id = new.record_id;
+    end if;
+    return new;
+  end if;
+
+  delete from household.provider_pending_email
+  where home_id = new.home_id
+    and (
+      account_user_id = new.user_id
+      or (new.sp_id is not null and provider_record_id = new.sp_id)
+    );
+  return new;
+end;
+$function$;
+
+drop trigger if exists provider_memberships_clear_pending_email on household.provider_memberships;
+create trigger provider_memberships_clear_pending_email
+  after insert on household.provider_memberships
+  for each row
+  execute function household.clear_provider_pending_email();
+
+drop trigger if exists memberships_clear_pending_email on household.memberships;
+create trigger memberships_clear_pending_email
+  after insert on household.memberships
+  for each row
+  execute function household.clear_provider_pending_email();
+
+drop trigger if exists provider_access_revocations_clear_pending_email on household.provider_access_revocations;
+create trigger provider_access_revocations_clear_pending_email
+  after insert or update on household.provider_access_revocations
+  for each row
+  execute function household.clear_provider_pending_email();
+
+drop trigger if exists records_clear_pending_email on household.records;
+create trigger records_clear_pending_email
+  after insert or update of payload, deleted_at on household.records
+  for each row
+  execute function household.clear_provider_pending_email();
+
+-- Rebuilt from live pg_get_functiondef. Removal also drops the email-wait row.
+create or replace function household.drop_provider_home_access(p_home_id uuid, p_sp_id text)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  perform household.lock_home_for_event_decision(p_home_id);
+  perform household.revoke_helper_invites(p_home_id, p_sp_id);
+  perform household.recategorize_provider_tasks(p_home_id, p_sp_id);
+  delete from household.memberships
+  where home_id = p_home_id and role = 'provider' and sp_id = p_sp_id;
+  delete from household.provider_memberships
+  where home_id = p_home_id and sp_id = p_sp_id;
+  delete from household.invites i
+  using household.records r
+  where i.home_id = p_home_id
+    and r.home_id = p_home_id
+    and r.kind = 'provider'
+    and r.record_id = p_sp_id
+    and (
+      i.sp_id = p_sp_id
+      or (
+        coalesce(r.payload->>'email', '') <> ''
+        and lower(i.email) = lower(r.payload->>'email')
+      )
+    );
+  delete from household.invites
+  where home_id = p_home_id and sp_id = p_sp_id;
+  delete from household.provider_pending_email
+  where home_id = p_home_id
+    and provider_record_id = p_sp_id;
+end;
+$function$;
+
+-- Rebuilt from live pg_get_functiondef. A phone-only match stays off the
+-- record until email is confirmed, and the invite is still created.
+create or replace function public.readd_home_provider(p_home_id uuid, p_payload jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_payload jsonb := coalesce(p_payload, '{}'::jsonb);
+  v_email text := lower(btrim(coalesce(v_payload->>'email', '')));
+  v_phone text := household.normalize_phone_digits(v_payload->>'phone');
+  v_sp text;
+  v_existing jsonb;
+  v_account household.provider_accounts;
+  v_token text;
+  v_invite_id uuid;
+  v_name text;
+  v_contact text;
+  v_delivery text;
+  v_pending boolean := false;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if p_home_id is null then
+    raise exception 'home not found';
+  end if;
+  if not household.caller_is_home_admin(p_home_id) then
+    raise exception 'not allowed';
+  end if;
+  if jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'record payload must be an object';
+  end if;
+  perform household.hit_limit('readd-provider:' || v_uid::text, 30, interval '1 hour');
+  perform household.lock_home_for_event_decision(p_home_id);
+
+  if v_email <> '' then
+    select r.record_id, r.payload into v_sp, v_existing
+    from household.records r
+    where r.home_id = p_home_id
+      and r.kind = 'provider'
+      and r.deleted_at is null
+      and lower(btrim(coalesce(r.payload->>'email', ''))) = v_email
+    order by case when household.provider_on_live_directory(p_home_id, r.record_id) then 1 else 0 end, r.updated_at desc
+    limit 1;
+  end if;
+  if v_sp is null and v_phone <> '' then
+    select r.record_id, r.payload into v_sp, v_existing
+    from household.records r
+    where r.home_id = p_home_id
+      and r.kind = 'provider'
+      and r.deleted_at is null
+      and household.normalize_phone_digits(r.payload->>'phone') = v_phone
+    order by case when household.provider_on_live_directory(p_home_id, r.record_id) then 1 else 0 end, r.updated_at desc
+    limit 1;
+  end if;
+  if v_sp is null then
+    v_sp := nullif(btrim(coalesce(v_payload->>'id', '')), '');
+  end if;
+  if v_sp is null or v_sp !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+
+  if v_existing is null then
+    select payload into v_existing
+    from household.records
+    where home_id = p_home_id
+      and kind = 'provider'
+      and record_id = v_sp
+      and deleted_at is null;
+  end if;
+
+  if household.provider_access_status(p_home_id, v_sp) = 'active' then
+    return jsonb_build_object('ok', true, 'sp_id', v_sp, 'status', 'active', 'reused', v_existing is not null);
+  end if;
+
+  perform household.clear_provider_departure(p_home_id, v_sp);
+
+  select payload into v_existing
+  from household.records
+  where home_id = p_home_id
+    and kind = 'provider'
+    and record_id = v_sp
+    and deleted_at is null;
+
+  v_account := household.provider_account_by_keys(coalesce(v_payload->>'phone', v_existing->>'phone'), coalesce(v_payload->>'email', v_existing->>'email'));
+  v_payload := (coalesce(v_existing, '{}'::jsonb) - 'directoryHidden' - 'removedAt' - 'leftAt' - 'accountUserId')
+    || (v_payload - 'directoryHidden' - 'removedAt' - 'leftAt' - 'accountUserId')
+    || jsonb_build_object(
+      'id', v_sp,
+      'active', true,
+      'readdedAt', now(),
+      'updatedAt', now()
+    );
+  if v_account.user_id is not null and household.account_email_ok(v_account.user_id) then
+    v_payload := v_payload
+      || household.provider_share_profile(v_account.profile)
+      || jsonb_build_object(
+        'accountUserId', v_account.user_id::text,
+        'notes', coalesce(v_payload->>'notes', v_existing->>'notes', ''),
+        'rate', coalesce(v_payload->'rate', v_existing->'rate')
+      );
+  elsif v_account.user_id is not null then
+    v_payload := v_payload
+      || household.provider_share_profile(v_account.profile)
+      || jsonb_build_object(
+        'notes', coalesce(v_payload->>'notes', v_existing->>'notes', ''),
+        'rate', coalesce(v_payload->'rate', v_existing->'rate')
+      );
+    v_pending := true;
+  end if;
+
+  insert into household.records (home_id, kind, record_id, payload, updated_at, deleted_at)
+  values (p_home_id, 'provider', v_sp, v_payload, now(), null)
+  on conflict (home_id, kind, record_id) do update
+    set payload = excluded.payload,
+        updated_at = excluded.updated_at,
+        deleted_at = null;
+
+  if v_pending then
+    insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+    values (p_home_id, v_sp, v_account.user_id)
+    on conflict (home_id, provider_record_id) do update
+      set account_user_id = excluded.account_user_id,
+          created_at = now();
+  else
+    delete from household.provider_pending_email
+    where home_id = p_home_id
+      and provider_record_id = v_sp;
+  end if;
+
+  v_email := lower(btrim(coalesce(v_payload->>'email', '')));
+  v_phone := household.normalize_phone_digits(v_payload->>'phone');
+  v_name := left(btrim(coalesce(v_payload->>'name', 'Provider')), 120);
+
+  if v_email <> '' then
+    insert into household.invites (home_id, email, sp_id)
+    values (p_home_id, v_email, v_sp)
+    on conflict (home_id, email) do update
+      set sp_id = excluded.sp_id,
+          created_at = now(),
+          email_sent_at = null,
+          email_error = null;
+  elsif v_phone <> '' then
+    v_contact := nullif(left(btrim(coalesce(v_payload->>'phone', '')), 160), '');
+    if v_contact is null then
+      raise exception 'provider has no email';
+    end if;
+    v_delivery := case
+      when lower(btrim(coalesce(v_payload->>'delivery', ''))) = 'sms' then 'sms'
+      else 'whatsapp'
+    end;
+    update household.magic_invites
+    set revoked_at = now()
+    where home_id = p_home_id
+      and accepted_at is null
+      and revoked_at is null
+      and role_label is distinct from 'co_owner'
+      and invite_kind = 'provider'
+      and (
+        (contact is not null and household.normalize_phone_digits(contact) = v_phone)
+        or sp_id = v_sp
+      );
+    v_token := encode(extensions.gen_random_bytes(18), 'hex');
+    insert into household.magic_invites (
+      home_id, token_hash, helper_name, role_label, language, contact, sp_id, created_by, expires_at,
+      invite_kind, invitee_phone, delivery
+    ) values (
+      p_home_id,
+      household.token_hash(v_token),
+      v_name,
+      left(btrim(coalesce(v_payload->>'trade', v_payload->>'kind', 'provider')), 40),
+      left(coalesce(nullif(btrim(coalesce(v_payload->>'language', '')), ''), 'en'), 8),
+      v_contact,
+      v_sp,
+      v_uid,
+      now() + interval '14 days',
+      'provider',
+      v_phone,
+      v_delivery
+    )
+    returning id into v_invite_id;
+  else
+    raise exception 'provider has no email';
+  end if;
+
+  if household.provider_access_status(p_home_id, v_sp) is distinct from 'invited'
+     and household.provider_access_status(p_home_id, v_sp) is distinct from 'pending_email' then
+    raise exception 'provider invite failed';
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'sp_id', v_sp,
+    'status', case when v_pending then 'pending_email' else 'invited' end,
+    'reused', v_existing is not null,
+    'token', v_token,
+    'invite_id', v_invite_id
+  );
+end;
+$function$;
+
+revoke all on function public.readd_home_provider(uuid, jsonb) from public, anon;
+grant execute on function public.readd_home_provider(uuid, jsonb) to authenticated;

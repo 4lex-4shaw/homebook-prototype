@@ -43,7 +43,7 @@ psql(`
   create or replace function household.clear_provider_departure(p_home uuid, p_sp text) returns void language plpgsql as $$ begin end; $$;
   create or replace function household.provider_has_membership(p_home uuid, p_sp text) returns boolean language sql stable as $$
     select case
-      when p_sp in ('sp-link-phone', 'sp-departed') then exists (
+      when p_sp in ('sp-link-phone', 'sp-departed', 'sp-readd-phone', 'sp-katye', 'sp-join-home', 'sp-join-magic', 'sp-join-invite', 'sp-contact') then exists (
         select 1 from household.provider_memberships
         where home_id = p_home and sp_id = p_sp
       )
@@ -59,6 +59,11 @@ psql(`
     ), '') <> ''
   $$;
   create or replace function household.provider_pending_invite(p_home uuid, p_sp text) returns boolean language sql stable as $$ select false $$;
+  create or replace function household.provider_invite_is_current(p_home uuid, p_sp text, p_created timestamptz) returns boolean language sql stable as $$ select true $$;
+  create or replace function household.provider_departure_at(p_home uuid, p_sp text) returns timestamptz language sql stable as $$ select null::timestamptz $$;
+  create or replace function household.provider_sp_id(p_home uuid, p_user uuid) returns text language sql stable as $$
+    select sp_id from household.memberships where home_id = p_home and user_id = p_user limit 1
+  $$;
   create or replace function household.provider_share_profile(p_profile jsonb) returns jsonb language sql immutable as $$ select coalesce(p_profile, '{}'::jsonb) $$;
   create or replace function household.provider_account_by_keys(p_phone text, p_email text) returns household.provider_accounts language sql stable as $$
     select * from household.provider_accounts
@@ -427,8 +432,11 @@ if (psql(`select count(*) from household.memberships where home_id = '${home}' a
 if (psql(`select payload->>'notes' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'keep') {
   throw new Error('link_provider_account did not keep the provider record');
 }
-if (psql(`select payload->>'pendingEmailVerification' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'true') {
-  throw new Error('link_provider_account must mark a provider waiting on email');
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${home}' and provider_record_id = 'sp-link-phone' and account_user_id = '${linkPhone}'`) !== '1') {
+  throw new Error('link_provider_account must record a provider waiting on email');
+}
+if (psql(`select coalesce(payload->>'accountUserId', '') from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== '') {
+  throw new Error('a provider waiting on email must not get accountUserId');
 }
 if (psql(`select household.provider_access_status('${home}', 'sp-link-phone')`) !== 'pending_email') {
   throw new Error('a provider waiting on email must be pending_email, not no_access');
@@ -448,8 +456,8 @@ const linkJoined = JSON.parse(asUser(owner, 'owner@example.com', `
   select public.link_provider_account('${home}', 'sp-link-ok');
 `).split('\n').at(-1));
 if (linkJoined.linked !== true) throw new Error(`confirmed phone should link: ${JSON.stringify(linkJoined)}`);
-if (psql(`select coalesce(payload->>'pendingEmailVerification', '') from household.records where home_id = '${home}' and record_id = 'sp-link-ok'`) !== '') {
-  throw new Error('a joined provider must not keep the email-wait marker');
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${home}' and provider_record_id = 'sp-link-ok'`) !== '0') {
+  throw new Error('a joined provider must not keep the email-wait row');
 }
 
 const linkEmailJoined = JSON.parse(asUser(owner, 'owner@example.com', `
@@ -483,15 +491,150 @@ if (psql(`select count(*) from household.memberships where home_id = '${otherHom
   throw new Error('email account sync changed');
 }
 
-psql(`update household.records set payload = payload || '{"pendingEmailVerification":true}'::jsonb where home_id = '${otherHome}' and record_id = 'sp-sync-phone'`);
+psql(`insert into household.provider_pending_email (home_id, provider_record_id, account_user_id) values ('${otherHome}', 'sp-sync-phone', '${syncPhone}')`);
 psql(`update auth.users set email = 'sync-phone@example.com', email_confirmed_at = now() where id = '${syncPhone}'`);
 psql(`insert into auth.identities (user_id, provider) values ('${syncPhone}', 'email')`);
 asUser(syncPhone, 'sync-phone@example.com', `select public.sync_my_provider_homes()`);
-if (psql(`select coalesce(payload->>'pendingEmailVerification', '') from household.records where home_id = '${otherHome}' and record_id = 'sp-sync-phone'`) !== '') {
-  throw new Error('sync must clear the email-wait marker when the provider joins');
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${otherHome}' and provider_record_id = 'sp-sync-phone'`) !== '0') {
+  throw new Error('sync must clear the email-wait row when the provider joins');
 }
 if (psql(`select count(*) from household.memberships where home_id = '${otherHome}' and user_id = '${syncPhone}'`) !== '1') {
   throw new Error('sync after email confirmation should join the matching home');
+}
+
+const readdPhone = '26262626-2626-2626-2626-262626262626';
+psql(`
+  insert into auth.users (id, phone, phone_confirmed_at, raw_user_meta_data)
+    values ('${readdPhone}', '19175550262', now(), '{}');
+  insert into auth.identities (user_id, provider) values ('${readdPhone}', 'phone');
+  insert into household.provider_accounts (user_id, share_code, phone_digits, profile)
+    values ('${readdPhone}', 'share-readd', '9175550262', '{}');
+  insert into household.records (home_id, kind, record_id, payload)
+    values ('${home}', 'provider', 'sp-readd-phone', '{"id":"sp-readd-phone","name":"Readd","phone":"9175550262","removedAt":"2026-12-29T00:00:00Z","active":false}');
+`);
+const readded = JSON.parse(asUser(owner, 'owner@example.com', `
+  select public.readd_home_provider('${home}', '{"id":"sp-readd-phone","name":"Readd","phone":"9175550262","kind":"cleaner","trade":"cleaner"}'::jsonb);
+`).split('\n').at(-1));
+if (readded.sp_id !== 'sp-readd-phone' || readded.status !== 'pending_email') {
+  throw new Error(`readd must keep the departed id and wait for email: ${JSON.stringify(readded)}`);
+}
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${home}' and provider_record_id = 'sp-readd-phone'`) !== '1') {
+  throw new Error('readd_home_provider must record a provider waiting on email');
+}
+if (psql(`select coalesce(payload->>'accountUserId', '') from household.records where home_id = '${home}' and record_id = 'sp-readd-phone'`) !== '') {
+  throw new Error('readd must not write accountUserId before email confirmation');
+}
+if (psql(`select count(*) from household.magic_invites where home_id = '${home}' and sp_id = 'sp-readd-phone' and revoked_at is null`) !== '1') {
+  throw new Error('readd must still create the invite');
+}
+
+let ownerWrite = '';
+try {
+  psql(`
+    set role authenticated;
+    insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+      values ('${home}', 'sp-owner-write', '${owner}');
+  `);
+} catch (caught) {
+  ownerWrite = caught instanceof Error ? caught.message : String(caught);
+}
+if (!/permission denied|row-level security/i.test(ownerWrite)) {
+  throw new Error(`an owner must not write provider_pending_email: ${ownerWrite}`);
+}
+
+psql(`
+  insert into household.records (home_id, kind, record_id, payload) values
+    ('${home}', 'provider', 'sp-gail', '{"name":"Gail","active":true}'),
+    ('${home}', 'provider', 'sp-remy', '{"name":"Remy","active":true}'),
+    ('${home}', 'provider', 'sp-katye', '{"name":"Katye","active":false,"removedAt":"2026-12-29T16:25:07.600Z"}');
+  insert into household.provider_memberships (home_id, user_id, sp_id) values
+    ('${home}', '${owner}', 'sp-gail'),
+    ('${home}', '${provider}', 'sp-remy');
+`);
+if (psql(`select household.provider_access_status('${home}', 'sp-gail')`) !== 'active') {
+  throw new Error('Gail must stay Active');
+}
+if (psql(`select household.provider_access_status('${home}', 'sp-remy')`) !== 'active') {
+  throw new Error('Remy must stay Active');
+}
+if (psql(`select household.provider_access_status('${home}', 'sp-katye')`) !== 'no_access') {
+  throw new Error('Katye must stay no_access');
+}
+if (psql(`select household.provider_directory_payload('${home}', 'sp-katye', payload)->>'directoryHidden' from household.records where home_id = '${home}' and record_id = 'sp-katye'`) !== 'true') {
+  throw new Error('Katye must stay hidden');
+}
+
+psql(`
+  insert into household.records (home_id, kind, record_id, payload)
+    values ('${home}', 'provider', 'sp-contact', '{"phone":"9175550181","notes":"keep"}');
+  insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+    values ('${home}', 'sp-contact', '${linkPhone}');
+  update household.records
+    set payload = '{"phone":"9175550999","notes":"keep"}'::jsonb
+    where home_id = '${home}' and record_id = 'sp-contact';
+`);
+asUser(owner, 'owner@example.com', `select public.link_provider_account('${home}', 'sp-contact')`);
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${home}' and provider_record_id = 'sp-contact'`) !== '0') {
+  throw new Error('a contact edit that no longer matches must clear the email-wait row');
+}
+
+psql(`
+  insert into household.provider_pending_email (home_id, provider_record_id, account_user_id)
+    values ('${home}', 'sp-link-phone', '${linkPhone}')
+    on conflict (home_id, provider_record_id) do nothing;
+  update household.records
+    set payload = payload || '{"removedAt":"2026-12-30T00:00:00Z","active":false}'::jsonb
+    where home_id = '${home}' and record_id = 'sp-link-phone';
+`);
+if (psql(`select count(*) from household.provider_pending_email where home_id = '${home}' and provider_record_id = 'sp-link-phone'`) !== '0') {
+  throw new Error('removal must clear the email-wait row');
+}
+if (psql(`select household.provider_access_status('${home}', 'sp-link-phone')`) !== 'no_access') {
+  throw new Error('a removed provider must stay no_access');
+}
+if (psql(`select household.provider_directory_payload('${home}', 'sp-link-phone', payload)->>'directoryHidden' from household.records where home_id = '${home}' and record_id = 'sp-link-phone'`) !== 'true') {
+  throw new Error('a removed provider must stay hidden');
+}
+
+const joinHomeUser = '27272727-2727-2727-2727-272727272727';
+const joinMagicUser = '28282828-2828-2828-2828-282828282828';
+const joinInviteUser = '29292929-2929-2929-2929-292929292929';
+psql(`
+  insert into auth.users (id, phone, phone_confirmed_at, email, email_confirmed_at, raw_user_meta_data) values
+    ('${joinHomeUser}', '19175550272', now(), 'join-home@example.com', now(), '{}'),
+    ('${joinMagicUser}', '19175550282', now(), 'join-magic@example.com', now(), '{}'),
+    ('${joinInviteUser}', '19175550292', now(), 'join-invite@example.com', now(), '{}');
+  insert into auth.identities (user_id, provider) values
+    ('${joinHomeUser}', 'phone'), ('${joinHomeUser}', 'email'),
+    ('${joinMagicUser}', 'phone'), ('${joinMagicUser}', 'email'),
+    ('${joinInviteUser}', 'phone'), ('${joinInviteUser}', 'email');
+  insert into household.records (home_id, kind, record_id, payload) values
+    ('${home}', 'provider', 'sp-join-home', '{"phone":"9175550272","email":"join-home@example.com"}'),
+    ('${home}', 'provider', 'sp-join-magic', '{"phone":"9175550282","email":"join-magic@example.com"}'),
+    ('${home}', 'provider', 'sp-join-invite', '{"phone":"9175550292","email":"join-invite@example.com"}'),
+    ('${home}', 'visit', 'visit-join', '{"spId":"sp-join-home"}');
+  insert into household.provider_pending_email (home_id, provider_record_id, account_user_id) values
+    ('${home}', 'sp-join-home', '${joinHomeUser}'),
+    ('${home}', 'sp-join-magic', '${joinMagicUser}'),
+    ('${home}', 'sp-join-invite', '${joinInviteUser}');
+  insert into household.confirmations (token_hash, home_id, visit_id, status)
+    values ('join-home-token', '${home}', 'visit-join', 'yes');
+  insert into household.magic_invites (token_hash, home_id, invite_kind, role_label, sp_id, invitee_email, invitee_phone, expires_at)
+    values ('join-magic-token', '${home}', 'provider', 'cleaner', 'sp-join-magic', 'join-magic@example.com', '9175550282', now() + interval '2 days');
+  insert into household.invites (home_id, email, sp_id, created_at)
+    values ('${home}', 'join-invite@example.com', 'sp-join-invite', now());
+`);
+asUser(joinHomeUser, 'join-home@example.com', `select public.join_confirmed_home('join-home-token')`);
+if (psql(`select count(*) from household.provider_pending_email where provider_record_id = 'sp-join-home'`) !== '0') {
+  throw new Error('join_confirmed_home must clear the email-wait row');
+}
+asUser(joinMagicUser, 'join-magic@example.com', `select public.accept_magic_invite('join-magic-token', 'join-magic@example.com', '9175550282')`);
+if (psql(`select count(*) from household.provider_pending_email where provider_record_id = 'sp-join-magic'`) !== '0') {
+  throw new Error('accept_magic_invite must clear the email-wait row');
+}
+asUser(joinInviteUser, 'join-invite@example.com', `select public.accept_invites()`);
+if (psql(`select count(*) from household.provider_pending_email where provider_record_id = 'sp-join-invite'`) !== '0') {
+  throw new Error('accept_invites must clear the email-wait row');
 }
 
 console.log('phone otp sql tests passed');

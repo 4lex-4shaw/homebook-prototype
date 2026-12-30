@@ -104,6 +104,10 @@ export async function readdHomeProvider(provider: {
   };
 }
 
+export function readdWaitingOnEmail(status: string): boolean {
+  return status === 'pending_email' || status === 'add_email_required';
+}
+
 export function providerEmailPendingNotice(name: string): string {
   return `Saved. ${name.trim() || 'This person'} will join this home after they add and verify their email.`;
 }

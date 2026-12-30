@@ -77,7 +77,7 @@ export function ProvidersPage() {
   const listed = state.providers.filter((provider) => {
     if (demo) return isListedProvider(provider);
     const status = access.statusFor(provider.id);
-    if (providerWaitingForEmail(status, provider.pendingEmailVerification)) return isListedProvider(provider);
+    if (providerWaitingForEmail(status)) return isListedProvider(provider);
     if (status === 'left' || status === 'no_access') return false;
     if (status === 'active' || status === 'invited') return true;
     return isListedProvider(provider);
@@ -139,7 +139,7 @@ export function ProvidersPage() {
         const photo = DEMO_PROVIDER_PHOTOS[provider.id];
         const onSite = Boolean(live || demoCopy?.onSite);
         const serverStatus = demo ? undefined : access.statusFor(provider.id);
-        const waitingEmail = !demo && providerWaitingForEmail(serverStatus, provider.pendingEmailVerification);
+        const waitingEmail = !demo && providerWaitingForEmail(serverStatus);
         const past = Boolean(!waitingEmail && (demoCopy?.past || provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access'));
         const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
         const rateBit = provider.kind === 'dog_walker' ? `${money(provider.rate)}/walk` : `${money(provider.rate)}/hr`;
@@ -202,7 +202,7 @@ export function ProviderPage() {
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
   const serverStatus = demo ? undefined : access.statusFor(provider.id);
-  const waitingEmail = !demo && providerWaitingForEmail(serverStatus, provider.pendingEmailVerification);
+  const waitingEmail = !demo && providerWaitingForEmail(serverStatus);
   const archived = Boolean(!waitingEmail && (isDepartedProvider(provider) || serverStatus === 'left' || serverStatus === 'no_access'));
   const statusText = demo
     ? (archived ? 'Past · Archived' : 'Active')

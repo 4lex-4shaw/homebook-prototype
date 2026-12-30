@@ -118,7 +118,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const upcomingVisits = useMemo(() => upcomingOccurrences(ownerVisits, new Date(), 30, 5), [ownerVisits]);
   const activeProviders = useMemo(() => (
     state.providers
-      .filter((provider) => isListedProvider(provider) && provider.active && (demo || access.canBook(provider.id) || providerWaitingForEmail(access.statusFor(provider.id), provider.pendingEmailVerification)))
+      .filter((provider) => isListedProvider(provider) && provider.active && (demo || access.canBook(provider.id) || providerWaitingForEmail(access.statusFor(provider.id))))
       .sort((a, b) => {
         const aLive = liveVisits.some((visit) => visit.spId === a.id) ? 0 : 1;
         const bLive = liveVisits.some((visit) => visit.spId === b.id) ? 0 : 1;
@@ -595,7 +595,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                           </span>
                         </span>
                         <span className={`hb-pill${live ? ' hb-pill-onsite' : next?.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
-                          {live ? 'On Site' : next ? (next.status === 'awaiting' ? 'Awaiting' : 'Scheduled') : (demo ? 'Active' : providerWaitingForEmail(access.statusFor(provider.id), provider.pendingEmailVerification) ? providerAccessLabel('pending_email') : providerAccessLabel(access.statusFor(provider.id)))}
+                          {live ? 'On Site' : next ? (next.status === 'awaiting' ? 'Awaiting' : 'Scheduled') : (demo ? 'Active' : providerWaitingForEmail(access.statusFor(provider.id)) ? providerAccessLabel('pending_email') : providerAccessLabel(access.statusFor(provider.id)))}
                         </span>
                       </Link>
                     );
