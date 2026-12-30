@@ -58,9 +58,18 @@ import { canRemoveHomeEntries } from './homeRemoval';
 import type { RoomGuide } from './rooms';
 import type { EmergencyRecord } from './emergency';
 import { readMode } from './householdCache';
+import { personNameLoaded, personNameNow } from './personName';
+import { browserTimeZone } from './recurrence';
 import { messageLengthProblem, revokeProviderAccess } from './homeMessages';
 import { forgetHelperInvitesForProvider } from './magicInvite';
 import { validateAppointment } from './calendar';
+import {
+  applyEventRequestDecision,
+  applyTypedEventReply,
+  localEventRequestMessage,
+  publishEventVisit,
+  respondEventRequestRemote,
+} from './eventRequest';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
 import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
 
@@ -141,6 +150,7 @@ export interface StoreApi {
   saveOccurrence: (input: { visitId: string; date: string; slotId: string; startDate: string; startTime: string; endTime: string; providerId: string }) => { ok: true } | { ok: false; reason: string };
   cancelOccurrence: (visitId: string, date: string, slotId: string) => { ok: true } | { ok: false; reason: string };
   deleteAppointment: (id: string) => void;
+  respondToEventRequest: (visitId: string, action: 'confirm' | 'reject') => Promise<{ ok: true; status: 'pending' | 'confirmed' | 'rejected' } | { ok: false; reason: string }>;
   saveVisit: (input: {
     spId: string;
     start: string;
@@ -461,7 +471,8 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                   body: clip(text),
                   href: `/messages/${threadId}`,
                 };
-          return { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
+          const next = { ...current, threads, messages: [...current.messages, message], notifications: pushNote(current, note) };
+          return readMode() === 'home' ? next : applyTypedEventReply(next, thread.id, text);
         });
         return saved ? ref.current.messages.find((row) => row.id === id) ?? null : null;
       },
@@ -528,10 +539,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       bookVisit: (input) => {
         const provider = providerById(input.spId);
         if (!provider?.bookable) return { ok: false, reason: 'This provider isn’t taking new visits.' };
+        if (readMode() === 'home' && personNameLoaded() && !personNameNow()) return { ok: false, reason: 'Add your name in My Profile before asking a provider to confirm.' };
         let result: { ok: true; visitId: string } | { ok: false; reason: string } = {
           ok: false,
           reason: 'That time isn’t open.',
         };
+        let bookedId = '';
         update((current) => {
           const problem = scheduleProblem(
             current.visits.filter((visit) => visit.spId === input.spId),
@@ -548,8 +561,18 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             result = { ok: false, reason: 'That time has already passed.' };
             return current;
           }
-          const visit = makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
+          const visit = {
+            ...makeVisit(input.spId, input.start, input.end, provider.rate, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile),
+            kind: 'booking' as const,
+            eventStatus: 'pending' as const,
+            confirmStatus: 'awaiting' as const,
+            status: 'awaiting' as const,
+            tzOffsetMinutes: new Date().getTimezoneOffset(),
+            timezone: browserTimeZone(),
+            scheduleDate: `${new Date(input.start).getFullYear()}-${`${new Date(input.start).getMonth() + 1}`.padStart(2, '0')}-${`${new Date(input.start).getDate()}`.padStart(2, '0')}`,
+          };
           result = { ok: true, visitId: visit.id };
+          bookedId = visit.id;
           return {
             ...current,
             visits: [...current.visits, visit],
@@ -562,6 +585,26 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             }),
           };
         });
+        if (bookedId) {
+          const saved = ref.current.visits.find((row) => row.id === bookedId);
+          if (saved?.spId && saved.eventStatus === 'pending') {
+            if (readMode() !== 'home') {
+              update((current) => {
+                const ensured = ensureThread(current, saved.spId);
+                if (current.messages.some((message) => message.id === `er-${saved.id}`)) {
+                  return { ...current, threads: ensured.threads };
+                }
+                return {
+                  ...current,
+                  threads: ensured.threads,
+                  messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id, current.providers.find((row) => row.id === saved.spId)?.name)],
+                };
+              });
+            } else {
+              void publishEventVisit(saved).catch(() => undefined);
+            }
+          }
+        }
         return result;
       },
       requestTime: (input) => {
@@ -1091,6 +1134,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
       saveAppointment: (input) => {
         const built = validateAppointment(input);
         if (!built.ok) return built;
+        if (built.value.providerId && readMode() === 'home' && personNameLoaded() && !personNameNow()) {
+          return { ok: false, reason: 'Add your name before asking a provider to confirm.' };
+        }
         const id = input.id || uid('visit');
         const bounds = seriesBounds(
           built.value.date,
@@ -1120,13 +1166,33 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }
         update((current) => {
           const previous = current.visits.find((row) => row.id === id);
+          const assigned = Boolean(built.value.providerId);
+          const creating = !previous;
+          const needsConfirm = creating && assigned;
+          const decided = previous?.eventStatus === 'confirmed' || previous?.eventStatus === 'rejected';
+          const scheduleChanged = Boolean(previous) && (
+            previous?.start !== bounds.start
+            || previous?.end !== bounds.end
+            || previous?.spId !== (built.value.providerId || '')
+            || previous?.recurrence !== built.value.recurrence
+            || JSON.stringify(previous?.recurrenceSlots ?? []) !== JSON.stringify(built.value.recurrence === 'none' ? [] : built.value.recurrenceSlots ?? [])
+          );
+          const reopen = Boolean(decided && assigned && scheduleChanged);
           const row: Visit = {
             id,
             spId: built.value.providerId || '',
             clientId: clientId(),
             start: bounds.start,
             end: bounds.end,
-            status: input.confirmToken ? 'awaiting' : previous?.status === 'completed' ? 'completed' : 'scheduled',
+            status: reopen || needsConfirm || (assigned && input.confirmToken)
+              ? 'awaiting'
+              : decided
+                ? (previous?.status === 'completed' ? 'completed' : 'scheduled')
+                : previous?.status === 'completed'
+                  ? 'completed'
+                  : previous?.status === 'awaiting'
+                    ? 'awaiting'
+                    : 'scheduled',
             paymentStatus: previous?.paymentStatus ?? 'unpaid',
             amount: previous?.amount ?? 0,
             title: built.value.title,
@@ -1136,13 +1202,17 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             recurrenceSlots: built.value.recurrence === 'none' ? undefined : built.value.recurrenceSlots,
             scheduleDate: stamp.scheduleDate,
             tzOffsetMinutes: stamp.tzOffsetMinutes,
+            timezone: stamp.timezone,
             occurrenceExceptions: previous?.occurrenceExceptions,
             kind: built.value.recurrence !== 'none' ? 'recurring' : built.value.providerId ? 'booking' : 'adhoc',
             createdAt: previous?.createdAt ?? new Date().toISOString(),
-            confirmToken: built.value.providerId ? (input.confirmToken ?? previous?.confirmToken) : undefined,
-            confirmSummary: built.value.providerId ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
-            confirmProfile: built.value.providerId ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
-            confirmStatus: built.value.providerId ? (input.confirmToken ? 'awaiting' : previous?.confirmStatus) : undefined,
+            confirmToken: assigned ? (input.confirmToken ?? previous?.confirmToken) : undefined,
+            confirmSummary: assigned ? (input.confirmSummary ?? previous?.confirmSummary) : undefined,
+            confirmProfile: assigned ? (input.confirmProfile ?? previous?.confirmProfile) : undefined,
+            confirmStatus: assigned
+              ? (reopen || needsConfirm || input.confirmToken ? 'awaiting' : decided ? previous?.confirmStatus : previous?.confirmStatus)
+              : undefined,
+            eventStatus: assigned ? (creating || reopen ? (needsConfirm || reopen ? 'pending' : undefined) : previous?.eventStatus) : undefined,
             feedback: previous?.feedback,
             checkedInAt: previous?.checkedInAt,
             checkedOutAt: previous?.checkedOutAt,
@@ -1158,6 +1228,27 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           };
         });
         if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
+        const saved = ref.current.visits.find((row) => row.id === id);
+        if (saved && readMode() === 'home') {
+          void publishEventVisit(saved).catch(() => undefined);
+        }
+        if (saved?.spId && saved.eventStatus === 'pending') {
+          if (readMode() !== 'home') {
+            update((current) => {
+              const ensured = ensureThread(current, saved.spId);
+              if (current.messages.some((message) => message.id === `er-${saved.id}`)) {
+                return { ...current, threads: ensured.threads };
+              }
+              return {
+                ...current,
+                threads: ensured.threads,
+                messages: [...current.messages, localEventRequestMessage(saved, ensured.thread.id, current.providers.find((row) => row.id === saved.spId)?.name)],
+              };
+            });
+          } else {
+            void publishEventVisit(saved).catch(() => undefined);
+          }
+        }
         return { ok: true, id };
       },
       saveOccurrence: (input) => {
@@ -1203,6 +1294,28 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           } : row),
         }));
         return { ok: true };
+      },
+      respondToEventRequest: async (visitId, action) => {
+        const visit = ref.current.visits.find((row) => row.id === visitId);
+        if (!visit) return { ok: false, reason: 'That event is not on this calendar.' };
+        if (ref.current.persona !== 'provider' || visit.spId !== ref.current.activeSpId) {
+          return { ok: false, reason: 'Only the assigned provider can confirm or reject this event.' };
+        }
+        const nextStatus = action === 'confirm' ? 'confirmed' as const : 'rejected' as const;
+        if (visit.eventStatus === 'confirmed' || visit.eventStatus === 'rejected') {
+          return { ok: true, status: visit.eventStatus };
+        }
+        if (readMode() === 'home') {
+          try {
+            const result = await respondEventRequestRemote(visitId, action, true);
+            update((current) => applyEventRequestDecision(current, visitId, result.status));
+            return { ok: true, status: result.status };
+          } catch (caught) {
+            return { ok: false, reason: caught instanceof Error ? caught.message : 'Could not update that event.' };
+          }
+        }
+        update((current) => applyEventRequestDecision(current, visitId, nextStatus));
+        return { ok: true, status: nextStatus };
       },
       deleteAppointment: (id) => {
         if (!canRemoveHomeEntries(ref.current.persona)) return;
@@ -1452,6 +1565,8 @@ function makeVisit(
     confirmToken,
     confirmSummary,
     confirmProfile,
+    tzOffsetMinutes: new Date().getTimezoneOffset(),
+    timezone: browserTimeZone(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

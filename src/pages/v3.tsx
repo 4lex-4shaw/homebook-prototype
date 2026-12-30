@@ -28,6 +28,7 @@ import { providerInviteTokenFromScan } from '../lib/pendingProviderInvite';
 import { saveProviderInvoice, saveProviderProfile } from '../lib/providerRemote';
 import { ProviderQrShare } from '../components/ProviderQrShare';
 import { ensureProviderAccount } from '../lib/providerIdentityRemote';
+import { isPrimaryOwnerAccount, loadPersonName, personNameNow, savePersonName } from '../lib/personName';
 import { providerHourlyRate } from '../lib/acceptedVisits';
 import { rememberOwnPayout } from '../lib/ownPayout';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
@@ -342,6 +343,10 @@ export function ProfilePage() {
   const { state, replaceState } = useStore();
   const { demo, name, phone } = useHousehold();
   const toast = useToast();
+  const [personName, setPersonName] = useState(() => personNameNow());
+  useEffect(() => {
+    void loadPersonName().then((name) => setPersonName(name));
+  }, []);
   const [language, setLanguage] = useState(() => localStorage.getItem('homebook.language') || 'en');
   const [autoTranslate, setAutoTranslate] = useState(() => localStorage.getItem('homebook.autoTranslate') !== 'false');
   const profile = state.ownerProfile;
@@ -353,13 +358,40 @@ export function ProfilePage() {
       <HomeTopBar />
       <ScreenHeader title="My Profile" sub={`${demo ? 'Owner · Chelsea Apt 4B' : profileRole}`} backTo="/settings" useHistoryBack right={<span className="hb-pill">Edit</span>} />
       <div className="card person profile-hero">
-        <PhotoAvatar name={profile?.name || profileRole} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
+        <PhotoAvatar name={personName || profileRole} src={profile?.photo || (demo ? `${import.meta.env.BASE_URL}avatars/alex.svg` : undefined)} emoji={demo ? '🧑🏻' : undefined} size={52} camera />
         <div>
-          <strong className="profile-name">{profile?.name || profileRole}</strong>
+          <strong className="profile-name">{personName || 'Add your name'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
           <RoleSwitch variant="pill" />
         </div>
       </div>
+      <form
+        className="card stack"
+        data-testid="person-name-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void savePersonName(personName).then((saved) => {
+            setPersonName(saved);
+            if (isPrimaryOwnerAccount()) {
+              const now = new Date().toISOString();
+              const nextProfile = {
+                ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }),
+                name: saved,
+                updatedAt: now,
+              };
+              replaceState({ ...state, ownerProfile: nextProfile });
+              void pushSharedHomeNow({ ...state, ownerProfile: nextProfile }).catch(() => undefined);
+            }
+            toast('Name saved');
+          }).catch((caught: unknown) => toast(caught instanceof Error ? caught.message : 'Could not save your name.'));
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Your name</span>
+          <input data-testid="person-name-input" value={personName} onChange={(event) => setPersonName(event.target.value)} />
+        </label>
+        <button type="submit" className="btn btn-small">Save name</button>
+      </form>
       <Link to="/home-profile" className="card card-link split profile-row">
         <div className="person">
           <span className="home-thumb" aria-hidden>🏠</span>
@@ -1299,6 +1331,10 @@ export function ProviderProfileSelfPage() {
   const [email, setEmail] = useState(provider?.email ?? '');
   const [notice, setNotice] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [personName, setPersonName] = useState(() => personNameNow());
+  useEffect(() => {
+    void loadPersonName().then((name) => setPersonName(name));
+  }, []);
   useEffect(() => {
     if (!provider || dirty) return;
     setPhone(provider.phone ?? '');
@@ -1320,6 +1356,24 @@ export function ProviderProfileSelfPage() {
     <div className="stack-lg v3-flow-page">
       <HomeTopBar />
       <ScreenHeader title="Provider Profile" sub="Visible to homes that invite you" backTo="/sp" right={<RoleSwitch variant="pill" />} />
+      <form
+        className="card stack"
+        data-testid="person-name-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const input = (event.currentTarget.elements.namedItem('personName') as HTMLInputElement | null)?.value ?? '';
+          void savePersonName(input).then((saved) => {
+            setPersonName(saved);
+            setNotice('Name saved.');
+          }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save your name.'));
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Your name</span>
+          <input name="personName" data-testid="person-name-input" value={personName} onChange={(event) => setPersonName(event.target.value)} />
+        </label>
+        <button type="submit" className="btn btn-small">Save name</button>
+      </form>
       <div className="card person profile-hero">
         <PhotoAvatar name={provider.name} size={48} camera />
         <div>

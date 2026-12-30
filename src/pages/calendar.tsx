@@ -37,10 +37,16 @@ import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
 import { CONFIRM_ON_PHONE, canMaintainHome } from '../lib/honest';
+import { eventRequestLabel, eventRequestStatusOf } from '../lib/eventRequest';
+import { eventRequestSentence } from '../lib/eventRequestCopy';
+import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
+import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
+import { pushSharedHomeNow } from '../lib/sharedPhoto';
+import { browserTimeZone } from '../lib/recurrence';
 import {
   clearOccurrenceDraft,
   clearScheduleDraft,
@@ -67,9 +73,20 @@ function startOfDay(date: Date): Date {
 }
 
 export function CalendarPage({ providerId = '' }: { providerId?: string }) {
-  const { state, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited, logSentText } = useStore();
-  const { demo, name, address: homeAddress } = useHousehold();
+  const { state, replaceState, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited } = useStore();
+  const { demo, address: homeAddress } = useHousehold();
+  const [creatorName, setCreatorName] = useState(() => demo ? 'Alex' : personNameNow());
+  const [nameReady, setNameReady] = useState(() => demo || personNameLoaded());
+  const [phoneDraft, setPhoneDraft] = useState('');
   const toast = useToast();
+  useEffect(() => {
+    if (demo) return;
+    setNameReady(false);
+    void loadPersonName().then((name) => {
+      setCreatorName(name);
+      setNameReady(true);
+    });
+  }, [demo]);
   const [params, setParams] = useSearchParams();
   const today = useMemo(() => startOfDay(new Date()), []);
   const view: ScheduleView = params.get('view') === 'calendar' ? 'calendar' : 'list';
@@ -524,6 +541,23 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
       {bookingOpen ? (
         <BookVisitModal initialDate={dateKey(selected)} onClose={() => setBookingOpen(false)} />
       ) : null}
+      {phoneDraft ? (
+        <Modal title="Confirmation text" onClose={() => setPhoneDraft('')}>
+          <div className="stack" data-testid="desktop-sms-draft">
+            <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{phoneDraft}</p>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void navigator.clipboard?.writeText(phoneDraft);
+                toast('Confirmation text copied');
+              }}
+            >
+              Copy text
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       {editing && !editing.slotId ? (
         <Modal title={editing.id ? 'Edit event' : 'New event'} onClose={() => {
           writeScheduleFormOpen(draftScope, null);
@@ -539,6 +573,20 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             writeScheduleFormOpen(draftScope, null);
             setEditing(null);
           }}
+          namePrompt={!demo && nameReady && !creatorName}
+          onNameSaved={(name) => {
+            setCreatorName(name);
+            if (isPrimaryOwnerAccount()) {
+              const now = new Date().toISOString();
+              const nextProfile = {
+                ...(state.ownerProfile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }),
+                name,
+                updatedAt: now,
+              };
+              replaceState({ ...state, ownerProfile: nextProfile });
+              void pushSharedHomeNow({ ...state, ownerProfile: nextProfile }).catch(() => undefined);
+            }
+          }}
           onSave={(input) => {
             const previous = state.visits.find((row) => row.id === input.id);
             const timeChanged =
@@ -549,6 +597,14 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               previous.spId !== input.providerId ||
               previous.recurrence !== input.recurrence ||
               JSON.stringify(previous.recurrenceSlots ?? []) !== JSON.stringify(input.recurrenceSlots ?? []);
+            if (input.providerId && !demo && nameReady && !creatorName) {
+              toast('Add your name before asking a provider to confirm.');
+              return;
+            }
+            if (input.providerId && !demo && !nameReady) {
+              toast('Still loading your name.');
+              return;
+            }
             if (input.providerId && timeChanged) {
               const provider = state.providers.find((person) => person.id === input.providerId);
               const seriesStart = parseLocalDate(input.date);
@@ -563,12 +619,26 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               }, seriesStart, addLocalDays(seriesStart, 62))[0];
               const start = first ? new Date(first.start) : new Date(`${input.date}T${input.startTime}`);
               const end = first ? new Date(first.end) : new Date(`${input.date}T${input.endTime}`);
-              const profile = provider ? firstContactProfile(provider, { name: demo ? 'Alex' : name, address: input.location || homeAddress }) : undefined;
+              const profile = provider ? firstContactProfile(provider, { name: creatorName, address: input.location || homeAddress }) : undefined;
+              const requestText = eventRequestSentence({
+                providerName: provider?.name,
+                ownerName: creatorName,
+                visit: {
+                  start: start.toISOString(),
+                  end: end.toISOString(),
+                  recurrence: input.recurrence,
+                  recurrenceSlots: input.recurrenceSlots,
+                  scheduleDate: input.date,
+                  kind: input.recurrence !== 'none' ? 'recurring' : 'booking',
+                  timezone: browserTimeZone(),
+                },
+              });
               const ask = askForYes({
                 provider,
                 appointment: input.title,
                 when: `${formatLongDay(start)} · ${formatTime(start)}–${formatTime(end)}`,
                 place: input.location,
+                requestText,
               });
               if (!ask.ok) {
                 toast(ask.reason);
@@ -585,7 +655,8 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
                 return;
               }
               if (profile && provider) markInvited(provider.id);
-              if (provider) logSentText(provider.id, ask.message);
+              if (ask.href && isPhoneBrowser()) window.location.href = ask.href;
+              else if (ask.message) setPhoneDraft(ask.message);
               toast(CONFIRM_ON_PHONE);
             } else {
               const result = saveAppointment(input);
@@ -618,6 +689,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
   const { state } = useStore();
   const toast = useToast();
   const visit = event.kind === 'visit' ? state.visits.find((row) => row.id === visitIdFromEventId(event.id)) : undefined;
+  const requestStatus = visit ? eventRequestStatusOf(visit) : null;
   const download = () => {
     const blob = new Blob([eventIcs(event)], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
@@ -632,7 +704,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
     <article className="card stack">
       <div className="split">
         <strong>{event.title}</strong>
-        <span className="chip">{event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
+        <span className="chip">{requestStatus ? eventRequestLabel(requestStatus) : event.waiting ? 'Waiting on confirmation' : visit ? liveVisitLabel(visit) : event.kind === 'visit' ? 'Visit' : event.recurrence && event.recurrence !== 'none' ? event.recurrence : 'Event'}</span>
       </div>
       {visit && visit.recurrence && visit.recurrence !== 'none' ? (
         <p className="muted" style={{ margin: 0 }} data-testid="recurrence-summary">{recurrenceSummary(visit)}</p>
@@ -643,6 +715,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
+      {visit && requestStatus ? <EventRequestActions visit={visit} hideStatus /> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
         {canEdit ? <button type="button" className="btn btn-small btn-ghost" onClick={onEdit}>Edit</button> : null}
@@ -660,11 +733,15 @@ function AppointmentForm({
   onClose,
   onSave,
   onDelete,
+  namePrompt = false,
+  onNameSaved,
 }: {
   id?: string;
   date: string;
   providerId: string;
   draftScope: string;
+  namePrompt?: boolean;
+  onNameSaved?: (name: string) => void;
   onClose: () => void;
   onSave: (input: {
     id?: string;
@@ -708,6 +785,8 @@ function AppointmentForm({
   const [notes, setNotes] = useState(restored?.notes ?? baseline.notes);
   const [recurrence, setRecurrence] = useState<AppointmentRecurrence>(restored?.recurrence ?? baseline.recurrence);
   const [slots, setSlots] = useState<RecurrenceSlot[]>(() => restored?.recurrenceSlots ?? baselineSlots);
+  const [draftName, setDraftName] = useState('');
+  const [nameError, setNameError] = useState('');
   const draft: ScheduleEventDraft = {
     id,
     title,
@@ -763,6 +842,28 @@ function AppointmentForm({
         <h2 style={{ margin: 0 }}>{id ? 'Edit event' : 'New event'}</h2>
         <button type="button" className="btn btn-small btn-ghost" onClick={onClose}>Close</button>
       </div>
+      {namePrompt && person ? (
+        <div className="notice" data-testid="event-name-prompt">
+          <p style={{ margin: 0 }}>Add your name before this event can ask the provider to confirm.</p>
+          <label className="field">
+            <span className="field-label">Your name</span>
+            <input data-testid="event-name-input" value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              void savePersonName(draftName).then((saved) => {
+                setNameError('');
+                onNameSaved?.(saved);
+              }).catch((caught: unknown) => setNameError(caught instanceof Error ? caught.message : 'Add your name.'));
+            }}
+          >
+            Save name
+          </button>
+          {nameError ? <p className="notice notice-bad" style={{ margin: 0 }}>{nameError}</p> : null}
+        </div>
+      ) : null}
       <label className="field">
         <span className="field-label">Title</span>
         <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Boiler check" />
