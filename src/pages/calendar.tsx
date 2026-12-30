@@ -44,7 +44,7 @@ import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
-import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameNow, savePersonName } from '../lib/personName';
+import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
 import { pushSharedHomeNow } from '../lib/sharedPhoto';
 import { browserTimeZone } from '../lib/recurrence';
 import {
@@ -76,11 +76,16 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
   const { state, replaceState, saveAppointment, saveOccurrence, cancelOccurrence, deleteAppointment, markInvited } = useStore();
   const { demo, address: homeAddress } = useHousehold();
   const [creatorName, setCreatorName] = useState(() => demo ? 'Alex' : personNameNow());
+  const [nameReady, setNameReady] = useState(() => demo || personNameLoaded());
   const [phoneDraft, setPhoneDraft] = useState('');
   const toast = useToast();
   useEffect(() => {
     if (demo) return;
-    void loadPersonName().then((name) => setCreatorName(name));
+    setNameReady(false);
+    void loadPersonName().then((name) => {
+      setCreatorName(name);
+      setNameReady(true);
+    });
   }, [demo]);
   const [params, setParams] = useSearchParams();
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -568,7 +573,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
             writeScheduleFormOpen(draftScope, null);
             setEditing(null);
           }}
-          namePrompt={!demo && !creatorName}
+          namePrompt={!demo && nameReady && !creatorName}
           onNameSaved={(name) => {
             setCreatorName(name);
             if (isPrimaryOwnerAccount()) {
@@ -592,8 +597,12 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               previous.spId !== input.providerId ||
               previous.recurrence !== input.recurrence ||
               JSON.stringify(previous.recurrenceSlots ?? []) !== JSON.stringify(input.recurrenceSlots ?? []);
-            if (input.providerId && !demo && !creatorName) {
+            if (input.providerId && !demo && nameReady && !creatorName) {
               toast('Add your name before asking a provider to confirm.');
+              return;
+            }
+            if (input.providerId && !demo && !nameReady) {
+              toast('Still loading your name.');
               return;
             }
             if (input.providerId && timeChanged) {

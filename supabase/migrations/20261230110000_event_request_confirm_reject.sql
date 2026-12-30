@@ -49,6 +49,44 @@ where request_id is null or request_id = '';
 alter table household.event_requests alter column request_id set default substr(replace(gen_random_uuid()::text, '-', ''), 1, 32);
 alter table household.event_requests alter column request_id set not null;
 
+alter table household.confirmations drop constraint if exists confirmations_status_check;
+alter table household.confirmations
+  add constraint confirmations_status_check
+  check (status = any (array['pending', 'yes', 'no', 'canceled']::text[]));
+alter table household.confirmations add column if not exists request_id text;
+
+create or replace function household.lock_home_for_event_decision(p_home_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from household.homes where id = p_home_id for update;
+  perform 1 from household.stats where id for update;
+end;
+$$;
+
+revoke all on function household.lock_home_for_event_decision(uuid) from public, anon, authenticated;
+
+create or replace function household.revoke_visit_phone_links(p_home_id uuid, p_visit_id text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update household.confirmations
+  set status = 'canceled',
+      answered_at = now()
+  where home_id = p_home_id
+    and visit_id = p_visit_id
+    and status in ('pending', 'yes');
+end;
+$$;
+
+revoke all on function household.revoke_visit_phone_links(uuid, text) from public, anon, authenticated;
+
 alter table household.event_requests drop constraint if exists event_requests_status_check;
 alter table household.event_requests
   add constraint event_requests_status_check
@@ -405,7 +443,8 @@ begin
             'id', 'owner-profile',
             'recordType', 'owner_profile',
             'name', v_name,
-            'title', v_name
+            'title', v_name,
+            'nameUpdatedAt', now()
           ),
           '{updatedAt}',
           to_jsonb(now())
@@ -429,7 +468,8 @@ begin
           'category', 'general',
           'audience', jsonb_build_array('all'),
           'images', '[]'::jsonb,
-          'updatedAt', now()
+          'updatedAt', now(),
+          'nameUpdatedAt', now()
         ),
         now()
       );
@@ -471,11 +511,21 @@ begin
     if coalesce(old.payload->>'title', '') <> '' then
       new.payload := jsonb_set(new.payload, '{title}', to_jsonb(old.payload->>'title'), true);
     end if;
+    if coalesce(old.payload->>'nameUpdatedAt', '') <> '' then
+      new.payload := jsonb_set(new.payload, '{nameUpdatedAt}', to_jsonb(old.payload->>'nameUpdatedAt'), true);
+    end if;
     return new;
   end if;
-  if old.updated_at > new.updated_at and v_old_name is not null and v_new_name is distinct from v_old_name then
+  if v_old_name is not null
+     and v_new_name is distinct from v_old_name
+     and coalesce(old.payload->>'nameUpdatedAt', '') <> ''
+     and (
+       coalesce(new.payload->>'nameUpdatedAt', '') = ''
+       or (new.payload->>'nameUpdatedAt')::timestamptz < (old.payload->>'nameUpdatedAt')::timestamptz
+     ) then
     new.payload := jsonb_set(coalesce(new.payload, '{}'::jsonb), '{name}', to_jsonb(old.payload->>'name'), true);
     new.payload := jsonb_set(new.payload, '{title}', to_jsonb(coalesce(old.payload->>'title', old.payload->>'name')), true);
+    new.payload := jsonb_set(new.payload, '{nameUpdatedAt}', to_jsonb(old.payload->>'nameUpdatedAt'), true);
   end if;
   return new;
 end;
@@ -757,6 +807,8 @@ as $$
 declare
   v_row household.event_requests;
 begin
+  perform household.lock_home_for_event_decision(p_home_id);
+
   perform 1
   from household.records
   where home_id = p_home_id and kind = 'visit' and record_id = p_visit_id
@@ -777,12 +829,7 @@ begin
 
   perform household.mark_event_request_message_canceled(p_home_id, v_row.message_id, p_visit_id);
 
-  update household.confirmations
-  set status = 'no',
-      answered_at = now()
-  where home_id = p_home_id
-    and visit_id = p_visit_id
-    and status = 'pending';
+  perform household.revoke_visit_phone_links(p_home_id, p_visit_id);
 
   update household.records
   set payload = payload - 'eventStatus' - 'confirmStatus',
@@ -857,6 +904,8 @@ begin
     raise exception 'not allowed';
   end if;
 
+  perform household.lock_home_for_event_decision(p_home_id);
+
   perform 1
   from household.records
   where home_id = p_home_id and kind = 'visit' and record_id = p_visit_id
@@ -910,6 +959,7 @@ begin
           'slots', jsonb_build_array(jsonb_build_object('start', coalesce(p_new->>'start', ''), 'end', coalesce(p_new->>'end', '')))
         )
     where home_id = p_home_id and id = v_row.message_id;
+    perform household.revoke_visit_phone_links(p_home_id, p_visit_id);
     return;
   end if;
 
@@ -925,12 +975,7 @@ begin
     where home_id = p_home_id and id = v_row.message_id;
   end if;
 
-  update household.confirmations
-  set status = 'no',
-      answered_at = now()
-  where home_id = p_home_id
-    and visit_id = p_visit_id
-    and status = 'pending';
+  perform household.revoke_visit_phone_links(p_home_id, p_visit_id);
 
   v_message_id := household.next_event_request_message_id(p_visit_id, v_row.message_id);
   update household.event_requests
@@ -1067,6 +1112,8 @@ declare
 begin
   v_next := case when p_action = 'confirm' then 'confirmed' else 'rejected' end;
   v_proposal_status := case when p_action = 'confirm' then 'accepted' else 'declined' end;
+
+  perform household.lock_home_for_event_decision(p_home_id);
 
   select * into v_visit
   from household.records
@@ -1271,6 +1318,7 @@ begin
   if not found then
     return null;
   end if;
+  perform household.lock_home_for_event_decision(v_row.home_id);
   perform 1
   from household.records
   where home_id = v_row.home_id
@@ -1289,11 +1337,14 @@ begin
   if not found then
     return null;
   end if;
+  if v_row.status = 'canceled' then
+    return pg_catalog.jsonb_build_object('status', 'canceled', 'summary', v_row.summary, 'profile', null);
+  end if;
   if v_row.status = 'pending' and not household.confirmation_visit_live(v_row.home_id, v_row.visit_id, p_token) then
     update household.confirmations
-    set status = 'no', answered_at = pg_catalog.now()
+    set status = 'canceled', answered_at = pg_catalog.now()
     where token_hash = v_row.token_hash and status = 'pending';
-    return pg_catalog.jsonb_build_object('status', 'no', 'summary', v_row.summary, 'profile', null);
+    return pg_catalog.jsonb_build_object('status', 'canceled', 'summary', v_row.summary, 'profile', null);
   end if;
   update household.confirmations
   set status = 'yes', answered_at = pg_catalog.now()
@@ -1307,7 +1358,13 @@ begin
     return null;
   end if;
   if v_row.status = 'yes' then
-    perform household.apply_phone_confirmation_to_event_request(v_row.home_id, v_row.visit_id);
+    if v_row.request_id is null
+       or v_row.request_id = (
+         select request_id from household.event_requests
+         where home_id = v_row.home_id and visit_id = v_row.visit_id
+       ) then
+      perform household.apply_phone_confirmation_to_event_request(v_row.home_id, v_row.visit_id);
+    end if;
   end if;
   return pg_catalog.jsonb_build_object('status', v_row.status, 'summary', v_row.summary, 'profile', v_row.profile);
 end;
@@ -1336,7 +1393,28 @@ begin
     raise exception 'home not found';
   end if;
   perform household.require_owner(v_home);
+  perform household.lock_home_for_event_decision(v_home);
+  perform 1
+  from household.records
+  where home_id = v_home and kind = 'visit' and record_id = p_visit_id
+  for update;
   if p_visit_id is null or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid confirmation';
+  end if;
+  if not exists (
+    select 1 from household.records
+    where home_id = v_home
+      and kind = 'visit'
+      and record_id = p_visit_id
+      and deleted_at is null
+      and nullif(btrim(coalesce(payload->>'spId', '')), '') is not null
+  ) then
+    raise exception 'invalid confirmation';
+  end if;
+  if exists (
+    select 1 from household.event_requests
+    where home_id = v_home and visit_id = p_visit_id and status is distinct from 'pending'
+  ) then
     raise exception 'invalid confirmation';
   end if;
   if p_summary is null or char_length(btrim(p_summary)) < 1 or char_length(p_summary) > 500 then
@@ -1357,8 +1435,15 @@ begin
     v_status := 'pending';
   end if;
   v_hash := household.token_hash(p_token);
-  insert into household.confirmations (token_hash, home_id, visit_id, summary, profile)
-  values (v_hash, v_home, p_visit_id, btrim(p_summary), p_profile)
+  insert into household.confirmations (token_hash, home_id, visit_id, summary, profile, request_id)
+  values (
+    v_hash,
+    v_home,
+    p_visit_id,
+    btrim(p_summary),
+    p_profile,
+    (select request_id from household.event_requests where home_id = v_home and visit_id = p_visit_id)
+  )
   on conflict (token_hash) do update
     set
       summary = excluded.summary,
@@ -1444,6 +1529,7 @@ begin
   end if;
 
   if coalesce(array_length(v_ids, 1), 0) = 1 then
+    perform household.lock_home_for_event_decision(new.home_id);
     perform 1
     from household.records
     where home_id = new.home_id
@@ -1589,6 +1675,18 @@ begin
         )
         else coalesce(
           household.public_display_name((
+            select r.payload->>'name'
+            from household.records r
+            join household.memberships owner_row
+              on owner_row.home_id = r.home_id
+             and owner_row.user_id = m.author_user_id
+             and owner_row.role = 'customer'
+             and owner_row.is_owner
+            where r.home_id = m.home_id
+              and r.record_id = 'owner-profile'
+              and r.deleted_at is null
+          )),
+          household.public_display_name((
             select n.display_name
             from household.person_names n
             where n.home_id = m.home_id and n.user_id = m.author_user_id
@@ -1643,5 +1741,257 @@ $$;
 
 revoke all on function public.list_home_messages(text, uuid, boolean) from public, anon;
 grant execute on function public.list_home_messages(text, uuid, boolean) to authenticated;
+
+create or replace function public.confirmation_preview(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row household.confirmations;
+begin
+  perform household.hit_limit('confirm-read:' || household.client_ip(), 120, interval '1 hour');
+  select * into v_row from household.confirmations where token_hash = household.token_hash(p_token);
+  if not found then
+    return null;
+  end if;
+  if v_row.status = 'canceled' then
+    return pg_catalog.jsonb_build_object('status', 'canceled', 'summary', v_row.summary, 'profile', null);
+  end if;
+  if v_row.status = 'pending' and not household.confirmation_visit_live(v_row.home_id, v_row.visit_id, p_token) then
+    return pg_catalog.jsonb_build_object('status', 'canceled', 'summary', v_row.summary, 'profile', null);
+  end if;
+  return pg_catalog.jsonb_build_object(
+    'status', v_row.status,
+    'summary', v_row.summary,
+    'profile', case when v_row.status = 'yes' then v_row.profile else null end
+  );
+end;
+$$;
+
+create or replace function public.post_home_message(
+  p_key text,
+  p_id text,
+  p_thread_id text,
+  p_sp_id text,
+  p_role text,
+  p_body text,
+  p_home_id uuid default null,
+  p_kind text default null,
+  p_media jsonb default null,
+  p_proposal jsonb default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_home uuid;
+  v_role text;
+  v_author_role text;
+  v_sp text;
+  v_provider_sp text;
+  v_body text;
+  v_email text;
+  v_added integer;
+  v_home_bytes bigint;
+  v_global bigint;
+  v_kind text;
+begin
+  if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  perform household.hit_limit('message:' || v_uid::text, 120, interval '1 hour');
+  perform household.hit_limit('message:global', 2000, interval '1 hour');
+  if p_id is null or p_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_id like 'ed-%' or p_id like 'ep-%' then
+    raise exception 'invalid record id';
+  end if;
+  if p_thread_id is null or p_thread_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid record id';
+  end if;
+  if p_sp_id is null or p_sp_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid provider';
+  end if;
+  if p_thread_id is distinct from ('thread-' || p_sp_id) then
+    raise exception 'thread mismatch';
+  end if;
+  v_body := regexp_replace(coalesce(p_body, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g');
+  if v_body = '' then
+    raise exception 'empty message';
+  end if;
+  if char_length(v_body) > 4000 then
+    raise exception 'invalid message';
+  end if;
+  if p_proposal is not null and (jsonb_typeof(p_proposal) <> 'object' or octet_length(p_proposal::text) > 4000) then
+    raise exception 'invalid message';
+  end if;
+  if p_home_id is not null then
+    v_home := p_home_id;
+  elsif p_key is not null and p_key <> '' then
+    select id into v_home from household.homes where key_hash = household.key_hash(p_key);
+  end if;
+  if v_home is null then
+    raise exception 'home not found';
+  end if;
+  perform 1 from household.homes where id = v_home for update;
+  select role, sp_id into v_role, v_sp
+  from household.memberships
+  where home_id = v_home and user_id = v_uid;
+  v_provider_sp := household.provider_sp_id(v_home, v_uid);
+  if v_role is null and v_provider_sp is null then
+    raise exception 'not a member';
+  end if;
+  if p_role = 'provider' and v_provider_sp is not null then
+    v_role := 'provider';
+    v_sp := v_provider_sp;
+  elsif v_role is null then
+    v_role := 'provider';
+    v_sp := v_provider_sp;
+  end if;
+  if v_role = 'provider' and (v_sp is null or v_sp <> p_sp_id) then
+    raise exception 'not allowed';
+  end if;
+  v_author_role := case
+    when v_role = 'provider' then 'provider'
+    when v_role = 'co_owner' then 'customer'
+    else v_role
+  end;
+  if v_role in ('customer', 'co_owner') and not exists (
+    select 1
+    from household.memberships m
+    where m.home_id = v_home and m.role = 'provider' and m.sp_id = p_sp_id
+  ) and not exists (
+    select 1
+    from household.provider_memberships m
+    where m.home_id = v_home and m.sp_id = p_sp_id
+  ) then
+    if not exists (
+      select 1
+      from household.records r
+      where r.home_id = v_home
+        and r.kind = 'provider'
+        and r.record_id = p_sp_id
+        and r.deleted_at is null
+    ) then
+      raise exception 'provider not found';
+    end if;
+    if not household.provider_has_helper_invite(v_home, p_sp_id) then
+      select lower(btrim(coalesce(r.payload->>'email', ''))) into v_email
+      from household.records r
+      where r.home_id = v_home
+        and r.kind = 'provider'
+        and r.record_id = p_sp_id
+        and r.deleted_at is null;
+      if v_email = '' then
+        raise exception 'provider has no email';
+      end if;
+      if not exists (
+        select 1
+        from household.invites i
+        where i.home_id = v_home
+          and i.email_sent_at is not null
+          and (i.sp_id = p_sp_id or i.email = v_email)
+      ) then
+        raise exception 'provider not invited';
+      end if;
+    end if;
+  end if;
+  select coalesce(sum(pg_catalog.octet_length(body)), 0)
+  into v_home_bytes
+  from household.home_messages
+  where home_id = v_home;
+  if v_home_bytes + pg_catalog.octet_length(v_body) > 2 * 1024 * 1024 then
+    raise exception 'household storage limit reached';
+  end if;
+  select payload_bytes into v_global from household.stats where id for update;
+  if coalesce(v_global, 0) + pg_catalog.octet_length(v_body) > 350 * 1024 * 1024 then
+    raise exception 'storage is full';
+  end if;
+  v_kind := nullif(btrim(coalesce(p_kind, '')), '');
+  insert into household.home_messages (home_id, id, thread_id, sp_id, author_role, author_user_id, body, kind, media, proposal)
+  values (v_home, p_id, p_thread_id, p_sp_id, v_author_role, v_uid, v_body, v_kind, p_media, p_proposal)
+  on conflict (home_id, id) do nothing;
+  get diagnostics v_added = row_count;
+  if v_added > 0 then
+    update household.stats
+    set payload_bytes = payload_bytes + pg_catalog.octet_length(v_body)
+    where id;
+    if p_media is not null and jsonb_typeof(p_media) = 'object' then
+      insert into household.message_media (home_id, message_id, kind, media_path, mime_type, transcript)
+      values (
+        v_home,
+        p_id,
+        case when v_kind in ('voice', 'photo', 'markup') then v_kind else 'photo' end,
+        coalesce(p_media->>'mediaPath', p_media->>'photoSrc', ''),
+        coalesce(p_media->>'mimeType', 'image/jpeg'),
+        p_media->>'transcript'
+      );
+    end if;
+  end if;
+end;
+$$;
+
+revoke all on function public.post_home_message(text, text, text, text, text, text, uuid, text, jsonb, jsonb) from public, anon;
+grant execute on function public.post_home_message(text, text, text, text, text, text, uuid, text, jsonb, jsonb) to authenticated;
+
+create or replace function public.confirmation_revoke(p_key text, p_visit_id text, p_home_id uuid default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_home uuid;
+  v_key_home uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first';
+  end if;
+  if p_visit_id is null or p_visit_id !~ '^[A-Za-z0-9_-]{1,80}$' then
+    raise exception 'invalid confirmation';
+  end if;
+  if p_home_id is not null then
+    v_home := p_home_id;
+    if p_key is not null and p_key <> '' then
+      select id into v_key_home from household.homes where key_hash = household.key_hash(p_key);
+      if v_key_home is not null and v_key_home is distinct from v_home then
+        raise exception 'not allowed';
+      end if;
+    end if;
+    if not household.caller_is_home_admin(v_home) and household.caller_sp_id(v_home) is null then
+      raise exception 'not allowed';
+    end if;
+  elsif p_key is not null and p_key <> '' then
+    select id into v_home from household.homes where key_hash = household.key_hash(p_key);
+    if v_home is not null then
+      perform household.require_owner(v_home);
+      if exists (
+        select 1 from household.memberships
+        where home_id = v_home and role = 'customer'
+      ) and not household.caller_is_home_admin(v_home) then
+        raise exception 'not allowed';
+      end if;
+    end if;
+  end if;
+  if v_home is null then
+    raise exception 'home not found';
+  end if;
+  perform household.lock_home_for_event_decision(v_home);
+  update household.confirmations
+  set status = 'canceled', answered_at = pg_catalog.now()
+  where home_id = v_home
+    and visit_id = p_visit_id
+    and status = 'pending';
+end;
+$$;
+
+revoke all on function public.confirmation_revoke(text, text, uuid) from public, anon;
+grant execute on function public.confirmation_revoke(text, text, uuid) to authenticated;
 
 notify pgrst, 'reload schema';

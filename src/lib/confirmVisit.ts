@@ -74,7 +74,7 @@ export function applyYes(state: State, token: string, at = new Date().toISOStrin
 }
 
 export interface ConfirmationPreview {
-  status: 'pending' | 'yes' | 'no';
+  status: 'pending' | 'yes' | 'no' | 'canceled';
   summary: string;
   profile: InviteProfile | null;
 }
@@ -105,7 +105,7 @@ export async function confirmationPreview(token: string): Promise<ConfirmationPr
 function readConfirmation(data: unknown): ConfirmationPreview | null {
   if (!data || typeof data !== 'object') return null;
   const row = data as { status?: string; summary?: string; profile?: unknown };
-  if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no') return null;
+  if (row.status !== 'pending' && row.status !== 'yes' && row.status !== 'no' && row.status !== 'canceled') return null;
   if (!row.summary) return null;
   return { status: row.status, summary: row.summary, profile: parseInviteProfile(row.profile) };
 }

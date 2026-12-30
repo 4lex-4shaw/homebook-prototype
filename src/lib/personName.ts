@@ -16,10 +16,28 @@ function storageKey(userId: string, homeId: string): string {
 }
 
 async function currentUserId(): Promise<string> {
-  if (cachedUserId) return cachedUserId;
   const { data } = await supabase.auth.getSession();
-  cachedUserId = data.session?.user.id ?? '';
+  const next = data.session?.user.id ?? '';
+  if (next !== cachedUserId) {
+    cachedUserId = next;
+    loaded = false;
+  }
   return cachedUserId;
+}
+
+export function clearPersonNameCache(): void {
+  cachedUserId = '';
+  loaded = false;
+}
+
+if (typeof window !== 'undefined') {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    const next = session?.user.id ?? '';
+    if (next !== cachedUserId) {
+      cachedUserId = next;
+      loaded = false;
+    }
+  });
 }
 
 export function personNameLoaded(): boolean {
