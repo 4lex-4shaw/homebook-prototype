@@ -8,6 +8,9 @@ const migration = readFileSync(new URL('../../supabase/migrations/20261230201000
 const helperInvite = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
 const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
 const invitePerson = readFileSync(new URL('../pages/invitePerson.tsx', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const household = readFileSync(new URL('./householdContext.tsx', import.meta.url), 'utf8');
+const ownerSetupGate = readFileSync(new URL('../components/OwnerSetupGate.tsx', import.meta.url), 'utf8');
 
 describe('PR 277 review fixes', () => {
   it('sends a provider who accepts an Owner invite into owner home setup', () => {
@@ -96,5 +99,50 @@ describe('PR 277 review fixes', () => {
     expect(inviteUrl(invite.token)).toContain(`#/invite/${invite.token}`);
     expect(invitePerson).toContain('saveMagicInvite');
     expect(invitePerson).not.toContain('demo-${kind}');
+  });
+
+  it('checks owner setup at boot and home open, including realtime', () => {
+    expect(app).toContain('OwnerSetupGate');
+    expect(ownerSetupGate).toContain('refreshOwnerSetupPending');
+    expect(ownerSetupGate).toContain("table: 'owner_setup_pending'");
+    expect(ownerSetupGate).toContain('closeHome()');
+    expect(household).toContain('refreshOwnerSetupPending');
+    expect(household).toContain('Create your home first.');
+    expect(welcome).toContain("table: 'owner_setup_pending'");
+  });
+
+  it('treats only an active provider identity as a provider caller', () => {
+    const caller = migration.slice(
+      migration.indexOf('create or replace function household.caller_is_provider()'),
+      migration.indexOf('create or replace function household.caller_contact_phone()'),
+    );
+    expect(caller).toContain('provider_lacks_home_access');
+    expect(caller).toContain("i.invite_kind = 'provider'");
+    expect(caller).toContain('i.home_id is null');
+    expect(caller).not.toContain('from household.provider_accounts');
+  });
+
+  it('uses only the caller account or profile phone for self-invite', () => {
+    const phone = migration.slice(
+      migration.indexOf('create or replace function household.caller_contact_phone()'),
+      migration.indexOf('create or replace function household.caller_owns_home()'),
+    );
+    expect(phone).toContain('auth.users');
+    expect(phone).toContain('raw_user_meta_data');
+    expect(phone).toContain('provider_accounts');
+    expect(phone).not.toContain('household.homes');
+    expect(phone).not.toContain('h.phone');
+  });
+
+  it('clears owner setup only for a customer home membership', () => {
+    const trigger = migration.slice(
+      migration.indexOf('create or replace function household.clear_owner_setup_when_home_owned()'),
+      migration.indexOf('create or replace function household.lock_invite_contacts'),
+    );
+    expect(trigger).toContain("if new.role = 'customer' then");
+    expect(trigger).not.toContain("new.role in ('customer', 'co_owner')");
+    expect(migration).toContain("and role = 'customer'");
+    expect(welcome).toContain("home.role === 'customer'");
+    expect(welcome).not.toContain("home.role === 'customer' || home.role === 'co_owner'");
   });
 });

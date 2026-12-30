@@ -46,6 +46,7 @@ import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHo
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { magicInviteHasEnded, myOwnerSetupPending } from '../lib/inviteRemote';
+import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
@@ -326,6 +327,7 @@ export function Onboarding() {
         { table: 'home_transfers' },
         { table: 'memberships', filter: `user_id=eq.${userId}` },
         { table: 'home_join_requests', filter: `requester_id=eq.${userId}` },
+        { table: 'owner_setup_pending', filter: `user_id=eq.${userId}` },
       ], () => {
         if (!stop) setHomesReload((value) => value + 1);
       });
@@ -363,6 +365,7 @@ export function Onboarding() {
       await homeCreate(key, label, stored);
       await homePush(key, [], profileForPush({ name: label, address: stored, phone: savedPhone, updated_at: new Date().toISOString() }));
       await claimHome(key);
+      rememberOwnerSetupPending(false);
       forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
@@ -376,7 +379,7 @@ export function Onboarding() {
 
   const waitingForLink = !signedIn && step === 'code' && contactKind(contact) === 'email' && !showCode;
   const homesUnknown = Boolean(homesError);
-  const ownsHome = homes.some((home) => home.role === 'customer' || home.role === 'co_owner');
+  const ownsHome = homes.some((home) => home.role === 'customer');
   const needsOwnerHome = ownerSetupPending && !ownsHome;
   const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
   const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);

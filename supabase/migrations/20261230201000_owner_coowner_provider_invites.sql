@@ -198,15 +198,21 @@ security definer
 set search_path to ''
 as $$
   select exists (
-    select 1 from household.memberships
-    where user_id = (select auth.uid())
-      and role = 'provider'
+    select 1 from household.memberships m
+    where m.user_id = (select auth.uid())
+      and m.role = 'provider'
+      and m.sp_id is not null
+      and not household.provider_lacks_home_access(m.home_id, m.sp_id)
   ) or exists (
-    select 1 from household.provider_memberships
-    where user_id = (select auth.uid())
+    select 1 from household.provider_memberships p
+    where p.user_id = (select auth.uid())
+      and not household.provider_lacks_home_access(p.home_id, p.sp_id)
   ) or exists (
-    select 1 from household.provider_accounts
-    where user_id = (select auth.uid())
+    select 1 from household.magic_invites i
+    where i.accepted_by = (select auth.uid())
+      and i.invite_kind = 'provider'
+      and i.home_id is null
+      and i.accepted_at is not null
   );
 $$;
 
@@ -218,15 +224,20 @@ security definer
 set search_path to ''
 as $$
   select coalesce(
-    nullif(household.normalize_phone_digits(auth.jwt() -> 'user_metadata' ->> 'phone'), ''),
-    (select nullif(a.phone_digits, '') from household.provider_accounts a where a.user_id = (select auth.uid())),
     (
-      select nullif(household.normalize_phone_digits(h.phone), '')
-      from household.memberships m
-      join household.homes h on h.id = m.home_id
-      where m.user_id = (select auth.uid())
-        and h.phone is not null
-      limit 1
+      select nullif(household.normalize_phone_digits(u.phone), '')
+      from auth.users u
+      where u.id = (select auth.uid())
+    ),
+    (
+      select nullif(household.normalize_phone_digits(u.raw_user_meta_data ->> 'phone'), '')
+      from auth.users u
+      where u.id = (select auth.uid())
+    ),
+    (
+      select nullif(a.phone_digits, '')
+      from household.provider_accounts a
+      where a.user_id = (select auth.uid())
     ),
     ''
   );
@@ -242,10 +253,7 @@ as $$
   select exists (
     select 1 from household.memberships
     where user_id = (select auth.uid())
-      and (
-        (role = 'customer' and is_owner)
-        or role = 'co_owner'
-      )
+      and role = 'customer'
   );
 $$;
 
@@ -302,7 +310,7 @@ security definer
 set search_path to ''
 as $$
 begin
-  if new.role in ('customer', 'co_owner') then
+  if new.role = 'customer' then
     delete from household.owner_setup_pending where user_id = new.user_id;
   end if;
   return new;

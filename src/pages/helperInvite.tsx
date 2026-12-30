@@ -8,6 +8,7 @@ import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { packetCopy } from '../lib/languages';
 import { findMagicInvite, inviteCanBeAccepted, inviteKindOf, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { acceptLiveHelperInvite, acceptLiveOwnerInvite, acceptLiveUnattachedProviderInvite, lookupMagicInvite, magicInviteHasEnded } from '../lib/inviteRemote';
+import { rememberOwnerSetupPending } from '../lib/ownerSetup';
 import { rememberSignupRole } from '../lib/signupRole';
 import { listAccountHomes, requestEmailOtp, sessionEmail, verifyEmailOtp } from '../lib/account';
 import { acceptOneTapCoOwner, INVITE_USED_COPY, verifyInviteSession } from '../lib/oneTapInvite';
@@ -216,9 +217,10 @@ export function HelperInvitePage() {
       markInviteJoined(current.token);
       acceptLocked.current = true;
       rememberSignupRole('owner');
+      rememberOwnerSetupPending(accepted.needsOwnerSetup);
       saveMagicInvite({ ...current, acceptedAt: new Date().toISOString() });
       const homes = await listAccountHomes({ fresh: true }).catch(() => []);
-      const owned = homes.find((home) => home.role === 'customer' || home.role === 'co_owner');
+      const owned = homes.find((home) => home.role === 'customer');
       if (owned && !accepted.needsOwnerSetup) {
         await openAccountHome(owned);
         setJoinedNext('/');
