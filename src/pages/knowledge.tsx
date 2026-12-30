@@ -344,7 +344,12 @@ function NoteEditor() {
   }, [existing, isNew, draft]);
 
   if (!isNew && !existing) {
-    return <PageHeader title="That note is gone" lede="It may have been deleted in this browser." />;
+    return (
+      <PageHeader
+        title="That note is gone"
+        lede={state.persona === 'provider' ? 'It was deleted, or it is not shared with you.' : 'It may have been deleted in this browser.'}
+      />
+    );
   }
 
   const info = effective(draft);

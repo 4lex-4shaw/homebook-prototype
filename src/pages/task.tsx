@@ -107,6 +107,10 @@ function TaskForm({ id }: { id?: string }) {
   const dirty = taskDraftIsDirty(draft, base);
   useUnsavedGuard(dirty && !gone ? 'This task is not saved. Leave without saving?' : '');
 
+  const edit = (patch: Partial<TaskDraft>) => {
+    setProblem('');
+    setDraft({ ...draft, ...patch });
+  };
   const takeNewer = (theirs: TaskDraft) => {
     const merged = mergeTaskDraft(base, draft, theirs);
     setBase(theirs);
@@ -276,7 +280,7 @@ function TaskForm({ id }: { id?: string }) {
           <span className="field-label">Task</span>
           <input
             value={draft.title}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            onChange={(event) => edit({ title: event.target.value })}
             placeholder="Take the winter coats to the dry cleaner"
             aria-label="Task"
           />
@@ -285,7 +289,7 @@ function TaskForm({ id }: { id?: string }) {
           <span className="field-label">Details (optional)</span>
           <textarea
             value={draft.body}
-            onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+            onChange={(event) => edit({ body: event.target.value })}
             placeholder="Anything they need to know"
             aria-label="Details (optional)"
             rows={4}
@@ -293,7 +297,7 @@ function TaskForm({ id }: { id?: string }) {
         </label>
         <label className="field">
           <span className="field-label">Assign to</span>
-          <select value={draft.spId} onChange={(event) => setDraft({ ...draft, spId: event.target.value })} aria-label="Assign to" data-testid="task-assignee">
+          <select value={draft.spId} onChange={(event) => edit({ spId: event.target.value })} aria-label="Assign to" data-testid="task-assignee">
             {!base.spId ? <option value="">{movedKind ? `Any ${kindLabel(movedKind)}` : 'Choose a provider'}</option> : null}
             {providers.map((provider) => (
               <option key={provider.id} value={provider.id}>{`${provider.name} · ${kindLabel(provider.kind)}`}</option>
