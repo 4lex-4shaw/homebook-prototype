@@ -491,6 +491,22 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 }
 .modal-close:hover { background: var(--accent-soft); color: var(--accent); }
 .modal h2 { font-size: 22px; line-height: 1.15; margin-top: 0; padding-right: 40px; }
+.modal .appointment-form-head { padding-right: 44px; }
+.modal [data-testid="appointment-form"],
+.modal [data-testid="occurrence-form"],
+.modal [data-testid="edit-scope"] { padding-top: 4px; gap: 8px; }
+.modal [data-testid="appointment-form"] .field { gap: 4px; }
+.modal [data-testid="appointment-form"] textarea { min-height: 44px; }
+.modal [data-testid="appointment-form"] .form-actions,
+.modal [data-testid="occurrence-form"] .form-actions {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: nowrap;
+  background: var(--card);
+  padding: 8px 0 10px;
+}
+.modal [data-testid="appointment-form"] .form-actions .btn,
+.modal [data-testid="occurrence-form"] .form-actions .btn { flex: 1 1 0; }
 .invite-url-text {
   margin: 0;
   max-width: 100%;
