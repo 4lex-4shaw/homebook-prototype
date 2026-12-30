@@ -139,7 +139,7 @@ test('iPhone button labels stay on one line and inside their buttons', async ({ 
   await openDemo(page);
   await expect(page.getByRole('link', { name: 'Message', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Note', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Request a visit', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request visit', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible();
   await expect(page.getByTestId('app-feedback-button')).toBeHidden();
 

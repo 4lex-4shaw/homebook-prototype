@@ -166,7 +166,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
         <div className="cluster">
           {maintain && state.persona === 'customer' ? (
             <button type="button" className="btn btn-small" data-testid="schedule-request-visit" onClick={() => setBookingOpen(true)}>
-              Request a visit
+              Request visit
             </button>
           ) : null}
           {maintain && state.persona === 'customer' ? (
@@ -295,7 +295,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               {maintain && state.persona === 'customer' ? (
                 <div className="cluster">
                   <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>
-                    Request a visit
+                    Request visit
                   </button>
                   <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>
                     New event
@@ -435,7 +435,7 @@ export function CalendarPage({ providerId = '' }: { providerId?: string }) {
               </h2>
               <div className="cluster">
                 {maintain && state.persona === 'customer' ? (
-                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Request a visit</button>
+                  <button type="button" className="btn btn-small" onClick={() => setBookingOpen(true)}>Request visit</button>
                 ) : null}
                 {maintain && state.persona === 'customer' ? (
                   <button type="button" className="btn btn-small" onClick={() => openNew(selected)}>New event</button>

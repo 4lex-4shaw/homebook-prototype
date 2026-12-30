@@ -186,7 +186,7 @@ describe('condensed Homebook home page, People 3-subtab directory, and unified O
     const listHtml = renderRoute('/schedule');
     expect(listHtml).toContain('data-testid="schedule-view-toggle"');
     expect(listHtml).toContain('data-testid="schedule-list"');
-    expect(listHtml).toContain('>Request a visit<');
+    expect(listHtml).toContain('>Request visit<');
     expect(listHtml).toContain('>New event<');
     expect(listHtml).toContain('data-testid="schedule-request-visit"');
     expect(listHtml).toContain('data-testid="schedule-new-event"');
