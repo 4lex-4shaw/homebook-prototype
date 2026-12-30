@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptyHomeState } from '../data/load';
 import {
+  acceptedVisitSnapshot,
   collectTombstones,
   convergeHousehold,
   markAccessRefused,
@@ -9,6 +10,8 @@ import {
   recordsNeedPush,
   settleAccessPush,
   visitAccessRefused,
+  visitAfterWholeCancel,
+  visitRefusalKey,
 } from './household';
 import { normalizeHomeState } from './homeStateGuard';
 import type { Visit } from './types';
@@ -27,6 +30,14 @@ function visit(id: string, extra: Partial<Visit> = {}): Visit {
     amount: 40,
     updatedAt: '2026-12-30T12:00:00.000Z',
     ...extra,
+  };
+}
+
+function changedSeries(series: Visit): Visit {
+  return {
+    ...series,
+    occurrenceExceptions: [{ date: '2026-12-31', slotId: 'slot-1', spId: 'sp-gail' }],
+    updatedAt: '2026-12-30T12:30:00.000Z',
   };
 }
 
@@ -106,6 +117,28 @@ describe('provider access refusal on the phone', () => {
     const accepted = settleAccessPush(cancelled, ['visit-series'], []);
     expect(accepted.visits[0]?.accessRefused).toBeUndefined();
     expect(accepted.visits[0]?.status).toBe('cancelled');
+
+    const acceptedSeries = visit('visit-series', { spId: 'sp-active', recurrence: 'weekly', occurrenceExceptions: [] });
+    const snapshot = acceptedVisitSnapshot(acceptedSeries);
+    const refusedEdit = markAccessRefused({
+      ...emptyHomeState(),
+      visits: [{ ...changedSeries(acceptedSeries), accessAccepted: snapshot }],
+    }, ['visit-series']);
+    const wholeCancel = visitAfterWholeCancel(refusedEdit.visits[0]!, '2026-12-30T13:00:00.000Z');
+    expect(wholeCancel.occurrenceExceptions).toEqual([]);
+    expect(wholeCancel.status).toBe('cancelled');
+    expect(recordsFromState({ ...emptyHomeState(), visits: [wholeCancel] }, [], '2026-12-30T13:00:00.000Z').records.some((row) => row.id === 'visit-series')).toBe(true);
+  });
+
+  it('fingerprints the visit that was sent, not a later local edit', () => {
+    const sent = visit('visit-sent');
+    const later = visit('visit-sent', { notes: 'Changed after the save left' });
+    const marked = markAccessRefused({ ...emptyHomeState(), visits: [later] }, ['visit-sent'], {
+      'visit-sent': visitRefusalKey(sent),
+    });
+    expect(marked.visits[0]?.accessRefusedKey).toBe(visitRefusalKey(sent));
+    expect(visitAccessRefused(marked.visits[0]!)).toBe(false);
+    expect(recordsFromState(marked, [], '2026-12-30T13:00:00.000Z').records.some((row) => row.id === 'visit-sent')).toBe(true);
   });
 
   it('keeps the calendar access notice outside the Provider select', () => {

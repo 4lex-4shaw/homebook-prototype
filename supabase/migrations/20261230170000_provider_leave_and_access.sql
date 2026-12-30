@@ -1,5 +1,5 @@
 -- Provider leave stays gone, and owners see the real access state.
--- Apply after 20261230160000_task_cross_home_privacy.sql.
+-- Apply after 20261230152110.
 -- Built from the live definitions on project ffhmsxgqzmljpyyidfrz
 -- after the Tasks migrations 20261230152105, 20261230152108 and
 -- 20261230152110. Do not apply this from the coding agent against production.
@@ -1169,6 +1169,7 @@ declare
   v_old_exc jsonb;
   v_new_occ text;
   v_old_occ text;
+  v_uncancel boolean := false;
 begin
   if p_deleted is not null then
     return;
@@ -1186,13 +1187,22 @@ begin
   if found then
     v_old_sp := nullif(btrim(coalesce(v_old->>'spId', v_old->>'providerId', '')), '');
   end if;
-  -- A whole cancel of a visit already on the server must land even when a
-  -- refused occurrence still names a provider who does not have access.
-  if found and coalesce(p_payload->>'status', '') = 'cancelled' then
+  -- Putting a cancelled visit back on the schedule is a new booking.
+  if found
+     and coalesce(v_old->>'status', '') = 'cancelled'
+     and coalesce(p_payload->>'status', '') in ('scheduled', 'awaiting') then
+    v_uncancel := true;
+  end if;
+  -- A whole cancel lands only when nothing else changed. Extra provider,
+  -- occurrence, time, or notes edits still go through the access checks.
+  if found
+     and not v_uncancel
+     and coalesce(p_payload->>'status', '') = 'cancelled'
+     and (p_payload - 'status' - 'updatedAt') is not distinct from (v_old - 'status' - 'updatedAt') then
     return;
   end if;
   if v_sp is not null
-     and (not found or v_old_sp is distinct from v_sp)
+     and (v_uncancel or not found or v_old_sp is distinct from v_sp)
      and household.provider_access_status(p_home_id, v_sp) is distinct from 'active' then
     raise exception 'provider does not have access';
   end if;
@@ -1208,6 +1218,12 @@ begin
     end if;
     v_new_occ := nullif(btrim(coalesce(v_exc->>'spId', '')), '');
     if v_new_occ is null then
+      continue;
+    end if;
+    if v_uncancel then
+      if household.provider_access_status(p_home_id, v_new_occ) is distinct from 'active' then
+        raise exception 'provider does not have access';
+      end if;
       continue;
     end if;
     v_old_occ := null;

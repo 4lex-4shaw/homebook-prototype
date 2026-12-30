@@ -11,7 +11,7 @@ import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
-import { markAccessRefused, noteReadyToSave, residentLabelNow, stampState } from './household';
+import { acceptedVisitSnapshot, markAccessRefused, noteReadyToSave, residentLabelNow, stampState, visitAfterWholeCancel, visitRefusalKey } from './household';
 import { noteForFutureProviders } from './homeNotes';
 import { liveSharedHome } from './sharedPhoto';
 import { settleTasks } from './tasks';
@@ -604,7 +604,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               });
             } else {
               void publishEventVisit(saved).then((refused) => {
-                if (refused.length) update((current) => markAccessRefused(current, refused));
+                if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
               }).catch(() => undefined);
             }
           }
@@ -843,7 +843,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', accessRefused: undefined, accessRefusedKey: undefined, updatedAt: new Date().toISOString() } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? visitAfterWholeCancel(row, new Date().toISOString()) : row)),
             notifications: pushNote(current, note),
           };
         });
@@ -1229,6 +1229,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             updatedAt: new Date().toISOString(),
             accessRefused: undefined,
             accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(previous),
           };
           return {
             ...current,
@@ -1240,7 +1241,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         const saved = ref.current.visits.find((row) => row.id === id);
         if (saved && readMode() === 'home') {
           void publishEventVisit(saved).then((refused) => {
-            if (refused.length) update((current) => markAccessRefused(current, refused));
+            if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
           }).catch(() => undefined);
         }
         if (saved?.spId && saved.eventStatus === 'pending') {
@@ -1258,7 +1259,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             });
           } else {
             void publishEventVisit(saved).then((refused) => {
-              if (refused.length) update((current) => markAccessRefused(current, refused));
+              if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
             }).catch(() => undefined);
           }
         }
@@ -1292,6 +1293,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             occurrenceExceptions: upsertException(row.occurrenceExceptions, exception),
             accessRefused: undefined,
             accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(row),
             updatedAt: new Date().toISOString(),
           } : row),
         }));
@@ -1307,6 +1309,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             occurrenceExceptions: upsertException(row.occurrenceExceptions, { date, slotId, cancelled: true }),
             accessRefused: undefined,
             accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(row),
             updatedAt: new Date().toISOString(),
           } : row),
         }));

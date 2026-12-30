@@ -305,7 +305,7 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
-  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = visit;
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
   const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
@@ -323,8 +323,39 @@ function appointmentPayload(appointment: Appointment): Record<string, unknown> {
 
 function bookingRefusalKey(kind: 'visit' | 'appointment', row: Visit | Appointment): string {
   const payload = kind === 'visit' ? visitPayload(row as Visit) : appointmentPayload(row as Appointment);
-  const { updatedAt: _updatedAt, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = payload;
+  return refusalKeyFromPayload(payload);
+}
+
+function refusalKeyFromPayload(payload: Record<string, unknown>): string {
+  const { updatedAt: _updatedAt, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, confirmProfile: _confirmProfile, ...rest } = payload;
   return stableJson(rest);
+}
+
+/** Fingerprint of the visit payload that was sent, not of a later local edit. */
+export function visitRefusalKey(visit: Visit): string {
+  return bookingRefusalKey('visit', visit);
+}
+
+/** Whole cancel of a refused edit restores the last accepted visit and only changes status. */
+export function visitAfterWholeCancel(visit: Visit, now: string): Visit {
+  const base = visit.accessRefused && visit.accessAccepted ? visit.accessAccepted : visit;
+  return {
+    ...base,
+    status: 'cancelled',
+    accessRefused: undefined,
+    accessRefusedKey: undefined,
+    accessAccepted: undefined,
+    updatedAt: now,
+  };
+}
+
+/** Snapshot to restore if the next edit is refused. */
+export function acceptedVisitSnapshot(visit: Visit | undefined): Visit | undefined {
+  if (!visit) return undefined;
+  if (visit.accessAccepted) return visit.accessAccepted;
+  if (visit.accessRefused) return undefined;
+  const { accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
+  return rest;
 }
 
 /** True while this booking is still the payload the server refused. */
@@ -539,38 +570,38 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
 
 export const PROVIDER_ACCESS_REFUSED_COPY = "The provider doesn't have access.";
 
-export function markAccessRefused(state: State, ids: string[]): State {
+export function markAccessRefused(state: State, ids: string[], sentKeys?: Record<string, string>): State {
   if (!ids.length) return state;
   const refused = new Set(ids);
   return {
     ...state,
     visits: (state.visits ?? []).map((row) => (
       refused.has(row.id)
-        ? { ...row, accessRefused: true, accessRefusedKey: bookingRefusalKey('visit', row) }
+        ? { ...row, accessRefused: true, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('visit', row) }
         : row
     )),
     appointments: (state.appointments ?? []).map((row) => (
       refused.has(row.id)
-        ? { ...row, accessRefused: true, accessRefusedKey: bookingRefusalKey('appointment', row) }
+        ? { ...row, accessRefused: true, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('appointment', row) }
         : row
     )),
   };
 }
 
-function clearAccessRefusal<T extends { accessRefused?: boolean; accessRefusedKey?: string }>(row: T): T {
-  if (!row.accessRefused && !row.accessRefusedKey) return row;
-  return { ...row, accessRefused: undefined, accessRefusedKey: undefined };
+function clearAccessRefusal<T extends { accessRefused?: boolean; accessRefusedKey?: string; accessAccepted?: Visit }>(row: T): T {
+  if (!row.accessRefused && !row.accessRefusedKey && !row.accessAccepted) return row;
+  return { ...row, accessRefused: undefined, accessRefusedKey: undefined, accessAccepted: undefined };
 }
 
 /** After a save, re-mark refused bookings and clear the mark on records the server accepted. */
-export function settleAccessPush(state: State, pushedIds: string[], refusedIds: string[]): State {
+export function settleAccessPush(state: State, pushedIds: string[], refusedIds: string[], sentKeys?: Record<string, string>): State {
   const pushed = new Set(pushedIds);
   const refused = new Set(refusedIds);
   let changed = false;
   const visits = (state.visits ?? []).map((row) => {
     if (refused.has(row.id)) {
       changed = true;
-      return { ...row, accessRefused: true as const, accessRefusedKey: bookingRefusalKey('visit', row) };
+      return { ...row, accessRefused: true as const, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('visit', row) };
     }
     if (row.accessRefused && pushed.has(row.id)) {
       changed = true;
@@ -581,7 +612,7 @@ export function settleAccessPush(state: State, pushedIds: string[], refusedIds: 
   const appointments = (state.appointments ?? []).map((row) => {
     if (refused.has(row.id)) {
       changed = true;
-      return { ...row, accessRefused: true as const, accessRefusedKey: bookingRefusalKey('appointment', row) };
+      return { ...row, accessRefused: true as const, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('appointment', row) };
     }
     if (row.accessRefused && pushed.has(row.id)) {
       changed = true;
@@ -598,8 +629,26 @@ export function pushedBookingIds(records: { kind: string; id: string; deleted_at
     .map((row) => row.id);
 }
 
+/** Fingerprints of the booking payloads that were actually sent. */
+export function sentBookingKeys(records: { kind: string; id: string; payload: Record<string, unknown>; deleted_at: string | null }[]): Record<string, string> {
+  const keys: Record<string, string> = {};
+  for (const row of records) {
+    if ((row.kind === 'visit' || row.kind === 'appointment') && !row.deleted_at) {
+      keys[row.id] = refusalKeyFromPayload(row.payload);
+    }
+  }
+  return keys;
+}
+
 function keepRefusedVisit(prev: Visit | undefined, incoming: Visit): Visit {
-  if (prev?.accessRefused) return { ...prev, accessRefused: true, accessRefusedKey: prev.accessRefusedKey };
+  if (prev?.accessRefused) {
+    return {
+      ...prev,
+      accessRefused: true,
+      accessRefusedKey: prev.accessRefusedKey,
+      accessAccepted: prev.accessAccepted ?? incoming,
+    };
+  }
   return mergeVisitRecords(prev, incoming);
 }
 

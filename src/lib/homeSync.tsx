@@ -3,7 +3,7 @@ import { isHomeAdminMeta } from './coOwner';
 import { forgetSideMeta, forgetTombstones, readMeta, rememberTombstones, usesMemberSync, writeMeta } from './householdCache';
 import { phoneAfterPull, planHomePush, profileForPush } from './customerPhone';
 import { cleanPhone } from './providers';
-import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, pushedBookingIds, recordsFromState, recordsNeedPush, settleAccessPush, stampPrivacySync } from './household';
+import { applyProviderView, collectTombstones, convergeHousehold, homeSignature, privacyPushBatches, pushedBookingIds, recordsFromState, recordsNeedPush, sentBookingKeys, settleAccessPush, stampPrivacySync } from './household';
 import { useHousehold } from './householdContext';
 import { settleConfirmations } from './confirmVisit';
 import { deliverUnsent, mergeRemoteMessages, pullHomeMessages, registerThreadReadBroadcaster, type ThreadReadPayload } from './homeMessages';
@@ -229,7 +229,7 @@ export function HomeSync() {
                 updated_at: current.profileUpdatedAt || now,
                 ...(memberPlan.phone ? { phone: memberPlan.phone } : {}),
               }));
-              const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(built.records), refused);
+              const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(built.records), refused, sentBookingKeys(built.records));
               if (settledAccess !== stateRef.current) {
                 skip.current = true;
                 stateRef.current = settledAccess;
@@ -364,7 +364,7 @@ export function HomeSync() {
               ...(chunkPlan.phone ? { phone: chunkPlan.phone } : {}),
             }));
           }
-          const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(stamped), refused);
+          const settledAccess = settleAccessPush(stateRef.current, pushedBookingIds(stamped), refused, sentBookingKeys(stamped));
           if (settledAccess !== stateRef.current) {
             skip.current = true;
             stateRef.current = settledAccess;

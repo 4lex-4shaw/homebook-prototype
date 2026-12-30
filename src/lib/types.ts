@@ -403,6 +403,8 @@ export interface Visit {
   accessRefused?: boolean;
   /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */
   accessRefusedKey?: string;
+  /** Local only. Last visit the server accepted, used when a later refused edit is cancelled. */
+  accessAccepted?: Visit;
 }
 
 export interface VisitTask {

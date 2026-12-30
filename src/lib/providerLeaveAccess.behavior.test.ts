@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { emptyHomeState } from '../data/load';
-import { markAccessRefused, recordsFromState } from './household';
+import { acceptedVisitSnapshot, markAccessRefused, recordsFromState, visitAfterWholeCancel } from './household';
 import type { Visit } from './types';
 
 const HOME = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01';
@@ -347,22 +347,17 @@ rollback;
       occurrenceExceptions: [{ date: '2026-12-31', slotId: 'slot-1', spId: 'sp-blocked' }],
       updatedAt: '2026-12-30T12:30:00.000Z',
     };
-    const refused = markAccessRefused({ ...emptyHomeState(), visits: [changed] }, [series.id]);
+    const refused = markAccessRefused({
+      ...emptyHomeState(),
+      visits: [{ ...changed, accessAccepted: acceptedVisitSnapshot(series) }],
+    }, [series.id]);
     expect(recordsFromState(refused, [], '2026-12-30T12:30:00.000Z').records.some((row) => row.id === series.id)).toBe(false);
 
-    const cancelled = {
-      ...refused,
-      visits: refused.visits.map((row) => ({
-        ...row,
-        status: 'cancelled' as const,
-        accessRefused: undefined,
-        accessRefusedKey: undefined,
-        updatedAt: '2099-01-02T00:00:00.000Z',
-      })),
-    };
-    const packed = recordsFromState(cancelled, [], '2099-01-02T00:00:00.000Z');
+    const cancelledVisit = visitAfterWholeCancel(refused.visits[0]!, '2099-01-02T00:00:00.000Z');
+    const packed = recordsFromState({ ...refused, visits: [cancelledVisit] }, [], '2099-01-02T00:00:00.000Z');
     const cancelRecord = packed.records.find((row) => row.id === series.id);
     expect(cancelRecord?.payload.status).toBe('cancelled');
+    expect(cancelRecord?.payload.occurrenceExceptions).toEqual([]);
 
     const out = sql(`
 begin;
@@ -382,7 +377,9 @@ values
     '${HOME}', 'visit', 'visit-series-cancel',
     '{"id":"visit-series-cancel","spId":"sp-gail","status":"scheduled","recurrence":"weekly","occurrenceExceptions":[],"start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z"}'::jsonb,
     '2099-01-01T00:00:00Z'
-  );
+  )
+on conflict (home_id, kind, record_id) do update
+  set payload = excluded.payload, updated_at = excluded.updated_at, deleted_at = null;
 ${asOwner()}
 select household.provider_access_status('${HOME}', 'sp-blocked');
 select public.member_push(
@@ -410,14 +407,103 @@ from jsonb_array_elements(public.provider_pull('${HOME}')->'records') rec
 where rec->>'id' = 'visit-series-cancel';
 rollback;
 `);
-    expect(cancelRecord?.payload.occurrenceExceptions).toEqual([
-      { date: '2026-12-31', slotId: 'slot-1', spId: 'sp-blocked' },
-    ]);
     expect(out).toContain('no_access');
     expect(out).toContain('{"ok": true, "refused": ["visit-series-cancel"]}');
     expect(out).toContain('{"ok": true, "refused": []}');
     const statuses = out.split('\n').filter((line) => line === 'scheduled' || line === 'cancelled');
     expect(statuses[0]).toBe('scheduled');
     expect(statuses.slice(1)).toEqual(['cancelled', 'cancelled', 'cancelled', 'cancelled']);
+  });
+
+  it('refuses a cancelled save that also changes the visit', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+insert into household.records (home_id, kind, record_id, payload, updated_at)
+values
+  (
+    '${HOME}', 'provider', 'sp-blocked',
+    '{"id":"sp-blocked","name":"Blocked Helper","kind":"cleaner","trade":"cleaner","rate":40,"email":"blocked.helper@example.com","phone":"2125550188","active":true}'::jsonb,
+    now()
+  ),
+  (
+    '${HOME}', 'visit', 'visit-cancel-extra',
+    '{"id":"visit-cancel-extra","spId":"sp-gail","status":"scheduled","notes":"Keep these notes","start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z","occurrenceExceptions":[]}'::jsonb,
+    '2099-01-01T00:00:00Z'
+  )
+on conflict (home_id, kind, record_id) do update
+  set payload = excluded.payload, updated_at = excluded.updated_at, deleted_at = null;
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"visit","id":"visit-cancel-extra","updated_at":"2099-01-02T00:00:00Z","payload":{"id":"visit-cancel-extra","spId":"sp-gail","status":"cancelled","notes":"Keep these notes","start":"2026-12-31T16:00:00.000Z","end":"2026-12-31T17:00:00.000Z","occurrenceExceptions":[{"date":"2026-12-31","slotId":"slot-1","spId":"sp-blocked"}]}}]'::jsonb,
+  null
+)::text;
+select payload->>'status' from household.records where home_id = '${HOME}' and record_id = 'visit-cancel-extra';
+select payload->>'start' from household.records where home_id = '${HOME}' and record_id = 'visit-cancel-extra';
+select case when exists (
+  select 1 from household.records
+  where home_id = '${HOME}'
+    and record_id = 'visit-cancel-extra'
+    and payload->'occurrenceExceptions' @> '[{"spId":"sp-blocked"}]'::jsonb
+) then 'occurrence-saved' else 'occurrence-blocked' end;
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"visit","id":"visit-cancel-extra","updated_at":"2099-01-03T00:00:00Z","payload":{"id":"visit-cancel-extra","spId":"sp-gail","status":"cancelled","notes":"Keep these notes","start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z","occurrenceExceptions":[]}}]'::jsonb,
+  null
+)::text;
+select payload->>'status' from household.records where home_id = '${HOME}' and record_id = 'visit-cancel-extra';
+rollback;
+`);
+    expect(out).toContain('{"ok": true, "refused": ["visit-cancel-extra"]}');
+    expect(out).toContain('scheduled');
+    expect(out).toContain('2026-12-31T14:00:00.000Z');
+    expect(out).toContain('occurrence-blocked');
+    expect(out).toContain('{"ok": true, "refused": []}');
+    expect(out).toContain('cancelled');
+    expect(out).not.toContain('occurrence-saved');
+    expect(out).not.toContain('2026-12-31T16:00:00.000Z');
+  });
+
+  it('refuses putting a cancelled visit back on the schedule when the provider has no access', () => {
+    const out = sql(`
+begin;
+${restoreGailMembership()}
+${asOwner()}
+insert into household.records (home_id, kind, record_id, payload, updated_at)
+values
+  (
+    '${HOME}', 'provider', 'sp-blocked',
+    '{"id":"sp-blocked","name":"Blocked Helper","kind":"cleaner","trade":"cleaner","rate":40,"email":"blocked.helper@example.com","phone":"2125550188","active":true}'::jsonb,
+    now()
+  ),
+  (
+    '${HOME}', 'visit', 'visit-uncancel-gail',
+    '{"id":"visit-uncancel-gail","spId":"sp-gail","status":"cancelled","recurrence":"weekly","occurrenceExceptions":[{"date":"2026-12-31","slotId":"slot-1","spId":"sp-blocked"}],"start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z"}'::jsonb,
+    '2099-01-01T00:00:00Z'
+  )
+on conflict (home_id, kind, record_id) do update
+  set payload = excluded.payload, updated_at = excluded.updated_at, deleted_at = null;
+delete from household.memberships where home_id = '${HOME}' and user_id = '${GAIL}';
+insert into household.provider_access_revocations (home_id, sp_id, revoked_at, reason)
+values ('${HOME}', 'sp-gail', now(), 'removed')
+on conflict (home_id, sp_id) do update set reason = 'removed', revoked_at = now();
+update household.records
+set payload = payload || '{"removedAt":"2026-12-30T00:00:00Z","active":false}'::jsonb
+where home_id = '${HOME}' and kind = 'provider' and record_id = 'sp-gail';
+select household.provider_access_status('${HOME}', 'sp-gail');
+select household.provider_access_status('${HOME}', 'sp-blocked');
+select public.member_push(
+  '${HOME}',
+  '[{"kind":"visit","id":"visit-uncancel-gail","updated_at":"2099-01-02T00:00:00Z","payload":{"id":"visit-uncancel-gail","spId":"sp-gail","status":"scheduled","recurrence":"weekly","occurrenceExceptions":[{"date":"2026-12-31","slotId":"slot-1","spId":"sp-blocked"}],"start":"2026-12-31T14:00:00.000Z","end":"2026-12-31T15:00:00.000Z"}}]'::jsonb,
+  null
+)::text;
+select payload->>'status' from household.records where home_id = '${HOME}' and record_id = 'visit-uncancel-gail';
+rollback;
+`);
+    expect(out).toContain('no_access');
+    expect(out).toContain('{"ok": true, "refused": ["visit-uncancel-gail"]}');
+    expect(out).toContain('cancelled');
+    expect(out).not.toContain('scheduled');
   });
 });
