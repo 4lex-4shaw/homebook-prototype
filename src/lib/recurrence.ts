@@ -1,4 +1,4 @@
-import type { RecurrenceSlot, Visit, VisitRecurrence } from './types';
+import type { OccurrenceException, RecurrenceSlot, Visit, VisitRecurrence } from './types';
 
 function clockOf(iso: string): string {
   const date = new Date(iso);
@@ -28,6 +28,8 @@ export interface VisitOccurrence {
   date: string;
   start: string;
   end: string;
+  spId?: string;
+  originalDate: string;
 }
 
 export function dateKeyFromDate(date: Date): string {
@@ -145,8 +147,39 @@ function monthlyDates(first: Date, rangeStart: Date, rangeEnd: Date): Date[] {
   return dates;
 }
 
+export function exceptionKey(date: string, slotId: string): string {
+  return `${date}::${slotId}`;
+}
+
+export function exceptionFor(
+  visit: Pick<Visit, 'occurrenceExceptions'>,
+  date: string,
+  slotId: string,
+): OccurrenceException | undefined {
+  return (visit.occurrenceExceptions ?? []).find((row) => row.date === date && row.slotId === slotId);
+}
+
+function applyException(occurrence: VisitOccurrence, exception?: OccurrenceException): VisitOccurrence | null {
+  if (!exception) return occurrence;
+  if (exception.cancelled) return null;
+  const start = exception.start || occurrence.start;
+  const end = exception.end || occurrence.end;
+  return {
+    ...occurrence,
+    start,
+    end,
+    date: dateKeyFromDate(new Date(start)),
+    spId: exception.spId ?? occurrence.spId,
+  };
+}
+
+function inRange(occurrence: VisitOccurrence, startBound: Date, endBound: Date): boolean {
+  const day = parseLocalDate(occurrence.date);
+  return day >= startBound && day <= endBound;
+}
+
 export function expandVisit(
-  visit: Pick<Visit, 'id' | 'start' | 'end' | 'recurrence' | 'recurrenceSlots' | 'scheduleDate' | 'status'>,
+  visit: Pick<Visit, 'id' | 'start' | 'end' | 'recurrence' | 'recurrenceSlots' | 'scheduleDate' | 'status'> & Partial<Pick<Visit, 'spId' | 'occurrenceExceptions'>>,
   rangeStart: Date,
   rangeEnd: Date,
 ): VisitOccurrence[] {
@@ -155,6 +188,8 @@ export function expandVisit(
   const series = parseLocalDate(seriesDateOf(visit));
   const startBound = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate());
   const endBound = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate(), 23, 59, 59, 999);
+  const wideStart = addLocalDays(startBound, -14);
+  const wideEnd = addLocalDays(endBound, 14);
   if (recurrence === 'none') {
     const day = parseLocalDate(dateKeyOfVisit(visit));
     if (day < startBound || day > endBound) return [];
@@ -162,38 +197,40 @@ export function expandVisit(
       visitId: visit.id,
       slotId: 'once',
       date: dateKeyFromDate(day),
+      originalDate: dateKeyFromDate(day),
       start: visit.start,
       end: visit.end,
+      spId: visit.spId,
     }];
   }
   const slots = slotsOf(visit);
   const occurrences: VisitOccurrence[] = [];
+  const push = (day: Date, slot: RecurrenceSlot) => {
+    const originalDate = dateKeyFromDate(day);
+    const base: VisitOccurrence = {
+      visitId: visit.id,
+      slotId: slot.id,
+      date: originalDate,
+      originalDate,
+      start: atLocalTime(day, slot.startTime).toISOString(),
+      end: atLocalTime(day, slot.endTime).toISOString(),
+      spId: visit.spId,
+    };
+    const next = applyException(base, exceptionFor(visit, originalDate, slot.id));
+    if (next && inRange(next, startBound, endBound)) occurrences.push(next);
+  };
   if (recurrence === 'monthly') {
     const slot = slots[0] ?? slotFromVisit(visit);
-    for (const day of monthlyDates(series, startBound, endBound)) {
-      occurrences.push({
-        visitId: visit.id,
-        slotId: slot.id,
-        date: dateKeyFromDate(day),
-        start: atLocalTime(day, slot.startTime).toISOString(),
-        end: atLocalTime(day, slot.endTime).toISOString(),
-      });
-    }
-    return occurrences;
+    for (const day of monthlyDates(series, wideStart, wideEnd)) push(day, slot);
+    return occurrences.sort((a, b) => +new Date(a.start) - +new Date(b.start));
   }
   const stepDays = recurrence === 'biweekly' ? 14 : 7;
   const cursor = startOfLocalWeek(series);
-  for (let step = 0; step < 400 && cursor <= endBound; step += 1) {
+  for (let step = 0; step < 400 && cursor <= wideEnd; step += 1) {
     for (const slot of slots) {
       const day = addLocalDays(cursor, slot.weekday);
-      if (day < series || day < startBound || day > endBound) continue;
-      occurrences.push({
-        visitId: visit.id,
-        slotId: slot.id,
-        date: dateKeyFromDate(day),
-        start: atLocalTime(day, slot.startTime).toISOString(),
-        end: atLocalTime(day, slot.endTime).toISOString(),
-      });
+      if (day < series || day < wideStart || day > wideEnd) continue;
+      push(day, slot);
     }
     cursor.setDate(cursor.getDate() + stepDays);
   }
@@ -201,7 +238,7 @@ export function expandVisit(
 }
 
 export function firstOccurrence(
-  visit: Pick<Visit, 'id' | 'start' | 'end' | 'recurrence' | 'recurrenceSlots' | 'scheduleDate' | 'status'>,
+  visit: Pick<Visit, 'id' | 'start' | 'end' | 'recurrence' | 'recurrenceSlots' | 'scheduleDate' | 'status'> & Partial<Pick<Visit, 'spId' | 'occurrenceExceptions'>>,
   from = new Date(),
 ): VisitOccurrence | null {
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
@@ -330,4 +367,17 @@ export function occurrenceEventId(visitId: string, date: string, slotId: string)
 
 export function visitIdFromEventId(eventId: string): string {
   return eventId.split('::')[0] || eventId;
+}
+
+export function occurrenceFromEventId(eventId: string): { visitId: string; date: string; slotId: string } {
+  const [visitId, date, slotId] = eventId.split('::');
+  return { visitId: visitId || eventId, date: date || '', slotId: slotId || '' };
+}
+
+export function upsertException(
+  current: OccurrenceException[] | undefined,
+  next: OccurrenceException,
+): OccurrenceException[] {
+  const rows = (current ?? []).filter((row) => !(row.date === next.date && row.slotId === next.slotId));
+  return [...rows, next];
 }

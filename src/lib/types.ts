@@ -167,6 +167,16 @@ export interface RecurrenceSlot {
   endTime: string;
 }
 
+/** A change that applies to one occurrence of a series, not the rest of the series. */
+export interface OccurrenceException {
+  date: string;
+  slotId: string;
+  cancelled?: boolean;
+  start?: string;
+  end?: string;
+  spId?: string;
+}
+
 export interface Appointment {
   id: string;
   title: string;
@@ -353,6 +363,8 @@ export interface Visit {
   scheduleDate?: string;
   /** Browser timezone offset at save, used when expanding the series. */
   tzOffsetMinutes?: number;
+  /** Per-occurrence edits and cancellations for this series. */
+  occurrenceExceptions?: OccurrenceException[];
   kind?: VisitKind;
   createdAt?: string;
   updatedAt?: string;

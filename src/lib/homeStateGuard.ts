@@ -91,6 +91,7 @@ function normalizeVisit(visit: Partial<Visit> | null | undefined, index: number)
     recurrenceSlots: Array.isArray(visit?.recurrenceSlots) ? visit.recurrenceSlots : undefined,
     scheduleDate: typeof visit?.scheduleDate === 'string' ? visit.scheduleDate : undefined,
     tzOffsetMinutes: typeof visit?.tzOffsetMinutes === 'number' ? visit.tzOffsetMinutes : undefined,
+    occurrenceExceptions: Array.isArray(visit?.occurrenceExceptions) ? visit.occurrenceExceptions : undefined,
     kind: visit?.kind,
     createdAt: visit?.createdAt,
     confirmToken: visit?.confirmToken,

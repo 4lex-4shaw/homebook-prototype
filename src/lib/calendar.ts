@@ -139,7 +139,8 @@ export function visitEvents(visits: Visit[], names: (id: string) => string, rang
     for (const occurrence of expandVisit(visit, start, end)) {
       events.push({
         ...visitToEvent(visit, names, new Date(occurrence.start), new Date(occurrence.end)),
-        id: occurrenceEventId(visit.id, occurrence.date, occurrence.slotId),
+        id: occurrenceEventId(visit.id, occurrence.originalDate, occurrence.slotId),
+        providerId: occurrence.spId ?? visit.spId,
       });
     }
   }
