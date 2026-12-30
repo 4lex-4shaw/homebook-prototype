@@ -358,6 +358,12 @@ function OnboardingScreen() {
     };
   }, [homesReload]);
 
+  useEffect(() => {
+    const refresh = () => setHomesReload((value) => value + 1);
+    window.addEventListener('homebook:homes-changed', refresh);
+    return () => window.removeEventListener('homebook:homes-changed', refresh);
+  }, []);
+
   useEffect(() => subscribeOwnerSetupPending((pending) => {
     setOwnerSetupPending(pending);
     if (!pending) return;
@@ -375,6 +381,7 @@ function OnboardingScreen() {
       handle = watchHomeTables(`welcome-access-${userId}`, [
         { table: 'home_transfers' },
         { table: 'memberships', filter: `user_id=eq.${userId}` },
+        { table: 'provider_memberships', filter: `user_id=eq.${userId}` },
         { table: 'home_join_requests', filter: `requester_id=eq.${userId}` },
         { table: 'owner_setup_pending', filter: `user_id=eq.${userId}` },
       ], () => {

@@ -104,16 +104,22 @@ export async function readdHomeProvider(provider: {
   };
 }
 
-export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | null> {
+export function providerEmailPendingNotice(name: string): string {
+  return `Saved. ${name.trim() || 'This person'} will join this home after they add and verify their email.`;
+}
+
+export function isPendingEmailLink(value: unknown): value is { pendingEmail: true } {
+  return Boolean(value && typeof value === 'object' && (value as { pendingEmail?: boolean }).pendingEmail === true);
+}
+
+export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | { pendingEmail: true } | null> {
   const homeId = readMeta()?.homeId;
   if (!liveHome() || !homeId || !spId) return null;
   const { data, error } = await supabase.rpc('link_provider_account', { p_home_id: homeId, p_sp_id: spId });
   if (error) throw new Error(error.message);
   if (!data || typeof data !== 'object') return null;
   const row = data as Record<string, unknown>;
-  if (row.status === 'add_email_required') {
-    throw new Error(typeof row.message === 'string' && row.message ? row.message : 'This person needs to add and verify an email before they can join');
-  }
+  if (row.status === 'add_email_required') return { pendingEmail: true };
   if (row.linked !== true) return null;
   return asLookup({
     share_code: row.share_code,

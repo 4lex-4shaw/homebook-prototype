@@ -77,7 +77,11 @@ export function ProvidersPage() {
   const listed = state.providers.filter((provider) => {
     if (demo) return isListedProvider(provider);
     const status = access.statusFor(provider.id);
-    if (status === 'left' || status === 'no_access') return false;
+    if (status === 'left') return false;
+    if (status === 'no_access') {
+      if (provider.removedAt || provider.leftAt || provider.directoryHidden || provider.active === false) return false;
+      return isListedProvider(provider);
+    }
     if (status === 'active' || status === 'invited') return true;
     return isListedProvider(provider);
   }).sort((a, b) => {
@@ -145,7 +149,9 @@ export function ProvidersPage() {
           ? 'On Site'
           : demo
             ? (past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active')
-            : providerAccessLabel(serverStatus, 'No access');
+            : serverStatus === 'no_access' && !past
+              ? 'Pending'
+              : providerAccessLabel(serverStatus, 'No access');
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
             <PhotoAvatar

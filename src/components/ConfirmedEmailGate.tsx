@@ -1,11 +1,37 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { requestAccountEmail, sessionPhoneAccount, sessionSignedIn, sessionVerifiedEmail } from '../lib/account';
+import { forgetAccountHomesCache, listAccountHomes, requestAccountEmail, sessionPhoneAccount, sessionSignedIn, sessionUserId, sessionVerifiedEmail } from '../lib/account';
 import { persistAccountContacts } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { signupEmailProblem } from '../lib/signupContacts';
 import { CONFIRM_EMAIL_COPY } from '../lib/account';
 import { syncMyProviderHomes } from '../lib/providerIdentityRemote';
+import { notifyHomesChanged } from '../lib/removeHome';
 import { supabase } from '../lib/supabaseClient';
+
+let syncedReadyUser = '';
+
+async function syncReadyProviderHomes(): Promise<void> {
+  const signedIn = await sessionSignedIn();
+  if (!signedIn) {
+    syncedReadyUser = '';
+    return;
+  }
+  const userId = await sessionUserId();
+  if (!userId || syncedReadyUser === userId) return;
+  syncedReadyUser = userId;
+  try {
+    await syncMyProviderHomes();
+    forgetAccountHomesCache();
+    await listAccountHomes({ fresh: true });
+    notifyHomesChanged();
+  } catch {
+    syncedReadyUser = '';
+  }
+}
+
+export function resetProviderHomeSyncForTests(): void {
+  syncedReadyUser = '';
+}
 
 type GateState = 'checking' | 'ready' | 'blocked';
 
@@ -70,18 +96,17 @@ export function ConfirmedEmailGate({ children, onConfirmed }: { children?: React
 
   useEffect(() => {
     let stop = false;
-    let wasBlocked = false;
     const refresh = async () => {
       const next = await readGateState();
       if (stop) return;
-      if (wasBlocked && next === 'ready') void syncMyProviderHomes().catch(() => undefined);
-      wasBlocked = next === 'blocked';
+      if (next === 'ready') void syncReadyProviderHomes();
+      else syncedReadyUser = '';
       setState(next);
       if (next === 'ready') onConfirmed?.();
     };
     void refresh();
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
+      if (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         void refresh();
       }
     });

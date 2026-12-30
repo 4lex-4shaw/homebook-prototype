@@ -10,7 +10,7 @@ import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { ensureProviderOnServer, inviteProviderNow } from '../lib/homeMessages';
 import { createLiveMagicInvite } from '../lib/inviteRemote';
-import { linkProviderAccount, readdHomeProvider } from '../lib/providerIdentityRemote';
+import { isPendingEmailLink, linkProviderAccount, providerEmailPendingNotice, readdHomeProvider } from '../lib/providerIdentityRemote';
 import { draftFromInviteProfile } from '../lib/providerInviteSession';
 import { markSubmit } from '../lib/tap';
 import { useStore } from '../lib/store';
@@ -232,11 +232,11 @@ export function ProviderFormPage() {
               }
             } else if (!demo) {
               await ensureProviderOnServer(result.provider).catch(() => undefined);
-              try {
-                await linkProviderAccount(result.id);
-              } catch (caught) {
-                const message = caught instanceof Error ? caught.message : '';
-                if (message.includes('needs to add and verify an email')) throw caught;
+              const linked = await linkProviderAccount(result.id).catch(() => null);
+              if (isPendingEmailLink(linked)) {
+                toast(providerEmailPendingNotice(result.provider.name));
+                navigate(`/providers/${result.id}`);
+                return;
               }
             }
             if (isNew) {
