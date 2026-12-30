@@ -162,8 +162,9 @@ describe('PR 277 review fixes', () => {
     expect(ownerSetupGate).toContain('ownerSetupPathExempt');
     expect(ownerSetupGate).toContain('}, []);');
     const setup = readFileSync(new URL('./ownerSetup.ts', import.meta.url), 'utf8');
-    expect(setup).toContain('/provider-invite');
-    expect(setup).toContain('/reset-password');
+    expect(setup).toContain("root === 'provider-invite'");
+    expect(setup).toContain("root === 'reset-password'");
+    expect(setup).toContain("root === 'invite'");
     expect(setup).toContain('Retry a failed pending-setup read');
   });
 });

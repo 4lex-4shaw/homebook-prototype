@@ -16,8 +16,8 @@ import { OwnerSetupGate } from './components/OwnerSetupGate';
 import { homeStoreBoot, readMeta } from './lib/householdCache';
 import { inviteThreadPath } from './lib/inbox';
 import { clearPendingInvite, inviteAlreadyJoined, pendingInvitePath, readPendingInvite } from './lib/pendingInvite';
-import { clearPendingProviderInvite, pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
-import { providerInviteSessionHasEnded } from './lib/providerInviteSessionRemote';
+import { pendingProviderInvitePath, readPendingProviderInvite } from './lib/pendingProviderInvite';
+import { clearEndedSavedProviderInvite } from './lib/pendingProviderInviteCheck';
 import { refreshOwnerSetupPending } from './lib/ownerSetup';
 import { currentMembershipRole, findAccountHome } from './lib/roleView';
 import { supabase } from './lib/supabaseClient';
@@ -163,13 +163,15 @@ export function InviteArrival() {
         const { data } = await supabase.auth.getSession();
         if (cancel || !data.session) return;
         if (pendingProvider) {
-          if (await providerInviteSessionHasEnded(pendingProvider).catch(() => false)) {
-            if (cancel) return;
-            clearPendingProviderInvite();
+          await clearEndedSavedProviderInvite();
+          if (cancel) return;
+          const stillPending = readPendingProviderInvite();
+          if (!stillPending) {
+            /* The saved QR token ended and was cleared. */
           } else if (await refreshOwnerSetupPending().catch(() => false)) {
             return;
           } else if (!location.pathname.startsWith('/provider-invite/')) {
-            navigate(pendingProviderInvitePath(pendingProvider), { replace: true });
+            navigate(pendingProviderInvitePath(stillPending), { replace: true });
             return;
           }
         }

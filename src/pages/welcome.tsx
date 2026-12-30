@@ -46,7 +46,7 @@ import { clearLostAccessIfRestored, droppedCachedHome, dismissHomeNotice, readHo
 import { acceptHomeTransfer, myJoinRequests, myTransferOffers, ownRequestLine, requestJoinHome, type OwnJoinRequest, type TransferOffer } from '../lib/joinHome';
 import { LOST_ACCESS_COPY } from '../lib/syncFailure';
 import { magicInviteHasEnded } from '../lib/inviteRemote';
-import { refreshOwnerSetupPending, rememberOwnerSetupPending } from '../lib/ownerSetup';
+import { refreshOwnerSetupPending, rememberOwnerSetupPending, subscribeOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
@@ -322,6 +322,14 @@ export function Onboarding() {
       data.subscription.unsubscribe();
     };
   }, [homesReload]);
+
+  useEffect(() => subscribeOwnerSetupPending((pending) => {
+    setOwnerSetupPending(pending);
+    if (!pending) return;
+    rememberSignupRole('owner');
+    setRole('owner');
+    setPickedRole(true);
+  }), []);
 
   useEffect(() => {
     if (!session) return;

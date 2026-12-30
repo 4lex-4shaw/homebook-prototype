@@ -3,22 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { sessionUserId } from '../lib/account';
 import { useHousehold } from '../lib/householdContext';
 import {
+  noteOwnerSetupRetryFailure,
   ownerSetupPathExempt,
   refreshOwnerSetupPending,
-  shouldRouteToOwnerHomeCreation,
+  shouldHoldOwnerSetup,
 } from '../lib/ownerSetup';
-import { clearPendingProviderInvite, readPendingProviderInvite } from '../lib/pendingProviderInvite';
-import { providerInviteSessionHasEnded } from '../lib/providerInviteSessionRemote';
+import { clearEndedSavedProviderInvite } from '../lib/pendingProviderInviteCheck';
 import { rememberSignupRole } from '../lib/signupRole';
 import { supabase } from '../lib/supabaseClient';
-
-async function clearEndedSavedProviderInvite(): Promise<void> {
-  const token = readPendingProviderInvite();
-  if (!token) return;
-  if (await providerInviteSessionHasEnded(token).catch(() => false)) {
-    clearPendingProviderInvite();
-  }
-}
 
 /** Keep every signed-in device on owner home creation while owner_setup_pending is set. */
 export function OwnerSetupGate() {
@@ -40,6 +32,13 @@ export function OwnerSetupGate() {
     let stop = false;
     let watchedUserId = '';
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let retryTimer = 0;
+    let channelChain = Promise.resolve();
+
+    const enqueueChannel = (work: () => Promise<void>) => {
+      channelChain = channelChain.then(work, work);
+      return channelChain;
+    };
 
     const apply = async () => {
       const userId = await sessionUserId();
@@ -49,16 +48,14 @@ export function OwnerSetupGate() {
       try {
         pending = await refreshOwnerSetupPending();
       } catch {
-        if (!stop) window.setTimeout(() => { void apply(); }, 1600);
+        if (!stop) {
+          window.clearTimeout(retryTimer);
+          retryTimer = window.setTimeout(() => { void apply(); }, noteOwnerSetupRetryFailure());
+        }
         return;
       }
       if (stop) return;
-      if (!shouldRouteToOwnerHomeCreation({
-        pending,
-        mode: modeRef.current,
-        demo: demoRef.current,
-        pathname: pathRef.current,
-      })) return;
+      if (!shouldHoldOwnerSetup({ pending, mode: modeRef.current, demo: demoRef.current })) return;
       rememberSignupRole('owner');
       if (modeRef.current === 'home') closeHomeRef.current();
       if (!ownerSetupPathExempt(pathRef.current) && pathRef.current !== '/') {
@@ -73,7 +70,7 @@ export function OwnerSetupGate() {
       await supabase.removeChannel(current);
     };
 
-    const watchUser = async (userId: string) => {
+    const watchUser = (userId: string) => enqueueChannel(async () => {
       if (stop) return;
       if (userId === watchedUserId && channel) {
         await apply();
@@ -93,7 +90,7 @@ export function OwnerSetupGate() {
         )
         .subscribe();
       await apply();
-    };
+    });
 
     void sessionUserId().then((userId) => {
       void watchUser(userId ?? '');
@@ -104,7 +101,8 @@ export function OwnerSetupGate() {
     });
     return () => {
       stop = true;
-      void dropChannel();
+      window.clearTimeout(retryTimer);
+      void enqueueChannel(dropChannel);
       data.subscription.unsubscribe();
     };
   }, []);
@@ -113,14 +111,13 @@ export function OwnerSetupGate() {
     void (async () => {
       const userId = await sessionUserId();
       if (!userId) return;
-      await clearEndedSavedProviderInvite();
       let pending = false;
       try {
         pending = await refreshOwnerSetupPending();
       } catch {
         return;
       }
-      if (!shouldRouteToOwnerHomeCreation({ pending, mode, demo, pathname: location.pathname })) return;
+      if (!shouldHoldOwnerSetup({ pending, mode, demo })) return;
       rememberSignupRole('owner');
       if (mode === 'home') closeHome();
       if (!ownerSetupPathExempt(location.pathname) && location.pathname !== '/') {
