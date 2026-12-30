@@ -7,9 +7,10 @@ import { useOverlayStep } from '../lib/useFlowStep';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { Field, Modal, PageHeader, useToast } from '../components/ui';
 import { ALEX_ID, alex, clientById, providerById } from '../data/load';
-import { householdClient } from '../lib/household';
+import { householdClient, visitAccessRefused } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
+import { useProviderAccess } from '../lib/useProviderAccess';
 import { threadIdFor } from '../lib/inbox';
 import { googleCalendarUrl, googleMapsDirUrl } from '../lib/links';
 import { splitPacketForProvider } from '../lib/packet';
@@ -25,12 +26,16 @@ import { LiveVisitPanel } from '../components/LiveVisitPanel';
 import { EventRequestActions } from '../components/EventRequestActions';
 import { voiceRemovalSummary } from '../lib/homeRemoval';
 import { PhotoAvatar, ScreenHeader } from '../components/V3Header';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
 
 export function VisitsPage() {
   const { state, saveVisit, markInvited, logSentText } = useStore();
   const { demo, name, address } = useHousehold();
+  const access = useProviderAccess(demo);
   const toast = useToast();
-  const [spId, setSpId] = useState(state.providers[0]?.id ?? '');
+  const bookableProviders = state.providers.filter((provider) => isListedProvider(provider) && (demo || access.canBook(provider.id)));
+  const [spId, setSpId] = useState('');
+  const selectedSpId = bookableProviders.some((provider) => provider.id === spId) ? spId : (bookableProviders[0]?.id ?? '');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
@@ -57,7 +62,11 @@ export function VisitsPage() {
           onKeyDown={onFormKeyDown}
           onSubmit={(event) => {
             event.preventDefault();
-            const provider = state.providers.find((person) => person.id === spId);
+            const provider = state.providers.find((person) => person.id === selectedSpId);
+            if (!demo && (!provider || !access.canBook(provider.id))) {
+              toast('That provider cannot be booked.');
+              return;
+            }
             const when = formatRange(new Date(`${date}T${startTime}`).toISOString(), new Date(`${date}T${endTime}`).toISOString());
             const profile = provider ? firstContactProfile(provider, { name, address }) : undefined;
             const ask = askForYes({ provider, when, place: address });
@@ -66,7 +75,7 @@ export function VisitsPage() {
               return;
             }
             const result = saveVisit({
-              spId,
+              spId: selectedSpId,
               start: new Date(`${date}T${startTime}`).toISOString(),
               end: new Date(`${date}T${endTime}`).toISOString(),
               confirmToken: ask.token,
@@ -83,16 +92,17 @@ export function VisitsPage() {
           }}
         >
           <h2 style={{ margin: 0 }}>Log a visit</h2>
-          {state.providers.length === 0 ? <p className="muted">Add a provider first.</p> : null}
-          <label className="field">
+          {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
+          {!access.error && state.providers.length === 0 ? <p className="muted">Add a provider first.</p> : null}
+          {!access.error ? <label className="field">
             <span className="field-label">Provider</span>
-            <select value={spId} onChange={(event) => setSpId(event.target.value)}>
+            <select value={selectedSpId} onChange={(event) => setSpId(event.target.value)}>
               <option value="">Choose</option>
-              {state.providers.filter(isListedProvider).map((provider) => (
+              {bookableProviders.map((provider) => (
                 <option key={provider.id} value={provider.id}>{provider.name}</option>
               ))}
             </select>
-          </label>
+          </label> : null}
           <label className="field">
             <span className="field-label">Date</span>
             <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -244,6 +254,7 @@ export function VisitPage() {
           ) : null}
         </div>
         {visit.eventStatus ? <EventRequestActions visit={visit} /> : null}
+        {visitAccessRefused(visit) ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
         {visit.status === 'awaiting' && !visit.eventStatus ? <p className="muted">Waiting on confirmation in Homebook.</p> : null}
         {visit.status === 'awaiting' && visit.confirmToken && visit.eventStatus !== 'confirmed' && visit.eventStatus !== 'rejected' && state.persona === 'provider' ? (
           <Link className="btn" to={`/yes/${visit.confirmToken}`}>Confirm this visit</Link>

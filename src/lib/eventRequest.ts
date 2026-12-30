@@ -152,10 +152,10 @@ export function localEventRequestMessage(visit: Visit, threadId: string, provide
   };
 }
 
-export async function publishEventVisit(visit: Visit): Promise<void> {
-  if (readMode() !== 'home') return;
+export async function publishEventVisit(visit: Visit): Promise<string[]> {
+  if (readMode() !== 'home') return [];
   const meta = readMeta();
-  if (!meta) return;
+  if (!meta) return [];
   const now = visit.updatedAt || new Date().toISOString();
   const record = {
     kind: 'visit' as const,
@@ -164,8 +164,9 @@ export async function publishEventVisit(visit: Visit): Promise<void> {
     updated_at: now,
     deleted_at: null,
   };
-  if (meta.key) await homePush(meta.key, [record], null);
-  else if (meta.homeId) await memberPush(meta.homeId, [record], null);
+  if (meta.key) return homePush(meta.key, [record], null);
+  if (meta.homeId) return memberPush(meta.homeId, [record], null);
+  return [];
 }
 
 export async function respondEventRequestRemote(

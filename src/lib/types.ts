@@ -137,6 +137,8 @@ export interface Provider {
   invitedAt?: string;
   /** Set when the homeowner removes them. The row stays so the old thread can still be read. */
   removedAt?: string;
+  /** Set when the provider leaves this home. Owners see Left until they re-invite. */
+  leftAt?: string;
   updatedAt?: string;
   /** Linked provider-account user when phone or email matched an existing account. */
   accountUserId?: string;
@@ -199,6 +201,10 @@ export interface Appointment {
   confirmProfile?: InviteProfile;
   confirmStatus?: 'awaiting' | 'yes';
   updatedAt?: string;
+  /** Local only. The server refused this booking because the provider does not have access. */
+  accessRefused?: boolean;
+  /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */
+  accessRefusedKey?: string;
 }
 
 export interface KbImage {
@@ -393,6 +399,12 @@ export interface Visit {
   checklist?: VisitTask[];
   leaveChecklist?: VisitTask[];
   proof?: VisitProof[];
+  /** Local only. The server refused this booking because the provider does not have access. */
+  accessRefused?: boolean;
+  /** Local only. Payload fingerprint of the refused booking. A later edit re-sends the record. */
+  accessRefusedKey?: string;
+  /** Local only. Last visit the server accepted, used when a later refused edit is cancelled. */
+  accessAccepted?: Visit;
 }
 
 export interface VisitTask {

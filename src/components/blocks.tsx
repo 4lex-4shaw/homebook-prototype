@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ALEX_ID, clientById, clients, providerById } from '../data/load';
-import { householdClient } from '../lib/household';
+import { householdClient, visitAccessRefused } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { classify, guessCategory, titleFromInstruction } from '../lib/classify';
 import { imageTypeProblem, photoOnThisDevice, remotePhotoLine } from '../lib/images';
@@ -1313,6 +1313,7 @@ export function VisitSummary({ visit }: { visit: Visit }) {
           <span className="muted" style={{ display: 'block' }}>
             {client.shortName} · {client.neighborhood} · {money(visit.amount)} · {labelPay(visit.paymentStatus)}
           </span>
+          {visitAccessRefused(visit) ? <span className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</span> : null}
         </span>
       </div>
     </Link>

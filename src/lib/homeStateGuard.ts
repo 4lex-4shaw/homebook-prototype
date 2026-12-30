@@ -74,6 +74,7 @@ export function normalizeProvider(provider: Partial<Provider> | null | undefined
     appleCash: provider?.appleCash,
     invitedAt: provider?.invitedAt,
     removedAt: provider?.removedAt,
+    leftAt: provider?.leftAt,
     updatedAt: provider?.updatedAt,
     accountUserId: provider?.accountUserId,
   };
@@ -112,6 +113,9 @@ function normalizeVisit(visit: Partial<Visit> | null | undefined, index: number)
     checklist: visit?.checklist,
     leaveChecklist: visit?.leaveChecklist,
     proof: visit?.proof,
+    accessRefused: visit?.accessRefused === true ? true : undefined,
+    accessRefusedKey: visit?.accessRefused === true && typeof visit.accessRefusedKey === 'string' ? visit.accessRefusedKey : undefined,
+    accessAccepted: visit?.accessAccepted && typeof visit.accessAccepted === 'object' ? visit.accessAccepted : undefined,
   };
 }
 

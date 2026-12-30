@@ -31,6 +31,7 @@ import {
 } from '../lib/recurrence';
 import type { RecurrenceSlot } from '../lib/types';
 import { firstContactProfile } from '../lib/inviteProfile';
+import { visitAccessRefused } from '../lib/household';
 import { useHousehold } from '../lib/householdContext';
 import { formatLongDay, formatTime } from '../lib/time';
 import type { AppointmentRecurrence } from '../lib/types';
@@ -40,6 +41,8 @@ import { eventRequestSentence } from '../lib/eventRequestCopy';
 import { EventRequestActions } from '../components/EventRequestActions';
 import { liveVisitLabel } from '../lib/visitLive';
 import { useProviderBusySlots } from '../lib/useProviderBusySlots';
+import { useProviderAccess } from '../lib/useProviderAccess';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
 import { OwnerBusySlots } from '../components/OwnerBusySlots';
 import { readMeta } from '../lib/householdCache';
 import { isPrimaryOwnerAccount, isPhoneBrowser, loadPersonName, personNameLoaded, personNameNow, savePersonName } from '../lib/personName';
@@ -702,6 +705,7 @@ function EventRow({ event, providerName, canEdit, onEdit }: { event: CalendarEve
         {event.location ? ` · ${event.location}` : ''}
       </p>
       {event.notes ? <p style={{ margin: 0 }}>{event.notes}</p> : null}
+      {visit && visitAccessRefused(visit) ? <p className="notice notice-bad" role="alert" data-testid="visit-access-refused">The provider doesn't have access.</p> : null}
       {visit && requestStatus ? <EventRequestActions visit={visit} hideStatus /> : null}
       <div className="cluster">
         {event.href ? <Link className="btn btn-small" to={event.href}>Open visit</Link> : null}
@@ -745,6 +749,7 @@ function AppointmentForm({
 }) {
   const { state } = useStore();
   const { demo, address } = useHousehold();
+  const access = useProviderAccess(demo);
   const existing = id ? state.visits.find((row) => row.id === id) : undefined;
   const baselineSlots = existing && existing.recurrence && existing.recurrence !== 'none'
     ? slotsOf(existing)
@@ -959,12 +964,13 @@ function AppointmentForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)} data-testid="event-provider-picker">
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || (Boolean(existing) && provider.id === person))).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
         {!person ? <span className="faint">Owners only. This note stays with the home, not a provider.</span> : null}
       </label>
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
       <label className="field">
         <span className="field-label">Location</span>
         <input value={location} onChange={(event) => setLocation(event.target.value)} />
@@ -1008,6 +1014,8 @@ function OccurrenceForm({
   onCancelDay: () => void;
 }) {
   const { state } = useStore();
+  const { demo } = useHousehold();
+  const access = useProviderAccess(demo);
   const visit = state.visits.find((row) => row.id === visitId);
   const occurrence = visit
     ? expandVisit(visit, parseLocalDate(date), parseLocalDate(date)).find((row) => row.originalDate === date && row.slotId === slotId)
@@ -1067,11 +1075,12 @@ function OccurrenceForm({
         <span className="field-label">Provider</span>
         <select value={person} onChange={(event) => setPerson(event.target.value)}>
           <option value="">No provider</option>
-          {state.providers.filter((provider) => provider.active && !provider.removedAt).map((provider) => (
+          {state.providers.filter((provider) => provider.active && !provider.removedAt && (demo || access.canBook(provider.id) || provider.id === person)).map((provider) => (
             <option key={provider.id} value={provider.id}>{provider.name}</option>
           ))}
         </select>
       </label>
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
       <div className="cluster">
         <FormActions label="Save this event" showDone={false} />
         <button type="button" className="btn btn-danger" data-testid="cancel-this-event" onClick={onCancelDay}>Cancel this day</button>

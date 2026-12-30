@@ -56,6 +56,22 @@ export async function lookupProviderAccount(input: {
   return lookup;
 }
 
+export async function relinkProviderAccount(spId: string): Promise<ProviderAccountLookup | null> {
+  const homeId = readMeta()?.homeId;
+  if (!liveHome() || !homeId || !spId) return null;
+  const { data, error } = await supabase.rpc('relink_provider_account', { p_home_id: homeId, p_sp_id: spId });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== 'object') return null;
+  const row = data as Record<string, unknown>;
+  if (row.linked !== true) throw new Error('That provider could not be restored.');
+  return asLookup({
+    share_code: row.share_code,
+    phone: (row.profile && typeof row.profile === 'object' ? (row.profile as { phone?: string }).phone : '') || '',
+    email: (row.profile && typeof row.profile === 'object' ? (row.profile as { email?: string }).email : '') || '',
+    profile: row.profile,
+  });
+}
+
 export async function linkProviderAccount(spId: string): Promise<ProviderAccountLookup | null> {
   const homeId = readMeta()?.homeId;
   if (!liveHome() || !homeId || !spId) return null;

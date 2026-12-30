@@ -27,6 +27,57 @@ import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../
 import { readMeta } from '../lib/householdCache';
 import { canManageHomeProviders } from '../lib/roleView';
 import { useHomeOwnerCount } from '../lib/useHomeOwnerCount';
+import { useProviderAccess } from '../lib/useProviderAccess';
+import { providerAccessLabel, providerNeedsReinvite } from '../lib/providerAccess';
+import { inviteProviderNow } from '../lib/homeMessages';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
+import { createLiveMagicInvite } from '../lib/inviteRemote';
+import { inviteUrl, makeMagicInvite, saveMagicInvite } from '../lib/magicInvite';
+import { supabase } from '../lib/supabaseClient';
+
+async function createProviderMagicInvite(input: {
+  homeName: string;
+  address: string;
+  helperName: string;
+  role: string;
+  language: string;
+  contact: string;
+  spId: string;
+  channel: 'whatsapp' | 'qr';
+}): Promise<string> {
+  try {
+    const result = await createLiveMagicInvite(input);
+    return result.url || inviteUrl(result.invite.token);
+  } catch (caught) {
+    const homeId = readMeta()?.homeId;
+    if (!homeId) throw caught;
+    const { data, error } = await supabase.rpc('create_magic_invite', {
+      p_home_id: homeId,
+      p_helper_name: input.helperName,
+      p_role_label: input.role,
+      p_language: input.language,
+      p_contact: input.contact,
+      p_sp_id: input.spId,
+    });
+    if (error) throw new Error(error.message);
+    const token = data && typeof data === 'object' && typeof (data as { token?: unknown }).token === 'string'
+      ? (data as { token: string }).token
+      : '';
+    if (!token) throw caught;
+    const invite = saveMagicInvite(makeMagicInvite({
+      homeName: input.homeName,
+      address: input.address,
+      helperName: input.helperName,
+      role: input.role,
+      language: input.language,
+      contact: input.contact,
+      token,
+      spId: input.spId,
+      homeId,
+    }));
+    return inviteUrl(invite.token);
+  }
+}
 
 function pendingInviteFor(provider: { id: string; email?: string; phone?: string; invitedAt?: string }, acceptedIds: Set<string>): boolean {
   if (acceptedIds.has(provider.id)) return false;
@@ -70,7 +121,12 @@ export function ProvidersPage() {
     : rawTab === 'owners' || rawTab === 'coowners'
       ? 'owners'
       : 'providers';
-  const listed = state.providers.filter(isListedProvider).sort((a, b) => {
+  const access = useProviderAccess(demo);
+  const listed = state.providers.filter((provider) => {
+    if (demo) return isListedProvider(provider);
+    const status = access.statusFor(provider.id);
+    return isListedProvider(provider) || status === 'left' || status === 'no_access';
+  }).sort((a, b) => {
     if (!demo) return 0;
     const order = ['sp-maria', 'sp-jordan', 'sp-lena', 'sp-sam'];
     return order.indexOf(a.id) - order.indexOf(b.id);
@@ -110,14 +166,15 @@ export function ProvidersPage() {
           onSent={() => setHelperInviteTick((value) => value + 1)}
         />
       ) : null}
-      {tab === 'providers' && listed.length === 0 ? (
+      {!demo && access.error ? <AccessLookupNotice message={access.error} onRetry={access.retry} /> : null}
+      {tab === 'providers' && !access.error && listed.length === 0 ? (
         <p className="empty">
           {canManage
             ? 'No providers yet. Add the first person who works in your home.'
             : 'Start a home on this account before inviting providers for that home.'}
         </p>
       ) : null}
-      {tab === 'providers' ? listed.map((provider) => {
+      {tab === 'providers' && !access.error && (demo || access.ready) ? listed.map((provider) => {
         const next = nextOccurrenceForProvider(
           state.visits.filter((visit) => (demo ? visit.clientId === ALEX_ID : true)),
           provider.id,
@@ -126,9 +183,15 @@ export function ProvidersPage() {
         const demoCopy = demo ? demoDirectoryCopy(provider.id) : null;
         const photo = DEMO_PROVIDER_PHOTOS[provider.id];
         const onSite = Boolean(live || demoCopy?.onSite);
-        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active);
+        const serverStatus = demo ? undefined : access.statusFor(provider.id);
+        const past = Boolean(demoCopy?.past || provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
         const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
         const rateBit = provider.kind === 'dog_walker' ? `${money(provider.rate)}/walk` : `${money(provider.rate)}/hr`;
+        const statusLabel = onSite
+          ? 'On Site'
+          : demo
+            ? (past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active')
+            : providerAccessLabel(serverStatus, 'No access');
         return (
           <Link key={provider.id} to={`/providers/${provider.id}`} className="card card-link people-row">
             <PhotoAvatar
@@ -142,8 +205,9 @@ export function ProvidersPage() {
                 <strong>{provider.name}</strong>
                 <span
                   className={`hb-pill${onSite ? ' hb-pill-onsite' : past ? ' hb-pill-muted' : ''}`}
+                  data-testid={`provider-status-${provider.id}`}
                 >
-                  {onSite ? 'On Site' : past ? 'Past' : providerHasAcceptedInvite(provider, acceptedHelpers) ? 'Active' : (pendingContacts ? (pendingContacts.has(inviteContactKey(provider.email ?? '')) || pendingContacts.has(inviteContactKey(provider.phone ?? ''))) : pendingInviteFor(provider, new Set())) ? 'Invited' : 'Active'}
+                  {statusLabel}
                 </span>
               </div>
               <div className="people-role">
@@ -163,9 +227,15 @@ export function ProvidersPage() {
 export function ProviderPage() {
   const { spId = '' } = useParams();
   const { state } = useStore();
-  const { demo } = useHousehold();
+  const { demo, name, address } = useHousehold();
+  const toast = useToast();
+  const access = useProviderAccess(demo);
+  const [magicUrl, setMagicUrl] = useState('');
   const provider = state.providers.find((person) => person.id === spId);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
+  if (!demo && access.error) {
+    return <AccessLookupNotice message={access.error} onRetry={access.retry} />;
+  }
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
   const visits = state.visits
     .filter((visit) => visit.spId === provider.id && (demo ? visit.clientId === ALEX_ID : true))
@@ -175,15 +245,20 @@ export function ProviderPage() {
   const next = visits.filter((visit) => visit.status === 'scheduled' || visit.status === 'awaiting').sort((a, b) => +new Date(a.start) - +new Date(b.start))[0];
   const photo = DEMO_PROVIDER_PHOTOS[provider.id];
   const trade = tradeLabel(provider.trade ?? tradeFromKind(provider.kind));
-  const archived = Boolean(provider.removedAt || !provider.active);
+  const serverStatus = demo ? undefined : access.statusFor(provider.id);
+  const archived = Boolean(provider.removedAt || !provider.active || serverStatus === 'left' || serverStatus === 'no_access');
+  const statusText = demo
+    ? (archived ? 'Past · Archived' : 'Active')
+    : providerAccessLabel(serverStatus, archived ? 'No access' : 'Active');
   const rateLabel = demo && provider.id === 'sp-maria' ? '$45.00 / hr ($135 / 3h)' : `${money(provider.rate)} / hr`;
+  const canManage = canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached });
   return (
     <div className="stack-lg provider-hub">
       <ScreenHeader
         title={provider.name}
-        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${archived ? 'Past · Archived' : 'Active'}`}
+        sub={demo && provider.id === 'sp-maria' ? 'Cleaner · Active since Mar 2025' : `${trade} · ${statusText}`}
         backTo="/people"
-        right={!archived && canManageHomeProviders({ demo, persona: state.persona, unattached: readMeta()?.unattached }) ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
+        right={!archived && canManage ? <Link to={`/providers/${provider.id}/edit`} className="hb-pill">Edit</Link> : null}
       />
       <div className="hb-card-forest split">
         <div className="person">
@@ -197,11 +272,80 @@ export function ProviderPage() {
       </div>
       {archived ? (
         <div className="card stack">
-          <strong>Past provider · Read-only history</strong>
+          <strong>{serverStatus === 'left' ? 'Left this home' : 'No access'}</strong>
           <p className="muted" style={{ margin: 0 }}>
-            Access has been revoked. Past chat history and home notes stay archived for continuity.
+            {serverStatus === 'left'
+              ? 'This provider left. They stay out until an owner re-invites them.'
+              : 'This provider does not have access. Re-invite them before booking or assigning work.'}
           </p>
           <div className="cluster">
+            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) ? (
+              <button
+                type="button"
+                className="btn btn-small"
+                data-testid="provider-reinvite"
+                onClick={() => {
+                  const revived = { ...provider, removedAt: undefined, active: true, leftAt: undefined };
+                  if (provider.email?.trim()) {
+                    void inviteProviderNow(revived, true).then((sentence) => {
+                      access.retry();
+                      toast(sentence || 'Invite sent.');
+                    });
+                    return;
+                  }
+                  if (!provider.phone?.trim()) {
+                    toast('Add a phone number or email, then re-invite them.');
+                    return;
+                  }
+                  void createProviderMagicInvite({
+                    homeName: name || 'Home',
+                    address: address || '',
+                    helperName: provider.name,
+                    role: trade,
+                    language: provider.language || 'en',
+                    contact: provider.phone,
+                    spId: provider.id,
+                    channel: 'whatsapp',
+                  }).then((url) => {
+                    setMagicUrl(url);
+                    access.retry();
+                    toast('WhatsApp invite ready. Send the link to re-invite them.');
+                  }).catch((caught: unknown) => {
+                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
+                  });
+                }}
+              >
+                Re-invite
+              </button>
+            ) : null}
+            {canManage && providerNeedsReinvite(serverStatus ?? (archived ? 'no_access' : undefined)) && !provider.email?.trim() && provider.phone?.trim() ? (
+              <button
+                type="button"
+                className="btn btn-small btn-soft"
+                data-testid="provider-reinvite-qr"
+                onClick={() => {
+                  void createProviderMagicInvite({
+                    homeName: name || 'Home',
+                    address: address || '',
+                    helperName: provider.name,
+                    role: trade,
+                    language: provider.language || 'en',
+                    contact: provider.phone || '',
+                    spId: provider.id,
+                    channel: 'qr',
+                  }).then((url) => {
+                    setMagicUrl(url);
+                    access.retry();
+                    toast('QR invite ready. Show the link to re-invite them.');
+                  }).catch((caught: unknown) => {
+                    toast(caught instanceof Error ? caught.message : 'The invite could not be created.');
+                  });
+                }}
+              >
+                Show QR invite
+              </button>
+            ) : null}
+            {magicUrl ? <p className="muted" data-testid="provider-reinvite-link" style={{ overflowWrap: 'anywhere' }}>{magicUrl}</p> : null}
             <Link className="btn btn-small btn-soft" to={messagePath(provider.id, state.threads)}>Read archived thread</Link>
             <Link className="btn btn-small btn-ghost" to={`/packet/${provider.kind}`}>Preview {trade.toLowerCase()} packet</Link>
           </div>
@@ -209,7 +353,7 @@ export function ProviderPage() {
       ) : (
         <div className="provider-action-cards">
           <Link className="provider-action-card" to={messagePath(provider.id, state.threads)}>💬 Chat</Link>
-          <Link className="provider-action-card" to={provider.bookable ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
+          <Link className="provider-action-card" to={provider.bookable && (demo || access.canBook(provider.id)) ? `/book/${provider.id}` : messagePath(provider.id, state.threads)}>📅 Schedule</Link>
           {provider.phone ? <a className="provider-action-card" href={telHref(provider.phone)}>📞 Call</a> : <span className="provider-action-card">📞 Call</span>}
         </div>
       )}
@@ -249,7 +393,18 @@ export function BookPage() {
   const [requestNote, setRequestNote] = useState('');
   const [bookedId, setBookedId] = useState<string | null>(null);
   const busySlots = useProviderBusySlots(provider?.id ?? '');
+  const access = useProviderAccess(demo);
   if (!provider) return <PageHeader title={demo ? 'That provider isn’t in the demo' : 'That provider isn’t in this home'} />;
+  if (!demo && access.error) {
+    return <AccessLookupNotice message={access.error} onRetry={access.retry} />;
+  }
+  if (!demo && access.ready && !access.canBook(provider.id)) {
+    return (
+      <div className="stack">
+        <PageHeader title={`${provider.name} cannot be booked`} lede="This provider does not have access to this home." back={{ to: `/providers/${provider.id}`, label: provider.name }} />
+      </div>
+    );
+  }
   if (!provider.bookable) {
     return (
       <div className="stack">

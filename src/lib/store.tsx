@@ -11,7 +11,7 @@ import { classify } from './classify';
 import { itemText } from './packet';
 import { appendVoiceFeedback, type VoiceFeedback } from './voiceFeedback';
 import { approveKbProposal, declineKbProposal, requestKbChanges, reviseKbProposal, submitKbProposal } from './kbProposals';
-import { noteReadyToSave, residentLabelNow, stampState } from './household';
+import { acceptedVisitSnapshot, markAccessRefused, noteReadyToSave, residentLabelNow, stampState, visitAfterWholeCancel, visitRefusalKey } from './household';
 import { noteForFutureProviders } from './homeNotes';
 import { liveSharedHome } from './sharedPhoto';
 import { settleTasks } from './tasks';
@@ -603,7 +603,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
               });
             } else {
-              void publishEventVisit(saved).catch(() => undefined);
+              void publishEventVisit(saved).then((refused) => {
+                if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
+              }).catch(() => undefined);
             }
           }
         }
@@ -841,7 +843,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
                 };
           return {
             ...current,
-            visits: current.visits.map((row) => (row.id === visitId ? { ...row, status: 'cancelled', updatedAt: new Date().toISOString() } : row)),
+            visits: current.visits.map((row) => (row.id === visitId ? visitAfterWholeCancel(row, new Date().toISOString()) : row)),
             notifications: pushNote(current, note),
           };
         });
@@ -1225,6 +1227,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
             leaveChecklist: previous?.leaveChecklist,
             proof: previous?.proof,
             updatedAt: new Date().toISOString(),
+            accessRefused: undefined,
+            accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(previous),
           };
           return {
             ...current,
@@ -1235,7 +1240,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (input.confirmToken) void confirmationRevoke(id).catch(() => undefined);
         const saved = ref.current.visits.find((row) => row.id === id);
         if (saved && readMode() === 'home') {
-          void publishEventVisit(saved).catch(() => undefined);
+          void publishEventVisit(saved).then((refused) => {
+            if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
+          }).catch(() => undefined);
         }
         if (saved?.spId && saved.eventStatus === 'pending') {
           if (readMode() !== 'home') {
@@ -1251,7 +1258,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
               };
             });
           } else {
-            void publishEventVisit(saved).catch(() => undefined);
+            void publishEventVisit(saved).then((refused) => {
+              if (refused.length) update((current) => markAccessRefused(current, refused, { [saved.id]: visitRefusalKey(saved) }));
+            }).catch(() => undefined);
           }
         }
         return { ok: true, id };
@@ -1282,6 +1291,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           visits: current.visits.map((row) => row.id === visit.id ? {
             ...row,
             occurrenceExceptions: upsertException(row.occurrenceExceptions, exception),
+            accessRefused: undefined,
+            accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(row),
             updatedAt: new Date().toISOString(),
           } : row),
         }));
@@ -1295,6 +1307,9 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           visits: current.visits.map((row) => row.id === visitId ? {
             ...row,
             occurrenceExceptions: upsertException(row.occurrenceExceptions, { date, slotId, cancelled: true }),
+            accessRefused: undefined,
+            accessRefusedKey: undefined,
+            accessAccepted: acceptedVisitSnapshot(row),
             updatedAt: new Date().toISOString(),
           } : row),
         }));
@@ -1512,8 +1527,12 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         }));
       },
       saveVisit: (input) => {
-        if (!input.spId || !ref.current.providers.some((provider) => provider.id === input.spId)) {
+        const chosen = ref.current.providers.find((provider) => provider.id === input.spId);
+        if (!input.spId || !chosen) {
           return { ok: false, reason: 'Choose a provider.' };
+        }
+        if (chosen.removedAt || chosen.leftAt || chosen.active === false || chosen.bookable === false) {
+          return { ok: false, reason: 'That provider cannot be booked.' };
         }
         const start = +new Date(input.start);
         const end = +new Date(input.end);
@@ -1530,7 +1549,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         if (problem) return { ok: false, reason: problem };
         const provider = providerById(input.spId);
         const visit = makeVisit(input.spId, input.start, input.end, provider?.rate ?? 0, clientId(), undefined, input.confirmToken, input.confirmSummary, input.confirmProfile);
-        update((current) => ({ ...current, visits: [...current.visits, visit] }));
+        update((current) => ({ ...current, visits: [...current.visits, { ...visit, accessRefused: undefined, accessRefusedKey: undefined }] }));
         return { ok: true, id: visit.id };
       },
     };

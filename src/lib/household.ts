@@ -305,7 +305,7 @@ function notePayload(item: KbItem): Record<string, unknown> {
 }
 
 function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
-  const { confirmProfile: _confirmProfile, ...rest } = visit;
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
   const spId = assignedProviderId(visit.spId);
   return {
     ...rest,
@@ -313,6 +313,62 @@ function visitPayload(visit: State['visits'][number]): Record<string, unknown> {
     proof: visit.proof?.map((row) => ({ ...row, photoSrc: persistableImageSrc(row.photoSrc ?? '') })),
     checklist: visit.checklist?.map((task) => ({ ...task, photoSrc: task.photoSrc ? persistableImageSrc(task.photoSrc) : task.photoSrc })),
   };
+}
+
+function appointmentPayload(appointment: Appointment): Record<string, unknown> {
+  const { confirmProfile: _confirmProfile, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, ...rest } = appointment;
+  const providerId = assignedProviderId(appointment.providerId);
+  return { ...rest, providerId: providerId || null };
+}
+
+function bookingRefusalKey(kind: 'visit' | 'appointment', row: Visit | Appointment): string {
+  const payload = kind === 'visit' ? visitPayload(row as Visit) : appointmentPayload(row as Appointment);
+  return refusalKeyFromPayload(payload);
+}
+
+function refusalKeyFromPayload(payload: Record<string, unknown>): string {
+  const { updatedAt: _updatedAt, accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, confirmProfile: _confirmProfile, ...rest } = payload;
+  return stableJson(rest);
+}
+
+/** Fingerprint of the visit payload that was sent, not of a later local edit. */
+export function visitRefusalKey(visit: Visit): string {
+  return bookingRefusalKey('visit', visit);
+}
+
+/** Whole cancel of a refused edit restores the last accepted visit and only changes status. */
+export function visitAfterWholeCancel(visit: Visit, now: string): Visit {
+  const base = visit.accessRefused && visit.accessAccepted ? visit.accessAccepted : visit;
+  return {
+    ...base,
+    status: 'cancelled',
+    accessRefused: undefined,
+    accessRefusedKey: undefined,
+    accessAccepted: undefined,
+    updatedAt: now,
+  };
+}
+
+/** Snapshot to restore if the next edit is refused. */
+export function acceptedVisitSnapshot(visit: Visit | undefined): Visit | undefined {
+  if (!visit) return undefined;
+  if (visit.accessAccepted) return visit.accessAccepted;
+  if (visit.accessRefused) return undefined;
+  const { accessRefused: _accessRefused, accessRefusedKey: _accessRefusedKey, accessAccepted: _accessAccepted, ...rest } = visit;
+  return rest;
+}
+
+/** True while this booking is still the payload the server refused. */
+export function visitAccessRefused(visit: Visit): boolean {
+  if (!visit.accessRefused) return false;
+  if (!visit.accessRefusedKey) return true;
+  return bookingRefusalKey('visit', visit) === visit.accessRefusedKey;
+}
+
+function appointmentAccessRefused(appointment: Appointment): boolean {
+  if (!appointment.accessRefused) return false;
+  if (!appointment.accessRefusedKey) return true;
+  return bookingRefusalKey('appointment', appointment) === appointment.accessRefusedKey;
 }
 
 export function visitPayloadRecord(visit: State['visits'][number]): Record<string, unknown> {
@@ -353,11 +409,13 @@ export function recordsFromState(state: State, tombstones: Tombstone[], now: str
       images: [],
     });
   }
-  for (const visit of state.visits) push('visit', visit, visitPayload(visit));
+  for (const visit of state.visits) {
+    if (visitAccessRefused(visit)) continue;
+    push('visit', visit, visitPayload(visit));
+  }
   for (const appointment of state.appointments) {
-    const { confirmProfile: _confirmProfile, ...rest } = appointment;
-    const providerId = assignedProviderId(appointment.providerId);
-    push('appointment', appointment, { ...rest, providerId: providerId || null });
+    if (appointmentAccessRefused(appointment)) continue;
+    push('appointment', appointment, appointmentPayload(appointment));
   }
   for (const tomb of tombstones) {
     records.push({
@@ -505,11 +563,100 @@ export function mergeHousehold(local: State, remote: RemoteRecord[], tombstones:
     rooms: mergeRepoRows(local.rooms ?? [], split.rooms, deletedRoomIds),
     emergency: mergeRepoRows(local.emergency ?? [], split.emergency, deletedEmergencyIds),
     voiceNotes: mergeRepoRows(local.voiceNotes ?? [], split.voiceNotes ?? [], deletedNoteIds),
-    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => mergeVisitRecords(prev, incoming)),
-    appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => ({
-      ...incoming,
-      confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-    })),
+    visits: mergeKind(local.visits, rows, 'visit', (prev, incoming) => keepRefusedVisit(prev, incoming)),
+    appointments: mergeKind(local.appointments, rows, 'appointment', (prev, incoming) => keepRefusedAppointment(prev, incoming)),
+  };
+}
+
+export const PROVIDER_ACCESS_REFUSED_COPY = "The provider doesn't have access.";
+
+export function markAccessRefused(state: State, ids: string[], sentKeys?: Record<string, string>): State {
+  if (!ids.length) return state;
+  const refused = new Set(ids);
+  return {
+    ...state,
+    visits: (state.visits ?? []).map((row) => (
+      refused.has(row.id)
+        ? { ...row, accessRefused: true, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('visit', row) }
+        : row
+    )),
+    appointments: (state.appointments ?? []).map((row) => (
+      refused.has(row.id)
+        ? { ...row, accessRefused: true, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('appointment', row) }
+        : row
+    )),
+  };
+}
+
+function clearAccessRefusal<T extends { accessRefused?: boolean; accessRefusedKey?: string; accessAccepted?: Visit }>(row: T): T {
+  if (!row.accessRefused && !row.accessRefusedKey && !row.accessAccepted) return row;
+  return { ...row, accessRefused: undefined, accessRefusedKey: undefined, accessAccepted: undefined };
+}
+
+/** After a save, re-mark refused bookings and clear the mark on records the server accepted. */
+export function settleAccessPush(state: State, pushedIds: string[], refusedIds: string[], sentKeys?: Record<string, string>): State {
+  const pushed = new Set(pushedIds);
+  const refused = new Set(refusedIds);
+  let changed = false;
+  const visits = (state.visits ?? []).map((row) => {
+    if (refused.has(row.id)) {
+      changed = true;
+      return { ...row, accessRefused: true as const, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('visit', row) };
+    }
+    if (row.accessRefused && pushed.has(row.id)) {
+      changed = true;
+      return clearAccessRefusal(row);
+    }
+    return row;
+  });
+  const appointments = (state.appointments ?? []).map((row) => {
+    if (refused.has(row.id)) {
+      changed = true;
+      return { ...row, accessRefused: true as const, accessRefusedKey: sentKeys?.[row.id] || bookingRefusalKey('appointment', row) };
+    }
+    if (row.accessRefused && pushed.has(row.id)) {
+      changed = true;
+      return clearAccessRefusal(row);
+    }
+    return row;
+  });
+  return changed ? { ...state, visits, appointments } : state;
+}
+
+export function pushedBookingIds(records: { kind: string; id: string; deleted_at: string | null }[]): string[] {
+  return records
+    .filter((row) => (row.kind === 'visit' || row.kind === 'appointment') && !row.deleted_at)
+    .map((row) => row.id);
+}
+
+/** Fingerprints of the booking payloads that were actually sent. */
+export function sentBookingKeys(records: { kind: string; id: string; payload: Record<string, unknown>; deleted_at: string | null }[]): Record<string, string> {
+  const keys: Record<string, string> = {};
+  for (const row of records) {
+    if ((row.kind === 'visit' || row.kind === 'appointment') && !row.deleted_at) {
+      keys[row.id] = refusalKeyFromPayload(row.payload);
+    }
+  }
+  return keys;
+}
+
+function keepRefusedVisit(prev: Visit | undefined, incoming: Visit): Visit {
+  if (prev?.accessRefused) {
+    return {
+      ...prev,
+      accessRefused: true,
+      accessRefusedKey: prev.accessRefusedKey,
+      accessAccepted: prev.accessAccepted ?? incoming,
+    };
+  }
+  return mergeVisitRecords(prev, incoming);
+}
+
+function keepRefusedAppointment(prev: Appointment | undefined, incoming: Appointment): Appointment {
+  if (prev?.accessRefused) return { ...prev, accessRefused: true, accessRefusedKey: prev.accessRefusedKey };
+  return {
+    ...incoming,
+    confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
   };
 }
 
@@ -565,11 +712,8 @@ export function convergeHousehold(
       ...merged,
       providers: takeRemoteIfUnchanged(merged.providers, remote, 'provider', lastPullAt, (_prev, incoming) => incoming),
       items: takeRemoteIfUnchanged(merged.items, remote, 'note', lastPullAt, stitchNote),
-      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => mergeVisitRecords(prev, incoming)),
-      appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => ({
-        ...incoming,
-        confirmProfile: incoming.confirmProfile ?? prev?.confirmProfile,
-      })),
+      visits: takeRemoteIfUnchanged(merged.visits, remote, 'visit', lastPullAt, (prev, incoming) => keepRefusedVisit(prev, incoming)),
+      appointments: takeRemoteIfUnchanged(merged.appointments, remote, 'appointment', lastPullAt, (prev, incoming) => keepRefusedAppointment(prev, incoming)),
     };
   }
   const split = splitHomeRepoItems((merged.items ?? []) as Array<KbItem & { recordType?: string }>);
@@ -581,8 +725,8 @@ export function convergeHousehold(
     ...merged,
     providers: (merged.providers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, providerIds, lastPullAt)),
     items: split.items.filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
-    visits: (merged.visits ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
-    appointments: (merged.appointments ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
+    visits: (merged.visits ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, visitIds, lastPullAt)),
+    appointments: (merged.appointments ?? []).filter((row) => row.accessRefused || keepAfterPull(row.id, row.updatedAt, appointmentIds, lastPullAt)),
     rooms: mergeRepoRows(merged.rooms ?? [], split.rooms, undefined).filter((row) => keepAfterPull(roomRecordId(row.id), row.updatedAt, noteIds, lastPullAt)),
     emergency: mergeRepoRows(merged.emergency ?? [], split.emergency, undefined).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),
     householdMembers: (merged.householdMembers ?? []).filter((row) => keepAfterPull(row.id, row.updatedAt, noteIds, lastPullAt)),

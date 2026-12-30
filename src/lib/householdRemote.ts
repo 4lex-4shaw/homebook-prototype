@@ -39,17 +39,25 @@ export async function homePull(key: string): Promise<HomePull> {
   return row;
 }
 
+export function refusedPushIds(data: unknown): string[] {
+  if (!data || typeof data !== 'object') return [];
+  const refused = (data as { refused?: unknown }).refused;
+  if (!Array.isArray(refused)) return [];
+  return refused.filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
 export async function homePush(
   key: string,
   records: RemoteRecord[],
   profile: { name: string; address: string; phone?: string; updated_at: string } | null,
-): Promise<void> {
-  const { error } = await supabase.rpc('home_push', {
+): Promise<string[]> {
+  const { data, error } = await supabase.rpc('home_push', {
     p_key: key,
     p_records: records,
     p_profile: profile ? profileForPush(profile) : null,
   });
   unwrap(true, error);
+  return refusedPushIds(data);
 }
 
 export async function homeDelete(key: string): Promise<void> {
@@ -73,13 +81,14 @@ export async function memberPush(
   homeId: string,
   records: RemoteRecord[],
   profile: { name: string; address: string; phone?: string; updated_at: string } | null,
-): Promise<void> {
-  const { error } = await supabase.rpc('member_push', {
+): Promise<string[]> {
+  const { data, error } = await supabase.rpc('member_push', {
     p_home_id: homeId,
     p_records: records,
     p_profile: profile ? profileForPush(profile) : null,
   });
   unwrap(true, error);
+  return refusedPushIds(data);
 }
 
 export async function providerPull(homeId: string): Promise<HomePull> {

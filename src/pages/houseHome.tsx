@@ -25,6 +25,9 @@ import { formatRange, greeting } from '../lib/time';
 import { clipFileProblem } from '../lib/videoClip';
 import { addNamedRoom, collectHomePhotos, homeRepoFingerprint, MY_HOME_LABEL } from '../lib/myHome';
 import { canRemoveHomeEntries, oneTimeRemovalSummary, roomPhotos, roomRemovalSummary, roomWithoutClip, roomWithoutPhoto } from '../lib/homeRemoval';
+import { useProviderAccess } from '../lib/useProviderAccess';
+import { providerAccessLabel } from '../lib/providerAccess';
+import { AccessLookupNotice } from '../components/AccessLookupNotice';
 import { Modal, useToast } from '../components/ui';
 import { proposalsWaitingOnHomeowner } from '../lib/kbProposals';
 import { kindLabel, type KbItem, type SpKind } from '../lib/types';
@@ -76,6 +79,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const rawTab = params.get('tab') as BookTab | null;
   const tab: BookTab = rawTab && ['book', 'access', 'onetime', 'packets', 'pending'].includes(rawTab) ? rawTab : 'book';
   const helper = state.persona === 'provider';
+  const access = useProviderAccess(demo);
   const canRemove = canRemoveHomeEntries(state.persona);
   const [emergency, setEmergency] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -114,7 +118,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
   const upcomingVisits = useMemo(() => upcomingOccurrences(ownerVisits, new Date(), 30, 5), [ownerVisits]);
   const activeProviders = useMemo(() => (
     state.providers
-      .filter((provider) => isListedProvider(provider) && provider.active)
+      .filter((provider) => isListedProvider(provider) && provider.active && (demo || access.canBook(provider.id)))
       .sort((a, b) => {
         const aLive = liveVisits.some((visit) => visit.spId === a.id) ? 0 : 1;
         const bLive = liveVisits.some((visit) => visit.spId === b.id) ? 0 : 1;
@@ -126,7 +130,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
         if (bNext) return 1;
         return (a.name ?? '').localeCompare(b.name ?? '');
       })
-  ), [state.providers, liveVisits, upcomingVisits]);
+  ), [state.providers, liveVisits, upcomingVisits, demo, access]);
 
   useEffect(() => {
     if (!demo) return;
@@ -557,6 +561,10 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                     </Link>
                   ))}
                 </div>
+              ) : !demo && access.error ? (
+                <AccessLookupNotice message={access.error} onRetry={access.retry} />
+              ) : !demo && !access.ready ? (
+                <p className="muted" style={{ margin: 0 }}>Loading providers.</p>
               ) : activeProviders.length === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>No providers yet. Tap Add Provider to add your first domestic helper.</p>
               ) : (
@@ -587,7 +595,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
                           </span>
                         </span>
                         <span className={`hb-pill${live ? ' hb-pill-onsite' : next?.status === 'awaiting' ? ' hb-pill-warn' : ''}`}>
-                          {live ? 'On Site' : next ? (next.status === 'awaiting' ? 'Awaiting' : 'Scheduled') : 'Active'}
+                          {live ? 'On Site' : next ? (next.status === 'awaiting' ? 'Awaiting' : 'Scheduled') : (demo ? 'Active' : providerAccessLabel(access.statusFor(provider.id)))}
                         </span>
                       </Link>
                     );

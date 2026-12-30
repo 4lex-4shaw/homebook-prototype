@@ -36,6 +36,12 @@ describe('home and member push profiles', () => {
     expect(JSON.stringify(payload.p_profile)).not.toContain('"phone":""');
   });
 
+  it('returns refused record ids from member_push', async () => {
+    rpc.mockResolvedValueOnce({ data: { ok: true, refused: ['visit-new-gail'] }, error: null });
+    const { memberPush } = await import('./householdRemote');
+    await expect(memberPush('home-1', [], null)).resolves.toEqual(['visit-new-gail']);
+  });
+
   it('strips a blank phone before home_push', async () => {
     const { homePush } = await import('./householdRemote');
     await homePush('recovery-key', [], {
