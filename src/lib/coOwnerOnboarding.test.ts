@@ -138,5 +138,7 @@ describe('co-owner join skips owner onboarding', () => {
     expect(welcome).toContain('creatingAccount && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone)');
     expect(setup).toContain('joinedExistingHome(readMeta())');
     expect(setup).toContain('hideQuickSetupForJoinedHome');
+    expect(setup).toContain('loadAccountOnboarding');
+    expect(setup).toContain('completeAccountOnboarding');
   });
 });

@@ -59,6 +59,7 @@ import { LogOutButton } from '../components/LogOutButton';
 import { trackPendingSave } from '../lib/pendingSaves';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
+import { loadAccountOnboarding } from '../lib/accountOnboarding';
 
 function wantsSignInScreen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -285,6 +286,14 @@ function OnboardingScreen() {
         setPhoneReady(true);
       }
       if (who) setHomesLoading(true);
+      if (who) {
+        void loadAccountOnboarding({ fresh: true }).then((status) => {
+          if (stop) return;
+          if (status.completed || status.hasProviderProfile || status.hasMembership) {
+            setProviderReady(true);
+          }
+        }).catch(() => undefined);
+      }
       const storedRole = readSignupRole();
       if (storedRole) {
         setRole(storedRole);

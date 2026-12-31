@@ -51,6 +51,7 @@ export function rememberProviderOnboardingDone(): void {
   } catch {
     /* Private mode can refuse storage. */
   }
+  void import('./accountOnboarding').then(({ completeAccountOnboarding }) => completeAccountOnboarding()).catch(() => undefined);
 }
 
 export function providerOnboardingDone(): boolean {

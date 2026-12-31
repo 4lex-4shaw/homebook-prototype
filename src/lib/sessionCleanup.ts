@@ -1,4 +1,5 @@
 import { resetAcceptInvitesGuard, resetAccountHomesMemory } from './account';
+import { resetAccountOnboardingMemory } from './accountOnboarding';
 import { clearClips } from './audioStore';
 import { resetConfirmStatusFailures } from './confirmVisit';
 import { setLiveProviders } from '../data/load';
@@ -181,6 +182,7 @@ export function storedAuthTokenPresent(): boolean {
 
 export function resetSignedOutMemory(): void {
   resetAccountHomesMemory();
+  resetAccountOnboardingMemory();
   resetAcceptInvitesGuard();
   clearPersonNameCache();
   clearProviderBusySlots();

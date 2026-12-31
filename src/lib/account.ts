@@ -531,4 +531,6 @@ export function resetAcceptInvitesGuard(): void {
 export async function claimHome(key: string): Promise<void> {
   const { error } = await supabase.rpc('claim_home', { p_key: key });
   if (error) throw new Error(friendlyHomeError(error.message));
+  const { rememberFirstHomeSession } = await import('./accountOnboarding');
+  rememberFirstHomeSession();
 }

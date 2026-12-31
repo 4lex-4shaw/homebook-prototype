@@ -49,6 +49,14 @@ describe('passwordless onboarding state', () => {
       complete: false,
       visitedCount: 0,
     })).toBe(true);
+    expect(hideQuickSetupForJoinedHome({
+      demo: false,
+      joinedExistingHome: false,
+      dismissed: false,
+      complete: false,
+      visitedCount: 0,
+      serverCompleted: true,
+    })).toBe(true);
   });
 });
 
