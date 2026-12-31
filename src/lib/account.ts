@@ -1,5 +1,5 @@
 import { friendlyHomeError } from './household';
-import { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY, PHONE_STORED_NOT_PAIRED_COPY, type PhoneOtpChannel } from './phoneSignIn';
+import { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_LOOKUP_LIMIT_COPY, PHONE_NO_ACCOUNT_COPY, PHONE_STORED_NOT_PAIRED_COPY, type PhoneOtpChannel } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -251,11 +251,11 @@ export async function rememberOtpChannel(phone: string, channel: PhoneOtpChannel
   }
 }
 
-export async function phoneEntryStatus(phone: string): Promise<{ paired: boolean; stored: boolean }> {
+export async function phoneEntryStatus(phone: string): Promise<{ paired: boolean; stored: boolean; limited: boolean }> {
   const { data, error } = await supabase.rpc('phone_entry_status', { p_phone: phone.trim() });
-  if (error || !data || typeof data !== 'object') return { paired: false, stored: false };
-  const row = data as { paired?: unknown; stored?: unknown };
-  return { paired: row.paired === true, stored: row.stored === true };
+  if (error || !data || typeof data !== 'object') return { paired: false, stored: false, limited: false };
+  const row = data as { paired?: unknown; stored?: unknown; limited?: unknown };
+  return { paired: row.paired === true, stored: row.stored === true, limited: row.limited === true };
 }
 
 export async function requestPhoneOtp(phone: string, options?: { createUser?: boolean; channel?: PhoneOtpChannel }): Promise<void> {
@@ -269,6 +269,7 @@ export async function requestPhoneOtp(phone: string, options?: { createUser?: bo
   if (error) {
     if (!createUser && isUnpairedPhoneOtp(error)) {
       const status = await phoneEntryStatus(phone);
+      if (status.limited) throw new AccountAuthError(PHONE_LOOKUP_LIMIT_COPY);
       throw new PhoneUnpairedError(status.stored);
     }
     throw authFailure(error);

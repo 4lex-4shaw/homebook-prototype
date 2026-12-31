@@ -726,15 +726,29 @@ function OnboardingScreen() {
               <PhoneSignInPanel
                 defaultPhone={signupPhone}
                 knownEmail={contact}
-                onUseEmail={() => {
+                intent="signup"
+                onUnpaired={(phone) => {
+                  try {
+                    rememberSignupPhone(phone);
+                  } catch {
+                    /* Keep the typed number even if storage refuses it. */
+                  }
+                  setSignupPhone(phone);
+                  setPhoneMode(false);
+                  setError('');
+                }}
+                onSignInInstead={(phone) => {
+                  if (phone) setSignupPhone(phone);
                   setPhoneMode(false);
                   setSignInMode(true);
                   setPickedRole(true);
                   setError('');
                 }}
-                onSignedIn={() => {
-                  const phone = signupPhone;
-                  if (phone) void persistAccountPhone(phone).catch(() => undefined);
+                onUseEmail={() => {
+                  setPhoneMode(false);
+                  setSignInMode(true);
+                  setPickedRole(true);
+                  setError('');
                 }}
               />
               <button className="btn btn-ghost btn-block" type="button" onClick={() => { setPhoneMode(false); setError(''); }}>

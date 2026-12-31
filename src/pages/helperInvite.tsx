@@ -30,7 +30,7 @@ import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
 import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
-import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
+import { persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
 import { HOME_SCREEN_DEMO_JOINED_LEDE, HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { AccountSignIn } from '../components/AccountSignIn';
@@ -83,6 +83,19 @@ function HelperInviteScreen() {
   const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined && !local);
   const copy = packetCopy(invite?.language ?? 'en');
   const { tryDemo, openAccountHome, closeHome, enterUnattachedRole, demo: inDemo } = useHousehold();
+  const startInviteSignup = (phone?: string) => {
+    if (token) rememberPendingInvite(token);
+    if (phone) {
+      try {
+        rememberSignupPhone(phone);
+      } catch {
+        /* Keep the typed number even if storage refuses it. */
+      }
+      setSignupPhone(phone);
+    }
+    const query = phone ? `/?signup=1&phone=${encodeURIComponent(phone)}` : '/?signup=1';
+    navigate(query);
+  };
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -859,9 +872,7 @@ function HelperInviteScreen() {
               defaultPhone={invitePhone}
               heading={false}
               showCreateAccount
-              onCreateAccount={(phone) => {
-                if (phone) setSignupPhone(phone);
-              }}
+              onCreateAccount={startInviteSignup}
             />
           ) : null}
         </div>
@@ -930,9 +941,7 @@ function HelperInviteScreen() {
           defaultEmail={email || (!phone && !qr ? invite.contact : email)}
           defaultPhone={signupPhone || (phone ? invite.contact : signupPhone)}
           heading={false}
-          onCreateAccount={(next) => {
-            if (next) setSignupPhone(next);
-          }}
+          onCreateAccount={startInviteSignup}
         />
         <form
           className="stack"

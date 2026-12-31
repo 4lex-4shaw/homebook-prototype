@@ -10,6 +10,9 @@ export const TEXT_ME_LABEL = 'Text me';
 export const WHATSAPP_ME_LABEL = 'WhatsApp';
 export const USE_DIFFERENT_NUMBER_LABEL = 'Use a different number';
 export const EMAIL_SIGN_IN_SECONDARY = 'Sign in with email';
+export const PHONE_ALREADY_HAS_ACCOUNT_COPY = 'This number already has an account';
+export const SIGN_IN_INSTEAD_LABEL = 'Sign in instead';
+export const PHONE_LOOKUP_LIMIT_COPY = 'Too many attempts. Please try again in a little while.';
 
 export type PhoneOtpChannel = 'sms' | 'whatsapp';
 

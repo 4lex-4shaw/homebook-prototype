@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   isPhoneUnpairedError,
+  phoneEntryStatus,
   requestPhoneOtp,
   resendCooldownRemaining,
   verifyPhoneOtp,
@@ -10,7 +11,10 @@ import {
   COUNTRY_CODES,
   DEFAULT_COUNTRY_CODE,
   EMAIL_SIGN_IN_SECONDARY,
+  PHONE_ALREADY_HAS_ACCOUNT_COPY,
+  PHONE_LOOKUP_LIMIT_COPY,
   PHONE_STORED_NOT_PAIRED_COPY,
+  SIGN_IN_INSTEAD_LABEL,
   TEXT_ME_LABEL,
   USE_DIFFERENT_NUMBER_LABEL,
   WHATSAPP_ME_LABEL,
@@ -27,12 +31,16 @@ export function PhoneSignInPanel({
   onUnpaired,
   knownEmail = '',
   onUseEmail,
+  intent = 'signin',
+  onSignInInstead,
 }: {
   defaultPhone?: string;
   onSignedIn?: () => void;
   onUnpaired?: (phone: string, channel: PhoneOtpChannel) => void;
   knownEmail?: string;
   onUseEmail?: (email: string) => void;
+  intent?: 'signin' | 'signup';
+  onSignInInstead?: (phone: string) => void;
 }) {
   const [country, setCountry] = useState(DEFAULT_COUNTRY_CODE);
   const [national, setNational] = useState(defaultPhone);
@@ -45,6 +53,7 @@ export function PhoneSignInPanel({
   const [notice, setNotice] = useState('');
   const [email, setEmail] = useState(knownEmail);
   const [storedPhone, setStoredPhone] = useState(false);
+  const [pairedPhone, setPairedPhone] = useState(false);
   const e164 = composeE164(country, national);
   const cooldown = resendCooldownRemaining(sentAt, now);
 
@@ -73,6 +82,30 @@ export function PhoneSignInPanel({
     setBusy(true);
     setError('');
     setStoredPhone(false);
+    setPairedPhone(false);
+    if (intent === 'signup') {
+      void phoneEntryStatus(e164)
+        .then((status) => {
+          if (status.limited) {
+            setError(PHONE_LOOKUP_LIMIT_COPY);
+            return;
+          }
+          if (status.paired) {
+            setPairedPhone(true);
+            setError(PHONE_ALREADY_HAS_ACCOUNT_COPY);
+            return;
+          }
+          if (status.stored) {
+            setStoredPhone(true);
+            setError(PHONE_STORED_NOT_PAIRED_COPY);
+            return;
+          }
+          onUnpaired?.(e164, nextChannel);
+        })
+        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not check that number.'))
+        .finally(() => setBusy(false));
+      return;
+    }
     void requestPhoneOtp(e164, { createUser: false, channel: nextChannel })
       .then(() => {
         setSentAt(Date.now());
@@ -117,6 +150,7 @@ export function PhoneSignInPanel({
     setNotice('');
     setError('');
     setStoredPhone(false);
+    setPairedPhone(false);
   };
 
   return (
@@ -155,6 +189,13 @@ export function PhoneSignInPanel({
       ) : null}
       {notice ? <p className="notice" data-testid="phone-code-sent">{notice}</p> : null}
       {error ? <p className="notice" data-testid="phone-sign-in-error">{error}</p> : null}
+      {pairedPhone ? (
+        <div className="stack" data-testid="phone-already-account">
+          <button className="btn btn-block" type="button" data-testid="phone-sign-in-instead" onClick={() => onSignInInstead?.(e164 || national)}>
+            {SIGN_IN_INSTEAD_LABEL}
+          </button>
+        </div>
+      ) : null}
       {storedPhone ? (
         <div className="stack" data-testid="phone-stored-email">
           <label className="field">
@@ -186,7 +227,7 @@ export function PhoneSignInPanel({
         <button className="btn btn-block" type="button" data-testid="phone-verify-code" disabled={busy} onClick={verify}>
           {busy ? 'Checking…' : 'Verify code'}
         </button>
-      ) : storedPhone ? null : (
+      ) : storedPhone || pairedPhone ? null : (
         <div className="stack" data-testid="phone-channel-choice">
           <button className="btn btn-block" type="button" data-testid="phone-send-sms" disabled={busy} onClick={() => send('sms')}>
             {busy && channel === 'sms' ? 'Sending…' : TEXT_ME_LABEL}
