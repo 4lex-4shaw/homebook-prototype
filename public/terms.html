@@ -12,7 +12,8 @@
       h1, h2 { font-family: Newsreader, Palatino, Georgia, serif; line-height: 1.2; }
       h1 { font-size: 2rem; margin: 0 0 8px; }
       h2 { font-size: 1.25rem; margin: 28px 0 8px; }
-      a { color: #165B33; }
+      a, button.linkish { color: #165B33; }
+      button.linkish { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
       .muted { color: #444A46; }
       footer { margin-top: 32px; font-size: 0.9rem; }
     </style>
@@ -36,14 +37,15 @@
 
       <h2>SMS terms</h2>
       <p>
-        The program name is <strong>Homebook</strong>. Homebook sends one-time sign-in codes and invitation
-        and appointment request texts. Message frequency varies. Message and data rates may apply.
+        The program name is <strong>Homebook</strong>. Homebook sends one-time sign-in codes by text.
+        Message frequency varies. Message and data rates may apply.
         Reply <strong>STOP</strong> to opt out and <strong>HELP</strong> for help.
         Contact <a href="mailto:alex.forshaw@gmail.com">alex.forshaw@gmail.com</a> for support.
         Carriers are not liable for delayed or undelivered messages.
       </p>
       <p>
-        Consent to receive these texts is not a condition of buying any goods. You can still use email sign-in
+        Invitation and appointment messages are sent by the user from their own WhatsApp or Messages app.
+        Consent to receive Homebook sign-in codes is not a condition of buying any goods. You can still use email sign-in
         where the app offers it. See the <a href="./privacy.html">Privacy Policy</a> for how mobile numbers are handled.
       </p>
 
@@ -99,10 +101,18 @@
         · Joseph Forshaw (Alex Forshaw), New York, NY.
       </p>
       <footer>
-        <a href="./">Homebook</a> ·
-        <a href="./privacy.html">Privacy Policy</a> ·
-        <a href="./#/terms">Open in the app</a>
+        <button type="button" class="linkish" id="back-home">Back to Homebook</button> ·
+        <a href="./privacy.html">Privacy Policy</a>
       </footer>
     </main>
+    <script>
+      document.getElementById('back-home').addEventListener('click', function () {
+        if (window.opener) {
+          window.close();
+          return;
+        }
+        location.assign('./');
+      });
+    </script>
   </body>
 </html>

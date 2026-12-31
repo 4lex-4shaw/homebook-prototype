@@ -83,19 +83,26 @@ self.addEventListener('fetch', (event) => {
   }
 
   // HTML navigation: always bypass HTTP/CDN cache using a fresh timestamp + cache: 'reload'.
+  // Legal pages stay on their own URLs so they cannot replace the Homebook app shell.
   if (event.request.mode === 'navigate') {
     const fresh = new URL(event.request.url);
     fresh.searchParams.set('__hb', BUILD + '-' + Date.now());
+    const legalPage = url.pathname === BASE + 'privacy.html' || url.pathname === BASE + 'terms.html';
     event.respondWith(
       fetch(fresh.toString(), { cache: 'reload', credentials: 'same-origin' })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(BASE, copy)).catch(() => undefined);
+            caches.open(CACHE).then((cache) => cache.put(legalPage ? event.request : BASE, copy)).catch(() => undefined);
           }
           return response;
         })
-        .catch(async () => (await caches.match(BASE)) || (await caches.match(BASE + 'index.html')) || (await caches.match(event.request)) || new Response('Homebook is offline.', { status: 504, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })),
+        .catch(async () => {
+          if (legalPage) {
+            return (await caches.match(event.request)) || new Response('Homebook is offline.', { status: 504, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+          }
+          return (await caches.match(BASE)) || (await caches.match(BASE + 'index.html')) || new Response('Homebook is offline.', { status: 504, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        }),
     );
     return;
   }

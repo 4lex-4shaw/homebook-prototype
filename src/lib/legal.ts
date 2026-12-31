@@ -7,14 +7,13 @@ export const LEGAL_SITE_ORIGIN = 'https://4lex-4shaw.github.io/homebook-prototyp
 export const SMS_CODE_CONSENT =
   'By continuing you agree to receive a one-time code by text. Msg & data rates may apply. Reply STOP to opt out. See Terms and Privacy.';
 export const SMS_INVITE_CONSENT =
-  'By continuing you agree that Homebook may send an invitation text to this number. Msg & data rates may apply. Reply STOP to opt out. See Terms and Privacy.';
-
-export function legalHashHref(page: 'privacy' | 'terms'): string {
-  const base = import.meta.env.BASE_URL || '/';
-  return `${base}#/${page}`;
-}
+  'By continuing you will send this invite from your own WhatsApp or Messages app. Msg & data rates may apply. See Terms and Privacy.';
 
 export function legalStaticHref(page: 'privacy' | 'terms'): string {
   const base = import.meta.env.BASE_URL || '/';
   return `${base}${page}.html`;
+}
+
+export function homebookRootHref(): string {
+  return import.meta.env.BASE_URL || '/';
 }

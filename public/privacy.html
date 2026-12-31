@@ -12,7 +12,8 @@
       h1, h2 { font-family: Newsreader, Palatino, Georgia, serif; line-height: 1.2; }
       h1 { font-size: 2rem; margin: 0 0 8px; }
       h2 { font-size: 1.25rem; margin: 28px 0 8px; }
-      a { color: #165B33; }
+      a, button.linkish { color: #165B33; }
+      button.linkish { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
       .muted { color: #444A46; }
       footer { margin-top: 32px; font-size: 0.9rem; }
     </style>
@@ -45,17 +46,18 @@
       <h2>How we use information</h2>
       <p>
         We use this information to create and secure accounts, open the right home for each owner or provider,
-        send sign-in codes and invitation texts, deliver appointment and visit messages, store the home packet,
-        and respond to support or deletion requests.
+        send one-time sign-in codes, send sign-in and invitation emails, store the home packet,
+        and respond to support or deletion requests. Phone invites and appointment confirmations are sent
+        by the user from their own WhatsApp or Messages app, which the sender opens.
       </p>
 
       <h2>Processors</h2>
       <p>Homebook uses these service providers to operate the app:</p>
       <ul>
         <li><strong>Supabase</strong> hosts authentication, the database, file storage, and server functions.</li>
-        <li><strong>Pingram</strong> sends SMS messages, including one-time sign-in codes and invitation texts.</li>
-        <li><strong>Twilio</strong> is used when Homebook sends a WhatsApp sign-in code, and as a fallback if an SMS cannot be sent through Pingram.</li>
-        <li><strong>OpenAI</strong> may receive note or message text when you ask Homebook to translate that text.</li>
+        <li><strong>Pingram</strong> sends SMS one-time sign-in codes.</li>
+        <li><strong>Google Gmail</strong> sends sign-in and invitation emails through the configured SMTP server.</li>
+        <li><strong>OpenStreetMap</strong> receives addresses typed into address suggestions and serves the provider map tiles.</li>
         <li><strong>GitHub Pages</strong> hosts the public Homebook website.</li>
       </ul>
       <p>
@@ -65,13 +67,14 @@
 
       <h2>SMS and mobile numbers</h2>
       <p>
-        Homebook texts one-time sign-in codes and invitation messages. Message frequency varies.
+        Homebook texts one-time sign-in codes through Pingram. Message frequency varies.
         Message and data rates may apply. Reply STOP to opt out and HELP for help.
+        Invitation and appointment messages are sent by the user from their own WhatsApp or Messages app.
       </p>
       <p>
         Mobile numbers and SMS opt-in consent are not sold or shared with third parties or affiliates
-        for marketing or promotional purposes. We share a mobile number with Pingram or Twilio only
-        to deliver the sign-in, invitation, or related service message you requested.
+        for marketing or promotional purposes. We share a mobile number with Pingram only
+        to deliver the sign-in code you requested.
       </p>
 
       <h2>Retention</h2>
@@ -79,7 +82,8 @@
         We keep account, home, invite, schedule, task, and message records for as long as the account
         or home remains in Homebook and as needed to provide the service. Invitation links expire.
         Short-lived sign-in and rate-limit records are kept only as long as needed for security.
-        Local copies on a device remain until you sign out, clear site data, or remove the home from that device.
+        Signing out clears most Homebook data stored on that device, but locally saved feedback is kept.
+        Records marked deleted stay in the database as deleted records.
       </p>
 
       <h2>Deletion requests</h2>
@@ -96,10 +100,18 @@
         Homebook, Joseph Forshaw (Alex Forshaw), New York, NY.
       </p>
       <footer>
-        <a href="./">Homebook</a> ·
-        <a href="./terms.html">Terms of Service</a> ·
-        <a href="./#/privacy">Open in the app</a>
+        <button type="button" class="linkish" id="back-home">Back to Homebook</button> ·
+        <a href="./terms.html">Terms of Service</a>
       </footer>
     </main>
+    <script>
+      document.getElementById('back-home').addEventListener('click', function () {
+        if (window.opener) {
+          window.close();
+          return;
+        }
+        location.assign('./');
+      });
+    </script>
   </body>
 </html>

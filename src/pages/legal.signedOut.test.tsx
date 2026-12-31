@@ -19,6 +19,10 @@ describe('public legal pages while signed out', () => {
     expect(screen.getByTestId('privacy-page').textContent).toContain('December 31, 2026');
     expect(screen.getByTestId('privacy-page').textContent).toContain('Pingram');
     expect(screen.getByTestId('privacy-page').textContent).toContain('Supabase');
+    expect(screen.getByTestId('privacy-page').textContent).toContain('Google Gmail');
+    expect(screen.getByTestId('privacy-page').textContent).toContain('OpenStreetMap');
+    expect(screen.getByTestId('privacy-page').textContent).not.toContain('Twilio');
+    expect(screen.getByTestId('privacy-page').textContent).not.toContain('OpenAI');
     expect(screen.getByTestId('privacy-page').textContent).toContain(
       'Mobile numbers and SMS opt-in consent are not sold or shared with third parties or affiliates for marketing or promotional purposes.',
     );
@@ -33,6 +37,8 @@ describe('public legal pages while signed out', () => {
     );
     expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
     expect(screen.getByTestId('terms-page').textContent).toContain('Homebook');
+    expect(screen.getByTestId('terms-page').textContent).toContain('one-time sign-in codes');
+    expect(screen.getByTestId('terms-page').textContent).toContain('own WhatsApp or Messages app');
     expect(screen.getByTestId('terms-page').textContent).toContain('STOP');
     expect(screen.getByTestId('terms-page').textContent).toContain('HELP');
     expect(screen.getByTestId('terms-page').textContent).toContain('Carriers are not liable for delayed or undelivered messages.');

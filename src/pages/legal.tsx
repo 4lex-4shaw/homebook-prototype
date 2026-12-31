@@ -1,12 +1,21 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { LegalFooter } from '../components/LegalFooter';
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_LAST_UPDATED,
   LEGAL_LOCATION,
   LEGAL_OPERATOR,
+  homebookRootHref,
+  legalStaticHref,
 } from '../lib/legal';
+
+function backToHomebook() {
+  if (window.opener) {
+    window.close();
+    return;
+  }
+  window.location.assign(homebookRootHref());
+}
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -17,7 +26,9 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
         <p className="muted">Last updated: {LEGAL_LAST_UPDATED}</p>
         {children}
         <p>
-          <Link to="/">Back to Homebook</Link>
+          <button type="button" className="demo-link" data-testid="legal-back" onClick={backToHomebook}>
+            Back to Homebook
+          </button>
         </p>
         <LegalFooter />
       </article>
@@ -51,17 +62,18 @@ export function PrivacyPage() {
       <h2>How we use information</h2>
       <p>
         We use this information to create and secure accounts, open the right home for each owner or provider,
-        send sign-in codes and invitation texts, deliver appointment and visit messages, store the home packet,
-        and respond to support or deletion requests.
+        send one-time sign-in codes, send sign-in and invitation emails, store the home packet,
+        and respond to support or deletion requests. Phone invites and appointment confirmations are sent
+        by the user from their own WhatsApp or Messages app, which the sender opens.
       </p>
 
       <h2>Processors</h2>
       <p>Homebook uses these service providers to operate the app:</p>
       <ul>
         <li><strong>Supabase</strong> hosts authentication, the database, file storage, and server functions.</li>
-        <li><strong>Pingram</strong> sends SMS messages, including one-time sign-in codes and invitation texts.</li>
-        <li><strong>Twilio</strong> is used when Homebook sends a WhatsApp sign-in code, and as a fallback if an SMS cannot be sent through Pingram.</li>
-        <li><strong>OpenAI</strong> may receive note or message text when you ask Homebook to translate that text.</li>
+        <li><strong>Pingram</strong> sends SMS one-time sign-in codes.</li>
+        <li><strong>Google Gmail</strong> sends sign-in and invitation emails through the configured SMTP server.</li>
+        <li><strong>OpenStreetMap</strong> receives addresses typed into address suggestions and serves the provider map tiles.</li>
         <li><strong>GitHub Pages</strong> hosts the public Homebook website.</li>
       </ul>
       <p>
@@ -71,13 +83,14 @@ export function PrivacyPage() {
 
       <h2>SMS and mobile numbers</h2>
       <p>
-        Homebook texts one-time sign-in codes and invitation messages. Message frequency varies.
+        Homebook texts one-time sign-in codes through Pingram. Message frequency varies.
         Message and data rates may apply. Reply STOP to opt out and HELP for help.
+        Invitation and appointment messages are sent by the user from their own WhatsApp or Messages app.
       </p>
       <p>
         Mobile numbers and SMS opt-in consent are not sold or shared with third parties or affiliates
-        for marketing or promotional purposes. We share a mobile number with Pingram or Twilio only
-        to deliver the sign-in, invitation, or related service message you requested.
+        for marketing or promotional purposes. We share a mobile number with Pingram only
+        to deliver the sign-in code you requested.
       </p>
 
       <h2>Retention</h2>
@@ -85,7 +98,8 @@ export function PrivacyPage() {
         We keep account, home, invite, schedule, task, and message records for as long as the account
         or home remains in Homebook and as needed to provide the service. Invitation links expire.
         Short-lived sign-in and rate-limit records are kept only as long as needed for security.
-        Local copies on a device remain until you sign out, clear site data, or remove the home from that device.
+        Signing out clears most Homebook data stored on that device, but locally saved feedback is kept.
+        Records marked deleted stay in the database as deleted records.
       </p>
 
       <h2>Deletion requests</h2>
@@ -122,15 +136,18 @@ export function TermsPage() {
 
       <h2>SMS terms</h2>
       <p>
-        The program name is <strong>Homebook</strong>. Homebook sends one-time sign-in codes and invitation
-        and appointment request texts. Message frequency varies. Message and data rates may apply.
+        The program name is <strong>Homebook</strong>. Homebook sends one-time sign-in codes by text.
+        Message frequency varies. Message and data rates may apply.
         Reply <strong>STOP</strong> to opt out and <strong>HELP</strong> for help.
         Contact <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> for support.
         Carriers are not liable for delayed or undelivered messages.
       </p>
       <p>
-        Consent to receive these texts is not a condition of buying any goods. You can still use email sign-in
-        where the app offers it. See the <Link to="/privacy">Privacy Policy</Link> for how mobile numbers are handled.
+        Invitation and appointment messages are sent by the user from their own WhatsApp or Messages app.
+        Consent to receive Homebook sign-in codes is not a condition of buying any goods. You can still use email sign-in
+        where the app offers it. See the{' '}
+        <a href={legalStaticHref('privacy')} target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+        {' '}for how mobile numbers are handled.
       </p>
 
       <h2>Acceptable use</h2>
