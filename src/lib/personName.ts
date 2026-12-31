@@ -1,4 +1,5 @@
 import { readMeta, readMode } from './householdCache';
+import { isSigningOut } from './signOutFlag';
 import { supabase } from './supabaseClient';
 
 export function isPrimaryOwnerAccount(): boolean {
@@ -51,6 +52,7 @@ export function personNameNow(): string {
 }
 
 export function rememberPersonName(name: string): void {
+  if (isSigningOut()) return;
   const homeId = readMeta()?.homeId;
   if (!homeId || !cachedUserId || typeof localStorage === 'undefined') return;
   const clean = name.trim();

@@ -7,6 +7,7 @@ import { InvitePersonPage } from './invitePerson';
 import { RoleSwitch } from '../components/RoleSwitch';
 import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { ProfileHomes } from '../components/ProfileHomes';
+import { LogOutButton } from '../components/LogOutButton';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
@@ -381,6 +382,12 @@ export function ProfilePage() {
         <button type="button" className="btn btn-ghost" onClick={() => replaceState({ ...state, ownerProfile: { ...(profile ?? { name: '', phone: '', email: '', venmo: '', zelle: '', nickname: '', entryNote: '' }), updatedAt: new Date().toISOString() } })}>
           Save profile
         </button>
+      )}
+      {demo ? null : (
+        <section className="card stack" data-testid="profile-log-out">
+          <h2 style={{ margin: 0 }}>Account</h2>
+          <LogOutButton />
+        </section>
       )}
       <ProfileHomes />
     </div>
@@ -1273,6 +1280,12 @@ export function ProviderProfileSelfPage() {
         <HomeTopBar />
         <PageHeader title="Provider Profile" />
         {!shareCode && state.persona === 'provider' && readMeta()?.unattached ? <ProviderProfileSetup /> : null}
+        {shareCode ? null : (
+          <section className="card stack" data-testid="profile-log-out">
+            <h2 style={{ margin: 0 }}>Account</h2>
+            <LogOutButton />
+          </section>
+        )}
         <ProfileHomes />
       </div>
     );
@@ -1352,6 +1365,10 @@ export function ProviderProfileSelfPage() {
           }).catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : 'Could not save profile.'));
         }}>Save Profile Changes</button>
       </div>
+      <section className="card stack" data-testid="profile-log-out">
+        <h2 style={{ margin: 0 }}>Account</h2>
+        <LogOutButton />
+      </section>
       <ProfileHomes />
     </div>
   );

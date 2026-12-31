@@ -8,6 +8,7 @@ import { migrateAppointments } from './visit';
 import { ensureHomeRepo } from './myHome';
 import { normalizeHomeState } from './homeStateGuard';
 import type { State } from './types';
+import { isSigningOut } from './signOutFlag';
 
 // TODO(NATIVE_APP_MIGRATION): LOCAL_CACHE_OPTIMIZATION — Home mode, meta, tombstones, and per-home State live in localStorage as the offline source of truth. Native app should keep this in a server-backed store with a durable local replica.
 export const MODE_KEY = 'homebook.mode';
@@ -82,6 +83,7 @@ export function readMode(): HouseholdMode {
 }
 
 export function writeMode(mode: HouseholdMode) {
+  if (isSigningOut()) return;
   if (mode === 'choose') localStorage.removeItem(MODE_KEY);
   else localStorage.setItem(MODE_KEY, mode);
 }
@@ -127,6 +129,7 @@ function normalizeMeta(parsed: HomeMeta | null | undefined): HomeMeta | null {
 }
 
 export function writeMeta(meta: HomeMeta) {
+  if (isSigningOut()) return;
   localStorage.setItem(META_KEY, JSON.stringify(meta));
 }
 
@@ -143,6 +146,7 @@ function readSideMetas(): Partial<Record<SavedSide, HomeMeta>> {
 
 /** Keep the home that is about to close, including its recovery key and unsent deletes. */
 export function rememberSideMeta(meta: HomeMeta | null = readMeta()): void {
+  if (isSigningOut()) return;
   if (!meta || meta.unattached) return;
   const side: SavedSide = meta.role === 'provider' ? 'provider' : 'owner';
   try {
@@ -160,6 +164,7 @@ export function readSideMeta(side: SavedSide): HomeMeta | null {
 
 /** Drop a home this account has lost, on one side or on both, so a switch cannot reopen it from this device. */
 export function forgetSideMeta(homeId: string, sides: SavedSide[] = ['owner', 'provider']): void {
+  if (isSigningOut()) return;
   const saved = readSideMetas();
   const lost = sides.filter((side) => saved[side]?.homeId === homeId);
   if (!lost.length) return;
@@ -186,6 +191,7 @@ export function clearHomeCache() {
 }
 
 export function writeHomeState(state: State, meta: Pick<HomeMeta, 'homeId' | 'role' | 'coOwner'> | null | undefined = readMeta()): void {
+  if (isSigningOut()) return;
   const key = homeStateStorageKey(meta);
   const payload = meta?.homeId ? { ...state, cachedHomeId: meta.homeId } : state;
   localStorage.setItem(key, JSON.stringify(payload));

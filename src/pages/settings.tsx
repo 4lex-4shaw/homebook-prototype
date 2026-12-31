@@ -1,5 +1,6 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { signOutAccount, sessionEmail } from '../lib/account';
+import { Link } from 'react-router-dom';
+import { sessionEmail } from '../lib/account';
+import { LogOutButton } from '../components/LogOutButton';
 import { useEffect, useState } from 'react';
 import { useToast } from '../components/ui';
 import { useHousehold } from '../lib/householdContext';
@@ -13,10 +14,9 @@ import { ScreenHeader } from '../components/V3Header';
 import { AccountPhoneSettings } from '../components/AccountPhoneSettings';
 
 export function SettingsPage() {
-  const { demo, closeHome, phone } = useHousehold();
+  const { demo, phone } = useHousehold();
   const { state } = useStore();
   const toast = useToast();
-  const navigate = useNavigate();
   const helper = state.persona === 'provider';
   const [email, setEmail] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -71,20 +71,9 @@ export function SettingsPage() {
       ) : null}
       {!demo ? <AccountPhoneSettings /> : null}
       {!demo ? (
-        <section className="card stack">
+        <section className="card stack" data-testid="settings-log-out">
           <h2 style={{ margin: 0 }}>Account</h2>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              void signOutAccount().finally(() => {
-                closeHome();
-                navigate('/');
-              });
-            }}
-          >
-            Sign out
-          </button>
+          <LogOutButton />
         </section>
       ) : null}
       {!demo ? (

@@ -184,6 +184,7 @@ export function startAppFreshness(options: {
 
   // Auto-recover if a lazy-loaded JS chunk fails after a new deployment replaces asset hashes.
   const recoverFromChunkFailure = () => {
+    if (sessionStorage.getItem('homebook.signedOutLanding') === '1') return;
     void forceRefreshApp({ buildId: `chunk-${Date.now()}`, unregisterSw: true });
   };
   window.addEventListener('vite:preloadError', (event) => {

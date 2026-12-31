@@ -24,7 +24,6 @@ import {
   sessionVerifiedEmail,
   sessionUserId,
   signInAccount,
-  signOutAccount,
   requestPasswordReset,
   EMAIL_CONFIRMED_COPY,
   SIGN_IN_EMAIL_COPY,
@@ -54,11 +53,18 @@ import { magicInviteHasEnded } from '../lib/inviteRemote';
 import { refreshOwnerSetupPending, rememberOwnerSetupPending, subscribeOwnerSetupPending } from '../lib/ownerSetup';
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
+import { LogOutButton } from '../components/LogOutButton';
+import { trackPendingSave } from '../lib/pendingSaves';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
-import { clearSignupOnboarding, providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
+import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
 function wantsSignInScreen(): boolean {
   if (typeof window === 'undefined') return false;
+  try {
+    if (sessionStorage.getItem('homebook.signedOutLanding') === '1') return true;
+  } catch {
+    /* Private mode can refuse storage. */
+  }
   const params = new URLSearchParams(window.location.search);
   const hashQuery = window.location.hash.split('?')[1] ?? '';
   return params.get('signin') === '1' || new URLSearchParams(hashQuery).get('signin') === '1';
@@ -152,7 +158,7 @@ export function Onboarding() {
 }
 
 function OnboardingScreen() {
-  const { tryDemo, openKey, openAccountHome, closeHome } = useHousehold();
+  const { tryDemo, openKey, openAccountHome } = useHousehold();
   const navigate = useNavigate();
   const [contact, setContact] = useState(() => readPendingRestore()?.email ?? '');
   const [step, setStep] = useState<'welcome' | 'code' | 'home'>(() => (readPendingRestore()?.kind === 'signin' ? 'code' : 'welcome'));
@@ -206,7 +212,14 @@ function OnboardingScreen() {
       navigate('/', { replace: true });
       return;
     }
-    if (params.get('signin') === '1' || hashParams.get('signin') === '1' || new URLSearchParams(location.search).get('signin') === '1') {
+    let signedOutLanding = false;
+    try {
+      signedOutLanding = sessionStorage.getItem('homebook.signedOutLanding') === '1';
+      if (signedOutLanding) sessionStorage.removeItem('homebook.signedOutLanding');
+    } catch {
+      signedOutLanding = false;
+    }
+    if (signedOutLanding || params.get('signin') === '1' || hashParams.get('signin') === '1' || new URLSearchParams(location.search).get('signin') === '1') {
       setSplash(false);
       setPickedRole(true);
       setSignInMode(true);
@@ -413,7 +426,7 @@ function OnboardingScreen() {
     }
     setBusy(true);
     setError('');
-    void (async () => {
+    void trackPendingSave((async () => {
       const saved = await persistAccountContacts({ email, phone });
       const savedPhone = saved.phone;
       const key = generateHouseholdKey();
@@ -425,7 +438,7 @@ function OnboardingScreen() {
       forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
-    })()
+    })())
       .catch((caught: unknown) => {
         const message = caught instanceof Error ? caught.message : 'Could not start the home.';
         setError(message);
@@ -517,6 +530,7 @@ function OnboardingScreen() {
               <button className="btn btn-block" type="button" onClick={() => { rememberSignupRole(role); setPickedRole(true); setAccountReady(false); }}>
                 {role === 'owner' ? 'Continue as Homeowner →' : 'Continue as Provider →'}
               </button>
+              {signedIn ? <LogOutButton /> : null}
             </div>
           </div>
         ) : null}
@@ -524,7 +538,13 @@ function OnboardingScreen() {
         {showProviderSetup ? (
           <div className="v3-flow-page" data-testid="provider-profile-setup">
             <header className="v3-screenhead">
-              <button type="button" className="v3-back" onClick={() => { if (signedIn) { clearSignupOnboarding(); void signOutAccount().then(() => closeHome()); } else setAccountReady(false); }}>← Back</button>
+              <button type="button" className="v3-back" onClick={() => {
+                if (signedIn) {
+                  try { localStorage.removeItem('homebook.signupRole'); } catch { /* Private mode can refuse storage. */ }
+                  setPickedRole(false);
+                  setProviderReady(false);
+                } else setAccountReady(false);
+              }}>← Back</button>
               <div className="v3-screenhead-row">
                 <div>
                   <h1 className="v3-title">Your Provider Profile</h1>
@@ -576,6 +596,7 @@ function OnboardingScreen() {
                 setProviderReady(true);
                 if (!signedIn) navigate('/');
               }}>Finish & Open Today →</button>
+              {signedIn ? <LogOutButton /> : null}
             </div>
           </div>
         ) : null}
@@ -1026,7 +1047,7 @@ function OnboardingScreen() {
                 ))}
               </div>
             ) : null}
-            <button className="btn btn-soft" type="button" onClick={() => { clearSignupOnboarding(); void signOutAccount().then(() => closeHome()); }}>Sign out</button>
+            <LogOutButton className="btn btn-soft" />
             {showOwnerHomeForm ? (
             <form
               className="stack"

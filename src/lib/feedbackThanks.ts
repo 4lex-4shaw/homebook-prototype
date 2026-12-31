@@ -1,3 +1,5 @@
+import { isSigningOut } from './signOutFlag';
+
 const MINE = 'homebook.myFeedback.v1';
 const THANKED = 'homebook.thankedFeedback.v1';
 
@@ -16,6 +18,7 @@ function readList(key: string): string[] {
 }
 
 export function rememberFeedback(id: string) {
+  if (isSigningOut()) return;
   const ids = readList(MINE);
   if (ids.includes(id)) return;
   localStorage.setItem(MINE, JSON.stringify([...ids, id]));
@@ -28,6 +31,7 @@ export function thanksFor(mine: string[], shipped: ShippedTicket[], already: str
 }
 
 export function markThanked(ids: string[]) {
+  if (isSigningOut()) return;
   const current = new Set(readList(THANKED));
   for (const id of ids) current.add(id);
   localStorage.setItem(THANKED, JSON.stringify([...current]));

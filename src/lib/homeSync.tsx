@@ -16,6 +16,8 @@ import { classifySyncFailure } from './syncFailure';
 import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
+import { isSigningOut } from './signOutFlag';
+import { trackPendingSave } from './pendingSaves';
 import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
 import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
 import { withOwnPayout } from './ownPayout';
@@ -177,20 +179,21 @@ export function HomeSync() {
 
   const syncNow = useRef<() => Promise<void>>(async () => undefined);
   syncNow.current = async () => {
-    if (mode !== 'home' || halted.current) return;
+    if (mode !== 'home' || halted.current || isSigningOut()) return;
     if (running.current) {
       again.current = true;
       return;
     }
     running.current = true;
     setSync('syncing');
+    const syncWork = (async () => {
     try {
       do {
         again.current = false;
         const meta = readMeta();
         if (!meta || meta.unattached || (!meta.key && meta.role !== 'provider' && !usesMemberSync(meta))) return;
         const started = syncStamp(meta);
-        const abandoned = () => syncStamp(readMeta()) !== started;
+        const abandoned = () => isSigningOut() || syncStamp(readMeta()) !== started;
         if (usesMemberSync(meta)) {
           if (!meta.homeId) return;
           const pulled = await memberPull(meta.homeId);
@@ -456,6 +459,8 @@ export function HomeSync() {
       running.current = false;
       markPhoneKnown();
     }
+    })();
+    await trackPendingSave(syncWork);
   };
 
   useEffect(() => {

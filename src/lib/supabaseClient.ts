@@ -59,6 +59,11 @@ const AUTH_NOTICE_KEY = 'homebook.authNotice';
 let cachedAuthNotice: string | null = null;
 let cachedEmailConfirmed: boolean | null = null;
 
+export function resetAuthClientMemory(): void {
+  cachedAuthNotice = null;
+  cachedEmailConfirmed = null;
+}
+
 export const AUTH_LINK_BROWSER_COPY =
   'That email link could not finish signing you in on this browser. Request a new link from this page and open it here. Check Spam or Junk if the message is not in your inbox.';
 export const RESET_LINK_FAILED_COPY =

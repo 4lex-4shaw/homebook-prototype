@@ -4,7 +4,8 @@ import { keyOk, normalizeKey } from '../lib/household';
 import { profileForPush } from '../lib/customerPhone';
 import { isHomeAdminMeta } from '../lib/coOwner';
 import { homePush, memberPush } from '../lib/householdRemote';
-import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, sessionSignedIn, signOutAccount, updatePassword, type AccountHome } from '../lib/account';
+import { MIN_PASSWORD_LENGTH, SAME_PASSWORD_COPY, acceptInvites, listAccountHomes, passwordProblem, pickInvitedProviderHome, sessionEmail, sessionSignedIn, updatePassword, type AccountHome } from '../lib/account';
+import { LogOutButton } from '../components/LogOutButton';
 import { APP_PASSWORD_HANDOFF_COPY, shouldOfferAppHandoff } from '../lib/restoreAccount';
 import { takeAuthNotice } from '../lib/supabaseClient';
 import { useHousehold } from '../lib/householdContext';
@@ -326,18 +327,7 @@ export function BackupPage() {
           <button className="btn btn-ghost" type="button" onClick={() => { closeHome(); navigate('/'); }}>
             All homes
           </button>
-          <button
-            className="btn btn-ghost"
-            type="button"
-            onClick={() => {
-              void signOutAccount().finally(() => {
-                closeHome();
-                navigate('/');
-              });
-            }}
-          >
-            Sign out
-          </button>
+          <LogOutButton />
         </div>
       </section>
       {!recoveryKey ? (

@@ -10,6 +10,7 @@ import {
   type TicketInsert,
 } from './feedbackSync';
 import type { ReviewerDecision, TicketStatus } from './ticketPipeline';
+import { isSigningOut } from './signOutFlag';
 import { supabase } from './supabaseClient';
 
 const OUTBOX_KEY = 'homebook.feedbackOutbox.v1';
@@ -76,6 +77,7 @@ export function readOutbox(): OutboxItem[] {
 }
 
 export function writeOutbox(items: OutboxItem[]) {
+  if (isSigningOut()) return;
   localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
 }
 
@@ -84,6 +86,7 @@ export function readTesterName(): string {
 }
 
 export function writeTesterName(name: string) {
+  if (isSigningOut()) return;
   localStorage.setItem(NAME_KEY, name.slice(0, 100));
 }
 
@@ -266,7 +269,7 @@ async function runLegacyMigration(): Promise<{ sent: number; queued: number }> {
   const queued = queueLegacyTickets(readOutbox(), migrated, parsed, readTesterName());
   if (!queued.added) return { sent: 0, queued: 0 };
   writeOutbox(queued.outbox);
-  localStorage.setItem(MIGRATED_KEY, JSON.stringify(queued.migratedIds));
+  if (!isSigningOut()) localStorage.setItem(MIGRATED_KEY, JSON.stringify(queued.migratedIds));
   const addedIds = new Set(queued.outbox.slice(-queued.added).map((item) => item.id));
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { sent: 0, queued: queued.added };
