@@ -60,6 +60,7 @@ import { HelperInvitePage } from './pages/helperInvite';
 import { ProviderInviteCapturePage } from './pages/providerInviteCapture';
 import { VendorPassOwnerPage, VendorPassPublicPage } from './pages/vendorPass';
 import { ConfirmYesPage } from './pages/confirmYes';
+import { PrivacyPage, TermsPage } from './pages/legal';
 import { devReviewEnabled } from './lib/devReview';
 
 const SearchPage = lazy(() => import('./pages/find').then((mod) => ({ default: mod.SearchPage })));
@@ -122,15 +123,34 @@ function ReviewGate() {
   );
 }
 
+function PublicLegalRoutes() {
+  const location = useLocation();
+  if (location.pathname === '/privacy') return <PrivacyPage />;
+  if (location.pathname === '/terms') return <TermsPage />;
+  return null;
+}
+
+function GatedApp() {
+  const location = useLocation();
+  if (location.pathname === '/privacy' || location.pathname === '/terms') {
+    return <PublicLegalRoutes />;
+  }
+  return (
+    <>
+      <SessionWatch />
+      <ConfirmedEmailGate>
+        <OwnerSetupGate />
+        <AppRoutes />
+      </ConfirmedEmailGate>
+    </>
+  );
+}
+
 export default function App() {
   return (
     <HashRouter>
       <HouseholdProvider>
-        <SessionWatch />
-        <ConfirmedEmailGate>
-          <OwnerSetupGate />
-          <AppRoutes />
-        </ConfirmedEmailGate>
+        <GatedApp />
       </HouseholdProvider>
     </HashRouter>
   );
@@ -275,6 +295,8 @@ function AppRoutes() {
             <Route path="/scan" element={<ScanInvitePage />} />
             <Route path="/add-home" element={<AddHomePage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route path="*" element={<Onboarding />} />
           </Routes>
           </SignedOutFrame>
@@ -327,6 +349,8 @@ function AppRoutes() {
             <Route path="/" element={<HomeSwitch />} />
             <Route path="/backup" element={<BackupPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/household" element={<HouseholdPage />} />
             <Route path="/home-profile" element={<HomeProfilePage />} />

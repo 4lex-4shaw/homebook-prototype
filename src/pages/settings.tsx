@@ -12,6 +12,7 @@ import { useStore } from '../lib/store';
 import { SettingsHubExtras } from './v3';
 import { ScreenHeader } from '../components/V3Header';
 import { AccountPhoneSettings } from '../components/AccountPhoneSettings';
+import { LegalFooter } from '../components/LegalFooter';
 
 export function SettingsPage() {
   const { demo, phone } = useHousehold();
@@ -116,6 +117,7 @@ export function SettingsPage() {
           {checkingUpdate ? 'Checking for updates…' : 'Check for updates & refresh'}
         </button>
       </section>
+      <LegalFooter />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FormActions, onFormKeyDown } from './FormActions';
 import { InviteContactField } from './InviteContactField';
 import { InviteSmsNotice } from './InviteSmsNotice';
+import { SmsConsent } from './SmsConsent';
 import { SenderPhoneGate } from './SenderPhoneGate';
 import { InviteQrReady } from './InviteQrReady';
 import { ShareActions } from './ShareActions';
@@ -320,6 +321,7 @@ export function MagicInviteSheet({
                 data-testid="invite-provider-rate"
               />
             </label>
+            {channel !== 'whatsapp' && providerPhone.trim() ? <SmsConsent purpose="invite" /> : null}
             {error ? <p className="notice">{error}</p> : null}
             <FormActions label={busy ? 'Sending…' : 'Send invite'} disabled={busy} />
           </form>

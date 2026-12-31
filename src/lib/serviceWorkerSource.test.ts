@@ -17,5 +17,8 @@ describe('service worker updates', () => {
     expect(source).not.toContain('caches.match(event.request).then((cached) => cached || fetch');
     expect(source).toContain("new Response('', { status: 504, statusText: 'Offline' })");
     expect(source).toContain('response.status === 404');
+    expect(source).toContain("url.pathname === BASE + 'privacy.html'");
+    expect(source).toContain("url.pathname === BASE + 'terms.html'");
+    expect(source).toContain('cache.put(legalPage ? event.request : BASE, copy)');
   });
 });

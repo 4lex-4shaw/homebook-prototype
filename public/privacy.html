@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy · Homebook</title>
+    <meta name="description" content="Homebook Privacy Policy. Last updated December 31, 2026." />
+    <style>
+      :root { color-scheme: light; }
+      body { margin: 0; font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif; background: #F7F6F1; color: #111312; line-height: 1.5; }
+      main { max-width: 720px; margin: 0 auto; padding: 28px 20px 64px; }
+      h1, h2 { font-family: Newsreader, Palatino, Georgia, serif; line-height: 1.2; }
+      h1 { font-size: 2rem; margin: 0 0 8px; }
+      h2 { font-size: 1.25rem; margin: 28px 0 8px; }
+      a, button.linkish { color: #165B33; }
+      button.linkish { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+      .muted { color: #444A46; }
+      footer { margin-top: 32px; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="muted">Homebook</p>
+      <h1>Privacy Policy</h1>
+      <p class="muted">Last updated: December 31, 2026</p>
+      <p>
+        This Privacy Policy describes how Homebook collects, uses, and shares information.
+        Homebook is operated by Joseph Forshaw (Alex Forshaw), a sole proprietor in New York, NY.
+        Contact: <a href="mailto:alex.forshaw@gmail.com">alex.forshaw@gmail.com</a>.
+      </p>
+
+      <h2>Information we collect</h2>
+      <p>Homebook stores the information you and the people you invite enter to run a home:</p>
+      <ul>
+        <li>Account email address and phone number, including numbers used for sign-in codes.</li>
+        <li>Home details such as the home name, address, contact phone, photos, notes, room guides, emergency shutoff notes, and vault items you choose to save (for example door, lockbox, Wi-Fi, or alarm details).</li>
+        <li>Providers and other people connected to a home, including names, trades, phone numbers, emails, invite status, and membership role.</li>
+        <li>Schedules, visits, appointment and event requests, tasks, messages, voice notes, receipts, invoices, and payment handles you enter.</li>
+        <li>Feedback you send through the app, and technical records needed to sign you in, prevent abuse, and keep the service working.</li>
+      </ul>
+      <p>
+        Some of this information stays on your device in local storage so the app can open offline.
+        Signed-in homes sync to our hosted database.
+      </p>
+
+      <h2>How we use information</h2>
+      <p>
+        We use this information to create and secure accounts, open the right home for each owner or provider,
+        send one-time sign-in codes, send sign-in and invitation emails, store the home packet,
+        and respond to support or deletion requests. Phone invites and appointment confirmations are sent
+        by the user from their own WhatsApp or Messages app, which the sender opens.
+      </p>
+
+      <h2>Processors</h2>
+      <p>Homebook uses these service providers to operate the app:</p>
+      <ul>
+        <li><strong>Supabase</strong> hosts authentication, the database, file storage, and server functions.</li>
+        <li><strong>Pingram</strong> sends SMS one-time sign-in codes.</li>
+        <li><strong>Google Gmail</strong> sends sign-in and invitation emails through the configured SMTP server.</li>
+        <li><strong>OpenStreetMap</strong> receives addresses typed into address suggestions and serves the provider map tiles.</li>
+        <li><strong>GitHub Pages</strong> hosts the public Homebook website.</li>
+      </ul>
+      <p>
+        These providers process information only to provide their service to Homebook.
+        We do not sell personal information.
+      </p>
+
+      <h2>SMS and mobile numbers</h2>
+      <p>
+        Homebook texts one-time sign-in codes through Pingram. Message frequency varies.
+        Message and data rates may apply. Reply STOP to opt out and HELP for help.
+        Invitation and appointment messages are sent by the user from their own WhatsApp or Messages app.
+      </p>
+      <p>
+        Mobile numbers and SMS opt-in consent are not sold or shared with third parties or affiliates
+        for marketing or promotional purposes. We share a mobile number with Pingram only
+        to deliver the sign-in code you requested.
+      </p>
+
+      <h2>Retention</h2>
+      <p>
+        We keep account, home, invite, schedule, task, and message records for as long as the account
+        or home remains in Homebook and as needed to provide the service. Invitation links expire.
+        Short-lived sign-in and rate-limit records are kept only as long as needed for security.
+        Signing out clears most Homebook data stored on that device, but locally saved feedback is kept.
+        Records marked deleted stay in the database as deleted records.
+      </p>
+
+      <h2>Deletion requests</h2>
+      <p>
+        To request deletion of your Homebook account or personal information, email
+        <a href="mailto:alex.forshaw@gmail.com">alex.forshaw@gmail.com</a> from the address on the account
+        or include the phone number on the account. We will delete or de-identify the information we control,
+        except limited records we must keep for security, fraud prevention, or legal obligations.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions about this policy: <a href="mailto:alex.forshaw@gmail.com">alex.forshaw@gmail.com</a>.
+        Homebook, Joseph Forshaw (Alex Forshaw), New York, NY.
+      </p>
+      <footer>
+        <button type="button" class="linkish" id="back-home">Back to Homebook</button> ·
+        <a href="./terms.html">Terms of Service</a>
+      </footer>
+    </main>
+    <script>
+      document.getElementById('back-home').addEventListener('click', function () {
+        if (window.opener) {
+          window.close();
+          return;
+        }
+        location.assign('./');
+      });
+    </script>
+  </body>
+</html>

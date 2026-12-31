@@ -1,4 +1,5 @@
 import type { InviteChannel } from '../lib/inviteContact';
+import { SmsConsent } from './SmsConsent';
 
 export function InviteContactField({
   channel,
@@ -98,6 +99,7 @@ export function InviteContactField({
           )}
         </label>
       )}
+      {qr || link || email ? null : <SmsConsent purpose="invite" />}
     </div>
   );
 }

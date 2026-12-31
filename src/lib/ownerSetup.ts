@@ -37,6 +37,8 @@ export function ownerSetupPathExempt(pathname: string): boolean {
     || root === 'reset-password'
     || root === 'set-password'
     || root === 'restore-handoff'
+    || root === 'privacy'
+    || root === 'terms'
   );
 }
 

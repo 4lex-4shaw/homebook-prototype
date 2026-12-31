@@ -1,3 +1,5 @@
+import { SmsConsent } from './SmsConsent';
+
 export function SignupContactFields({
   email,
   phone,
@@ -42,6 +44,7 @@ export function SignupContactFields({
           onChange={(event) => onPhone(event.target.value)}
         />
       </label>
+      <SmsConsent />
     </>
   );
 }
