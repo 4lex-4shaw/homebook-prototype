@@ -74,6 +74,7 @@ import {
 } from './eventRequest';
 import { duplicateProviderEmail, providerIdForSave, validateProvider, type ProviderDraft } from './providers';
 import { STORAGE_FULL_COPY, tryStoreJson } from './storageWrite';
+import { isSigningOut } from './signOutFlag';
 
 type Updater = (state: State) => State;
 
@@ -236,6 +237,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         })),
       })),
     };
+    if (isSigningOut()) return;
     if (tryStoreJson(localStorage, key, durable)) {
       persisted.current = state;
       return;
@@ -271,6 +273,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
           })),
         })),
       };
+      if (isSigningOut()) return false;
       if (!tryStoreJson(localStorage, key, durable)) return false;
       persisted.current = next;
       ref.current = next;
@@ -304,6 +307,7 @@ export function StoreProvider({ children, boot }: { children: ReactNode; boot?: 
         setState(next);
       },
       replaceState: (next) => {
+        if (isSigningOut()) return;
         const safe = normalizeHomeState(next);
         ref.current = safe;
         setState(safe);

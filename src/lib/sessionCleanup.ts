@@ -11,6 +11,7 @@ import { resetPeekedProviderInvites } from './pendingProviderInviteCheck';
 import { clearPersonNameCache } from './personName';
 import { clearProviderBusySlots } from './providerBusy';
 import { clearProviderInviteMemory } from './providerInviteSession';
+import { beginSignOut, cancelSignOut, isSigningOut } from './signOutFlag';
 import { resetAuthClientMemory, supabase } from './supabaseClient';
 
 export const SIGN_IN_AFTER_LOGOUT = '/?signin=1';
@@ -26,9 +27,25 @@ const KEEP_SESSION_KEYS = new Set([
   'homebook.reloadGuard.v1',
 ]);
 
+const AUTH_HANDOFF_KEYS = new Set([
+  'homebook.pendingInvite.v1',
+  'homebook.pendingProviderInvite.v1',
+  'homebook.capturedProviderInvite.v1',
+  'homebook.joinedInvite.v1',
+  'homebook.heldAuthCode',
+  'homebook.pendingRestore',
+]);
+
 const INDEXED_DB_NAMES = ['homebook.media', 'homebook.audio'];
 
 let signOutInFlight: Promise<void> | null = null;
+
+export interface AuthFailureInfo {
+  name?: string;
+  message?: string;
+  status?: number;
+  code?: string | null;
+}
 
 function collectKeys(storage: Storage | undefined): string[] {
   if (!storage) return [];
@@ -44,15 +61,28 @@ function collectKeys(storage: Storage | undefined): string[] {
   return keys;
 }
 
-function shouldClearKey(key: string, keep: Set<string>): boolean {
+export function isSessionAuthTokenKey(key: string): boolean {
+  return /^sb-.+-auth-token$/.test(key);
+}
+
+export function isCodeVerifierKey(key: string): boolean {
+  return key.startsWith('sb-') && key.endsWith('-code-verifier');
+}
+
+function isAuthHandoffKey(key: string): boolean {
+  return isCodeVerifierKey(key) || AUTH_HANDOFF_KEYS.has(key);
+}
+
+function shouldClearKey(key: string, keep: Set<string>, explicit: boolean): boolean {
   if (keep.has(key)) return false;
+  if (!explicit && isAuthHandoffKey(key)) return false;
   return key.startsWith('homebook.') || key.startsWith('sb-');
 }
 
-function clearStorage(storage: Storage | undefined, keep: Set<string>): string[] {
+function clearStorage(storage: Storage | undefined, keep: Set<string>, explicit: boolean): string[] {
   const removed: string[] = [];
   for (const key of collectKeys(storage)) {
-    if (!shouldClearKey(key, keep)) continue;
+    if (!shouldClearKey(key, keep, explicit)) continue;
     try {
       storage?.removeItem(key);
       removed.push(key);
@@ -105,6 +135,37 @@ async function clearNativeMediaFiles(): Promise<void> {
   }
 }
 
+export function deviceIsOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+export function isNetworkAuthFailure(error: AuthFailureInfo | null | undefined): boolean {
+  if (!error) return false;
+  if ((error.name ?? '') === 'AuthRetryableFetchError') return true;
+  if (error.status === 0) return true;
+  return /failed to fetch|network request failed|load failed|networkerror|offline/i.test(error.message ?? '');
+}
+
+export function isDefinitiveAuthFailure(error: AuthFailureInfo | null | undefined): boolean {
+  if (!error || isNetworkAuthFailure(error)) return false;
+  const status = error.status ?? 0;
+  const code = (error.code ?? '').toLowerCase();
+  if (status === 400 || status === 401 || status === 403) return true;
+  return code === 'refresh_token_not_found' || code === 'session_not_found' || code === 'user_not_found';
+}
+
+export function storedAuthTokenPresent(): boolean {
+  try {
+    const local = typeof localStorage === 'undefined' ? undefined : localStorage;
+    for (const key of collectKeys(local)) {
+      if (isSessionAuthTokenKey(key) && local?.getItem(key)) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function resetSignedOutMemory(): void {
   resetAccountHomesMemory();
   resetAcceptInvitesGuard();
@@ -120,10 +181,12 @@ export function resetSignedOutMemory(): void {
   resetAuthClientMemory();
 }
 
-export async function clearSignedOutDevice(): Promise<void> {
+export async function clearSignedOutDevice(options: { explicit?: boolean } = {}): Promise<void> {
+  const explicit = options.explicit === true;
+  beginSignOut();
   clearDeviceHome();
-  clearStorage(typeof localStorage === 'undefined' ? undefined : localStorage, KEEP_LOCAL_KEYS);
-  clearStorage(typeof sessionStorage === 'undefined' ? undefined : sessionStorage, KEEP_SESSION_KEYS);
+  clearStorage(typeof localStorage === 'undefined' ? undefined : localStorage, KEEP_LOCAL_KEYS, explicit);
+  clearStorage(typeof sessionStorage === 'undefined' ? undefined : sessionStorage, KEEP_SESSION_KEYS, explicit);
   resetSignedOutMemory();
   await Promise.all([
     clearMediaCache().catch(() => undefined),
@@ -134,6 +197,7 @@ export async function clearSignedOutDevice(): Promise<void> {
   ]);
 }
 
+/** Home cache left on the device. Invite tokens and PKCE verifiers are not signed-in leftovers. */
 export function leftoverSignedInDeviceState(): boolean {
   try {
     if (readMode() === 'home') return true;
@@ -142,7 +206,6 @@ export function leftoverSignedInDeviceState(): boolean {
       return true;
     }
     for (const key of collectKeys(local)) {
-      if (key.startsWith('sb-') && key.includes('auth-token')) return true;
       if (key.startsWith('homebook.home.v1:')) return true;
     }
   } catch {
@@ -151,14 +214,22 @@ export function leftoverSignedInDeviceState(): boolean {
   return false;
 }
 
+export function shouldAutoClearRevokedSession(): boolean {
+  if (deviceIsOffline()) return false;
+  if (storedAuthTokenPresent()) return false;
+  return leftoverSignedInDeviceState();
+}
+
 export async function performSignOut(scope: 'local' | 'global' = 'local'): Promise<void> {
   if (signOutInFlight) return signOutInFlight;
   signOutInFlight = (async () => {
+    beginSignOut();
     const { error } = await supabase.auth.signOut({ scope });
     if (error && scope === 'global') {
+      cancelSignOut();
       throw error;
     }
-    await clearSignedOutDevice();
+    await clearSignedOutDevice({ explicit: true });
   })().finally(() => {
     signOutInFlight = null;
   });
@@ -167,7 +238,8 @@ export async function performSignOut(scope: 'local' | 'global' = 'local'): Promi
 
 export async function handleRemoteSignOut(): Promise<void> {
   if (signOutInFlight) return signOutInFlight;
-  signOutInFlight = clearSignedOutDevice().finally(() => {
+  if (deviceIsOffline()) return;
+  signOutInFlight = clearSignedOutDevice({ explicit: false }).finally(() => {
     signOutInFlight = null;
   });
   return signOutInFlight;
@@ -180,7 +252,17 @@ export function signInAfterLogoutHref(
   return `${path}?signin=1`;
 }
 
+export const SIGNED_OUT_LANDING_KEY = 'homebook.signedOutLanding';
+
 export function goToSignInAfterLogout(): void {
   if (typeof window === 'undefined') return;
-  window.location.replace(signInAfterLogoutHref());
+  try {
+    sessionStorage.setItem(SIGNED_OUT_LANDING_KEY, '1');
+  } catch {
+    /* Private mode can refuse storage. The query string still opens sign-in. */
+  }
+  const href = signInAfterLogoutHref();
+  window.location.replace(`${href}#/?signin=1`);
 }
+
+export { isSigningOut };

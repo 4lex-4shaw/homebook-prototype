@@ -139,6 +139,19 @@ async function stubPersona(page: Page, seed: PersonaSeed) {
   }, { seed, AUTH_KEY });
 }
 
+test('email-link reload keeps the PKCE verifier and pending invite', async ({ page }) => {
+  await page.addInitScript(({ AUTH_KEY }) => {
+    localStorage.setItem(`${AUTH_KEY}-code-verifier`, 'pkce-verifier');
+    localStorage.setItem('homebook.pendingInvite.v1', 'invite-token');
+    localStorage.setItem('homebook.pendingProviderInvite.v1', 'qr-token');
+  }, { AUTH_KEY });
+  await page.goto('/homebook-prototype/?signin=1');
+  await page.reload();
+  await expect.poll(() => page.evaluate((AUTH_KEY) => localStorage.getItem(`${AUTH_KEY}-code-verifier`), AUTH_KEY)).toBe('pkce-verifier');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.pendingInvite.v1'))).toBe('invite-token');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.pendingProviderInvite.v1'))).toBe('qr-token');
+});
+
 for (const persona of personas) {
   test(`${persona.id} can log out from the account screen`, async ({ page }, testInfo) => {
     await stubPersona(page, persona);
@@ -148,10 +161,6 @@ for (const persona of personas) {
     }
     const button = page.getByTestId('log-out');
     await expect(button).toBeVisible();
-    await page.evaluate(() => {
-      localStorage.setItem('homebook.pendingInvite.v1', 'invite-token');
-      localStorage.setItem('homebook.pendingProviderInvite.v1', 'qr-token');
-    });
     mkdirSync(artifacts, { recursive: true });
     await page.screenshot({ path: `${artifacts}/logout_${persona.id}_${testInfo.project.name}_profile.png`, fullPage: true });
     await button.click();
@@ -163,7 +172,6 @@ for (const persona of personas) {
     await expect(page.getByRole('button', { name: 'Text a code to my phone' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.home.meta.v1'))).toBeNull();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.signupPhone'))).toBeNull();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.pendingInvite.v1'))).toBeNull();
     await page.screenshot({ path: `${artifacts}/logout_${persona.id}_${testInfo.project.name}_signin.png`, fullPage: true });
   });
 }

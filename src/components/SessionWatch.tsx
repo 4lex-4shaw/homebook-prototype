@@ -1,67 +1,86 @@
-import { useEffect, useRef } from 'react';
-import { leftoverSignedInDeviceState, goToSignInAfterLogout, handleRemoteSignOut } from '../lib/sessionCleanup';
+import { useEffect } from 'react';
+import {
+  deviceIsOffline,
+  goToSignInAfterLogout,
+  handleRemoteSignOut,
+  isDefinitiveAuthFailure,
+  isNetworkAuthFailure,
+  shouldAutoClearRevokedSession,
+  type AuthFailureInfo,
+} from '../lib/sessionCleanup';
 import { readMode } from '../lib/householdCache';
+import { installSignOutFetchGuard } from '../lib/signOutFlag';
 import { supabase } from '../lib/supabaseClient';
 
-async function sessionPresent(): Promise<boolean> {
-  try {
-    const { data } = await supabase.auth.getSession();
-    return Boolean(data.session?.user?.id);
-  } catch {
-    return false;
+function asAuthFailure(error: unknown): AuthFailureInfo | null {
+  if (!error || typeof error !== 'object') {
+    return error instanceof Error ? { name: error.name, message: error.message } : null;
   }
+  return error as AuthFailureInfo;
 }
 
 async function dropRevokedSession(): Promise<void> {
-  if (readMode() === 'demo') return;
+  if (readMode() === 'demo' || deviceIsOffline()) return;
   await handleRemoteSignOut();
   goToSignInAfterLogout();
 }
 
-/** When Auth drops the session, clear this device and return to sign-in. */
-export function SessionWatch() {
-  const hadSession = useRef(false);
+async function inspectSession(): Promise<'signed-in' | 'keep' | 'revoked'> {
+  if (deviceIsOffline()) return 'keep';
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (data.session?.user?.id) return 'signed-in';
+    if (error && isNetworkAuthFailure(asAuthFailure(error))) return 'keep';
+    if (error && isDefinitiveAuthFailure(asAuthFailure(error))) return 'revoked';
+    return shouldAutoClearRevokedSession() ? 'revoked' : 'keep';
+  } catch (caught) {
+    const failure = asAuthFailure(caught);
+    if (deviceIsOffline() || isNetworkAuthFailure(failure)) return 'keep';
+    if (isDefinitiveAuthFailure(failure)) return 'revoked';
+    return 'keep';
+  }
+}
 
+/** When Auth drops the session for a real revoke, clear this device and return to sign-in. */
+export function SessionWatch() {
   useEffect(() => {
+    installSignOutFetchGuard();
     let stop = false;
 
     const reconcile = async () => {
-      const signedIn = await sessionPresent();
-      if (stop) return;
-      if (signedIn) {
-        hadSession.current = true;
-        return;
-      }
-      if (hadSession.current || leftoverSignedInDeviceState()) {
-        hadSession.current = false;
-        await dropRevokedSession();
-      }
+      const status = await inspectSession();
+      if (stop || status !== 'revoked') return;
+      await dropRevokedSession();
     };
 
     void reconcile();
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-        if (session?.user?.id) hadSession.current = true;
+      if (deviceIsOffline() || readMode() === 'demo') return;
+      if (event === 'SIGNED_OUT') {
+        void dropRevokedSession();
         return;
       }
-      if (event === 'SIGNED_OUT' || !session) {
-        if (readMode() === 'demo') return;
-        if (!hadSession.current && !leftoverSignedInDeviceState()) return;
-        hadSession.current = false;
-        void dropRevokedSession();
+      if (session?.user?.id) return;
+      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+        void reconcile();
       }
     });
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') void reconcile();
     };
+    const onOnline = () => {
+      void reconcile();
+    };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
 
     return () => {
       stop = true;
       data.subscription.unsubscribe();
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
     };
   }, []);
 

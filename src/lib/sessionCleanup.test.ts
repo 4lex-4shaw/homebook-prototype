@@ -26,8 +26,10 @@ import {
   clearSignedOutDevice,
   leftoverSignedInDeviceState,
   performSignOut,
+  shouldAutoClearRevokedSession,
   signInAfterLogoutHref,
 } from './sessionCleanup';
+import { resetSignOutFlagForTests } from './signOutFlag';
 
 const AUTH_KEY = 'sb-ffhmsxgqzmljpyyidfrz-auth-token';
 
@@ -65,16 +67,18 @@ describe('signed-out device cleanup', () => {
     signOut.mockResolvedValue({ error: null });
     removeAllChannels.mockResolvedValue([]);
     seedUserDevice();
+    resetSignOutFlagForTests();
   });
 
   afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    resetSignOutFlagForTests();
   });
 
   it('clears every per-user key, keeps device settings, and drops realtime channels', async () => {
     expect(leftoverSignedInDeviceState()).toBe(true);
-    await clearSignedOutDevice();
+    await clearSignedOutDevice({ explicit: true });
     expect(localStorage.getItem(AUTH_KEY)).toBeNull();
     expect(localStorage.getItem(`${AUTH_KEY}-code-verifier`)).toBeNull();
     expect(localStorage.getItem('homebook.mode')).toBeNull();
@@ -121,5 +125,30 @@ describe('signed-out device cleanup', () => {
 
   it('returns to the sign-in screen after logout', () => {
     expect(signInAfterLogoutHref('/homebook-prototype/')).toBe('/homebook-prototype/?signin=1');
+    expect(`${signInAfterLogoutHref('/homebook-prototype/')}#/?signin=1`).toContain('signin=1');
+  });
+
+  it('does not treat a PKCE verifier or pending invite as leftover signed-in state', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(`${AUTH_KEY}-code-verifier`, 'pkce');
+    localStorage.setItem('homebook.pendingInvite.v1', 'invite-token');
+    localStorage.setItem('homebook.pendingProviderInvite.v1', 'qr-token');
+    expect(leftoverSignedInDeviceState()).toBe(false);
+    expect(shouldAutoClearRevokedSession()).toBe(false);
+  });
+
+  it('keeps the verifier and pending invite tokens on automatic cleanup', async () => {
+    localStorage.removeItem(AUTH_KEY);
+    await clearSignedOutDevice({ explicit: false });
+    expect(localStorage.getItem(`${AUTH_KEY}-code-verifier`)).toBe('pkce');
+    expect(localStorage.getItem('homebook.pendingInvite.v1')).toBe('invite-token');
+    expect(localStorage.getItem('homebook.pendingProviderInvite.v1')).toBe('qr-token');
+    expect(localStorage.getItem('homebook.home.meta.v1')).toBeNull();
+  });
+
+  it('does not auto-clear while the stored session token is still present', () => {
+    expect(localStorage.getItem(AUTH_KEY)).toContain('token');
+    expect(shouldAutoClearRevokedSession()).toBe(false);
   });
 });

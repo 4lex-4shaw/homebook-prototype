@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { asset } from './links';
+import { isSigningOut } from './signOutFlag';
 
 const DB_NAME = 'homebook.media';
 const STORE = 'files';
@@ -101,7 +102,12 @@ function once(key: string, work: () => Promise<string>): Promise<string> {
 }
 
 async function writeIdb(id: string, bytes: ArrayBuffer, mimeType: string): Promise<void> {
+  if (isSigningOut()) return;
   const db = await openDb();
+  if (isSigningOut()) {
+    db.close();
+    return;
+  }
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put({ bytes, mimeType }, id);

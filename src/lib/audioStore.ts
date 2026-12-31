@@ -1,3 +1,5 @@
+import { isSigningOut } from './signOutFlag';
+
 const DB_NAME = 'homebook.audio';
 const STORE = 'clips';
 
@@ -36,9 +38,15 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function saveClip(id: string, blob: Blob, mimeType: string): Promise<void> {
+  if (isSigningOut()) return;
   const bytes = await blob.arrayBuffer();
   if (bytes.byteLength === 0) throw new Error('The recording was empty.');
+  if (isSigningOut()) return;
   const db = await openDb();
+  if (isSigningOut()) {
+    db.close();
+    return;
+  }
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put({ bytes, mimeType: mimeType || blob.type || 'audio/mp4' }, id);
