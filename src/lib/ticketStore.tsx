@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { decideTicket, type AppTicket } from './tickets';
+import { isSigningOut } from './signOutFlag';
 
 const KEY = 'homebook.appFeedback.v1';
 
@@ -19,7 +20,7 @@ function load(): AppTicket[] {
 
 function emit() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(tickets));
+    if (!isSigningOut()) localStorage.setItem(KEY, JSON.stringify(tickets));
   } catch {
     /* The queue still works in memory if storage is full. */
   }

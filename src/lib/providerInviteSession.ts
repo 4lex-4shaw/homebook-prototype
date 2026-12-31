@@ -3,6 +3,7 @@ import { randomToken } from './magicInvite';
 import type { ProviderDraft } from './providers';
 import { draftFromProviderAccount } from './providerIdentity';
 import { signupContactsProblem } from './signupContacts';
+import { isSigningOut } from './signOutFlag';
 
 export const PROVIDER_INVITE_TTL_MS = 15 * 60 * 1000;
 export const PROVIDER_INVITE_SESSION_KEY = 'homebook.providerInviteSessions.v1';
@@ -99,6 +100,7 @@ function readSessions(storage: Pick<Storage, 'getItem'> = storageOrMemory()): Pr
 }
 
 function writeSessions(rows: ProviderInviteSession[], storage: Pick<Storage, 'setItem'> = storageOrMemory()): void {
+  if (isSigningOut()) return;
   storage.setItem(PROVIDER_INVITE_SESSION_KEY, JSON.stringify(rows.slice(-40)));
   try {
     window.dispatchEvent(new Event(PROVIDER_INVITE_EVENT));

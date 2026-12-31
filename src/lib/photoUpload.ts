@@ -1,4 +1,5 @@
 import { readMeta } from './householdCache';
+import { trackPendingSave } from './pendingSaves';
 import { fileToJpegBlob, fileToStoredImage } from './images';
 import {
   cacheIdForPath,
@@ -32,10 +33,12 @@ export function homeBackupId(): string | null {
 
 /** Cache a camera/library file, then upload the JPEG when this home has a backup id. */
 export async function storeAndUploadPhoto(file: File, imageId: string, folder = 'notes'): Promise<string> {
-  const media = await fileToStoredImage(file, imageId);
-  if (liveSharedHome() && !homeBackupId()) throw new Error(PHOTO_SHARE_SYNC_FAILED);
-  const uploaded = await uploadCachedPhoto(imageId, folder);
-  return requireCloudPhotoSrc(uploaded ?? media);
+  return trackPendingSave((async () => {
+    const media = await fileToStoredImage(file, imageId);
+    if (liveSharedHome() && !homeBackupId()) throw new Error(PHOTO_SHARE_SYNC_FAILED);
+    const uploaded = await uploadCachedPhoto(imageId, folder);
+    return requireCloudPhotoSrc(uploaded ?? media);
+  })());
 }
 
 /** Save a My home photo even when the home has no rooms yet. Never drops the file. */
@@ -202,6 +205,10 @@ function stampIfChanged<T extends { updatedAt?: string }>(row: T, changed: boole
 
 /** Upload device-only media: photos so the next home push stores storage: paths. */
 export async function publishHomePhotos(state: State, now = new Date().toISOString()): Promise<{ state: State; failed: boolean }> {
+  return trackPendingSave(publishHomePhotosNow(state, now));
+}
+
+async function publishHomePhotosNow(state: State, now = new Date().toISOString()): Promise<{ state: State; failed: boolean }> {
   if (!homeBackupId()) return { state, failed: false };
   let failed = false;
 

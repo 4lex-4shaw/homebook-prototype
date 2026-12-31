@@ -333,10 +333,10 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw authFailure(error);
 }
 
-export async function signOutAccount(scope: 'local' | 'global' = 'local'): Promise<void> {
+export async function signOutAccount(scope: 'local' | 'global' = 'local'): Promise<{ warning?: string }> {
   const { performSignOut } = await import('./sessionCleanup');
   try {
-    await performSignOut(scope);
+    return await performSignOut(scope);
   } catch (caught) {
     const info = caught && typeof caught === 'object' ? caught as AuthErrorInfo : { message: caught instanceof Error ? caught.message : '' };
     throw authFailure(info);

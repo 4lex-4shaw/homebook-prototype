@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   deviceIsOffline,
+  emailLinkExchangeInFlight,
   goToSignInAfterLogout,
   handleRemoteSignOut,
   isDefinitiveAuthFailure,
@@ -20,13 +21,13 @@ function asAuthFailure(error: unknown): AuthFailureInfo | null {
 }
 
 async function dropRevokedSession(): Promise<void> {
-  if (readMode() === 'demo' || deviceIsOffline()) return;
+  if (readMode() === 'demo' || deviceIsOffline() || emailLinkExchangeInFlight()) return;
   await handleRemoteSignOut();
   goToSignInAfterLogout();
 }
 
 async function inspectSession(): Promise<'signed-in' | 'keep' | 'revoked'> {
-  if (deviceIsOffline()) return 'keep';
+  if (deviceIsOffline() || emailLinkExchangeInFlight()) return 'keep';
   try {
     const { data, error } = await supabase.auth.getSession();
     if (data.session?.user?.id) return 'signed-in';

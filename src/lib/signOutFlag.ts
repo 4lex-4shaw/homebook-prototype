@@ -1,5 +1,5 @@
 let signingOut = false;
-let abort: AbortController | null = null;
+let abort: AbortController | null = typeof AbortController === 'undefined' ? null : new AbortController();
 let fetchGuardInstalled = false;
 
 export function isSigningOut(): boolean {
@@ -13,13 +13,13 @@ export function signOutAbortSignal(): AbortSignal | undefined {
 export function beginSignOut(): void {
   signingOut = true;
   abort?.abort();
-  abort = new AbortController();
+  abort = typeof AbortController === 'undefined' ? null : new AbortController();
   installSignOutFetchGuard();
 }
 
 export function cancelSignOut(): void {
   signingOut = false;
-  abort = null;
+  abort = typeof AbortController === 'undefined' ? null : new AbortController();
 }
 
 export function resetSignOutFlagForTests(): void {
@@ -34,6 +34,10 @@ function requestUrl(input: RequestInfo | URL): string {
 
 function isLogoutRequest(input: RequestInfo | URL): boolean {
   return requestUrl(input).includes('/auth/v1/logout');
+}
+
+function isTokenRefreshRequest(input: RequestInfo | URL): boolean {
+  return requestUrl(input).includes('/auth/v1/token');
 }
 
 function isAccountRequest(input: RequestInfo | URL): boolean {
@@ -51,12 +55,15 @@ export function installSignOutFetchGuard(): void {
   fetchGuardInstalled = true;
   const original = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    if (signingOut && isAccountRequest(input) && !isLogoutRequest(input)) {
+    const allowedDuringSignOut = isLogoutRequest(input) || isTokenRefreshRequest(input);
+    if (signingOut && isAccountRequest(input) && !allowedDuringSignOut) {
       return Promise.reject(new DOMException('The session is signing out.', 'AbortError'));
     }
     const signal = abort?.signal;
-    if (!signal || !isAccountRequest(input) || isLogoutRequest(input)) return original(input, init);
+    if (!signal || !isAccountRequest(input) || allowedDuringSignOut) return original(input, init);
     if (init?.signal) return original(input, init);
     return original(input, { ...init, signal });
   }) as typeof window.fetch;
 }
+
+if (typeof window !== 'undefined') installSignOutFetchGuard();

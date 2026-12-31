@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LogOutButton } from './LogOutButton';
 
-const signOutAccount = vi.fn(async (_scope?: 'local' | 'global') => undefined);
+const signOutAccount = vi.fn(async (_scope?: 'local' | 'global') => ({}));
 const goToSignInAfterLogout = vi.fn();
 
 vi.mock('../lib/account', () => ({
@@ -15,19 +15,28 @@ vi.mock('../lib/sessionCleanup', () => ({
   goToSignInAfterLogout: () => goToSignInAfterLogout(),
 }));
 
+vi.mock('../lib/pendingSaves', () => ({
+  waitForPendingSaves: async () => true,
+  pendingSaveCount: () => 0,
+}));
+
+vi.mock('../lib/supabaseClient', () => ({
+  rememberAuthNotice: () => undefined,
+}));
+
 describe('LogOutButton', () => {
   afterEach(() => {
     cleanup();
     signOutAccount.mockReset();
     goToSignInAfterLogout.mockReset();
-    signOutAccount.mockResolvedValue(undefined);
+    signOutAccount.mockResolvedValue({});
   });
 
   it('asks for confirmation, then signs out this device', async () => {
     const user = userEvent.setup();
     render(<LogOutButton />);
     await user.click(screen.getByTestId('log-out'));
-    expect(screen.getByRole('dialog', { name: 'Log out of Homebook?' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Log out of Homebook?' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Log out of Homebook?' })).toBeTruthy();
     await user.click(screen.getByTestId('log-out-this-device'));
     expect(signOutAccount).toHaveBeenCalledWith('local');
@@ -38,6 +47,7 @@ describe('LogOutButton', () => {
     const user = userEvent.setup();
     render(<LogOutButton />);
     await user.click(screen.getByTestId('log-out'));
+    await screen.findByTestId('log-out-all-devices');
     await user.click(screen.getByTestId('log-out-all-devices'));
     expect(signOutAccount).toHaveBeenCalledWith('global');
   });

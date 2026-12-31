@@ -17,6 +17,7 @@ import { emptyHomeState } from '../data/load';
 import { PHOTO_SYNC_FAILED_COPY, publishHomePhotos } from './photoUpload';
 import { useStore } from './store';
 import { isSigningOut } from './signOutFlag';
+import { trackPendingSave } from './pendingSaves';
 import { mergePhase4, pullPhase4, saveHouseIssue, saveProviderVisit } from './providerRemote';
 import { keepUnsyncedProviderVisits, materializeAcceptedVisits } from './acceptedVisits';
 import { withOwnPayout } from './ownPayout';
@@ -185,6 +186,7 @@ export function HomeSync() {
     }
     running.current = true;
     setSync('syncing');
+    const syncWork = (async () => {
     try {
       do {
         again.current = false;
@@ -457,6 +459,8 @@ export function HomeSync() {
       running.current = false;
       markPhoneKnown();
     }
+    })();
+    await trackPendingSave(syncWork);
   };
 
   useEffect(() => {

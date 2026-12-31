@@ -5,6 +5,10 @@ export interface PkceAttempt {
 
 let inflight: { code: string; promise: Promise<PkceAttempt> } | null = null;
 
+export function pkceExchangeInFlight(): boolean {
+  return Boolean(inflight);
+}
+
 export function resetPkceExchange(): void {
   inflight = null;
 }

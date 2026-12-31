@@ -54,6 +54,7 @@ import { refreshOwnerSetupPending, rememberOwnerSetupPending, subscribeOwnerSetu
 import { watchHomeTables, type HomeChannelHandle } from '../lib/homeRealtime';
 import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { LogOutButton } from '../components/LogOutButton';
+import { trackPendingSave } from '../lib/pendingSaves';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 
@@ -425,7 +426,7 @@ function OnboardingScreen() {
     }
     setBusy(true);
     setError('');
-    void (async () => {
+    void trackPendingSave((async () => {
       const saved = await persistAccountContacts({ email, phone });
       const savedPhone = saved.phone;
       const key = generateHouseholdKey();
@@ -437,7 +438,7 @@ function OnboardingScreen() {
       forgetAccountHomesCache();
       await openKey(key, savedPhone);
       navigate('/');
-    })()
+    })())
       .catch((caught: unknown) => {
         const message = caught instanceof Error ? caught.message : 'Could not start the home.';
         setError(message);
@@ -529,6 +530,7 @@ function OnboardingScreen() {
               <button className="btn btn-block" type="button" onClick={() => { rememberSignupRole(role); setPickedRole(true); setAccountReady(false); }}>
                 {role === 'owner' ? 'Continue as Homeowner →' : 'Continue as Provider →'}
               </button>
+              {signedIn ? <LogOutButton /> : null}
             </div>
           </div>
         ) : null}
@@ -536,7 +538,13 @@ function OnboardingScreen() {
         {showProviderSetup ? (
           <div className="v3-flow-page" data-testid="provider-profile-setup">
             <header className="v3-screenhead">
-              <button type="button" className="v3-back" onClick={() => { if (signedIn) { setPickedRole(false); setProviderReady(false); } else setAccountReady(false); }}>← Back</button>
+              <button type="button" className="v3-back" onClick={() => {
+                if (signedIn) {
+                  try { localStorage.removeItem('homebook.signupRole'); } catch { /* Private mode can refuse storage. */ }
+                  setPickedRole(false);
+                  setProviderReady(false);
+                } else setAccountReady(false);
+              }}>← Back</button>
               <div className="v3-screenhead-row">
                 <div>
                   <h1 className="v3-title">Your Provider Profile</h1>

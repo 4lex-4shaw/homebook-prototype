@@ -78,7 +78,7 @@ describe('signed-out device cleanup', () => {
 
   it('clears every per-user key, keeps device settings, and drops realtime channels', async () => {
     expect(leftoverSignedInDeviceState()).toBe(true);
-    await clearSignedOutDevice({ explicit: true });
+    await clearSignedOutDevice();
     expect(localStorage.getItem(AUTH_KEY)).toBeNull();
     expect(localStorage.getItem(`${AUTH_KEY}-code-verifier`)).toBeNull();
     expect(localStorage.getItem('homebook.mode')).toBeNull();
@@ -117,10 +117,13 @@ describe('signed-out device cleanup', () => {
     expect(localStorage.getItem(AUTH_KEY)).toBeNull();
   });
 
-  it('keeps the local session when a global sign-out is refused', async () => {
-    signOut.mockResolvedValue({ error: { message: 'Failed to fetch' } });
-    await expect(performSignOut('global')).rejects.toMatchObject({ message: 'Failed to fetch' });
-    expect(localStorage.getItem(AUTH_KEY)).toContain('token');
+  it('still clears this device when a global sign-out fails on the network', async () => {
+    signOut.mockResolvedValue({ error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 } });
+    await expect(performSignOut('global')).resolves.toMatchObject({
+      warning: 'This device is signed out. Other devices weren’t signed out.',
+    });
+    expect(localStorage.getItem(AUTH_KEY)).toBeNull();
+    expect(localStorage.getItem('homebook.home.meta.v1')).toBeNull();
   });
 
   it('returns to the sign-in screen after logout', () => {
@@ -138,13 +141,44 @@ describe('signed-out device cleanup', () => {
     expect(shouldAutoClearRevokedSession()).toBe(false);
   });
 
-  it('keeps the verifier and pending invite tokens on automatic cleanup', async () => {
+  it('clears invite tokens on automatic cleanup and keeps the verifier during an email-link exchange', async () => {
     localStorage.removeItem(AUTH_KEY);
-    await clearSignedOutDevice({ explicit: false });
+    window.history.replaceState({}, '', '/homebook-prototype/?code=email-link');
+    await clearSignedOutDevice();
     expect(localStorage.getItem(`${AUTH_KEY}-code-verifier`)).toBe('pkce');
-    expect(localStorage.getItem('homebook.pendingInvite.v1')).toBe('invite-token');
-    expect(localStorage.getItem('homebook.pendingProviderInvite.v1')).toBe('qr-token');
+    expect(localStorage.getItem('homebook.pendingInvite.v1')).toBeNull();
+    expect(localStorage.getItem('homebook.pendingProviderInvite.v1')).toBeNull();
+    expect(sessionStorage.getItem('homebook.pendingRestore')).toBeNull();
     expect(localStorage.getItem('homebook.home.meta.v1')).toBeNull();
+  });
+
+  it('lets sign-out refresh an expiring token before the fetch guard starts', async () => {
+    const { installSignOutFetchGuard, isSigningOut } = await import('./signOutFlag');
+    installSignOutFetchGuard();
+    const seen: string[] = [];
+    const original = window.fetch.bind(window);
+    window.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      seen.push(url);
+      if (isSigningOut() && url.includes('/auth/v1/token')) {
+        throw new Error('token refresh was blocked');
+      }
+      return new Response('{}', { status: 200 });
+    }) as typeof window.fetch;
+    signOut.mockImplementation(async () => {
+      await window.fetch('https://ffhmsxgqzmljpyyidfrz.supabase.co/auth/v1/token?grant_type=refresh_token');
+      await window.fetch('https://ffhmsxgqzmljpyyidfrz.supabase.co/auth/v1/logout');
+      return { error: null };
+    });
+    localStorage.setItem(AUTH_KEY, JSON.stringify({
+      access_token: 'token',
+      refresh_token: 'refresh',
+      expires_at: Math.floor(Date.now() / 1000) + 30,
+    }));
+    await performSignOut('global');
+    expect(seen.some((url) => url.includes('/auth/v1/token'))).toBe(true);
+    expect(seen.some((url) => url.includes('/auth/v1/logout'))).toBe(true);
+    window.fetch = original;
   });
 
   it('does not auto-clear while the stored session token is still present', () => {

@@ -1,10 +1,14 @@
 import { cacheMedia, loadCachedMedia } from '../media';
+import { isSigningOut } from '../signOutFlag';
 import { isNativePlatform, loadNative } from './platform';
 
 export async function writeMediaFile(id: string, blob: Blob, mimeType: string): Promise<'native' | 'web'> {
+  if (isSigningOut()) return 'web';
   await cacheMedia(id, blob, mimeType);
+  if (isSigningOut()) return 'web';
   const native = await loadNative(() => import('@capacitor/filesystem'));
   if (native?.Filesystem && isNativePlatform()) {
+    if (isSigningOut()) return 'web';
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = '';
     for (const byte of bytes) binary += String.fromCharCode(byte);

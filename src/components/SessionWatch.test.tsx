@@ -58,6 +58,7 @@ describe('SessionWatch', () => {
     cleanup();
     localStorage.clear();
     resetSignOutFlagForTests();
+    window.history.replaceState({}, '', '/');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
 
@@ -79,6 +80,17 @@ describe('SessionWatch', () => {
     await waitFor(() => {
       expect(auth.getSession).toHaveBeenCalled();
     });
+    expect(handleRemoteSignOut).not.toHaveBeenCalled();
+    expect(localStorage.getItem('homebook.home.meta.v1')).toContain('home-1');
+  });
+
+  it('skips leftover cleanup while an email-link exchange is in flight', async () => {
+    localStorage.removeItem(AUTH_KEY);
+    localStorage.setItem(`${AUTH_KEY}-code-verifier`, 'pkce');
+    window.history.replaceState({}, '', '/homebook-prototype/?code=email-link');
+    auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    render(<SessionWatch />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(handleRemoteSignOut).not.toHaveBeenCalled();
     expect(localStorage.getItem('homebook.home.meta.v1')).toContain('home-1');
   });

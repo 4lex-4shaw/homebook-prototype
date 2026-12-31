@@ -1,6 +1,7 @@
 import type { AccountHome } from './account';
 import { householdRole } from './coOwner';
 import type { HomeMeta } from './householdCache';
+import { isSigningOut } from './signOutFlag';
 
 export type HeaderRoleLabel = 'Owner' | 'Provider' | 'Member';
 export type RoleSide = 'owner' | 'provider';
@@ -119,6 +120,7 @@ export function rememberRoleHome(
   storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
 ): void {
   try {
+    if (isSigningOut()) return;
     const current = readLastRoleHomes(storage);
     storage.setItem(LAST_ROLE_HOME_KEY, JSON.stringify({ ...current, [side]: homeId }));
   } catch {
