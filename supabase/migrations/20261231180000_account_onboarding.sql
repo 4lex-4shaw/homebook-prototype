@@ -42,6 +42,8 @@ $$;
 
 -- Accounts that already belong to a home, or already have a provider profile,
 -- are returning users. New sign-ups after this migration are not backfilled.
+-- household.provider_accounts.user_id is not an auth.users foreign key, so skip
+-- orphan profile rows. Do not delete or rewrite those provider_accounts rows.
 insert into household.account_onboarding (user_id, completed_at)
 select distinct existing.user_id, now()
 from (
@@ -51,6 +53,7 @@ from (
   union
   select user_id from household.provider_accounts
 ) existing
+join auth.users u on u.id = existing.user_id
 where existing.user_id is not null
 on conflict (user_id) do update
   set completed_at = coalesce(household.account_onboarding.completed_at, excluded.completed_at),
@@ -134,6 +137,9 @@ declare
   v_uid uuid := auth.uid();
 begin
   if v_uid is null then
+    raise exception 'sign in first';
+  end if;
+  if not exists (select 1 from auth.users where id = v_uid) then
     raise exception 'sign in first';
   end if;
 

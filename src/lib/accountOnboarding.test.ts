@@ -109,6 +109,8 @@ describe('returning users skip first-run setup', () => {
     expect(sql).toContain('from household.memberships');
     expect(sql).toContain('from household.provider_memberships');
     expect(sql).toContain('from household.provider_accounts');
+    expect(sql).toContain('join auth.users u on u.id = existing.user_id');
+    expect(sql).toContain('references auth.users (id) on delete cascade');
     expect(sql).toContain('public.my_account_onboarding');
     expect(sql).toContain('public.complete_account_onboarding');
     expect(sql).toContain('grant execute on function public.my_account_onboarding() to authenticated, service_role');
