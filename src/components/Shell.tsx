@@ -30,6 +30,7 @@ import { syncAppBadge } from '../lib/appBadge';
 import { openAppFeedback } from '../lib/feedbackOpen';
 import { AppFeedback } from './AppFeedback';
 import { FeedbackThanks } from './FeedbackThanks';
+import { AddPhonePrompt } from './AddPhonePrompt';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   today: Home,
@@ -261,6 +262,7 @@ function ShellFrame() {
           </div>
         </header>
         <main className="main">
+          {!demo ? <AddPhonePrompt /> : null}
           <Suspense fallback={<div className="skeleton" aria-busy="true" aria-label="Loading" />}>
             <Outlet />
           </Suspense>

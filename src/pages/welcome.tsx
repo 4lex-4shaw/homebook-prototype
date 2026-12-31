@@ -3,9 +3,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
 import { generateHouseholdKey } from '../lib/household';
 import { profileForPush, savedCustomerPhone } from '../lib/customerPhone';
-import { knownAccountPhone, persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
+import { knownAccountPhone, persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady, signupEmailProblem } from '../lib/signupContacts';
 import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
+import { AccountSignIn } from '../components/AccountSignIn';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { EMAIL_SIGN_IN_LABEL, PHONE_SIGN_IN_LABEL } from '../lib/phoneSignIn';
 import { SignupContactFields } from '../components/SignupContactFields';
 import { homeCreate, homePush } from '../lib/householdRemote';
@@ -70,6 +72,13 @@ function wantsSignInScreen(): boolean {
   return params.get('signin') === '1' || new URLSearchParams(hashQuery).get('signin') === '1';
 }
 
+function wantsSignupScreen(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const hashQuery = window.location.hash.split('?')[1] ?? '';
+  return params.get('signup') === '1' || new URLSearchParams(hashQuery).get('signup') === '1';
+}
+
 function standaloneHomeScreenStart(): boolean {
   return typeof window !== 'undefined' && isStandaloneApp();
 }
@@ -131,6 +140,7 @@ export function AddHomePage() {
         </label>
         <PostalAddressFields value={address} onChange={setAddress} suggest />
         <SignupContactFields email={email} phone={phone} onEmail={setEmail} onPhone={setPhone} />
+        <OwnPhoneVerify defaultPhone={phone} testId="add-home-own-phone" onContactSaved={setPhone} onVerified={setPhone} />
         <div className="card stack">
           <strong className="starter-label">Nested Starter Categories</strong>
           <div className="cluster">
@@ -178,9 +188,9 @@ function OnboardingScreen() {
   const [mine, setMine] = useState<OwnJoinRequest[]>([]);
   const [homeNotice, setHomeNotice] = useState(() => readHomeNotice());
   const [authNotice] = useState(() => takeAuthNotice() || (takeEmailConfirmedNotice() ? EMAIL_CONFIRMED_COPY : ''));
-  const [splash, setSplash] = useState(() => !authNotice && !wantsSignInScreen() && !readPendingRestore() && !standaloneHomeScreenStart());
+  const [splash, setSplash] = useState(false);
   const [role, setRole] = useState<SignupRole>(() => readSignupRole() ?? 'owner');
-  const [pickedRole, setPickedRole] = useState(() => Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
+  const [pickedRole, setPickedRole] = useState(() => !wantsSignupScreen() || Boolean(readSignupRole()) || Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
   const [providerReady, setProviderReady] = useState(() => providerOnboardingDone());
   const [fullName, setFullName] = useState('');
   const [signupEmail, setSignupEmail] = useState(() => readPendingRestore()?.email ?? '');
@@ -199,7 +209,7 @@ function OnboardingScreen() {
   const [resetSent, setResetSent] = useState(() => readPendingRestore()?.kind === 'recovery');
   const [accountReady, setAccountReady] = useState(false);
   const [ownerSetupPending, setOwnerSetupPending] = useState(false);
-  const [signInMode, setSignInMode] = useState(() => Boolean(authNotice) || wantsSignInScreen() || Boolean(readPendingRestore()) || standaloneHomeScreenStart());
+  const [signInMode, setSignInMode] = useState(() => !wantsSignupScreen());
   const [phoneMode, setPhoneMode] = useState(false);
   const location = useLocation();
 
@@ -219,7 +229,24 @@ function OnboardingScreen() {
     } catch {
       signedOutLanding = false;
     }
-    if (signedOutLanding || params.get('signin') === '1' || hashParams.get('signin') === '1' || new URLSearchParams(location.search).get('signin') === '1') {
+    if (params.get('signup') === '1' || hashParams.get('signup') === '1' || new URLSearchParams(location.search).get('signup') === '1') {
+      const pendingPhone = params.get('phone') || hashParams.get('phone') || new URLSearchParams(location.search).get('phone') || '';
+      if (pendingPhone) {
+        try {
+          rememberSignupPhone(pendingPhone);
+        } catch {
+          /* Keep going with the query phone even if storage refuses it. */
+        }
+        setSignupPhone(pendingPhone);
+      }
+      setSplash(false);
+      setPickedRole(false);
+      setSignInMode(false);
+      setPasswordMode(false);
+      setAccountReady(false);
+      return;
+    }
+    if (signedOutLanding || params.get('signin') === '1' || hashParams.get('signin') === '1' || new URLSearchParams(location.search).get('signin') === '1' || !wantsSignupScreen()) {
       setSplash(false);
       setPickedRole(true);
       setSignInMode(true);
@@ -450,15 +477,16 @@ function OnboardingScreen() {
   const homesUnknown = Boolean(homesError);
   const ownsHome = homes.some((home) => home.role === 'customer');
   const needsOwnerHome = ownerSetupPending && !ownsHome;
-  const needsRoleChoice = signedIn && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
-  const needsAccountPhone = signedIn && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
+  const creatingAccount = !signInMode;
+  const needsRoleChoice = signedIn && creatingAccount && !homesLoading && !homesUnknown && homes.length === 0 && !needsOwnerHome && !readSignupRole() && !pickedRole;
+  const needsAccountPhone = signedIn && creatingAccount && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone) && !savedCustomerPhone(signupPhone);
   const needsAccountEmail = signedIn && phoneAccount && phoneReady && !homesLoading && !needsAccountPhone && !accountEmail;
   const showProviderSetup = role === 'sp' && !providerReady && !needsAccountPhone && !needsAccountEmail && !needsOwnerHome && (
     (!signedIn && !splash && pickedRole && accountReady)
-    || (signedIn && !homesLoading && !homesUnknown && homes.length === 0)
+    || (signedIn && creatingAccount && !homesLoading && !homesUnknown && homes.length === 0)
   );
   const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail) || (!signedIn && !splash && pickedRole && !accountReady);
-  const showOwnerHomeForm = signedIn && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
+  const showOwnerHomeForm = signedIn && (creatingAccount || needsOwnerHome) && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
 
   return (
     <div className="onboard onboard-flow">
@@ -477,7 +505,7 @@ function OnboardingScreen() {
             </div>
             <InviteHomeScreenClaim />
             <div className="v3-bottom-cta">
-              <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(false); setSignInMode(false); }}>Create new account</button>
+              <button className="btn btn-block" type="button" onClick={() => { setSplash(false); setPickedRole(true); setSignInMode(true); setAccountReady(false); }}>Sign in</button>
               <Link className="btn btn-soft btn-block splash-scan" to="/scan"><span className="splash-grid" aria-hidden>⊞</span> Have an invite QR code? Scan it</Link>
               <p className="splash-signin">
                 Already have an account?{' '}
@@ -501,7 +529,7 @@ function OnboardingScreen() {
         {(!signedIn && !splash && !pickedRole) || needsRoleChoice ? (
           <div className="v3-flow-page">
             <header className="v3-screenhead">
-              <button type="button" className="v3-back" onClick={() => { if (!signedIn) setSplash(true); }}>← Back</button>
+              <button type="button" className="v3-back" onClick={() => { if (!signedIn) { setSignInMode(true); setPickedRole(true); setSplash(false); } }}>← Back</button>
               <div className="v3-screenhead-row">
                 <div>
                   <h1 className="v3-title">How will you use Homebook?</h1>
@@ -601,10 +629,10 @@ function OnboardingScreen() {
           </div>
         ) : null}
 
-        {showAccount ? (
+        {showAccount && !(!signedIn && signInMode) ? (
         <header className="v3-screenhead">
-          {signedIn ? <p className="kicker">Homebook</p> : isStandaloneApp() && signInMode ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { if (signInMode) { setSplash(true); setPickedRole(false); } else setPickedRole(false); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : needsOwnerHome || homes.length === 0 ? (role === 'sp' && !needsOwnerHome ? 'Waiting for a home invite' : 'Add your home') : homes.length > 1 ? 'Your homes' : homesLoading ? 'Opening your home' : role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
+          {signedIn ? <p className="kicker">Homebook</p> : signInMode ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { setSignInMode(true); setPickedRole(true); }}>← Back</button>}
+          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : needsOwnerHome ? 'Add your home' : homes.length > 1 ? 'Your homes' : homes.length === 1 ? 'Opening your home' : creatingAccount ? (role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : role === 'sp' ? 'Waiting for a home invite' : 'Your homes') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homesError ? homesError : homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')
@@ -668,7 +696,28 @@ function OnboardingScreen() {
           </form>
         ) : null}
 
-        {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady ? (
+        {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady && signInMode ? (
+          <AccountSignIn
+            defaultEmail={contact}
+            defaultPhone={signupPhone}
+            onCreateAccount={(phone) => {
+              if (phone) {
+                try {
+                  rememberSignupPhone(phone);
+                } catch {
+                  /* Keep the typed number even if local storage refuses it. */
+                }
+                setSignupPhone(phone);
+              }
+              setSignInMode(false);
+              setPickedRole(false);
+              setAccountReady(false);
+              setSplash(false);
+            }}
+          />
+        ) : null}
+
+        {!signedIn && !resetSent && !passwordMode && showAccount && !accountReady && !signInMode ? (
           <>
           {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
           {phoneMode ? (
@@ -676,9 +725,30 @@ function OnboardingScreen() {
               <p className="otp-or">— OR PHONE —</p>
               <PhoneSignInPanel
                 defaultPhone={signupPhone}
-                onSignedIn={() => {
-                  const phone = signupPhone;
-                  if (phone) void persistAccountPhone(phone).catch(() => undefined);
+                knownEmail={contact}
+                intent="signup"
+                onUnpaired={(phone) => {
+                  try {
+                    rememberSignupPhone(phone);
+                  } catch {
+                    /* Keep the typed number even if storage refuses it. */
+                  }
+                  setSignupPhone(phone);
+                  setPhoneMode(false);
+                  setError('');
+                }}
+                onSignInInstead={(phone) => {
+                  if (phone) setSignupPhone(phone);
+                  setPhoneMode(false);
+                  setSignInMode(true);
+                  setPickedRole(true);
+                  setError('');
+                }}
+                onUseEmail={() => {
+                  setPhoneMode(false);
+                  setSignInMode(true);
+                  setPickedRole(true);
+                  setError('');
                 }}
               />
               <button className="btn btn-ghost btn-block" type="button" onClick={() => { setPhoneMode(false); setError(''); }}>
@@ -933,45 +1003,22 @@ function OnboardingScreen() {
         ) : null}
 
         {needsAccountPhone ? (
-          <form
-            className="card stack"
-            data-testid="signup-phone-step"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const phoneIssue = signupPhoneProblem(signupPhone);
-              if (phoneIssue) {
-                setError(phoneIssue);
-                return;
-              }
-              setBusy(true);
-              setError('');
-              void persistAccountPhone(signupPhone)
-                .then((phone) => {
-                  setAccountPhone(phone);
-                  setSignupPhone(phone);
-                })
-                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The phone number could not be saved.'))
-                .finally(() => setBusy(false));
-            }}
-          >
+          <div className="card stack" data-testid="signup-phone-step">
             <h2 style={{ margin: 0 }}>Your phone</h2>
-            <p className="muted" style={{ margin: 0 }}>Homebook saves this number on your account so invites can be sent from you.</p>
-            <label className="field">
-              <span className="field-label">Your phone</span>
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                value={signupPhone}
-                maxLength={40}
-                placeholder="917-555-0100"
-                data-testid="signup-phone"
-                onChange={(event) => setSignupPhone(event.target.value)}
-              />
-            </label>
-            {error ? <p className="notice">{error}</p> : null}
-            <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save phone'}</button>
-          </form>
+            <p className="muted" style={{ margin: 0 }}>Verify this number with a text code so it can sign you in later. You can also save it as a contact only.</p>
+            <OwnPhoneVerify
+              defaultPhone={signupPhone}
+              testId="signup-phone"
+              onContactSaved={(phone) => {
+                setAccountPhone(phone);
+                setSignupPhone(phone);
+              }}
+              onVerified={(phone) => {
+                setAccountPhone(phone);
+                setSignupPhone(phone);
+              }}
+            />
+          </div>
         ) : null}
 
         {signedIn && !needsAccountPhone ? (
@@ -1065,6 +1112,18 @@ function OnboardingScreen() {
                 onPhone={(value) => {
                   setSignupPhone(value);
                   setAccountPhone(value);
+                }}
+              />
+              <OwnPhoneVerify
+                defaultPhone={signupPhone || accountPhone}
+                testId="onboard-own-phone"
+                onContactSaved={(phone) => {
+                  setSignupPhone(phone);
+                  setAccountPhone(phone);
+                }}
+                onVerified={(phone) => {
+                  setSignupPhone(phone);
+                  setAccountPhone(phone);
                 }}
               />
               {error ? <p className="notice" data-testid="address-error">{error}</p> : null}

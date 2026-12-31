@@ -9,6 +9,7 @@ import { sessionAccountPhone } from '../lib/signupPhone';
 import type { TradeId } from '../lib/types';
 import { ProviderQrShare } from './ProviderQrShare';
 import { SignupContactFields } from './SignupContactFields';
+import { OwnPhoneVerify } from './OwnPhoneVerify';
 
 export function knownTrades(profile: ProviderAccountProfile): TradeId[] {
   const listed = profile.kinds?.length ? profile.kinds : [profile.trade ?? profile.kind ?? ''];
@@ -139,6 +140,7 @@ export function ProviderProfileSetup() {
           </div>
         </fieldset>
         <SignupContactFields email={email} phone={phone} onEmail={setEmail} onPhone={setPhone} />
+        <OwnPhoneVerify defaultPhone={phone} testId="provider-own-phone" onContactSaved={setPhone} onVerified={setPhone} />
         <label className="field">
           <span className="field-label">Venmo (optional)</span>
           <input value={venmo} autoCapitalize="none" onChange={(event) => setVenmo(event.target.value)} />

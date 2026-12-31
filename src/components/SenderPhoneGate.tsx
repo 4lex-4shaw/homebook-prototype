@@ -1,58 +1,52 @@
-import { useState } from 'react';
-import { FormActions, onFormKeyDown } from './FormActions';
-import { persistAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
-import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { useEffect, useState } from 'react';
+import { sessionAuthPhone } from '../lib/account';
+import { INVITE_NEEDS_PHONE_COPY, sessionAccountPhone } from '../lib/signupPhone';
+import { OwnPhoneVerify } from './OwnPhoneVerify';
 
 export function SenderPhoneGate({
   onSaved,
 }: {
   onSaved: (phone: string) => void;
 }) {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [readyPhone, setReadyPhone] = useState('');
+  const [verified, setVerified] = useState('');
+
+  useEffect(() => {
+    let stop = false;
+    void Promise.all([sessionAccountPhone(), sessionAuthPhone()]).then(([phone, authPhone]) => {
+      if (stop) return;
+      if (phone) setReadyPhone(phone);
+      if (authPhone) setVerified(authPhone);
+    });
+    return () => {
+      stop = true;
+    };
+  }, []);
 
   return (
-    <form
-      className="stack"
-      data-testid="sender-phone-gate"
-      onKeyDown={onFormKeyDown}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const problem = signupPhoneProblem(value);
-        if (problem) {
-          setError(problem);
-          return;
-        }
-        setBusy(true);
-        setError('');
-        void persistAccountPhone(value)
-          .then((phone) => onSaved(phone))
-          .catch((caught: unknown) => {
-            setError(caught instanceof Error ? caught.message : 'The phone number could not be saved.');
-          })
-          .finally(() => setBusy(false));
-      }}
-    >
+    <div className="stack" data-testid="sender-phone-gate">
       <p className="notice">{INVITE_NEEDS_PHONE_COPY}</p>
-      <label className="field">
-        <span className="field-label">Your phone</span>
-        <input
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          value={value}
-          maxLength={40}
-          placeholder="917-555-0100"
-          data-testid="sender-phone"
-          onChange={(event) => {
-            setValue(event.target.value);
-            setError('');
-          }}
-        />
-      </label>
-      {error ? <p className="notice">{error}</p> : null}
-      <FormActions label={busy ? 'Saving…' : 'Save phone'} disabled={busy} />
-    </form>
+      <p className="muted" style={{ margin: 0 }}>This is your own phone for the invite message. It is not saved as the home contact number.</p>
+      {verified || readyPhone ? (
+        <button
+          className="btn"
+          type="button"
+          data-testid="sender-phone-continue"
+          onClick={() => onSaved(verified || readyPhone)}
+        >
+          Use this number to send the invite
+        </button>
+      ) : null}
+      <OwnPhoneVerify
+        defaultPhone={readyPhone}
+        label="Your phone"
+        testId="sender-phone"
+        onContactSaved={(phone) => setReadyPhone(phone)}
+        onVerified={(phone) => {
+          setReadyPhone(phone);
+          onSaved(phone);
+        }}
+      />
+    </div>
   );
 }

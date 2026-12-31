@@ -86,12 +86,28 @@ export async function persistAccountPhone(value: string): Promise<string> {
   return phone;
 }
 
+export function confirmedAuthPhone(user: { phone?: string | null; phone_confirmed_at?: string | null } | null | undefined): string {
+  if (!user?.phone_confirmed_at) return '';
+  const phone = cleanPhone(user.phone ?? '');
+  return savedCustomerPhone(phone) ? phone : '';
+}
+
+/** Confirmed Auth phone, then profile metadata, then the local key. Hydrates the local key from the session. */
 export async function sessionAccountPhone(): Promise<string> {
   try {
     const { data } = await supabase.auth.getSession();
-    const authPhone = typeof data.session?.user.phone === 'string' ? cleanPhone(data.session.user.phone) : '';
-    if (savedCustomerPhone(authPhone)) return authPhone;
-    return knownAccountPhone({ metadata: data.session?.user.user_metadata ?? null });
+    const user = data.session?.user;
+    const verified = confirmedAuthPhone(user);
+    const metadata = phoneFromUserMetadata(user?.user_metadata ?? null);
+    const phone = verified || metadata || readSignupPhone();
+    if (phone && (verified || metadata)) {
+      try {
+        rememberSignupPhone(phone);
+      } catch {
+        /* An invalid stored value stays unused. */
+      }
+    }
+    return phone;
   } catch {
     return readSignupPhone();
   }

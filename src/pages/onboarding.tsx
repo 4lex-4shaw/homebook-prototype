@@ -17,6 +17,7 @@ import { InviteJoinedSuccess } from '../components/InviteJoinedSuccess';
 import { HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SafariHomeScreenHandoff } from '../components/SafariHomeScreenHandoff';
 import { FormActions, onFormKeyDown } from '../components/FormActions';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { PasswordField, passwordEntry } from '../components/PasswordField';
 import { PostalAddressFields, revealAddressNotice } from '../components/PostalAddressFields';
 import { formatPostalAddress, parsePostalAddress, requiredPostalAddressError } from '../lib/address';
@@ -79,42 +80,70 @@ export function CustomerPhoneForm() {
   const [value, setValue] = useState(phone);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [alsoHomeContact, setAlsoHomeContact] = useState(false);
+  const homeHasPhone = Boolean(phone);
 
   useEffect(() => {
     setValue(phone);
   }, [phone]);
 
+  const maybeCopyToHome = (next: string) => {
+    if (!alsoHomeContact || homeHasPhone) return;
+    const problem = savePhone(next);
+    if (problem) setError(problem);
+  };
+
   return (
-    <form
-      className="stack"
-      onKeyDown={onFormKeyDown}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const problem = savePhone(value);
-        setError(problem);
-        setSaved(!problem);
-      }}
-    >
-      <label className="field">
-        <span className="field-label">Phone</span>
-        <input
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          value={value}
-          maxLength={40}
-          placeholder="917-555-0100"
-          data-testid="customer-phone"
-          onChange={(event) => {
-            setValue(event.target.value);
-            setSaved(false);
-          }}
-        />
-      </label>
-      {error ? <p className="notice">{error}</p> : null}
-      {saved ? <p className="muted">Phone saved.</p> : null}
-      <FormActions label="Save phone" />
-    </form>
+    <div className="stack">
+      <form
+        className="stack"
+        onKeyDown={onFormKeyDown}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const problem = savePhone(value);
+          setError(problem);
+          setSaved(!problem);
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Home contact phone</span>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={value}
+            maxLength={40}
+            placeholder="917-555-0100"
+            data-testid="customer-phone"
+            onChange={(event) => {
+              setValue(event.target.value);
+              setSaved(false);
+            }}
+          />
+        </label>
+        {error ? <p className="notice">{error}</p> : null}
+        {saved ? <p className="muted">Home contact phone saved.</p> : null}
+        <FormActions label="Save phone" />
+      </form>
+      <OwnPhoneVerify
+        defaultPhone=""
+        testId="customer-own-phone"
+        onContactSaved={maybeCopyToHome}
+        onVerified={maybeCopyToHome}
+      />
+      {!homeHasPhone ? (
+        <label className="field" data-testid="also-home-contact">
+          <span>
+            <input
+              type="checkbox"
+              checked={alsoHomeContact}
+              onChange={(event) => setAlsoHomeContact(event.target.checked)}
+            />
+            {' '}Also use as this home&apos;s contact number
+          </span>
+        </label>
+      ) : null}
+    </div>
   );
 }
 

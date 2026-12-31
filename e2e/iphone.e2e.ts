@@ -21,7 +21,8 @@ function primaryNav(page: import('@playwright/test').Page) {
 
 test('owner primary tabs are reachable in two taps', async ({ page }, testInfo) => {
   await page.goto('/homebook-prototype/');
-  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New to Homebook? Create an account' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Explore Interactive Demo (Alex\'s Chelsea Apt)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start my home' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Get the app' })).toHaveCount(0);
@@ -186,7 +187,7 @@ test('dark mode keeps owner today readable', async ({ page }, testInfo) => {
 test('welcome buttons stay on one line', async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.includes('iphone'), 'Checked on the 390×844 iPhone viewport');
   await page.goto('/homebook-prototype/');
-  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New to Homebook? Create an account' })).toBeVisible();
   const problems = await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLElement>('.btn, .btn-ghost, .btn-soft, .btn-danger')];
     return buttons.flatMap((button) => {

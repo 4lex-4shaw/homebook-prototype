@@ -11,6 +11,7 @@ import {
 } from '../lib/sessionCleanup';
 import { readMode } from '../lib/householdCache';
 import { installSignOutFetchGuard } from '../lib/signOutFlag';
+import { sessionAccountPhone } from '../lib/signupPhone';
 import { supabase } from '../lib/supabaseClient';
 
 function asAuthFailure(error: unknown): AuthFailureInfo | null {
@@ -55,6 +56,7 @@ export function SessionWatch() {
     };
 
     void reconcile();
+    void sessionAccountPhone().catch(() => undefined);
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (deviceIsOffline() || readMode() === 'demo') return;
@@ -62,7 +64,10 @@ export function SessionWatch() {
         void dropRevokedSession();
         return;
       }
-      if (session?.user?.id) return;
+      if (session?.user?.id) {
+        void sessionAccountPhone().catch(() => undefined);
+        return;
+      }
       if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
         void reconcile();
       }

@@ -25,7 +25,7 @@ import { threadIdFor } from './inbox';
 import { clearLostAccessNotice, rememberHomeNotice } from './homeNotice';
 import { homeDelete, homeDeleteById, homePull, memberPull, providerPull } from './householdRemote';
 import { cleanPhone, phoneProblem } from './providers';
-import { persistAccountPhone, readSignupPhone, rememberSignupPhone } from './signupPhone';
+import { persistAccountPhone, rememberSignupPhone } from './signupPhone';
 import { withOwnPayout } from './ownPayout';
 import { ownerSetupHeld, refreshOwnerSetupPending } from './ownerSetup';
 
@@ -198,8 +198,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         previousMeta?.lastPullAt,
       );
       const pulledPhone = resolvedHomePhone(pulled.home, fallbackPhone);
-      const adoptedSignupPhone = !savedCustomerPhone(pulledPhone) && Boolean(readSignupPhone());
-      const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
+      const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : '';
       rememberSideMeta();
       writeMeta({
         key,
@@ -211,7 +210,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
         address: pulled.home.address,
         phone,
         timezone: pulled.home.timezone || undefined,
-        profileUpdatedAt: adoptedSignupPhone ? new Date().toISOString() : pulled.home.updated_at,
+        profileUpdatedAt: pulled.home.updated_at,
         tombstones: previousMeta?.tombstones ?? [],
         lastPullAt: new Date().toISOString(),
       });
@@ -255,7 +254,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           previousMeta?.lastPullAt,
         );
         const pulledPhone = resolvedHomePhone(pulled.home, home.phone ?? '');
-        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
+        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : '';
         rememberSideMeta();
         writeMeta({
           key: '',
@@ -268,7 +267,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           address: pulled.home.address,
           phone,
           timezone: pulled.home.timezone || undefined,
-          profileUpdatedAt: !savedCustomerPhone(pulledPhone) && savedCustomerPhone(phone) ? new Date().toISOString() : pulled.home.updated_at,
+          profileUpdatedAt: pulled.home.updated_at,
           tombstones: previousMeta?.tombstones ?? [],
           lastPullAt: new Date().toISOString(),
         });
@@ -298,7 +297,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           pulled.records,
         );
         const pulledPhone = resolvedHomePhone(pulled.home, home.phone ?? '');
-        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : (readSignupPhone() || pulledPhone);
+        const phone = savedCustomerPhone(pulledPhone) ? pulledPhone : '';
         rememberSideMeta();
         writeMeta({
           key: '',
@@ -309,7 +308,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
           address: pulled.home.address,
           phone,
           timezone: pulled.home.timezone || undefined,
-          profileUpdatedAt: !savedCustomerPhone(pulledPhone) && savedCustomerPhone(phone) ? new Date().toISOString() : pulled.home.updated_at,
+          profileUpdatedAt: pulled.home.updated_at,
           tombstones: [],
           lastPullAt: new Date().toISOString(),
         });

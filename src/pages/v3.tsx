@@ -8,6 +8,8 @@ import { RoleSwitch } from '../components/RoleSwitch';
 import { HouseholdMembersSection } from '../components/HouseholdMembersSection';
 import { ProfileHomes } from '../components/ProfileHomes';
 import { LogOutButton } from '../components/LogOutButton';
+import { AccountPhoneSettings } from '../components/AccountPhoneSettings';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { useHousehold } from '../lib/householdContext';
 import { useStore } from '../lib/store';
 import { invoiceTotal, DEFAULT_NOTIFY_PREFS, type NotifyMode } from '../lib/v3State';
@@ -288,6 +290,7 @@ export function ProfilePage() {
         <div>
           <strong className="profile-name">{personName || 'Add your name'}</strong>
           <div className="muted">{profile?.phone || phone || 'Add a phone'} · {profile?.email || 'Account email'}</div>
+          {!demo ? <AccountPhoneSettings /> : null}
           <RoleSwitch variant="pill" />
         </div>
       </div>
@@ -1323,6 +1326,8 @@ export function ProviderProfileSelfPage() {
       <div className="card stack">
         <p className="section-kicker">CONTACT & PAYOUT DETAILS</p>
         <label className="pay-row"><span>Phone</span><input value={phone} onChange={(event) => { setDirty(true); setPhone(event.target.value); }} /></label>
+        <OwnPhoneVerify defaultPhone={phone} testId="provider-profile-phone" onContactSaved={(value) => { setDirty(true); setPhone(value); }} onVerified={(value) => { setDirty(true); setPhone(value); }} />
+        <AccountPhoneSettings />
         <label className="pay-row"><span>Email</span><input value={email} onChange={(event) => { setDirty(true); setEmail(event.target.value); }} /></label>
         <label className="pay-row"><span>Venmo Handle</span><input value={venmo} onChange={(event) => { setDirty(true); setVenmo(event.target.value); }} /></label>
         <label className="pay-row"><span>Zelle Email / Phone</span><input value={zelle} onChange={(event) => { setDirty(true); setZelle(event.target.value); }} /></label>

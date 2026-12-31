@@ -130,7 +130,46 @@ export async function sendPingramSms(input: {
 }
 
 export function authOtpSmsBody(otp: string): string {
-  return `Your Homebook sign-in code is ${otp}. It expires in 5 minutes.`;
+  return `Your Homebook code is ${otp}`;
+}
+
+export function readTwilioWhatsAppFrom(get: (key: string) => string | undefined, twilio: TwilioEnv | null): string {
+  const dedicated = (get('TWILIO_WHATSAPP_FROM') ?? '').trim();
+  if (dedicated) return dedicated.replace(/^whatsapp:/, '');
+  return twilio?.fromNumber ?? '';
+}
+
+export async function sendTwilioWhatsApp(input: {
+  env: TwilioEnv;
+  fromNumber: string;
+  to: string;
+  body: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${input.env.accountSid}/Messages.json`;
+  const params = new URLSearchParams();
+  params.set('From', input.fromNumber.startsWith('whatsapp:') ? input.fromNumber : `whatsapp:${input.fromNumber}`);
+  params.set('To', input.to.startsWith('whatsapp:') ? input.to : `whatsapp:${input.to}`);
+  params.set('Body', input.body);
+  try {
+    const response = await fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${input.env.accountSid}:${input.env.authToken}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString(),
+    });
+    const payload = await response.json().catch(() => null) as { sid?: unknown } | null;
+    if (response.ok) {
+      const sid = payload && typeof payload.sid === 'string' ? payload.sid : '';
+      return { ok: true, sid };
+    }
+    return { ok: false, error: readableTwilioError(response.status, payload) };
+  } catch {
+    return { ok: false, error: 'The WhatsApp message could not reach Twilio.' };
+  }
 }
 
 /** Send one Auth OTP text. Prefer Pingram, then fail over to Twilio. */
@@ -184,4 +223,33 @@ export async function deliverAuthSms(input: {
     if (twilio) return twilio;
   }
   return { ok: false, error: errors[0] || 'SMS is not configured.' };
+}
+
+/** WhatsApp through Twilio, then the same SMS path used for text codes. Pingram has no WhatsApp API. */
+export async function deliverAuthOtp(input: {
+  to: string;
+  otp: string;
+  channel: 'sms' | 'whatsapp';
+  env: SmsEnv | null;
+  whatsappFrom?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; provider: SmsProviderName | 'twilio-whatsapp'; sid: string | null; channel: 'sms' | 'whatsapp' } | { ok: false; error: string }> {
+  if (input.channel === 'whatsapp' && input.env?.twilio && input.whatsappFrom) {
+    const sent = await sendTwilioWhatsApp({
+      env: input.env.twilio,
+      fromNumber: input.whatsappFrom,
+      to: input.to,
+      body: authOtpSmsBody(input.otp),
+      fetchImpl: input.fetchImpl,
+    });
+    if (sent.ok) return { ok: true, provider: 'twilio-whatsapp', sid: sent.sid, channel: 'whatsapp' };
+  }
+  const sms = await deliverAuthSms({
+    to: input.to,
+    otp: input.otp,
+    env: input.env,
+    fetchImpl: input.fetchImpl,
+  });
+  if (!sms.ok) return sms;
+  return { ...sms, channel: 'sms' };
 }

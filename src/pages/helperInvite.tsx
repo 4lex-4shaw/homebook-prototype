@@ -30,10 +30,11 @@ import { MY_HOME_PATH, OPEN_MY_HOME_LABEL } from '../lib/myHome';
 import { inviteContactLabel } from '../lib/inviteSms';
 import { clearPendingInvite, inviteAlreadyJoined, inviteAuthRedirect, pendingInvitePath, readPendingInvite, rememberJoinedInvite, rememberPendingInvite } from '../lib/pendingInvite';
 import { persistAccountContacts, prefillSignupContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
-import { persistAccountPhone, readSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
+import { persistAccountPhone, readSignupPhone, rememberSignupPhone, sessionAccountPhone } from '../lib/signupPhone';
 import { HOME_SCREEN_DEMO_JOINED_LEDE, HOME_SCREEN_JOINED_LEDE } from '../lib/restoreHoldCopy';
 import { SignupContactFields } from '../components/SignupContactFields';
-import { PhoneSignInPanel } from '../components/PhoneSignInPanel';
+import { AccountSignIn } from '../components/AccountSignIn';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { ConfirmedEmailGate } from '../components/ConfirmedEmailGate';
 import { sessionVerifiedEmail } from '../lib/account';
 
@@ -62,7 +63,7 @@ function isOwnerAccountInvite(invite: MagicInvite | null): boolean {
 }
 
 function isUnattachedProviderInvite(invite: MagicInvite | null): boolean {
-  return inviteKindOf(invite) === 'provider' && !invite?.homeId;
+  return inviteKindOf(invite) === 'provider' && !invite?.homeId && !invite?.token.startsWith('demo-');
 }
 
 export function HelperInvitePage() {
@@ -82,6 +83,19 @@ function HelperInviteScreen() {
   const [loading, setLoading] = useState(Boolean(token) && !token.startsWith('demo-') && !alreadyJoined && !local);
   const copy = packetCopy(invite?.language ?? 'en');
   const { tryDemo, openAccountHome, closeHome, enterUnattachedRole, demo: inDemo } = useHousehold();
+  const startInviteSignup = (phone?: string) => {
+    if (token) rememberPendingInvite(token);
+    if (phone) {
+      try {
+        rememberSignupPhone(phone);
+      } catch {
+        /* Keep the typed number even if storage refuses it. */
+      }
+      setSignupPhone(phone);
+    }
+    const query = phone ? `/?signup=1&phone=${encodeURIComponent(phone)}` : '/?signup=1';
+    navigate(query);
+  };
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
@@ -196,8 +210,8 @@ function HelperInviteScreen() {
   };
 
   const currentContacts = () => ({
-    email: (email || invite?.inviteeEmail || '').trim(),
-    phone: (signupPhone || invite?.inviteePhone || '').trim(),
+    email: (email || invite?.inviteeEmail || (invite?.contact.includes('@') ? invite.contact : '') || '').trim(),
+    phone: (signupPhone || invite?.inviteePhone || (invite?.contact && !invite.contact.includes('@') ? invite.contact : '') || '').trim(),
   });
 
   const requireSignupContacts = (): { email: string; phone: string } | null => {
@@ -301,6 +315,10 @@ function HelperInviteScreen() {
     try {
       if (contacts?.email && contacts.phone) await persistAccountContacts(contacts).catch(() => persistAccountPhone(contacts.phone));
       else if (contacts?.phone) await persistAccountPhone(contacts.phone).catch(() => undefined);
+      if (current.token.startsWith('demo-') || inDemo) {
+        setOpened(true);
+        return;
+      }
       if (openLink && !current.token.startsWith('demo-') && !inDemo) {
         const signed = await sessionSignedIn();
         if (!signed) {
@@ -811,29 +829,31 @@ function HelperInviteScreen() {
       else if (unattachedProvider) void acceptUnattachedProvider(invite);
       else void acceptCoOwner(invite);
     };
+    const inviteEmail = email || (invite.contact.includes('@') ? invite.contact : '');
+    const invitePhone = signupPhone || invite.inviteePhone || (!invite.contact.includes('@') ? invite.contact : '');
     return (
       <div className="onboard">
-        <form
-          className="onboard-card card stack"
-          data-testid="helper-invite"
-          onSubmit={(event) => {
-            event.preventDefault();
-            accept();
-          }}
-        >
+        <div className="onboard-card card stack" data-testid="helper-invite">
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              accept();
+            }}
+          >
           <SafariHomeScreenHandoff phase="pre-accept" />
           <p className="kicker">Homebook</p>
           <h1 className="page-title">{title}</h1>
           <p className="lede">{lede}</p>
-          <SignupContactFields email={email} phone={signupPhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
+          <SignupContactFields email={inviteEmail} phone={invitePhone} onEmail={setEmail} onPhone={setSignupPhone} emailTestId="invite-email-input" phoneTestId="invite-phone-input" />
           {linkSent ? <p className="notice" data-testid="magic-link-sent">Sign-in email sent. Open it in this browser, then continue.</p> : null}
           {error ? <p className="notice" data-testid="invite-auth-error">{error}</p> : null}
           {acceptError ? <p className="notice" data-testid="invite-accept-error">{acceptError}</p> : null}
           <button
             className="btn"
             type="submit"
-            data-testid={acceptError ? 'invite-retry-co-owner' : undefined}
-            disabled={busy || !signupContactsReady({ email, phone: signupPhone })}
+            data-testid={acceptError ? 'invite-retry-co-owner' : 'invite-open-packet'}
+            disabled={busy || !signupContactsReady({ email: inviteEmail, phone: invitePhone })}
           >
             {acceptError ? 'Retry' : action}
           </button>
@@ -842,9 +862,20 @@ function HelperInviteScreen() {
               Sign in if you already joined
             </Link>
           ) : null}
-          <p className="otp-or">— OR PHONE —</p>
-          <PhoneSignInPanel defaultPhone={signupPhone || invite.inviteePhone || ''} />
-        </form>
+          {signedIn ? (
+            <OwnPhoneVerify defaultPhone={invitePhone} testId="invite-own-phone" />
+          ) : null}
+          </form>
+          {!signedIn ? (
+            <AccountSignIn
+              defaultEmail={inviteEmail}
+              defaultPhone={invitePhone}
+              heading={false}
+              showCreateAccount
+              onCreateAccount={startInviteSignup}
+            />
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -906,8 +937,12 @@ function HelperInviteScreen() {
         </div>
         {demo || signedIn ? null : (
         <>
-        <p className="otp-or">— OR PHONE —</p>
-        <PhoneSignInPanel defaultPhone={signupPhone || (phone ? invite.contact : signupPhone)} />
+        <AccountSignIn
+          defaultEmail={email || (!phone && !qr ? invite.contact : email)}
+          defaultPhone={signupPhone || (phone ? invite.contact : signupPhone)}
+          heading={false}
+          onCreateAccount={startInviteSignup}
+        />
         <form
           className="stack"
           onKeyDown={onFormKeyDown}

@@ -168,8 +168,8 @@ for (const persona of personas) {
     await expect(page.getByRole('heading', { name: 'Log out of Homebook?' })).toBeVisible();
     await page.screenshot({ path: `${artifacts}/logout_${persona.id}_${testInfo.project.name}_confirm.png`, fullPage: true });
     await page.getByTestId('log-out-this-device').click();
-    await expect(page.getByTestId('use-phone-sign-in')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Text a code to my phone' })).toBeVisible();
+    await expect(page.getByTestId('phone-sign-in')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Text me' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.home.meta.v1'))).toBeNull();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('homebook.signupPhone'))).toBeNull();
     await page.screenshot({ path: `${artifacts}/logout_${persona.id}_${testInfo.project.name}_signin.png`, fullPage: true });

@@ -24,7 +24,8 @@ import {
 import { resolveInviteSender } from '../lib/inviteSender';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { TRADES, tradeLabel } from '../lib/providers';
-import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
+import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { useSenderPhone } from '../lib/useSenderPhone';
 import { signupContactsProblem } from '../lib/signupContacts';
 import { useStore } from '../lib/store';
 import type { TradeId } from '../lib/types';
@@ -36,7 +37,7 @@ function ownedHomes(homes: AccountHome[]): AccountHome[] {
 }
 
 export function InvitePersonPage() {
-  const { demo, phone, savePhone, name: homeName } = useHousehold();
+  const { demo, name: homeName } = useHousehold();
   const { state } = useStore();
   const navigate = useNavigate();
   const toast = useToast();
@@ -56,7 +57,7 @@ export function InvitePersonPage() {
   const [shareOpened, setShareOpened] = useState(false);
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState<Array<{ id: string; name: string; contact: string; delivery?: string; role: string; kind: string }>>([]);
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
+  const [senderPhone, setSenderPhone] = useSenderPhone();
   const canCoOwn = !providerSide && (demo || ownedHomes(homes).length > 0);
   const ownerHomes = useMemo(() => ownedHomes(homes), [homes]);
 
@@ -234,10 +235,9 @@ export function InvitePersonPage() {
         <p className="muted">They join Homebook as that provider type. A homeowner can add them later.</p>
       ) : null}
       {!providerSide ? <Link className="btn btn-ghost" to="/vendor-pass">1-Time Pass</Link> : null}
-      {!demo && channel !== 'qr' && channel !== 'link' && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+      {!demo && channel !== 'qr' && channel !== 'link' && !savedCustomerPhone(senderPhone) ? (
         <SenderPhoneGate
           onSaved={(saved) => {
-            savePhone(saved);
             setSenderPhone(saved);
             setError('');
           }}
@@ -266,7 +266,7 @@ export function InvitePersonPage() {
               setError('Add a phone number or email.');
               return;
             }
-            if (channel !== 'qr' && channel !== 'link' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+            if (channel !== 'qr' && channel !== 'link' && !demo && !savedCustomerPhone(senderPhone)) {
               setError(INVITE_NEEDS_PHONE_COPY);
               return;
             }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeE164, phoneOtpProblem, phoneSignInProblem } from './phoneSignIn';
+import { composeE164, formatDisplayPhone, phoneOtpProblem, phoneSignInProblem, signInPhoneStatusCopy, PHONE_NO_ACCOUNT_COPY } from './phoneSignIn';
 import { readFileSync } from 'node:fs';
 
 describe('phone sign-in helpers', () => {
@@ -16,12 +16,12 @@ describe('phone sign-in helpers', () => {
 
   it('keeps email link, password, and restore flows on the welcome screen', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(welcome).toContain('Send link');
-    expect(welcome).toContain('Use a password');
-    expect(welcome).toContain('Forgot password');
-    expect(welcome).toContain('Paste restore ticket');
-    expect(welcome).toContain('PhoneSignInPanel');
-    expect(welcome).toContain('welcome-phone-signin');
+    const signIn = readFileSync(new URL('../components/AccountSignIn.tsx', import.meta.url), 'utf8');
+    expect(signIn).toContain('Send link');
+    expect(signIn).toContain('Use a password');
+    expect(signIn).toContain('Forgot password');
+    expect(signIn).toContain('Paste restore ticket');
+    expect(welcome).toContain('AccountSignIn');
     expect(welcome).toContain('needsAccountEmail');
     expect(welcome).toContain('Add and verify an email address');
     expect(welcome).toContain('sessionVerifiedEmail');
@@ -36,5 +36,18 @@ describe('phone sign-in helpers', () => {
     expect(invite).not.toContain('prepare-phone-sign-in');
     expect(qr).toContain('sessionSignedIn');
     expect(qr).toContain('onAuthStateChange');
+  });
+
+  it('formats a verified sign-in phone and never says someone else', () => {
+    expect(formatDisplayPhone('9174992203')).toBe('(917) 499-2203');
+    expect(signInPhoneStatusCopy('+19174992203')).toBe('Sign-in phone: (917) 499-2203 · Verified');
+    expect(signInPhoneStatusCopy('')).toBe('Add a phone to sign in by text');
+    expect(PHONE_NO_ACCOUNT_COPY).toContain('verify this phone in Account settings');
+    expect(PHONE_NO_ACCOUNT_COPY.toLowerCase()).not.toContain('someone else');
+    const account = readFileSync(new URL('./account.ts', import.meta.url), 'utf8');
+    expect(account).toContain('shouldCreateUser: createUser, channel');
+    expect(account).toContain('isUnpairedPhoneOtp');
+    expect(account).not.toContain('already on another account');
+    expect(account).not.toContain('someone else');
   });
 });

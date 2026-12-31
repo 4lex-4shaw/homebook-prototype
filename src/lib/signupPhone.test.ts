@@ -18,6 +18,7 @@ import {
   persistAccountPhone,
   readSignupPhone,
   rememberSignupPhone,
+  sessionAccountPhone,
   signupPhoneProblem,
 } from './signupPhone';
 
@@ -86,5 +87,28 @@ describe('signup phone', () => {
 
   it('tells the invite flow the invite was not sent when the sender has no phone', () => {
     expect(INVITE_NEEDS_PHONE_COPY).toContain('The invite was not sent.');
+  });
+
+  it('resolves a confirmed Auth phone before metadata and hydrates the local key', async () => {
+    getSession.mockResolvedValue({
+      data: {
+        session: {
+          user: {
+            phone: '19174992203',
+            phone_confirmed_at: '2026-12-31T00:00:00Z',
+            user_metadata: {},
+          },
+        },
+      },
+    });
+    await expect(sessionAccountPhone()).resolves.toBe('19174992203');
+    expect(readSignupPhone()).toBe('19174992203');
+  });
+
+  it('uses a metadata phone when Auth has no confirmed phone', async () => {
+    getSession.mockResolvedValue({
+      data: { session: { user: { user_metadata: { phone: '9175550148' } } } },
+    });
+    await expect(sessionAccountPhone()).resolves.toBe('9175550148');
   });
 });

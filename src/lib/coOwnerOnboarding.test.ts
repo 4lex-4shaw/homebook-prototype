@@ -135,7 +135,7 @@ describe('co-owner join skips owner onboarding', () => {
     expect(invite).toContain('InviteJoinedSuccess');
     expect(invite).toContain('setJoinedHome(true)');
     expect(readFileSync(new URL('../components/InviteJoinedSuccess.tsx', import.meta.url), 'utf8')).toContain('invite-joined-continue');
-    expect(welcome).toContain('homes.length === 0 && !savedCustomerPhone(accountPhone)');
+    expect(welcome).toContain('creatingAccount && phoneReady && !homesLoading && (homes.length === 0 || needsOwnerHome) && !savedCustomerPhone(accountPhone)');
     expect(setup).toContain('joinedExistingHome(readMeta())');
     expect(setup).toContain('hideQuickSetupForJoinedHome');
   });
