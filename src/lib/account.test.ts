@@ -16,9 +16,11 @@ import {
   verifyRecoveryOtp,
   requestPhoneOtp,
   requestEmailOtp,
-  PHONE_NO_ACCOUNT_COPY,
   EMAIL_NO_ACCOUNT_COPY,
+  PhoneUnpairedError,
+  isUnpairedPhoneOtp,
 } from './account';
+import { PHONE_STORED_NOT_PAIRED_COPY } from './phoneSignIn';
 import { authRedirectBase, emailConfirmedAfterExchange, supabase } from './supabaseClient';
 
 const password = 'correct-horse';
@@ -180,32 +182,47 @@ describe('resend cooldown', () => {
 
 describe('phone and email OTP account creation', () => {
   it('signs in by phone without creating a user', async () => {
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as never);
     const otp = vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
-    await requestPhoneOtp('+19174992203');
-    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: false } });
+    await requestPhoneOtp('+19174992203', { channel: 'whatsapp' });
+    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: false, channel: 'whatsapp' } });
   });
 
   it('creates a phone user only when Create account asks for it', async () => {
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as never);
     const otp = vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
-    await requestPhoneOtp('+19174992203', { createUser: true });
-    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: true } });
+    await requestPhoneOtp('+19174992203', { createUser: true, channel: 'sms' });
+    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: true, channel: 'sms' } });
   });
 
-  it('tells an unregistered sign-in phone to use email and never says someone else', async () => {
+  it('treats otp_disabled and user_not_found as an unpaired phone, using codes only', async () => {
+    expect(isUnpairedPhoneOtp({ code: 'otp_disabled', message: 'anything' })).toBe(true);
+    expect(isUnpairedPhoneOtp({ code: 'user_not_found' })).toBe(true);
+    expect(isUnpairedPhoneOtp({ code: 'signup_disabled' })).toBe(true);
+    expect(isUnpairedPhoneOtp({ message: 'Signups not allowed for otp' })).toBe(false);
+    vi.spyOn(supabase, 'rpc').mockImplementation(((name: string) => {
+      if (name === 'phone_entry_status') return Promise.resolve({ data: { paired: false, stored: false }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    }) as never);
     vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({
       data: { user: null, session: null },
       error: { message: 'Signups not allowed for otp', status: 422, code: 'otp_disabled' },
     } as never);
-    await expect(requestPhoneOtp('+19174992203')).rejects.toThrow(PHONE_NO_ACCOUNT_COPY);
-    expect(PHONE_NO_ACCOUNT_COPY.toLowerCase()).not.toContain('someone else');
+    await expect(requestPhoneOtp('+19174992203')).rejects.toBeInstanceOf(PhoneUnpairedError);
+    await expect(requestPhoneOtp('+19174992203')).rejects.toMatchObject({ stored: false });
   });
 
-  it('maps the stored-phone guard on sign-in to the email verify message', async () => {
+  it('marks an unpaired stored phone so the client can offer email sign-in', async () => {
+    vi.spyOn(supabase, 'rpc').mockImplementation(((name: string) => {
+      if (name === 'phone_entry_status') return Promise.resolve({ data: { paired: false, stored: true }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    }) as never);
     vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({
       data: { user: null, session: null },
-      error: { message: 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.', status: 400 },
+      error: { message: 'User not found', status: 400, code: 'user_not_found' },
     } as never);
-    await expect(requestPhoneOtp('+19174992203')).rejects.toThrow(PHONE_NO_ACCOUNT_COPY);
+    await expect(requestPhoneOtp('+19174992203')).rejects.toMatchObject({ stored: true, message: PHONE_STORED_NOT_PAIRED_COPY });
+    expect(PHONE_STORED_NOT_PAIRED_COPY.toLowerCase()).not.toContain('someone else');
   });
 
   it('does not create an email account from the Sign in screen', async () => {

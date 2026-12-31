@@ -11,3 +11,13 @@ export function smsHookDestination(event: {
 export function smsHookOtp(event: { sms?: { otp?: string | null } | null }): string {
   return String(event.sms?.otp ?? '').trim();
 }
+
+/** Auth currently omits channel from the Send SMS hook. Read it if a later Auth release adds it. */
+export function smsHookChannel(event: {
+  sms?: { channel?: string | null } | null;
+  channel?: string | null;
+}): 'sms' | 'whatsapp' | '' {
+  const raw = String(event.sms?.channel ?? event.channel ?? '').trim().toLowerCase();
+  if (raw === 'whatsapp' || raw === 'sms') return raw;
+  return '';
+}

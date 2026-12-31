@@ -230,6 +230,15 @@ function OnboardingScreen() {
       signedOutLanding = false;
     }
     if (params.get('signup') === '1' || hashParams.get('signup') === '1' || new URLSearchParams(location.search).get('signup') === '1') {
+      const pendingPhone = params.get('phone') || hashParams.get('phone') || new URLSearchParams(location.search).get('phone') || '';
+      if (pendingPhone) {
+        try {
+          rememberSignupPhone(pendingPhone);
+        } catch {
+          /* Keep going with the query phone even if storage refuses it. */
+        }
+        setSignupPhone(pendingPhone);
+      }
       setSplash(false);
       setPickedRole(false);
       setSignInMode(false);
@@ -691,7 +700,15 @@ function OnboardingScreen() {
           <AccountSignIn
             defaultEmail={contact}
             defaultPhone={signupPhone}
-            onCreateAccount={() => {
+            onCreateAccount={(phone) => {
+              if (phone) {
+                try {
+                  rememberSignupPhone(phone);
+                } catch {
+                  /* Keep the typed number even if local storage refuses it. */
+                }
+                setSignupPhone(phone);
+              }
               setSignInMode(false);
               setPickedRole(false);
               setAccountReady(false);
@@ -708,7 +725,6 @@ function OnboardingScreen() {
               <p className="otp-or">— OR PHONE —</p>
               <PhoneSignInPanel
                 defaultPhone={signupPhone}
-                createUser
                 knownEmail={contact}
                 onUseEmail={() => {
                   setPhoneMode(false);

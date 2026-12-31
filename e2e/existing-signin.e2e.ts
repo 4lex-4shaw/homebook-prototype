@@ -159,7 +159,7 @@ async function mockSignedOutAuth(page: Page, options: { phoneError?: boolean; ph
           status: 422,
           contentType: 'application/json',
           headers: { 'access-control-allow-origin': '*' },
-          body: JSON.stringify({ error: 'otp_disabled', error_description: 'Signups not allowed for otp', code: 'otp_disabled', msg: 'Signups not allowed for otp' }),
+          body: JSON.stringify({ error: 'otp_disabled', error_code: 'otp_disabled', error_description: 'Signups not allowed for otp', code: 'otp_disabled', msg: 'Signups not allowed for otp' }),
         });
         return;
       }
@@ -178,6 +178,24 @@ async function mockSignedOutAuth(page: Page, options: { phoneError?: boolean; ph
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*' },
         body: JSON.stringify(sessionFor(user)),
+      });
+      return;
+    }
+    if (url.includes('/rpc/remember_otp_channel')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(null),
+      });
+      return;
+    }
+    if (url.includes('/rpc/phone_entry_status')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ paired: false, stored: Boolean(options.phoneError) }),
       });
       return;
     }
@@ -200,6 +218,8 @@ test('existing email owner logs out, signs in by email code, and lands on the ho
   await page.getByTestId('log-out').click();
   await page.getByTestId('log-out-this-device').click();
   await expect(page.getByRole('heading', { name: /Sign in/ })).toBeVisible();
+  await expect(page.getByTestId('phone-sign-in')).toBeVisible();
+  await page.getByTestId('use-email-sign-in').click();
   await expect(page.getByTestId('welcome-email-signin')).toBeVisible();
   await expect(page.getByText('How will you use Homebook?')).toHaveCount(0);
   await page.getByTestId('sign-in-email').fill('alex.forshaw@gmail.com');
@@ -212,27 +232,25 @@ test('existing email owner logs out, signs in by email code, and lands on the ho
   await expect(page.getByText('Create your account')).toHaveCount(0);
 });
 
-test('unregistered phone stays on sign-in and never opens signup', async ({ page }) => {
+test('unpaired stored phone offers email sign-in and a different number', async ({ page }) => {
   await mockSignedOutAuth(page, { phoneError: true });
   await page.goto('/homebook-prototype/?signin=1');
-  await page.getByTestId('use-phone-sign-in').click();
   await page.getByTestId('phone-sign-in-number').fill('9174992203');
-  await page.getByTestId('phone-send-code').click();
-  await expect(page.getByTestId('phone-sign-in-error')).toContainText('No account uses this number for sign-in yet');
+  await page.getByTestId('phone-send-sms').click();
+  await expect(page.getByTestId('phone-sign-in-error')).toContainText('saved on an existing Homebook account');
   await expect(page.getByTestId('phone-sign-in-error')).toContainText('verify this phone in Account settings');
   await expect(page.getByTestId('phone-sign-in-error')).not.toContainText('someone else');
   await expect(page.getByTestId('phone-fallback-email')).toBeVisible();
-  await expect(page.getByText('Create your account')).toHaveCount(0);
+  await expect(page.getByTestId('phone-different-number')).toBeVisible();
   await expect(page.getByText('How will you use Homebook?')).toHaveCount(0);
 });
 
 test('verified-phone user signs in by phone', async ({ page }) => {
   await mockSignedOutAuth(page, { phoneUser: true });
   await page.goto('/homebook-prototype/?signin=1');
-  await page.getByTestId('use-phone-sign-in').click();
   await page.getByTestId('phone-sign-in-number').fill('9175550100');
-  await page.getByTestId('phone-send-code').click();
-  await expect(page.getByTestId('phone-code-sent')).toContainText('6-digit code');
+  await page.getByTestId('phone-send-sms').click();
+  await expect(page.getByTestId('phone-code-sent')).toContainText('Enter the code we sent to');
   await page.getByTestId('phone-otp-code').fill('123456');
   await page.getByTestId('phone-verify-code').click();
   await expect(page.getByTestId('phone-sign-in-error')).toHaveCount(0);

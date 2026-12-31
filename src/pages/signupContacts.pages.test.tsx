@@ -97,8 +97,10 @@ describe('signup screens require both email and phone', () => {
 
   it('keeps sign-in available with email only', async () => {
     renderWelcome();
-    expect(await screen.findByTestId('welcome-email-signin')).toBeTruthy();
+    expect(await screen.findByTestId('phone-sign-in')).toBeTruthy();
     expect(screen.queryByTestId('signup-phone')).toBeNull();
+    await userEvent.setup().click(screen.getByTestId('use-email-sign-in'));
+    expect(screen.getByTestId('welcome-email-signin')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Send link' })).toHaveProperty('disabled', false);
   });
 

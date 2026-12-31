@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  PHONE_CODE_SENT_COPY,
   requestPhoneChange,
   resendCooldownRemaining,
   sessionAuthPhone,
@@ -9,10 +8,14 @@ import {
 import { persistAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
 import {
   PHONE_NOT_VERIFIED_COPY,
+  TEXT_ME_LABEL,
+  WHATSAPP_ME_LABEL,
   composeE164,
   formatDisplayPhone,
+  phoneCodeSentCopy,
   phoneOtpProblem,
   signInPhoneStatusCopy,
+  type PhoneOtpChannel,
 } from '../lib/phoneSignIn';
 import { phoneDigits } from '../lib/providers';
 
@@ -41,6 +44,7 @@ export function OwnPhoneVerify({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [contactOnly, setContactOnly] = useState('');
+  const [channel, setChannel] = useState<PhoneOtpChannel>('sms');
   const cooldown = resendCooldownRemaining(sentAt, now);
 
   useEffect(() => {
@@ -67,22 +71,23 @@ export function OwnPhoneVerify({
     return saved;
   };
 
-  const startVerify = () => {
+  const startVerify = (nextChannel: PhoneOtpChannel = channel) => {
     const problem = signupPhoneProblem(phone);
     const composed = composeE164('+1', phone);
     if (problem || !composed) {
       setError(problem || 'Enter a valid phone number.');
       return;
     }
+    setChannel(nextChannel);
     setBusy(true);
     setError('');
     void saveContact(phone)
-      .then(() => requestPhoneChange(composed))
+      .then(() => requestPhoneChange(composed, nextChannel))
       .then(() => {
         setPending(composed);
         setSentAt(Date.now());
         setNow(Date.now());
-        setNotice(PHONE_CODE_SENT_COPY);
+        setNotice(phoneCodeSentCopy(composed));
       })
       .catch((caught: unknown) => {
         setError(caught instanceof Error ? caught.message : 'Could not send a verification code.');
@@ -172,18 +177,25 @@ export function OwnPhoneVerify({
           {busy ? 'Checking…' : 'Verify phone'}
         </button>
       ) : (
-        <button className="btn" type="button" data-testid={`${testId}-send`} disabled={busy} onClick={() => {
-          if (sameVerified) {
-            onVerified?.(verified || phone);
-            return;
-          }
-          startVerify();
-        }}>
-          {busy ? 'Sending…' : sameVerified ? 'Use this number' : 'Verify with a text code'}
-        </button>
+        <>
+          <button className="btn" type="button" data-testid={`${testId}-send`} disabled={busy} onClick={() => {
+            if (sameVerified) {
+              onVerified?.(verified || phone);
+              return;
+            }
+            startVerify('sms');
+          }}>
+            {busy && channel === 'sms' ? 'Sending…' : sameVerified ? 'Use this number' : TEXT_ME_LABEL}
+          </button>
+          {sameVerified ? null : (
+            <button className="btn btn-soft" type="button" data-testid={`${testId}-whatsapp`} disabled={busy} onClick={() => startVerify('whatsapp')}>
+              {busy && channel === 'whatsapp' ? 'Sending…' : WHATSAPP_ME_LABEL}
+            </button>
+          )}
+        </>
       )}
       {pending ? (
-        <button className="btn btn-ghost" type="button" disabled={busy || cooldown > 0} onClick={startVerify}>
+        <button className="btn btn-ghost" type="button" disabled={busy || cooldown > 0} onClick={() => startVerify(channel)}>
           {cooldown > 0 ? `Resend in ${Math.ceil(cooldown / 1000)}s` : 'Resend code'}
         </button>
       ) : null}
@@ -193,7 +205,7 @@ export function OwnPhoneVerify({
         </button>
       ) : null}
       {contactOnly && !verified ? (
-        <button className="btn btn-soft" type="button" data-testid={`${testId}-retry`} disabled={busy} onClick={startVerify}>
+        <button className="btn btn-soft" type="button" data-testid={`${testId}-retry`} disabled={busy} onClick={() => startVerify(channel)}>
           Verify
         </button>
       ) : null}

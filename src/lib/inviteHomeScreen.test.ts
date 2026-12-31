@@ -43,8 +43,8 @@ describe('invite Home Screen prompt', () => {
     expect(invite).toContain('setHandoffEpoch');
     expect(invite).not.toContain('same access is available from the app icon');
     const signIn = readFileSync(new URL('../components/AccountSignIn.tsx', import.meta.url), 'utf8');
-    expect(signIn).toContain('Sign in with email');
-    expect(signIn).toContain('welcome-email-signin');
+    expect(signIn).toContain('use-email-sign-in');
+    expect(signIn).toContain('phone-sign-in');
     expect(welcome).toContain('AccountSignIn');
     expect(welcome).toContain('standaloneHomeScreenStart');
   });

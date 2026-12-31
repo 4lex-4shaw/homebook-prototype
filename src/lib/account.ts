@@ -1,5 +1,5 @@
 import { friendlyHomeError } from './household';
-import { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY } from './phoneSignIn';
+import { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY, PHONE_STORED_NOT_PAIRED_COPY, type PhoneOtpChannel } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -8,7 +8,7 @@ export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password
 export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
 export const RECOVERY_CODE_FAILED_COPY = 'That restore code did not work. Request a new email and enter the new code in this app.';
 export const SIGN_IN_EMAIL_COPY = 'Use an email address, or switch to phone sign-in.';
-export { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY };
+export { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY, PHONE_STORED_NOT_PAIRED_COPY };
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
@@ -190,6 +190,25 @@ export function isMissingOtpAccount(error: AuthErrorInfo): boolean {
     || /user not found/i.test(message);
 }
 
+/** Phone sign-in treats an unpaired number from Auth error codes only. */
+export function isUnpairedPhoneOtp(error: AuthErrorInfo): boolean {
+  const code = (error.code ?? '').toLowerCase();
+  return code === 'otp_disabled' || code === 'user_not_found' || code === 'signup_disabled';
+}
+
+export class PhoneUnpairedError extends Error {
+  readonly stored: boolean;
+  constructor(stored: boolean) {
+    super(stored ? PHONE_STORED_NOT_PAIRED_COPY : PHONE_NO_ACCOUNT_COPY);
+    this.name = 'PhoneUnpairedError';
+    this.stored = stored;
+  }
+}
+
+export function isPhoneUnpairedError(error: unknown): error is PhoneUnpairedError {
+  return error instanceof PhoneUnpairedError;
+}
+
 export async function requestEmailOtp(
   email: string,
   redirectTo = authRedirectBase(),
@@ -225,15 +244,32 @@ export async function verifyRecoveryOtp(email: string, token: string): Promise<v
   throw authFailure(recovery.error ?? signIn.error ?? { message: RECOVERY_CODE_FAILED_COPY });
 }
 
-export async function requestPhoneOtp(phone: string, options?: { createUser?: boolean }): Promise<void> {
+export async function rememberOtpChannel(phone: string, channel: PhoneOtpChannel): Promise<void> {
+  const { error } = await supabase.rpc('remember_otp_channel', { p_phone: phone.trim(), p_channel: channel });
+  if (error) {
+    /* The hook falls back to SMS if the hint cannot be stored. */
+  }
+}
+
+export async function phoneEntryStatus(phone: string): Promise<{ paired: boolean; stored: boolean }> {
+  const { data, error } = await supabase.rpc('phone_entry_status', { p_phone: phone.trim() });
+  if (error || !data || typeof data !== 'object') return { paired: false, stored: false };
+  const row = data as { paired?: unknown; stored?: unknown };
+  return { paired: row.paired === true, stored: row.stored === true };
+}
+
+export async function requestPhoneOtp(phone: string, options?: { createUser?: boolean; channel?: PhoneOtpChannel }): Promise<void> {
   const createUser = options?.createUser === true;
+  const channel = options?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  await rememberOtpChannel(phone, channel);
   const { error } = await supabase.auth.signInWithOtp({
     phone: phone.trim(),
-    options: { shouldCreateUser: createUser },
+    options: { shouldCreateUser: createUser, channel },
   });
   if (error) {
-    if (!createUser && (isMissingOtpAccount(error) || /linked to an existing Homebook account/i.test(error.message ?? '') || /sign in with email, then add this phone/i.test(error.message ?? ''))) {
-      throw new AccountAuthError(PHONE_NO_ACCOUNT_COPY);
+    if (!createUser && isUnpairedPhoneOtp(error)) {
+      const status = await phoneEntryStatus(phone);
+      throw new PhoneUnpairedError(status.stored);
     }
     throw authFailure(error);
   }
@@ -286,7 +322,8 @@ export async function requestAccountEmail(email: string): Promise<void> {
   if (error) throw authFailure(error);
 }
 
-export async function requestPhoneChange(phone: string): Promise<void> {
+export async function requestPhoneChange(phone: string, channel: PhoneOtpChannel = 'sms'): Promise<void> {
+  await rememberOtpChannel(phone, channel);
   const { error } = await supabase.auth.updateUser({ phone: phone.trim() });
   if (error) throw authFailure(error);
 }

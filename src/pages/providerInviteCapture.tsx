@@ -178,7 +178,13 @@ function ProviderInviteCaptureScreen() {
       {!signedIn && !done && !expired ? (
         <div className="stack">
           <p className="muted">Sign in to share your Provider profile. This QR stays valid for 15 minutes.</p>
-          <AccountSignIn heading onCreateAccount={() => navigate('/?signup=1')} />
+          <AccountSignIn
+            heading
+            onCreateAccount={(phone) => {
+              const query = phone ? `/?signup=1&phone=${encodeURIComponent(phone)}` : '/?signup=1';
+              navigate(query);
+            }}
+          />
         </div>
       ) : null}
       {signedIn && !done && !expired && !error ? (

@@ -22,7 +22,6 @@ describe('phone sign-in helpers', () => {
     expect(signIn).toContain('Forgot password');
     expect(signIn).toContain('Paste restore ticket');
     expect(welcome).toContain('AccountSignIn');
-    expect(welcome).toContain('PhoneSignInPanel');
     expect(welcome).toContain('needsAccountEmail');
     expect(welcome).toContain('Add and verify an email address');
     expect(welcome).toContain('sessionVerifiedEmail');
@@ -46,7 +45,8 @@ describe('phone sign-in helpers', () => {
     expect(PHONE_NO_ACCOUNT_COPY).toContain('verify this phone in Account settings');
     expect(PHONE_NO_ACCOUNT_COPY.toLowerCase()).not.toContain('someone else');
     const account = readFileSync(new URL('./account.ts', import.meta.url), 'utf8');
-    expect(account).toContain('shouldCreateUser: createUser');
+    expect(account).toContain('shouldCreateUser: createUser, channel');
+    expect(account).toContain('isUnpairedPhoneOtp');
     expect(account).not.toContain('already on another account');
     expect(account).not.toContain('someone else');
   });

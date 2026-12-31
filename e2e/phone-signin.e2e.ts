@@ -17,6 +17,15 @@ async function mockPhoneAuth(page: import('@playwright/test').Page) {
       });
       return;
     }
+    if (url.includes('/rpc/remember_otp_channel') || url.includes('/rpc/phone_entry_status')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(url.includes('phone_entry_status') ? { paired: true, stored: true } : null),
+      });
+      return;
+    }
     if (url.includes('/auth/v1/otp')) {
       await route.fulfill({
         status: 200,
@@ -56,11 +65,10 @@ async function mockPhoneAuth(page: import('@playwright/test').Page) {
 test('phone sign-in sends a code and accepts a mocked 6-digit OTP', async ({ page }) => {
   await mockPhoneAuth(page);
   await page.goto('/homebook-prototype/?signin=1');
-  await page.getByTestId('use-phone-sign-in').click();
   await expect(page.getByTestId('phone-country-code')).toHaveValue('+1');
   await page.getByTestId('phone-sign-in-number').fill('9175550100');
-  await page.getByTestId('phone-send-code').click();
-  await expect(page.getByTestId('phone-code-sent')).toContainText('6-digit code');
+  await page.getByTestId('phone-send-sms').click();
+  await expect(page.getByTestId('phone-code-sent')).toContainText('Enter the code we sent to');
   await expect(page.getByTestId('phone-resend-code')).toBeDisabled();
   await page.getByTestId('phone-otp-code').fill('123456');
   await page.getByTestId('phone-verify-code').click();
@@ -71,12 +79,10 @@ test('phone sign-in sends a code and accepts a mocked 6-digit OTP', async ({ pag
 
 test('email sign-in stays available beside phone sign-in', async ({ page }) => {
   await page.goto('/homebook-prototype/?signin=1');
+  await expect(page.getByTestId('phone-sign-in')).toBeVisible();
+  await page.getByTestId('use-email-sign-in').click();
   await expect(page.getByTestId('welcome-email-signin')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send link' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Use a password' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Forgot password' })).toBeVisible();
-  await page.getByTestId('use-phone-sign-in').click();
-  await expect(page.getByTestId('welcome-phone-signin')).toBeVisible();
-  await page.getByRole('button', { name: 'Use email instead' }).click();
-  await expect(page.getByTestId('welcome-email-signin')).toBeVisible();
 });

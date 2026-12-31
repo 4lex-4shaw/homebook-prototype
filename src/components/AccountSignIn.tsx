@@ -30,11 +30,11 @@ export function AccountSignIn({
   defaultPhone?: string;
   redirectTo?: string;
   heading?: boolean;
-  onCreateAccount?: () => void;
+  onCreateAccount?: (phone?: string) => void;
   showCreateAccount?: boolean;
 }) {
   const [email, setEmail] = useState(defaultEmail);
-  const [phoneMode, setPhoneMode] = useState(false);
+  const [phoneMode, setPhoneMode] = useState(true);
   const [passwordMode, setPasswordMode] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -166,8 +166,8 @@ export function AccountSignIn({
     <div className="stack account-form v3-flow-page" data-testid="account-sign-in">
       {heading ? (
         <>
-          <h1 className="v3-title">{isStandaloneApp() ? 'Sign in with email' : 'Sign in'}</h1>
-          <p className="v3-sub">Use the email on your Homebook account. Phone sign-in works after you add a verified phone in Account settings.</p>
+          <h1 className="v3-title">Sign in</h1>
+          <p className="v3-sub">Enter the phone on your Homebook account. Email sign-in stays available if this account has no phone.</p>
         </>
       ) : null}
       {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
@@ -177,14 +177,16 @@ export function AccountSignIn({
           <PhoneSignInPanel
             defaultPhone={defaultPhone}
             knownEmail={email}
-            createUser={false}
+            onUnpaired={(phone) => {
+              onCreateAccount?.(phone);
+            }}
             onUseEmail={(next) => {
               if (next) setEmail(next);
               setPhoneMode(false);
               setError('');
             }}
           />
-          <button className="btn btn-ghost btn-block" type="button" onClick={() => { setPhoneMode(false); setError(''); }}>
+          <button className="btn btn-ghost btn-block" type="button" data-testid="use-email-sign-in" onClick={() => { setPhoneMode(false); setError(''); }}>
             {EMAIL_SIGN_IN_LABEL}
           </button>
         </div>
@@ -271,7 +273,7 @@ export function AccountSignIn({
       {showCreateAccount ? (
         <p className="splash-signin" data-testid="create-account-link">
           {onCreateAccount ? (
-            <button className="demo-link" type="button" onClick={onCreateAccount}><strong>{CREATE_ACCOUNT_LINK}</strong></button>
+            <button className="demo-link" type="button" onClick={() => onCreateAccount()}><strong>{CREATE_ACCOUNT_LINK}</strong></button>
           ) : (
             <Link to="/?signup=1"><strong>{CREATE_ACCOUNT_LINK}</strong></Link>
           )}

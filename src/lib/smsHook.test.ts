@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { smsHookDestination, smsHookOtp } from '../../supabase/functions/_shared/smsHook';
+import { smsHookChannel, smsHookDestination, smsHookOtp } from '../../supabase/functions/_shared/smsHook';
 
 const signup = {
   user: { phone: '19175550100' },
@@ -30,5 +30,10 @@ describe('Send SMS hook destination', () => {
 
   it('falls back to user.phone only when sms.phone is missing', () => {
     expect(smsHookDestination({ user: { phone: '19175550100' }, sms: { otp: '444444' } })).toBe('+19175550100');
+  });
+
+  it('reads sms.channel only when Auth includes it', () => {
+    expect(smsHookChannel({ sms: { channel: 'whatsapp' } })).toBe('whatsapp');
+    expect(smsHookChannel({ sms: {} })).toBe('');
   });
 });

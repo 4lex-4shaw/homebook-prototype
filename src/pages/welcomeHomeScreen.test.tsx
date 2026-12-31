@@ -80,10 +80,10 @@ describe('standalone Home Screen welcome', () => {
     renderWelcome();
     expect(await screen.findByTestId('welcome-onboarding')).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Sign in with email' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
     });
-    expect(screen.getByTestId('welcome-email-signin')).toBeTruthy();
-    expect(screen.getByLabelText('Email')).toBeTruthy();
+    expect(screen.getByTestId('phone-sign-in')).toBeTruthy();
+    expect(screen.getByTestId('use-email-sign-in')).toBeTruthy();
     expect(screen.getByTestId('invite-homescreen-claim')).toBeTruthy();
     expect(screen.getByText('Have a Home Screen sign-in code?')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Paste sign-in code' })).toBeTruthy();
@@ -94,7 +94,7 @@ describe('standalone Home Screen welcome', () => {
   it('lands a normal signed-out browser on Sign in first', async () => {
     stubStandalone(false);
     renderWelcome();
-    expect(await screen.findByTestId('welcome-email-signin')).toBeTruthy();
+    expect(await screen.findByTestId('phone-sign-in')).toBeTruthy();
     expect(screen.getByText('New to Homebook? Create an account')).toBeTruthy();
     expect(screen.queryByTestId('invite-homescreen-claim')).toBeNull();
   });

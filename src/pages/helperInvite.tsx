@@ -859,6 +859,9 @@ function HelperInviteScreen() {
               defaultPhone={invitePhone}
               heading={false}
               showCreateAccount
+              onCreateAccount={(phone) => {
+                if (phone) setSignupPhone(phone);
+              }}
             />
           ) : null}
         </div>
@@ -927,6 +930,9 @@ function HelperInviteScreen() {
           defaultEmail={email || (!phone && !qr ? invite.contact : email)}
           defaultPhone={signupPhone || (phone ? invite.contact : signupPhone)}
           heading={false}
+          onCreateAccount={(next) => {
+            if (next) setSignupPhone(next);
+          }}
         />
         <form
           className="stack"

@@ -5,6 +5,14 @@ export const DEFAULT_COUNTRY_CODE = '+1';
 export const PHONE_CODE_SENT_COPY = 'If this number can receive texts, we sent a 6-digit code.';
 export const PHONE_LINK_EMAIL_COPY = 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.';
 export const PHONE_NO_ACCOUNT_COPY = 'No account uses this number for sign-in yet. Sign in with your email, then verify this phone in Account settings.';
+export const PHONE_STORED_NOT_PAIRED_COPY = 'This number is saved on an existing Homebook account but isn\'t set up for sign-in yet. Sign in with that account\'s email, then verify this phone in Account settings.';
+export const TEXT_ME_LABEL = 'Text me';
+export const WHATSAPP_ME_LABEL = 'WhatsApp';
+export const USE_DIFFERENT_NUMBER_LABEL = 'Use a different number';
+export const EMAIL_SIGN_IN_SECONDARY = 'Sign in with email';
+
+export type PhoneOtpChannel = 'sms' | 'whatsapp';
+
 export const PHONE_NOT_VERIFIED_COPY = 'Not verified for sign-in';
 export const SIGN_IN_PHONE_EMPTY_COPY = 'Add a phone to sign in by text';
 export const PHONE_SIGN_IN_LABEL = 'Text a code to my phone';
@@ -57,6 +65,10 @@ export function phoneOtpProblem(code: string): string | null {
 
 export function looksLikePhoneContact(value: string): boolean {
   return contactKind(value) === 'phone';
+}
+
+export function phoneCodeSentCopy(phone: string): string {
+  return `Enter the code we sent to ${formatDisplayPhone(phone)}`;
 }
 
 export function formatDisplayPhone(value: string): string {
