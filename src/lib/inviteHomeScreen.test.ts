@@ -42,8 +42,10 @@ describe('invite Home Screen prompt', () => {
     expect(invite).toContain('HOME_SCREEN_JOINED_LEDE');
     expect(invite).toContain('setHandoffEpoch');
     expect(invite).not.toContain('same access is available from the app icon');
-    expect(welcome).toContain('Sign in with email');
-    expect(welcome).toContain('welcome-email-signin');
+    const signIn = readFileSync(new URL('../components/AccountSignIn.tsx', import.meta.url), 'utf8');
+    expect(signIn).toContain('Sign in with email');
+    expect(signIn).toContain('welcome-email-signin');
+    expect(welcome).toContain('AccountSignIn');
     expect(welcome).toContain('standaloneHomeScreenStart');
   });
 });

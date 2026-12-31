@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FormActions, onFormKeyDown } from './FormActions';
 import { persistAccountPhone, signupPhoneProblem } from '../lib/signupPhone';
 import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { OwnPhoneVerify } from './OwnPhoneVerify';
 
 export function SenderPhoneGate({
   onSaved,
@@ -53,6 +54,7 @@ export function SenderPhoneGate({
       </label>
       {error ? <p className="notice">{error}</p> : null}
       <FormActions label={busy ? 'Saving…' : 'Save phone'} disabled={busy} />
+      <OwnPhoneVerify defaultPhone={value} testId="sender-own-phone" onContactSaved={onSaved} onVerified={onSaved} />
     </form>
   );
 }

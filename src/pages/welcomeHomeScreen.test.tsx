@@ -87,15 +87,15 @@ describe('standalone Home Screen welcome', () => {
     expect(screen.getByTestId('invite-homescreen-claim')).toBeTruthy();
     expect(screen.getByText('Have a Home Screen sign-in code?')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Paste sign-in code' })).toBeTruthy();
-    expect(screen.queryByText('Create new account')).toBeTruthy();
+    expect(screen.queryByText('New to Homebook? Create an account')).toBeTruthy();
     expect(screen.queryByText('Paste the invite ticket')).toBeNull();
   });
 
-  it('keeps the marketing splash in a normal signed-out browser', async () => {
+  it('lands a normal signed-out browser on Sign in first', async () => {
     stubStandalone(false);
     renderWelcome();
-    expect(await screen.findByText('Create new account')).toBeTruthy();
+    expect(await screen.findByTestId('welcome-email-signin')).toBeTruthy();
+    expect(screen.getByText('New to Homebook? Create an account')).toBeTruthy();
     expect(screen.queryByTestId('invite-homescreen-claim')).toBeNull();
-    expect(screen.queryByTestId('welcome-email-signin')).toBeNull();
   });
 });

@@ -14,6 +14,10 @@ import {
   signInAccount,
   signUpAccount,
   verifyRecoveryOtp,
+  requestPhoneOtp,
+  requestEmailOtp,
+  PHONE_NO_ACCOUNT_COPY,
+  EMAIL_NO_ACCOUNT_COPY,
 } from './account';
 import { authRedirectBase, emailConfirmedAfterExchange, supabase } from './supabaseClient';
 
@@ -171,6 +175,54 @@ describe('resend cooldown', () => {
     expect(resendCooldownRemaining(sentAt, sentAt + 59_999)).toBe(1);
     expect(resendCooldownRemaining(sentAt, sentAt + 60_000)).toBe(0);
     expect(resendCooldownRemaining(sentAt, sentAt + 90_000)).toBe(0);
+  });
+});
+
+describe('phone and email OTP account creation', () => {
+  it('signs in by phone without creating a user', async () => {
+    const otp = vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
+    await requestPhoneOtp('+19174992203');
+    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: false } });
+  });
+
+  it('creates a phone user only when Create account asks for it', async () => {
+    const otp = vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
+    await requestPhoneOtp('+19174992203', { createUser: true });
+    expect(otp).toHaveBeenCalledWith({ phone: '+19174992203', options: { shouldCreateUser: true } });
+  });
+
+  it('tells an unregistered sign-in phone to use email and never says someone else', async () => {
+    vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: 'Signups not allowed for otp', status: 422, code: 'otp_disabled' },
+    } as never);
+    await expect(requestPhoneOtp('+19174992203')).rejects.toThrow(PHONE_NO_ACCOUNT_COPY);
+    expect(PHONE_NO_ACCOUNT_COPY.toLowerCase()).not.toContain('someone else');
+  });
+
+  it('maps the stored-phone guard on sign-in to the email verify message', async () => {
+    vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.', status: 400 },
+    } as never);
+    await expect(requestPhoneOtp('+19174992203')).rejects.toThrow(PHONE_NO_ACCOUNT_COPY);
+  });
+
+  it('does not create an email account from the Sign in screen', async () => {
+    const otp = vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
+    await requestEmailOtp('alex.forshaw@gmail.com', 'https://example.test/', undefined, false);
+    expect(otp).toHaveBeenCalledWith({
+      email: 'alex.forshaw@gmail.com',
+      options: { emailRedirectTo: 'https://example.test/', shouldCreateUser: false },
+    });
+  });
+
+  it('asks an unknown sign-in email to create an account', async () => {
+    vi.spyOn(supabase.auth, 'signInWithOtp').mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: 'Signups not allowed for otp', status: 422, code: 'otp_disabled' },
+    } as never);
+    await expect(requestEmailOtp('new@example.com', 'https://example.test/', undefined, false)).rejects.toThrow(EMAIL_NO_ACCOUNT_COPY);
   });
 });
 

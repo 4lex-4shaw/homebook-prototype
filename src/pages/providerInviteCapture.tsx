@@ -20,6 +20,8 @@ import { TRADES, type TradeId } from '../lib/types';
 import type { Provider, State } from '../lib/types';
 import type { ProviderAccountProfile } from '../lib/providerIdentity';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
+import { AccountSignIn } from '../components/AccountSignIn';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { clearStaleDeletedUserSession } from '../lib/staleSession';
 import { providerInviteAlreadyCaptured, rememberCapturedProviderInvite } from '../lib/pendingProviderInvite';
@@ -175,9 +177,8 @@ function ProviderInviteCaptureScreen() {
       {error ? <p className="notice notice-bad">{error}</p> : null}
       {!signedIn && !done && !expired ? (
         <div className="stack">
-          <p className="muted">Create an account or sign in to share your Provider profile. New accounts need both an email address and a phone number. This QR stays valid for 15 minutes.</p>
-          <button className="btn" type="button" onClick={() => navigate('/')}>Create account to continue</button>
-          <button className="btn btn-ghost" type="button" onClick={() => navigate('/?signin=1')}>Sign in to continue</button>
+          <p className="muted">Sign in to share your Provider profile. This QR stays valid for 15 minutes.</p>
+          <AccountSignIn heading onCreateAccount={() => navigate('/?signup=1')} />
         </div>
       ) : null}
       {signedIn && !done && !expired && !error ? (
@@ -204,6 +205,12 @@ function ProviderInviteCaptureScreen() {
               onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))}
             />
           </label>
+          <OwnPhoneVerify
+            defaultPhone={profile.phone ?? ''}
+            testId="qr-own-phone"
+            onContactSaved={(phone) => setProfile((current) => ({ ...current, phone }))}
+            onVerified={(phone) => setProfile((current) => ({ ...current, phone }))}
+          />
           <label className="field">
             <span className="field-label">Email Address (required)</span>
             <input

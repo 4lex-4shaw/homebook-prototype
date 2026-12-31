@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest';
 describe('PR 207 round 2 people fixes', () => {
   it('labels the password sign-in screen as signing in', () => {
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(welcome).toContain("passwordMode || signInMode ? 'Sign in' : 'Create your account'");
-    expect(welcome).toContain('Use the email and password for this account.');
-    expect(welcome).toContain('Use a password');
+    const signIn = readFileSync(new URL('../components/AccountSignIn.tsx', import.meta.url), 'utf8');
+    expect(welcome).toContain('AccountSignIn');
+    expect(welcome).toContain('Create your account');
+    expect(signIn).toContain('Sign in');
+    expect(signIn).toContain('Use the email and password for this account.');
+    expect(signIn).toContain('welcome-password-signin');
+    expect(signIn).toContain('Use a password');
   });
 
   it('does not offer Confirm on a dead visit confirmation link', () => {

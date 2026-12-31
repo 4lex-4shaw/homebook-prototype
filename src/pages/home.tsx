@@ -4,6 +4,7 @@ import { profileForPush, showCustomerPhonePrompt } from '../lib/customerPhone';
 import { knownAccountPhone, readSignupPhone } from '../lib/signupPhone';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { SignupContactFields } from '../components/SignupContactFields';
+import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
 import { useHousehold } from '../lib/householdContext';
 import { isListedProvider, telHref } from '../lib/providers';
 import { CustomerPhoneForm } from './onboarding';
@@ -119,6 +120,7 @@ function UnattachedOwnerHome() {
         >
           <PostalAddressFields value={address} onChange={setAddress} suggest />
           <SignupContactFields email={email} phone={phone} onEmail={setEmail} onPhone={setPhone} />
+          <OwnPhoneVerify defaultPhone={phone} testId="unattached-own-phone" onContactSaved={setPhone} onVerified={setPhone} />
           {error ? <p className="notice" data-testid="address-error">{error}</p> : null}
           <FormActions label={busy ? 'Opening…' : 'Open Today'} disabled={busy || !signupContactsReady({ email, phone })} />
         </form>

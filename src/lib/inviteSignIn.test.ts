@@ -40,7 +40,7 @@ describe('SMS invite sign-in', () => {
     expect(message.toLowerCase()).toContain('email');
     const page = readFileSync(new URL('../pages/helperInvite.tsx', import.meta.url), 'utf8');
     const welcome = readFileSync(new URL('../pages/welcome.tsx', import.meta.url), 'utf8');
-    expect(page).toContain('PhoneSignInPanel');
+    expect(page).toContain('AccountSignIn');
     expect(page).not.toContain('signInWithOtp');
     expect(page).not.toContain('If this invite is live');
     expect(page).toContain('Open the home packet');
@@ -49,8 +49,10 @@ describe('SMS invite sign-in', () => {
     expect(page).toContain('invite-email-input');
     expect(page).toContain('MAGIC_LINK_COPY');
     expect(page).toContain('OTP_ALTERNATE_LABEL');
-    expect(welcome).toContain('MAGIC_LINK_COPY');
-    expect(welcome).toContain('Paste restore ticket');
+    const signIn = readFileSync(new URL('../components/AccountSignIn.tsx', import.meta.url), 'utf8');
+    expect(signIn).toContain('MAGIC_LINK_COPY');
+    expect(signIn).toContain('Paste restore ticket');
+    expect(welcome).toContain('AccountSignIn');
     expect(welcome).not.toContain('OTP_ALTERNATE_LABEL');
     expect(welcome).not.toContain('Check your email for the code');
     expect(MAGIC_LINK_COPY).toBe('Check your email and tap the sign-in link. If it is not in your inbox, check Spam or Junk.');

@@ -1,5 +1,5 @@
 import { friendlyHomeError } from './household';
-import { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY } from './phoneSignIn';
+import { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -8,7 +8,7 @@ export const EMAIL_CONFIRMED_COPY = 'Email confirmed. Sign in with your password
 export const RESET_EMAIL_COPY = 'Check your email for a password reset link. If it is not in your inbox, check Spam or Junk.';
 export const RECOVERY_CODE_FAILED_COPY = 'That restore code did not work. Request a new email and enter the new code in this app.';
 export const SIGN_IN_EMAIL_COPY = 'Use an email address, or switch to phone sign-in.';
-export { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY };
+export { EMAIL_NO_ACCOUNT_COPY, PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY, PHONE_NO_ACCOUNT_COPY };
 export const EXISTING_ACCOUNT_COPY = 'This email already has an account. Sign in, or use Forgot password.';
 export const EMAIL_RATE_LIMIT_COPY = 'Too many confirmation emails were sent recently. Please try again in a little while.';
 export const RESEND_SENT_COPY = 'Confirmation email sent.';
@@ -127,8 +127,11 @@ export function friendlyAuthError(error: AuthErrorInfo): string {
   if (/linked to an existing Homebook account/i.test(message) || /sign in with email, then add this phone/i.test(message)) {
     return PHONE_LINK_EMAIL_COPY;
   }
+  if (code === 'otp_disabled' || /signups not allowed for otp/i.test(message)) {
+    return PHONE_NO_ACCOUNT_COPY;
+  }
   if (code === 'phone_exists' || /phone.*(already|registered|exists)/i.test(message)) {
-    return 'That phone is already on another account. Sign in with that account, or use a different number.';
+    return 'That phone is already used for sign-in on another Homebook account. Sign in with that account, or use a different number.';
   }
   if (code === 'same_password' || /should be different from the old password/i.test(message)) {
     return SAME_PASSWORD_COPY;
@@ -178,20 +181,33 @@ export async function signInAccount(email: string, password: string): Promise<vo
   if (error) throw authFailure(error);
 }
 
+export function isMissingOtpAccount(error: AuthErrorInfo): boolean {
+  const code = (error.code ?? '').toLowerCase();
+  const message = error.message ?? '';
+  return code === 'otp_disabled'
+    || code === 'user_not_found'
+    || /signups not allowed for otp/i.test(message)
+    || /user not found/i.test(message);
+}
+
 export async function requestEmailOtp(
   email: string,
   redirectTo = authRedirectBase(),
   metadata?: { phone?: string; email?: string },
+  createUser = true,
 ): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
     options: {
       emailRedirectTo: redirectTo,
-      shouldCreateUser: true,
+      shouldCreateUser: createUser,
       ...(metadata ? { data: metadata } : {}),
     },
   });
-  if (error) throw authFailure(error);
+  if (error) {
+    if (!createUser && isMissingOtpAccount(error)) throw new AccountAuthError(EMAIL_NO_ACCOUNT_COPY);
+    throw authFailure(error);
+  }
 }
 
 export async function verifyEmailOtp(email: string, token: string): Promise<void> {
@@ -209,12 +225,18 @@ export async function verifyRecoveryOtp(email: string, token: string): Promise<v
   throw authFailure(recovery.error ?? signIn.error ?? { message: RECOVERY_CODE_FAILED_COPY });
 }
 
-export async function requestPhoneOtp(phone: string): Promise<void> {
+export async function requestPhoneOtp(phone: string, options?: { createUser?: boolean }): Promise<void> {
+  const createUser = options?.createUser === true;
   const { error } = await supabase.auth.signInWithOtp({
     phone: phone.trim(),
-    options: { shouldCreateUser: true },
+    options: { shouldCreateUser: createUser },
   });
-  if (error) throw authFailure(error);
+  if (error) {
+    if (!createUser && (isMissingOtpAccount(error) || /linked to an existing Homebook account/i.test(error.message ?? '') || /sign in with email, then add this phone/i.test(error.message ?? ''))) {
+      throw new AccountAuthError(PHONE_NO_ACCOUNT_COPY);
+    }
+    throw authFailure(error);
+  }
 }
 
 export async function verifyPhoneOtp(phone: string, token: string): Promise<void> {

@@ -4,8 +4,14 @@ import { cleanPhone, phoneDigits } from './providers';
 export const DEFAULT_COUNTRY_CODE = '+1';
 export const PHONE_CODE_SENT_COPY = 'If this number can receive texts, we sent a 6-digit code.';
 export const PHONE_LINK_EMAIL_COPY = 'This number is linked to an existing Homebook account. Sign in with email, then add this phone in Account settings.';
+export const PHONE_NO_ACCOUNT_COPY = 'No account uses this number for sign-in yet. Sign in with your email, then verify this phone in Account settings.';
+export const PHONE_NOT_VERIFIED_COPY = 'Not verified for sign-in';
+export const SIGN_IN_PHONE_EMPTY_COPY = 'Add a phone to sign in by text';
 export const PHONE_SIGN_IN_LABEL = 'Text a code to my phone';
 export const EMAIL_SIGN_IN_LABEL = 'Use email instead';
+export const CREATE_ACCOUNT_LINK = 'New to Homebook? Create an account';
+export const ADD_PHONE_PROMPT_COPY = 'Add a verified phone so you can sign in with a text code next time.';
+export const EMAIL_NO_ACCOUNT_COPY = 'No account uses this email yet. Create an account if you are new to Homebook.';
 
 export const COUNTRY_CODES = [
   { code: '+1', label: 'United States / Canada (+1)' },
@@ -51,4 +57,16 @@ export function phoneOtpProblem(code: string): string | null {
 
 export function looksLikePhoneContact(value: string): boolean {
   return contactKind(value) === 'phone';
+}
+
+export function formatDisplayPhone(value: string): string {
+  const digits = phoneDigits(value);
+  const national = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (national.length === 10) return `(${national.slice(0, 3)}) ${national.slice(3, 6)}-${national.slice(6)}`;
+  return cleanPhone(value) || value;
+}
+
+export function signInPhoneStatusCopy(verifiedPhone: string): string {
+  if (!verifiedPhone.trim()) return SIGN_IN_PHONE_EMPTY_COPY;
+  return `Sign-in phone: ${formatDisplayPhone(verifiedPhone)} · Verified`;
 }
