@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { InviteContactField } from '../components/InviteContactField';
+import { SmsConsent } from '../components/SmsConsent';
 import { InviteQrReady } from '../components/InviteQrReady';
 import { InviteSmsNotice } from '../components/InviteSmsNotice';
 import { SenderPhoneGate } from '../components/SenderPhoneGate';
@@ -319,6 +320,7 @@ export function InvitePersonPage() {
                 <button type="button" role="radio" aria-checked={channel === 'qr'} className={`chip-button${channel === 'qr' ? ' chip-on' : ''}`} data-testid="invite-channel-qr" onClick={() => setChannel('qr')}>QR Code</button>
                 <button type="button" role="radio" aria-checked={channel === 'email'} className={`chip-button${channel === 'email' ? ' chip-on' : ''}`} data-testid="invite-channel-email" onClick={() => setChannel('email')}>Email</button>
               </div>
+              {channel === 'whatsapp' || invitePhone.trim() ? <SmsConsent purpose="invite" /> : null}
             </>
           ) : (
             <InviteContactField

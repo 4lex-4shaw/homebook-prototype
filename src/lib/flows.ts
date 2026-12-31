@@ -105,6 +105,8 @@ export const FLOW_ROUTES: FlowRoute[] = [
   { path: '/sp/clients/:clientId', flow: 'provider-clients', step: 'client', screen: 'SpClient' },
   { path: '/sp/payments', flow: 'payments', step: 'list', screen: 'SpPayments' },
   { path: '/settings', flow: 'account', step: 'settings', screen: 'SettingsPage' },
+  { path: '/privacy', flow: 'account', step: 'privacy', screen: 'PrivacyPage' },
+  { path: '/terms', flow: 'account', step: 'terms', screen: 'TermsPage' },
   { path: '/review', flow: 'app-feedback', step: 'review-queue', screen: 'ReviewPage' },
   { path: '/voice', flow: 'voice-feedback', step: 'compose', screen: 'VoiceRedirect' },
   { path: '/voice/:spId', flow: 'voice-feedback', step: 'compose-for-provider', screen: 'VoiceRedirect' },

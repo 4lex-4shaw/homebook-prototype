@@ -7,6 +7,7 @@ import {
   verifyPhoneOtp,
 } from '../lib/account';
 import { persistAccountPhone } from '../lib/signupPhone';
+import { SmsConsent } from './SmsConsent';
 import {
   COUNTRY_CODES,
   DEFAULT_COUNTRY_CODE,
@@ -232,6 +233,7 @@ export function PhoneSignInPanel({
           <button className="btn btn-block" type="button" data-testid="phone-send-sms" disabled={busy} onClick={() => send('sms')}>
             {busy && channel === 'sms' ? 'Sending…' : TEXT_ME_LABEL}
           </button>
+          <SmsConsent />
           <button className="btn btn-soft btn-block" type="button" data-testid="phone-send-whatsapp" disabled={busy} onClick={() => send('whatsapp')}>
             {busy && channel === 'whatsapp' ? 'Sending…' : WHATSAPP_ME_LABEL}
           </button>

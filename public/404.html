@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Homebook</title>
+    <script>
+      (function () {
+        var path = location.pathname.replace(/\/+$/, '');
+        if (/\/privacy$/i.test(path)) {
+          location.replace(path.replace(/\/privacy$/i, '/privacy.html') + location.search + location.hash);
+          return;
+        }
+        if (/\/terms$/i.test(path)) {
+          location.replace(path.replace(/\/terms$/i, '/terms.html') + location.search + location.hash);
+          return;
+        }
+        var base = path.indexOf('/homebook-prototype/') === 0 ? '/homebook-prototype/' : '/';
+        location.replace(base + location.search + location.hash);
+      })();
+    </script>
+  </head>
+  <body>
+    <p><a href="/homebook-prototype/">Homebook</a></p>
+    <p><a href="/homebook-prototype/privacy.html">Privacy Policy</a> · <a href="/homebook-prototype/terms.html">Terms of Service</a></p>
+  </body>
+</html>

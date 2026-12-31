@@ -2484,3 +2484,22 @@ button.v3-back {
   cursor: pointer;
 }
 
+.legal-footer {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  flex: none;
+}
+.legal-footer a { color: var(--muted); }
+.signed-out-app .legal-footer { padding-bottom: 8px; }
+.sms-consent { margin: 0; font-size: 12px; line-height: 1.4; }
+.onboard-flow .onboard-card.legal-article,
+.legal-article { width: min(720px, 100%); }
+.legal-article h2 { font-size: 1.15rem; margin: 1.2em 0 0.4em; }
+.legal-article ul { padding-left: 1.2em; }
+.legal-page { padding-bottom: 48px; width: 100%; }
+

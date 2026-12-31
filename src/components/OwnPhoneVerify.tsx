@@ -18,6 +18,7 @@ import {
   type PhoneOtpChannel,
 } from '../lib/phoneSignIn';
 import { phoneDigits } from '../lib/providers';
+import { SmsConsent } from './SmsConsent';
 
 export function OwnPhoneVerify({
   defaultPhone = '',
@@ -187,6 +188,7 @@ export function OwnPhoneVerify({
           }}>
             {busy && channel === 'sms' ? 'Sending…' : sameVerified ? 'Use this number' : TEXT_ME_LABEL}
           </button>
+          {sameVerified ? null : <SmsConsent />}
           {sameVerified ? null : (
             <button className="btn btn-soft" type="button" data-testid={`${testId}-whatsapp`} disabled={busy} onClick={() => startVerify('whatsapp')}>
               {busy && channel === 'whatsapp' ? 'Sending…' : WHATSAPP_ME_LABEL}
