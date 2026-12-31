@@ -4,6 +4,7 @@ import { persistAccountContacts } from '../lib/signupContacts';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { signupEmailProblem } from '../lib/signupContacts';
 import { CONFIRM_EMAIL_COPY } from '../lib/account';
+import { LogOutButton } from './LogOutButton';
 import { syncMyProviderHomes } from '../lib/providerIdentityRemote';
 import { notifyHomesChanged } from '../lib/removeHome';
 import { supabase } from '../lib/supabaseClient';
@@ -87,6 +88,7 @@ function ConfirmedEmailForm({ onConfirmed }: { onConfirmed?: () => void }) {
       {notice ? <p className="notice">{notice}</p> : null}
       {error ? <p className="notice">{error}</p> : null}
       <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Send confirmation'}</button>
+      <LogOutButton />
     </form>
   );
 }

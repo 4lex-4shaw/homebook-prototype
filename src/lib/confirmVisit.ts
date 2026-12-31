@@ -160,6 +160,10 @@ const CONFIRM_STATUS_BACKOFF_START_MS = 15_000;
 const CONFIRM_STATUS_BACKOFF_MAX_MS = 5 * 60_000;
 const confirmStatusFailures = new Map<string, { at: number; waitMs: number; tries: number; error: Error }>();
 
+export function resetConfirmStatusFailures(): void {
+  confirmStatusFailures.clear();
+}
+
 export function confirmStatusWaitMs(tries: number): number {
   return Math.min(CONFIRM_STATUS_BACKOFF_MAX_MS, CONFIRM_STATUS_BACKOFF_START_MS * 2 ** Math.max(0, tries - 1));
 }

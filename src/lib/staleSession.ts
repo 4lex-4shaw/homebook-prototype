@@ -1,5 +1,4 @@
-import { forgetAccountHomesCache } from './account';
-import { clearDeviceHome } from './householdCache';
+import { handleRemoteSignOut } from './sessionCleanup';
 import { supabase } from './supabaseClient';
 
 export interface AuthSessionError {
@@ -31,16 +30,14 @@ export async function clearStaleDeletedUserSession(): Promise<boolean> {
     const checked = await supabase.auth.getUser();
     if (!checked.error && checked.data.user?.id) return false;
     if (!deletedAuthUserError(checked.error)) return false;
-    forgetAccountHomesCache();
-    clearDeviceHome();
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    await handleRemoteSignOut();
     return true;
   } catch (caught) {
     const info = caught && typeof caught === 'object' ? caught as AuthSessionError : { message: caught instanceof Error ? caught.message : '' };
     if (!deletedAuthUserError(info)) return false;
-    forgetAccountHomesCache();
-    clearDeviceHome();
     await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    await handleRemoteSignOut();
     return true;
   }
 }

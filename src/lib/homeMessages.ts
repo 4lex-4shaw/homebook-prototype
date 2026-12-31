@@ -375,6 +375,13 @@ async function publishOne(input: {
 let threadReadRpcMissing = false;
 let threadReadProbe: Promise<void> | null = null;
 
+export function resetHomeMessageMemory(): void {
+  threadReadRpcMissing = false;
+  threadReadProbe = null;
+  inviteFlight.clear();
+  messageRetries.clear();
+}
+
 export async function markThreadReadRemote(
   threadId: string,
   messageIds: string[] = [],

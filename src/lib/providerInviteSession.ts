@@ -77,6 +77,10 @@ function storageOrMemory(): Pick<Storage, 'getItem' | 'setItem'> {
 }
 
 const memory = new Map<string, string>();
+
+export function clearProviderInviteMemory(): void {
+  memory.clear();
+}
 const memoryStorage: Pick<Storage, 'getItem' | 'setItem'> = {
   getItem: (key) => memory.get(key) ?? null,
   setItem: (key, value) => {

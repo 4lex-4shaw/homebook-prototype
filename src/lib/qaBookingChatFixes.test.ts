@@ -70,7 +70,7 @@ describe('retest fixes for booking, chat, and leftover observations', () => {
     expect(home).not.toContain('to="/schedule" className="btn btn-ghost">Book a visit');
     expect(people).not.toContain('visits page');
     expect(settings).toContain('to="/backup"');
-    expect(settings).toContain('Sign out');
+    expect(settings).toContain('LogOutButton');
     expect(welcome).toContain('Send link');
     expect(welcome).not.toContain('Send code');
     expect(visits).toContain('listedProvider');

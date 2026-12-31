@@ -24,6 +24,7 @@ vi.mock('../lib/account', () => ({
   sessionUserId: () => sessionUserId(),
   listAccountHomes: (options?: { fresh?: boolean }) => listAccountHomes(options),
   forgetAccountHomesCache: () => forgetAccountHomesCache(),
+  signOutAccount: vi.fn(async () => undefined),
   CONFIRM_EMAIL_COPY: 'Check your email.',
 }));
 
@@ -89,6 +90,7 @@ describe('ConfirmedEmailGate', () => {
       </ConfirmedEmailGate>,
     );
     expect(await screen.findByTestId('confirmed-email-gate')).toBeTruthy();
+    expect(screen.getByTestId('log-out')).toBeTruthy();
     expect(screen.queryByText('Home page')).toBeNull();
   });
 

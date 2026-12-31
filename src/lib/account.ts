@@ -1,4 +1,3 @@
-import { clearDeviceHome } from './householdCache';
 import { friendlyHomeError } from './household';
 import { PHONE_CODE_SENT_COPY, PHONE_LINK_EMAIL_COPY } from './phoneSignIn';
 import { authRedirectBase, supabase } from './supabaseClient';
@@ -334,11 +333,14 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw authFailure(error);
 }
 
-export async function signOutAccount(): Promise<void> {
-  forgetAccountHomesCache();
-  clearDeviceHome();
-  const { error } = await supabase.auth.signOut();
-  if (error) throw authFailure(error);
+export async function signOutAccount(scope: 'local' | 'global' = 'local'): Promise<void> {
+  const { performSignOut } = await import('./sessionCleanup');
+  try {
+    await performSignOut(scope);
+  } catch (caught) {
+    const info = caught && typeof caught === 'object' ? caught as AuthErrorInfo : { message: caught instanceof Error ? caught.message : '' };
+    throw authFailure(info);
+  }
 }
 
 export const HOMES_LIST_RETRY_COPY = 'Could not load the homes on this account. Try again.';
@@ -362,6 +364,12 @@ export function forgetAccountHomesCache(): void {
   if (homesFailure && Date.now() - homesFailure.at >= homesFailure.waitMs) {
     homesFailure = null;
   }
+}
+
+export function resetAccountHomesMemory(): void {
+  homesCache = null;
+  homesInflight = null;
+  homesFailure = null;
 }
 
 export function homesListErrorCopy(message: string): string {

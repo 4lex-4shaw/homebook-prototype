@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const getSession = vi.fn();
 const getUser = vi.fn();
 const signOut = vi.fn();
+const handleRemoteSignOut = vi.fn(async () => undefined);
 
 vi.mock('./supabaseClient', () => ({
   supabase: {
@@ -14,16 +15,10 @@ vi.mock('./supabaseClient', () => ({
   },
 }));
 
-vi.mock('./account', () => ({
-  forgetAccountHomesCache: vi.fn(),
+vi.mock('./sessionCleanup', () => ({
+  handleRemoteSignOut: () => handleRemoteSignOut(),
 }));
 
-vi.mock('./householdCache', () => ({
-  clearDeviceHome: vi.fn(),
-}));
-
-import { clearDeviceHome } from './householdCache';
-import { forgetAccountHomesCache } from './account';
 import { clearStaleDeletedUserSession, deletedAuthUserError } from './staleSession';
 
 describe('stale deleted-user session cleanup', () => {
@@ -31,9 +26,9 @@ describe('stale deleted-user session cleanup', () => {
     getSession.mockReset();
     getUser.mockReset();
     signOut.mockReset();
-    vi.mocked(forgetAccountHomesCache).mockReset();
-    vi.mocked(clearDeviceHome).mockReset();
+    handleRemoteSignOut.mockReset();
     signOut.mockResolvedValue({ error: null });
+    handleRemoteSignOut.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -55,8 +50,7 @@ describe('stale deleted-user session cleanup', () => {
     });
     await expect(clearStaleDeletedUserSession()).resolves.toBe(true);
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(forgetAccountHomesCache).toHaveBeenCalled();
-    expect(clearDeviceHome).toHaveBeenCalled();
+    expect(handleRemoteSignOut).toHaveBeenCalled();
   });
 
   it('leaves a live session and a signed-out browser alone', async () => {
