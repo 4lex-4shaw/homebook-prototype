@@ -24,7 +24,8 @@ import {
 import { resolveInviteSender } from '../lib/inviteSender';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { TRADES, tradeLabel } from '../lib/providers';
-import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
+import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { useSenderPhone } from '../lib/useSenderPhone';
 import { signupContactsProblem } from '../lib/signupContacts';
 import { useStore } from '../lib/store';
 import type { TradeId } from '../lib/types';
@@ -56,7 +57,7 @@ export function InvitePersonPage() {
   const [shareOpened, setShareOpened] = useState(false);
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState<Array<{ id: string; name: string; contact: string; delivery?: string; role: string; kind: string }>>([]);
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone());
+  const [senderPhone, setSenderPhone] = useSenderPhone();
   const canCoOwn = !providerSide && (demo || ownedHomes(homes).length > 0);
   const ownerHomes = useMemo(() => ownedHomes(homes), [homes]);
 

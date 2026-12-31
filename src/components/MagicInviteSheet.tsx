@@ -23,7 +23,8 @@ import { helperInviteShareText, resolveInviteSender } from '../lib/inviteSender'
 import { inviteProblem, inviteUrl, makeMagicInvite, randomToken, saveMagicInvite, type MagicInvite } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
 import { parseProviderRate, phoneDigits, requiredProviderAddProblem, requiredProviderContactProblem, requiredProviderPhoneProblem } from '../lib/providers';
-import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
+import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { useSenderPhone } from '../lib/useSenderPhone';
 import { useStore } from '../lib/store';
 import { TRADES, type Provider, type TradeId } from '../lib/types';
 
@@ -40,7 +41,7 @@ export function MagicInviteSheet({
 }) {
   const { demo } = useHousehold();
   const { state, saveProvider, markInvited } = useStore();
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone());
+  const [senderPhone, setSenderPhone] = useSenderPhone();
   const [shareOpened, setShareOpened] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState<TradeId>('cleaner');

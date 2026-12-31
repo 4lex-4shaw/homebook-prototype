@@ -25,12 +25,13 @@ import {
 import { coOwnerInviteShareText, resolveInviteSender } from '../lib/inviteSender';
 import { inviteUrl, makeMagicInvite, saveMagicInvite } from '../lib/magicInvite';
 import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteChannelHref, type InviteHandoff } from '../lib/openInviteChannel';
-import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
+import { INVITE_NEEDS_PHONE_COPY } from '../lib/signupPhone';
+import { useSenderPhone } from '../lib/useSenderPhone';
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
   const { name: homeName, leaveHome, phone, epoch } = useHousehold();
   const homeId = demo ? '' : (readMeta()?.homeId ?? '');
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone());
+  const [senderPhone, setSenderPhone] = useSenderPhone();
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoOwners() : []));
   const [name, setName] = useState('');

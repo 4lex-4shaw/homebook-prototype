@@ -172,8 +172,14 @@ export function OwnPhoneVerify({
           {busy ? 'Checking…' : 'Verify phone'}
         </button>
       ) : (
-        <button className="btn" type="button" data-testid={`${testId}-send`} disabled={busy || Boolean(sameVerified)} onClick={startVerify}>
-          {busy ? 'Sending…' : sameVerified ? 'Verified' : 'Verify with a text code'}
+        <button className="btn" type="button" data-testid={`${testId}-send`} disabled={busy} onClick={() => {
+          if (sameVerified) {
+            onVerified?.(verified || phone);
+            return;
+          }
+          startVerify();
+        }}>
+          {busy ? 'Sending…' : sameVerified ? 'Use this number' : 'Verify with a text code'}
         </button>
       )}
       {pending ? (

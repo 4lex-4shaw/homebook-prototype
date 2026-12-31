@@ -13,6 +13,7 @@ vi.mock('../lib/signupPhone', async () => {
   return {
     ...actual,
     persistAccountPhone: (phone: string) => persistAccountPhone(phone),
+    sessionAccountPhone: vi.fn(async () => ''),
   };
 });
 
