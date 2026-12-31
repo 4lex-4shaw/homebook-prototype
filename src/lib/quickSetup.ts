@@ -74,9 +74,15 @@ export function hideQuickSetupForJoinedHome(input: {
   dismissed: boolean;
   complete: boolean;
   visitedCount: number;
+  serverCompleted?: boolean;
+  establishedAccount?: boolean;
+  firstHomeSession?: boolean;
 }): boolean {
   if (input.demo) return false;
   if (input.joinedExistingHome) return true;
   if (input.dismissed) return true;
-  return input.complete && input.visitedCount === 0;
+  if (input.complete) return true;
+  if (input.serverCompleted) return true;
+  if (input.establishedAccount && !input.firstHomeSession) return true;
+  return false;
 }
