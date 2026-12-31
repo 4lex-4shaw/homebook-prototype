@@ -80,10 +80,18 @@ export function CustomerPhoneForm() {
   const [value, setValue] = useState(phone);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [alsoHomeContact, setAlsoHomeContact] = useState(false);
+  const homeHasPhone = Boolean(phone);
 
   useEffect(() => {
     setValue(phone);
   }, [phone]);
+
+  const maybeCopyToHome = (next: string) => {
+    if (!alsoHomeContact || homeHasPhone) return;
+    const problem = savePhone(next);
+    if (problem) setError(problem);
+  };
 
   return (
     <div className="stack">
@@ -118,17 +126,23 @@ export function CustomerPhoneForm() {
         <FormActions label="Save phone" />
       </form>
       <OwnPhoneVerify
-        defaultPhone={value || phone}
+        defaultPhone=""
         testId="customer-own-phone"
-        onContactSaved={(next) => {
-          setValue(next);
-          savePhone(next);
-        }}
-        onVerified={(next) => {
-          setValue(next);
-          savePhone(next);
-        }}
+        onContactSaved={maybeCopyToHome}
+        onVerified={maybeCopyToHome}
       />
+      {!homeHasPhone ? (
+        <label className="field" data-testid="also-home-contact">
+          <span>
+            <input
+              type="checkbox"
+              checked={alsoHomeContact}
+              onChange={(event) => setAlsoHomeContact(event.target.checked)}
+            />
+            {' '}Also use as this home&apos;s contact number
+          </span>
+        </label>
+      ) : null}
     </div>
   );
 }

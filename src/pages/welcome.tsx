@@ -623,7 +623,7 @@ function OnboardingScreen() {
         {showAccount && !(!signedIn && signInMode) ? (
         <header className="v3-screenhead">
           {signedIn ? <p className="kicker">Homebook</p> : signInMode ? <p className="kicker">Homebook</p> : <button type="button" className="v3-back" onClick={() => { setSignInMode(true); setPickedRole(true); }}>← Back</button>}
-          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : homes.length > 1 ? 'Your homes' : homes.length === 1 ? 'Opening your home' : needsOwnerHome || creatingAccount ? (role === 'sp' && !needsOwnerHome ? 'Waiting for a home invite' : 'Add your home') : role === 'sp' ? 'Waiting for a home invite' : 'Your homes') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
+          <h1 className="v3-title">{signedIn ? (homesError ? 'Could not load your homes' : needsOwnerHome ? 'Add your home' : homes.length > 1 ? 'Your homes' : homes.length === 1 ? 'Opening your home' : creatingAccount ? (role === 'sp' ? 'Waiting for a home invite' : 'Add your home') : role === 'sp' ? 'Waiting for a home invite' : 'Your homes') : resetSent ? 'Restore this app' : (passwordMode || signInMode ? (isStandaloneApp() ? 'Sign in with email' : 'Sign in') : 'Create your account')}</h1>
           <p className="v3-sub">
             {signedIn
               ? (homesError ? homesError : homes.length > 1 ? 'Choose a home, or add another address.' : homesLoading ? 'Looking up the homes on this account.' : role === 'sp' ? 'Ask a homeowner to invite this email. Their home opens after you accept.' : 'Add a home photo if you have one. Nested starter sections load with the home.')

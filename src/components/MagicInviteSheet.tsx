@@ -38,9 +38,9 @@ export function MagicInviteSheet({
   onClose: () => void;
   onSent: (invite: MagicInvite, notice: string) => void;
 }) {
-  const { demo, phone, savePhone } = useHousehold();
+  const { demo } = useHousehold();
   const { state, saveProvider, markInvited } = useStore();
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
+  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone());
   const [shareOpened, setShareOpened] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState<TradeId>('cleaner');
@@ -180,10 +180,9 @@ export function MagicInviteSheet({
       <div data-testid="magic-invite-sheet">
         <h2>Invite a helper</h2>
         <p className="muted">They open one link, enter a code, and see the home packet. No password.</p>
-        {!invite && channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+        {!invite && channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) ? (
           <SenderPhoneGate
             onSaved={(saved) => {
-              savePhone(saved);
               setSenderPhone(saved);
               setError('');
             }}
@@ -224,7 +223,7 @@ export function MagicInviteSheet({
                 return;
               }
               setPhoneError('');
-              if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+              if (channel !== 'qr' && !demo && !savedCustomerPhone(senderPhone)) {
                 setError(INVITE_NEEDS_PHONE_COPY);
                 return;
               }

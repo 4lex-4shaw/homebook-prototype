@@ -28,9 +28,9 @@ import { beginInviteHandoff, cancelInviteHandoff, finishInviteHandoff, inviteCha
 import { INVITE_NEEDS_PHONE_COPY, knownAccountPhone } from '../lib/signupPhone';
 
 export function CoOwnerPanel({ demo }: { demo: boolean }) {
-  const { name: homeName, leaveHome, phone, savePhone, epoch } = useHousehold();
+  const { name: homeName, leaveHome, phone, epoch } = useHousehold();
   const homeId = demo ? '' : (readMeta()?.homeId ?? '');
-  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone({ homePhone: phone }));
+  const [senderPhone, setSenderPhone] = useState(() => knownAccountPhone());
   const [pending, setPending] = useState<CoOwnerInvite[]>(() => (demo ? readCoOwners() : []));
   const [accepted, setAccepted] = useState<CoOwnerInvite[]>(() => (demo ? demoOwners() : []));
   const [name, setName] = useState('');
@@ -292,10 +292,9 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
           </div>
         ))}
       </div>
-      {!demo && channel !== 'qr' && channel !== 'link' && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone) ? (
+      {!demo && channel !== 'qr' && channel !== 'link' && !savedCustomerPhone(senderPhone) ? (
         <SenderPhoneGate
           onSaved={(saved) => {
-            savePhone(saved);
             setSenderPhone(saved);
             setError('');
           }}
@@ -311,7 +310,7 @@ export function CoOwnerPanel({ demo }: { demo: boolean }) {
             setError(problem);
             return;
           }
-          if (channel !== 'qr' && channel !== 'link' && !demo && !savedCustomerPhone(senderPhone) && !savedCustomerPhone(phone)) {
+          if (channel !== 'qr' && channel !== 'link' && !demo && !savedCustomerPhone(senderPhone)) {
             setError(INVITE_NEEDS_PHONE_COPY);
             return;
           }
