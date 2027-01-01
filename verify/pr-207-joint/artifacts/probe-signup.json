@@ -1,0 +1,20 @@
+{
+  "email": "alex.forshaw+hbj-owner-1798043589122@gmail.com",
+  "welcomeHasCreate": true,
+  "signupText": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nVerify & Continue",
+  "nameVal": "",
+  "contactVal": "",
+  "digits": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "emptySubmit": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nUse an email address.\n\nVerify & Continue",
+  "sampleCodeResult": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nCheck your email and tap the sign-in link.\n\nVerify & Continue",
+  "sendLinkResult": "← Back\nCreate your account\n\nStep 2 of 3 · Synced across devices\n\nApple\nGoogle\n\n— OR PHONE / EMAIL —\n\n📷\nFull Name\nMobile Phone or Email\nSMS ✓\n\n6-Digit Code\n\nCheck your email and tap the sign-in link.\n\nVerify & Continue",
+  "url": "http://127.0.0.1:4173/homebook-prototype/",
+  "log": []
+}
