@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  abortConditionalPasskeyRequest,
   canOfferPasskeyUi,
   passkeySignInLabel,
   signInWithAccountPasskey,
-  startConditionalPasskeySignIn,
-  stopConditionalPasskeySignIn,
   webAuthnAvailable,
 } from '../lib/passkeyAuth';
 
@@ -20,23 +17,8 @@ export function PasskeySignInButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [label] = useState(() => passkeySignInLabel());
-  const owner = useRef(Symbol('passkey-sign-in'));
-  const onScreen = useRef(true);
-
-  const armConditional = () => {
-    if (!onScreen.current || !webAuthnAvailable()) return;
-    void (async () => {
-      const available = await window.PublicKeyCredential?.isConditionalMediationAvailable?.().catch(() => false);
-      if (!available || !onScreen.current) return;
-      const result = await startConditionalPasskeySignIn(owner.current);
-      // Success sets the Auth session. Welcome and invite screens already land
-      // through onAuthStateChange, the same path as the modal button.
-      if (result.ok || result.cancelled || result.disabled) return;
-    })();
-  };
 
   useEffect(() => {
-    onScreen.current = true;
     let stop = false;
     if (!webAuthnAvailable()) {
       setVisible(false);
@@ -49,21 +31,8 @@ export function PasskeySignInButton({
     });
     return () => {
       stop = true;
-      onScreen.current = false;
-      stopConditionalPasskeySignIn(owner.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!visible) {
-      stopConditionalPasskeySignIn(owner.current);
-      return;
-    }
-    armConditional();
-    return () => {
-      stopConditionalPasskeySignIn(owner.current);
-    };
-  }, [visible]);
 
   if (!visible) return null;
 
@@ -78,8 +47,7 @@ export function PasskeySignInButton({
           setBusy(true);
           setError('');
           onError?.('');
-          void abortConditionalPasskeyRequest()
-            .then(() => signInWithAccountPasskey())
+          void signInWithAccountPasskey()
             .then((result) => {
               if (result.ok || result.cancelled) return;
               if (result.disabled) {
@@ -91,10 +59,7 @@ export function PasskeySignInButton({
                 onError?.(result.message);
               }
             })
-            .finally(() => {
-              setBusy(false);
-              if (onScreen.current) armConditional();
-            });
+            .finally(() => setBusy(false));
         }}
       >
         {busy ? 'Waiting for Face ID…' : label}

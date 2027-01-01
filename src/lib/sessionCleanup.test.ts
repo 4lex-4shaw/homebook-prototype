@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const signOut = vi.fn();
@@ -129,6 +130,8 @@ describe('signed-out device cleanup', () => {
   it('returns to the sign-in screen after logout', () => {
     expect(signInAfterLogoutHref('/homebook-prototype/')).toBe('/homebook-prototype/?signin=1');
     expect(`${signInAfterLogoutHref('/homebook-prototype/')}#/?signin=1`).toContain('signin=1');
+    const cleanup = readFileSync('src/lib/sessionCleanup.ts', 'utf8');
+    expect(cleanup).toContain('__v=logout-');
   });
 
   it('does not treat a PKCE verifier or pending invite as leftover signed-in state', () => {

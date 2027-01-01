@@ -139,50 +139,11 @@ function rememberPasskeysChanged(): void {
   }
 }
 
-const conditionalHolders = new Set<symbol>();
-let conditionalAbort: AbortController | null = null;
-let conditionalInflight: Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> | null = null;
-
-export function stopConditionalPasskeySignIn(owner?: symbol): void {
-  if (owner) conditionalHolders.delete(owner);
-  else conditionalHolders.clear();
-  if (owner && conditionalHolders.size > 0) return;
-  conditionalAbort?.abort();
-  conditionalAbort = null;
-}
-
-/** Abort the pending autofill request so a modal Face ID prompt can start. */
-export async function abortConditionalPasskeyRequest(): Promise<void> {
-  const pending = conditionalInflight;
-  conditionalAbort?.abort();
-  conditionalAbort = null;
-  if (pending) await pending.catch(() => undefined);
-}
-
-/** One conditional WebAuthn request per page. Extra buttons join the same request. */
-export async function startConditionalPasskeySignIn(owner: symbol): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
-  conditionalHolders.add(owner);
-  if (conditionalInflight) {
-    if (conditionalAbort && !conditionalAbort.signal.aborted) return conditionalInflight;
-    await conditionalInflight.catch(() => undefined);
-  }
-  if (conditionalInflight) return conditionalInflight;
-  const controller = new AbortController();
-  conditionalAbort = controller;
-  conditionalInflight = signInWithAccountPasskey({ mediation: 'conditional', signal: controller.signal }).finally(() => {
-    if (conditionalAbort === controller) conditionalAbort = null;
-    conditionalInflight = null;
-  });
-  return conditionalInflight;
-}
-
 export function resetPasskeyAuthMemory(): void {
   projectPasskeyEnabled = null;
   projectPasskeyProbe = null;
   passkeyListCache = null;
   passkeyListInflight = null;
-  conditionalHolders.clear();
-  stopConditionalPasskeySignIn();
   try {
     sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
   } catch {
@@ -307,23 +268,14 @@ export async function accountHasPasskey(): Promise<boolean> {
   }
 }
 
-export async function signInWithAccountPasskey(options?: {
-  mediation?: CredentialMediationRequirement;
-  signal?: AbortSignal;
-}): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
+export async function signInWithAccountPasskey(): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
   const auth = supabase.auth as typeof supabase.auth & {
-    signInWithPasskey?: (credentials?: {
-      options?: { mediation?: CredentialMediationRequirement; signal?: AbortSignal };
-    }) => Promise<{ data: { session: unknown } | null; error: AuthErrorLike | null }>;
+    signInWithPasskey?: () => Promise<{ data: { session: unknown } | null; error: AuthErrorLike | null }>;
   };
   if (!auth.signInWithPasskey) {
     return { ok: false, cancelled: false, disabled: true, message: null };
   }
-  const result = await auth.signInWithPasskey(
-    options?.mediation || options?.signal
-      ? { options: { mediation: options.mediation, signal: options.signal } }
-      : undefined,
-  );
+  const result = await auth.signInWithPasskey();
   if (!result.error && result.data?.session) return { ok: true };
   if (isPasskeyDisabled(result.error)) {
     writeSessionPasskeyProbe(false);

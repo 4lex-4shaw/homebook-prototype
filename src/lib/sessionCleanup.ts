@@ -291,7 +291,11 @@ export function goToSignInAfterLogout(): void {
     /* Private mode can refuse storage. The query string still opens sign-in. */
   }
   const href = signInAfterLogoutHref();
-  window.location.replace(`${href}#/?signin=1`);
+  // A unique query keeps Log out from reusing a cached /?signin=1 document.
+  // GitHub Pages serves that HTML with max-age=600, and it is a different cache
+  // key from the signed-in app URL.
+  const busted = `${href}&__v=logout-${Date.now().toString(36)}`;
+  window.location.replace(`${busted}#/?signin=1`);
 }
 
 export { isSigningOut };

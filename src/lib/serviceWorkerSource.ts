@@ -7,7 +7,8 @@ export function shellCacheName(buildId: string): string {
  * Service worker source engineered for zero-stale-shell delivery on iOS Home Screen,
  * Android Home Screen, and desktop browsers (GitHub Pages serves max-age=600).
  * - Never caches sw.js or version.json.
- * - Always revalidates HTML navigations with a unique timestamp + cache: 'reload'.
+ * - Always revalidates HTML navigations from the network with cache: 'no-store'.
+ * - Uses the cached shell only when that network navigation fails.
  * - Revalidates unhashed assets with cache: 'no-cache'; caches hashed /assets/* for offline fallback.
  * - Drops all older caches on activate and supports SKIP_WAITING / CLEAR_CACHES messages.
  */
@@ -82,14 +83,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML navigation: always bypass HTTP/CDN cache using a fresh timestamp + cache: 'reload'.
-  // Legal pages stay on their own URLs so they cannot replace the Homebook app shell.
+  // HTML navigation: always ask the network for the current shell.
+  // /?signin=1 is a different HTTP cache key from the signed-in app URL, and
+  // GitHub Pages keeps that document for 10 minutes. cache: 'no-store' skips it.
+  // The cached shell is only the offline fallback.
   if (event.request.mode === 'navigate') {
     const fresh = new URL(event.request.url);
     fresh.searchParams.set('__hb', BUILD + '-' + Date.now());
     const legalPage = url.pathname === BASE + 'privacy.html' || url.pathname === BASE + 'terms.html';
+    const loadShell = () => fetch(fresh.toString(), { cache: 'no-store', credentials: 'same-origin' });
     event.respondWith(
-      fetch(fresh.toString(), { cache: 'reload', credentials: 'same-origin' })
+      loadShell()
+        .catch(() => loadShell())
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
