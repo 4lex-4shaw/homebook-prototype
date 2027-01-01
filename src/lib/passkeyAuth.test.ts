@@ -52,6 +52,16 @@ describe('passkey sign-in copy and errors', () => {
     const welcomeSource = welcome;
     expect(client).toContain('experimental: { passkey: true }');
     expect(signIn).toContain('PasskeySignInButton');
+    expect(signIn).toContain('welcome-password-signin');
+    const button = readFileSync(new URL('../components/PasskeySignInButton.tsx', import.meta.url), 'utf8');
+    const phone = readFileSync(new URL('../components/PhoneSignInPanel.tsx', import.meta.url), 'utf8');
+    const auth = readFileSync(new URL('./passkeyAuth.ts', import.meta.url), 'utf8');
+    expect(button).toContain('webAuthnAvailable()');
+    expect(button).toContain("mediation: 'conditional'");
+    expect(button).toContain('isConditionalMediationAvailable');
+    expect(phone).toContain('username webauthn');
+    expect(auth).toContain('cached === true');
+    expect(welcome).toContain('PasskeySignInButton');
     expect(welcome).toContain('PasskeySetupStep');
     expect(invite).toContain('AccountSignIn');
     expect(success).toContain('PasskeySetupStep');

@@ -169,7 +169,7 @@ export function PhoneSignInPanel({
         <input
           type="tel"
           inputMode="tel"
-          autoComplete="tel"
+          autoComplete="username webauthn"
           value={national}
           data-testid="phone-sign-in-number"
           placeholder="9175550100"

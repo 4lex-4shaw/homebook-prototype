@@ -56,9 +56,11 @@ function asError(value: unknown): AuthErrorLike {
 }
 
 export function webAuthnAvailable(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.PublicKeyCredential !== 'undefined'
-    && Boolean(navigator.credentials);
+  if (typeof window === 'undefined') return false;
+  const credentials = navigator.credentials;
+  return Boolean(window.PublicKeyCredential)
+    && typeof credentials?.get === 'function'
+    && typeof credentials?.create === 'function';
 }
 
 export function passkeySignInLabel(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): string {
@@ -151,13 +153,23 @@ export function readCachedPasskeyAvailability(): boolean | null {
   return readSessionPasskeyProbe();
 }
 
-/** Cache the project probe for the session. Pass fresh on the sign-in screen. */
+/** Cache a positive probe for the session. A cached "off" is never final, and sign-in always re-probes. */
 export async function passkeysEnabledOnProject(options?: { fresh?: boolean }): Promise<boolean> {
   if (!options?.fresh) {
     const cached = readCachedPasskeyAvailability();
-    if (cached != null) {
-      projectPasskeyEnabled = cached;
-      return cached;
+    if (cached === true) {
+      projectPasskeyEnabled = true;
+      return true;
+    }
+  } else {
+    // Drop a stale "passkeys off" result from before the project setting flipped.
+    if (readCachedPasskeyAvailability() === false) {
+      projectPasskeyEnabled = null;
+      try {
+        sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
+      } catch {
+        /* Private mode can refuse storage. */
+      }
     }
   }
   if (projectPasskeyProbe) return projectPasskeyProbe;
@@ -237,14 +249,23 @@ export async function accountHasPasskey(): Promise<boolean> {
   }
 }
 
-export async function signInWithAccountPasskey(): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
+export async function signInWithAccountPasskey(options?: {
+  mediation?: CredentialMediationRequirement;
+  signal?: AbortSignal;
+}): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
   const auth = supabase.auth as typeof supabase.auth & {
-    signInWithPasskey?: () => Promise<{ data: { session: unknown } | null; error: AuthErrorLike | null }>;
+    signInWithPasskey?: (credentials?: {
+      options?: { mediation?: CredentialMediationRequirement; signal?: AbortSignal };
+    }) => Promise<{ data: { session: unknown } | null; error: AuthErrorLike | null }>;
   };
   if (!auth.signInWithPasskey) {
     return { ok: false, cancelled: false, disabled: true, message: null };
   }
-  const result = await auth.signInWithPasskey();
+  const result = await auth.signInWithPasskey(
+    options?.mediation || options?.signal
+      ? { options: { mediation: options.mediation, signal: options.signal } }
+      : undefined,
+  );
   if (!result.error && result.data?.session) return { ok: true };
   if (isPasskeyDisabled(result.error)) {
     writeSessionPasskeyProbe(false);
