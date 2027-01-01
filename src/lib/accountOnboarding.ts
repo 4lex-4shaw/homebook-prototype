@@ -7,6 +7,7 @@ export interface AccountOnboardingStatus {
   hasMembership: boolean;
   hasProviderProfile: boolean;
   established: boolean;
+  passkeyPromptDismissed: boolean;
   source: 'server' | 'fallback';
 }
 
@@ -15,6 +16,7 @@ const EMPTY_STATUS: AccountOnboardingStatus = {
   hasMembership: false,
   hasProviderProfile: false,
   established: false,
+  passkeyPromptDismissed: false,
   source: 'fallback',
 };
 
@@ -39,6 +41,7 @@ function fromServer(value: unknown): AccountOnboardingStatus | null {
     hasMembership,
     hasProviderProfile,
     established: row.established === true || hasMembership || hasProviderProfile,
+    passkeyPromptDismissed: Boolean(row.passkey_prompt_dismissed_at),
     source: 'server',
   };
 }
@@ -90,6 +93,7 @@ async function fallbackStatus(): Promise<AccountOnboardingStatus> {
       hasMembership: established,
       hasProviderProfile: false,
       established,
+      passkeyPromptDismissed: false,
       source: 'fallback',
     };
   } catch {
@@ -134,6 +138,28 @@ export async function completeAccountOnboarding(): Promise<AccountOnboardingStat
   const status = {
     ...(cached ?? await fallbackStatus()),
     completed: true,
+    source: cached?.source ?? 'fallback',
+  };
+  emit(status);
+  return status;
+}
+
+export async function dismissPasskeyPrompt(): Promise<AccountOnboardingStatus> {
+  const signedIn = await sessionSignedIn();
+  if (!signedIn) {
+    const status = { ...(cached ?? EMPTY_STATUS), passkeyPromptDismissed: true };
+    emit(status);
+    return status;
+  }
+  const result = await supabase.rpc('dismiss_passkey_prompt');
+  const parsed = !result.error ? fromServer(result.data) : null;
+  if (parsed) {
+    emit(parsed);
+    return parsed;
+  }
+  const status = {
+    ...(cached ?? await fallbackStatus()),
+    passkeyPromptDismissed: true,
     source: cached?.source ?? 'fallback',
   };
   emit(status);

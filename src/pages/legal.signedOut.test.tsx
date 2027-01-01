@@ -16,7 +16,9 @@ describe('public legal pages while signed out', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
-    expect(screen.getByTestId('privacy-page').textContent).toContain('December 31, 2026');
+    expect(screen.getByTestId('privacy-page').textContent).toContain('January 1, 2027');
+    expect(screen.getByTestId('privacy-page').textContent).toContain('Passkey sign-in stores only a public key with Supabase Auth');
+    expect(screen.getByTestId('privacy-page').textContent).toContain('biometric data never leave the device');
     expect(screen.getByTestId('privacy-page').textContent).toContain('Pingram');
     expect(screen.getByTestId('privacy-page').textContent).toContain('Supabase');
     expect(screen.getByTestId('privacy-page').textContent).toContain('Google Gmail');

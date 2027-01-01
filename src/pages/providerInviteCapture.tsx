@@ -22,6 +22,7 @@ import type { ProviderAccountProfile } from '../lib/providerIdentity';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { AccountSignIn } from '../components/AccountSignIn';
 import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
+import { PasskeySetupStep } from '../components/PasskeySetupStep';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { clearStaleDeletedUserSession } from '../lib/staleSession';
 import { providerInviteAlreadyCaptured, rememberCapturedProviderInvite } from '../lib/pendingProviderInvite';
@@ -73,6 +74,7 @@ function ProviderInviteCaptureScreen() {
   const [busy, setBusy] = useState(false);
   const [profile, setProfile] = useState<ProviderAccountProfile>({});
   const [expired, setExpired] = useState(false);
+  const [passkeySetupDone, setPasskeySetupDone] = useState(false);
 
   useEffect(() => {
     if (token) rememberPendingProviderInvite(token);
@@ -106,6 +108,7 @@ function ProviderInviteCaptureScreen() {
         const signed = await sessionSignedIn().catch(() => false);
         const local = localProviderProfile();
         if (!stop) setSignedIn(signed || readMode() === 'demo' || Boolean(local));
+        if (!stop && readMode() === 'demo') setPasskeySetupDone(true);
         const sessionPhone = await sessionAccountPhone().catch(() => '');
         const sessionMail = await sessionAccountEmail().catch(() => '');
         if (readMode() === 'home' && signed) {
@@ -187,7 +190,10 @@ function ProviderInviteCaptureScreen() {
           />
         </div>
       ) : null}
-      {signedIn && !done && !expired && !error ? (
+      {signedIn && !done && !expired && !error && !passkeySetupDone ? (
+        <PasskeySetupStep onDone={() => setPasskeySetupDone(true)} />
+      ) : null}
+      {signedIn && !done && !expired && !error && passkeySetupDone ? (
         <form
           className="stack"
           onSubmit={(event) => {

@@ -17,6 +17,7 @@ import { MAGIC_LINK_COPY } from '../lib/inviteSignIn';
 import { RESTORE_CODE_COPY, RESTORE_EMAIL_COPY, rememberPendingRestore } from '../lib/restoreAccount';
 import { isStandaloneApp } from '../lib/install';
 import { InviteHomeScreenClaim } from './InviteHomeScreenPrompt';
+import { PasskeySignInButton } from './PasskeySignInButton';
 
 export function AccountSignIn({
   defaultEmail = '',
@@ -171,9 +172,9 @@ export function AccountSignIn({
         </>
       ) : null}
       {isStandaloneApp() ? <InviteHomeScreenClaim /> : null}
+      <PasskeySignInButton />
       {phoneMode ? (
         <div className="stack" data-testid="welcome-phone-signin">
-          <p className="otp-or">— OR PHONE —</p>
           <PhoneSignInPanel
             defaultPhone={defaultPhone}
             knownEmail={email}

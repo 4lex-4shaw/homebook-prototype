@@ -60,6 +60,7 @@ import { trackPendingSave } from '../lib/pendingSaves';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 import { loadAccountOnboarding } from '../lib/accountOnboarding';
+import { PasskeySetupStep } from '../components/PasskeySetupStep';
 
 function wantsSignInScreen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -212,6 +213,7 @@ function OnboardingScreen() {
   const [ownerSetupPending, setOwnerSetupPending] = useState(false);
   const [signInMode, setSignInMode] = useState(() => !wantsSignupScreen());
   const [phoneMode, setPhoneMode] = useState(false);
+  const [passkeySetupDone, setPasskeySetupDone] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
@@ -320,6 +322,7 @@ function OnboardingScreen() {
         setOffers([]);
         setMine([]);
         setHomesLoading(false);
+        setPasskeySetupDone(false);
         return;
       }
       setHomesLoading(true);
@@ -360,7 +363,9 @@ function OnboardingScreen() {
           setRole('owner');
           setPickedRole(true);
         }
-        if (!stop && remaining && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup) {
+        const onboarding = await loadAccountOnboarding({ fresh: true }).catch(() => null);
+        const holdForPasskeySetup = Boolean(onboarding && !onboarding.completed && !passkeySetupDone);
+        if (!stop && remaining && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup && !holdForPasskeySetup) {
           try {
             await openAccountHome(remaining);
             navigate(remaining.role === 'provider' ? '/sp' : '/', { replace: true });
@@ -369,7 +374,7 @@ function OnboardingScreen() {
             /* The list loaded. Stay on the chooser if this home cannot open yet. */
           }
         }
-        if (!stop && rows.length === 1 && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup) {
+        if (!stop && rows.length === 1 && !readPendingInvite() && pendingOwnerSetupKnown && !pendingOwnerSetup && !holdForPasskeySetup) {
           try {
             await openAccountHome(rows[0]);
             navigate(rows[0].role === 'provider' ? '/sp' : '/', { replace: true });
@@ -496,6 +501,7 @@ function OnboardingScreen() {
   );
   const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail) || (!signedIn && !splash && pickedRole && !accountReady);
   const showOwnerHomeForm = signedIn && (creatingAccount || needsOwnerHome) && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
+  const holdPasskeySetup = signedIn && !passkeySetupDone;
 
   return (
     <div className="onboard onboard-flow">
@@ -535,7 +541,7 @@ function OnboardingScreen() {
           </div>
         ) : null}
 
-        {(!signedIn && !splash && !pickedRole) || needsRoleChoice ? (
+        {((!signedIn && !splash && !pickedRole) || needsRoleChoice) && !holdPasskeySetup ? (
           <div className="v3-flow-page">
             <header className="v3-screenhead">
               <button type="button" className="v3-back" onClick={() => { if (!signedIn) { setSignInMode(true); setPickedRole(true); setSplash(false); } }}>← Back</button>
@@ -572,7 +578,14 @@ function OnboardingScreen() {
           </div>
         ) : null}
 
-        {showProviderSetup ? (
+        {holdPasskeySetup ? (
+          <PasskeySetupStep onDone={() => {
+            setPasskeySetupDone(true);
+            setHomesReload((value) => value + 1);
+          }} />
+        ) : null}
+
+        {showProviderSetup && !holdPasskeySetup ? (
           <div className="v3-flow-page" data-testid="provider-profile-setup">
             <header className="v3-screenhead">
               <button type="button" className="v3-back" onClick={() => {
@@ -975,7 +988,7 @@ function OnboardingScreen() {
           </form>
         ) : null}
 
-        {needsAccountEmail ? (
+        {needsAccountEmail && !holdPasskeySetup ? (
           <form
             className="card stack"
             data-testid="signup-email-step"
@@ -1011,7 +1024,7 @@ function OnboardingScreen() {
           </form>
         ) : null}
 
-        {needsAccountPhone ? (
+        {needsAccountPhone && !holdPasskeySetup ? (
           <div className="card stack" data-testid="signup-phone-step">
             <h2 style={{ margin: 0 }}>Your phone</h2>
             <p className="muted" style={{ margin: 0 }}>Verify this number with a text code so it can sign you in later. You can also save it as a contact only.</p>
@@ -1030,7 +1043,7 @@ function OnboardingScreen() {
           </div>
         ) : null}
 
-        {signedIn && !needsAccountPhone ? (
+        {signedIn && !needsAccountPhone && !holdPasskeySetup ? (
           <section className="card stack">
             {homesLoading ? <p className="muted">Loading your homes…</p> : null}
             {homesError ? (

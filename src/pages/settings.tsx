@@ -12,6 +12,7 @@ import { useStore } from '../lib/store';
 import { SettingsHubExtras } from './v3';
 import { ScreenHeader } from '../components/V3Header';
 import { AccountPhoneSettings } from '../components/AccountPhoneSettings';
+import { PasskeySettings } from '../components/PasskeySettings';
 import { LegalFooter } from '../components/LegalFooter';
 
 export function SettingsPage() {
@@ -71,6 +72,7 @@ export function SettingsPage() {
         </section>
       ) : null}
       {!demo ? <AccountPhoneSettings /> : null}
+      {!demo ? <PasskeySettings /> : null}
       {!demo ? (
         <section className="card stack" data-testid="settings-log-out">
           <h2 style={{ margin: 0 }}>Account</h2>
