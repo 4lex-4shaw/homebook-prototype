@@ -3,7 +3,6 @@ import { sessionSignedIn } from '../lib/account';
 import {
   dismissPasskeyPrompt,
   loadAccountOnboarding,
-  subscribeAccountOnboarding,
   watchAccountOnboarding,
 } from '../lib/accountOnboarding';
 import {
@@ -12,6 +11,7 @@ import {
   PASSKEY_PROMPT_TITLE,
   accountHasPasskey,
   canOfferPasskeyUi,
+  invalidateAccountPasskeyCache,
   passkeySetupLabel,
   registerAccountPasskey,
 } from '../lib/passkeyAuth';
@@ -25,7 +25,7 @@ export function PasskeyPromptCard({ demo = false }: { demo?: boolean }) {
   useEffect(() => {
     if (demo) return;
     let stop = false;
-    const refresh = async () => {
+    const refresh = async (freshList: boolean) => {
       const signedIn = await sessionSignedIn();
       if (!signedIn || stop) {
         if (!stop) setVisible(false);
@@ -36,6 +36,7 @@ export function PasskeyPromptCard({ demo = false }: { demo?: boolean }) {
         if (!stop) setVisible(false);
         return;
       }
+      if (freshList) invalidateAccountPasskeyCache();
       const [status, hasPasskey] = await Promise.all([
         loadAccountOnboarding({ fresh: true }),
         accountHasPasskey(),
@@ -43,21 +44,17 @@ export function PasskeyPromptCard({ demo = false }: { demo?: boolean }) {
       if (stop) return;
       setVisible(!hasPasskey && !status.passkeyRegistered && !status.passkeyPromptDismissed);
     };
-    void refresh();
+    void refresh(false);
     const onPasskeys = () => {
-      void refresh();
+      void refresh(true);
     };
     window.addEventListener(PASSKEY_CHANGED_EVENT, onPasskeys);
-    const unsubscribe = subscribeAccountOnboarding(() => {
-      void refresh();
-    });
     const watch = watchAccountOnboarding(() => {
-      void loadAccountOnboarding({ fresh: true }).then(() => refresh());
+      void refresh(true);
     });
     return () => {
       stop = true;
       window.removeEventListener(PASSKEY_CHANGED_EVENT, onPasskeys);
-      unsubscribe();
       watch.unsubscribe();
     };
   }, [demo]);

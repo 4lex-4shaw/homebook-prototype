@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  abortConditionalPasskeyRequest,
   canOfferPasskeyUi,
   passkeySignInLabel,
   signInWithAccountPasskey,
+  startConditionalPasskeySignIn,
+  stopConditionalPasskeySignIn,
   webAuthnAvailable,
 } from '../lib/passkeyAuth';
 
@@ -12,14 +15,28 @@ export function PasskeySignInButton({
   onError?: (message: string) => void;
 }) {
   // Show the button as soon as the browser can do WebAuthn. Hide it only after
-  // the project probe confirms passkeys are disabled. Starting hidden made the
-  // sign-in screen look like Face ID was missing after Log out.
+  // the project probe confirms passkeys are disabled.
   const [visible, setVisible] = useState(() => webAuthnAvailable());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [label] = useState(() => passkeySignInLabel());
+  const owner = useRef(Symbol('passkey-sign-in'));
+  const onScreen = useRef(true);
+
+  const armConditional = () => {
+    if (!onScreen.current || !webAuthnAvailable()) return;
+    void (async () => {
+      const available = await window.PublicKeyCredential?.isConditionalMediationAvailable?.().catch(() => false);
+      if (!available || !onScreen.current) return;
+      const result = await startConditionalPasskeySignIn(owner.current);
+      // Success sets the Auth session. Welcome and invite screens already land
+      // through onAuthStateChange, the same path as the modal button.
+      if (result.ok || result.cancelled || result.disabled) return;
+    })();
+  };
 
   useEffect(() => {
+    onScreen.current = true;
     let stop = false;
     if (!webAuthnAvailable()) {
       setVisible(false);
@@ -32,20 +49,21 @@ export function PasskeySignInButton({
     });
     return () => {
       stop = true;
+      onScreen.current = false;
+      stopConditionalPasskeySignIn(owner.current);
     };
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
-    const controller = new AbortController();
-    void (async () => {
-      const available = await window.PublicKeyCredential?.isConditionalMediationAvailable?.().catch(() => false);
-      if (!available || controller.signal.aborted) return;
-      const result = await signInWithAccountPasskey({ mediation: 'conditional', signal: controller.signal });
-      if (result.ok || result.cancelled || result.disabled) return;
-    })();
-    return () => controller.abort();
-  }, [visible, onError]);
+    if (!visible) {
+      stopConditionalPasskeySignIn(owner.current);
+      return;
+    }
+    armConditional();
+    return () => {
+      stopConditionalPasskeySignIn(owner.current);
+    };
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -60,7 +78,8 @@ export function PasskeySignInButton({
           setBusy(true);
           setError('');
           onError?.('');
-          void signInWithAccountPasskey()
+          void abortConditionalPasskeyRequest()
+            .then(() => signInWithAccountPasskey())
             .then((result) => {
               if (result.ok || result.cancelled) return;
               if (result.disabled) {
@@ -72,7 +91,10 @@ export function PasskeySignInButton({
                 onError?.(result.message);
               }
             })
-            .finally(() => setBusy(false));
+            .finally(() => {
+              setBusy(false);
+              if (onScreen.current) armConditional();
+            });
         }}
       >
         {busy ? 'Waiting for Face ID…' : label}

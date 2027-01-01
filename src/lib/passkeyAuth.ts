@@ -131,6 +131,7 @@ export function passkeyRegisterErrorCopy(error: unknown): string | null {
 }
 
 function rememberPasskeysChanged(): void {
+  invalidateAccountPasskeyCache();
   try {
     window.dispatchEvent(new Event(PASSKEY_CHANGED_EVENT));
   } catch {
@@ -138,9 +139,50 @@ function rememberPasskeysChanged(): void {
   }
 }
 
+const conditionalHolders = new Set<symbol>();
+let conditionalAbort: AbortController | null = null;
+let conditionalInflight: Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> | null = null;
+
+export function stopConditionalPasskeySignIn(owner?: symbol): void {
+  if (owner) conditionalHolders.delete(owner);
+  else conditionalHolders.clear();
+  if (owner && conditionalHolders.size > 0) return;
+  conditionalAbort?.abort();
+  conditionalAbort = null;
+}
+
+/** Abort the pending autofill request so a modal Face ID prompt can start. */
+export async function abortConditionalPasskeyRequest(): Promise<void> {
+  const pending = conditionalInflight;
+  conditionalAbort?.abort();
+  conditionalAbort = null;
+  if (pending) await pending.catch(() => undefined);
+}
+
+/** One conditional WebAuthn request per page. Extra buttons join the same request. */
+export async function startConditionalPasskeySignIn(owner: symbol): Promise<{ ok: true } | { ok: false; cancelled: boolean; disabled: boolean; message: string | null }> {
+  conditionalHolders.add(owner);
+  if (conditionalInflight) {
+    if (conditionalAbort && !conditionalAbort.signal.aborted) return conditionalInflight;
+    await conditionalInflight.catch(() => undefined);
+  }
+  if (conditionalInflight) return conditionalInflight;
+  const controller = new AbortController();
+  conditionalAbort = controller;
+  conditionalInflight = signInWithAccountPasskey({ mediation: 'conditional', signal: controller.signal }).finally(() => {
+    if (conditionalAbort === controller) conditionalAbort = null;
+    conditionalInflight = null;
+  });
+  return conditionalInflight;
+}
+
 export function resetPasskeyAuthMemory(): void {
   projectPasskeyEnabled = null;
   projectPasskeyProbe = null;
+  passkeyListCache = null;
+  passkeyListInflight = null;
+  conditionalHolders.clear();
+  stopConditionalPasskeySignIn();
   try {
     sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
   } catch {
@@ -226,18 +268,34 @@ function fromListItem(value: unknown): HomebookPasskey | null {
   };
 }
 
-export async function listAccountPasskeys(): Promise<HomebookPasskey[]> {
-  const auth = supabase.auth as typeof supabase.auth & {
-    passkey?: { list?: () => Promise<{ data: unknown; error: AuthErrorLike | null }> };
-  };
-  if (!auth.passkey?.list) return [];
-  const result = await auth.passkey.list();
-  if (result.error) {
-    if (isPasskeyDisabled(result.error)) return [];
-    throw new Error(result.error.message || 'Could not load Face ID and passkeys.');
-  }
-  const rows = Array.isArray(result.data) ? result.data : [];
-  return rows.map(fromListItem).filter((row): row is HomebookPasskey => Boolean(row));
+let passkeyListCache: HomebookPasskey[] | null = null;
+let passkeyListInflight: Promise<HomebookPasskey[]> | null = null;
+
+export function invalidateAccountPasskeyCache(): void {
+  passkeyListCache = null;
+}
+
+export async function listAccountPasskeys(options?: { fresh?: boolean }): Promise<HomebookPasskey[]> {
+  if (!options?.fresh && passkeyListCache) return passkeyListCache;
+  if (passkeyListInflight) return passkeyListInflight;
+  passkeyListInflight = (async () => {
+    const auth = supabase.auth as typeof supabase.auth & {
+      passkey?: { list?: () => Promise<{ data: unknown; error: AuthErrorLike | null }> };
+    };
+    if (!auth.passkey?.list) return [];
+    const result = await auth.passkey.list();
+    if (result.error) {
+      if (isPasskeyDisabled(result.error)) return [];
+      throw new Error(result.error.message || 'Could not load Face ID and passkeys.');
+    }
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const parsed = rows.map(fromListItem).filter((row): row is HomebookPasskey => Boolean(row));
+    passkeyListCache = parsed;
+    return parsed;
+  })().finally(() => {
+    passkeyListInflight = null;
+  });
+  return passkeyListInflight;
 }
 
 export async function accountHasPasskey(): Promise<boolean> {
@@ -324,8 +382,9 @@ export async function deleteAccountPasskey(passkeyId: string): Promise<void> {
   if (!auth.passkey?.delete) throw new Error('Face ID and passkeys are not available.');
   const result = await auth.passkey.delete({ passkeyId });
   if (result.error) throw new Error(result.error.message || 'Could not delete that passkey.');
+  invalidateAccountPasskeyCache();
   try {
-    const remaining = await listAccountPasskeys();
+    const remaining = await listAccountPasskeys({ fresh: true });
     if (remaining.length === 0) {
       const { clearPasskeyRegistered } = await import('./accountOnboarding');
       await clearPasskeyRegistered();

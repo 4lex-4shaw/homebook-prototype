@@ -57,8 +57,13 @@ describe('passkey sign-in copy and errors', () => {
     const phone = readFileSync(new URL('../components/PhoneSignInPanel.tsx', import.meta.url), 'utf8');
     const auth = readFileSync(new URL('./passkeyAuth.ts', import.meta.url), 'utf8');
     expect(button).toContain('webAuthnAvailable()');
-    expect(button).toContain("mediation: 'conditional'");
+    expect(button).toContain('startConditionalPasskeySignIn');
+    expect(button).toContain('abortConditionalPasskeyRequest');
+    expect(button).toContain('stopConditionalPasskeySignIn');
     expect(button).toContain('isConditionalMediationAvailable');
+    const prompt = readFileSync(new URL('../components/PasskeyPromptCard.tsx', import.meta.url), 'utf8');
+    expect(prompt).not.toContain('subscribeAccountOnboarding');
+    expect(auth).toContain('passkeyListInflight');
     expect(phone).toContain('username webauthn');
     expect(auth).toContain('cached === true');
     expect(welcome).toContain('PasskeySignInButton');
