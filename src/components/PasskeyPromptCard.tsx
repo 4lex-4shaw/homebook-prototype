@@ -41,7 +41,7 @@ export function PasskeyPromptCard({ demo = false }: { demo?: boolean }) {
         accountHasPasskey(),
       ]);
       if (stop) return;
-      setVisible(!hasPasskey && !status.passkeyPromptDismissed);
+      setVisible(!hasPasskey && !status.passkeyRegistered && !status.passkeyPromptDismissed);
     };
     void refresh();
     const onPasskeys = () => {

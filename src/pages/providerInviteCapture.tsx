@@ -74,7 +74,6 @@ function ProviderInviteCaptureScreen() {
   const [busy, setBusy] = useState(false);
   const [profile, setProfile] = useState<ProviderAccountProfile>({});
   const [expired, setExpired] = useState(false);
-  const [passkeySetupDone, setPasskeySetupDone] = useState(false);
 
   useEffect(() => {
     if (token) rememberPendingProviderInvite(token);
@@ -108,7 +107,6 @@ function ProviderInviteCaptureScreen() {
         const signed = await sessionSignedIn().catch(() => false);
         const local = localProviderProfile();
         if (!stop) setSignedIn(signed || readMode() === 'demo' || Boolean(local));
-        if (!stop && readMode() === 'demo') setPasskeySetupDone(true);
         const sessionPhone = await sessionAccountPhone().catch(() => '');
         const sessionMail = await sessionAccountEmail().catch(() => '');
         if (readMode() === 'home' && signed) {
@@ -190,10 +188,10 @@ function ProviderInviteCaptureScreen() {
           />
         </div>
       ) : null}
-      {signedIn && !done && !expired && !error && !passkeySetupDone ? (
-        <PasskeySetupStep onDone={() => setPasskeySetupDone(true)} />
+      {signedIn && !done && !expired && !error && readMode() !== 'demo' ? (
+        <PasskeySetupStep onDone={() => undefined} />
       ) : null}
-      {signedIn && !done && !expired && !error && passkeySetupDone ? (
+      {signedIn && !done && !expired && !error ? (
         <form
           className="stack"
           onSubmit={(event) => {

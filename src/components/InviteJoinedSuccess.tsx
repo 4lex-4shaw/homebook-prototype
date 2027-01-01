@@ -25,6 +25,7 @@ export function InviteJoinedSuccess({
   offerPasskeySetup?: boolean;
 }) {
   const [passkeyReady, setPasskeyReady] = useState(demo || !offerPasskeySetup);
+  const [setupVisible, setSetupVisible] = useState(false);
   return (
     <div className="onboard">
       <div className="onboard-card stack-lg" data-testid={testId}>
@@ -32,9 +33,17 @@ export function InviteJoinedSuccess({
         <h1 className="page-title">{title}</h1>
         <p className="lede">{lede}</p>
         {!demo && offerPasskeySetup && !passkeyReady ? (
-          <PasskeySetupStep onDone={() => setPasskeyReady(true)} />
+          <PasskeySetupStep
+            onVisible={setSetupVisible}
+            onDone={() => {
+              setSetupVisible(false);
+              setPasskeyReady(true);
+            }}
+          />
         ) : null}
-        {passkeyReady ? (
+        {setupVisible ? (
+          <p className="muted">Finish Face ID setup, or tap Not now, to continue.</p>
+        ) : (
           <>
             <AddToHomeScreenGuide />
             <InviteHomeScreenPrompt demo={demo} sessionEpoch={sessionEpoch} />
@@ -43,8 +52,6 @@ export function InviteJoinedSuccess({
               {continueLabel}
             </button>
           </>
-        ) : (
-          <p className="muted">Finish Face ID setup, or tap Not now, to continue.</p>
         )}
       </div>
     </div>

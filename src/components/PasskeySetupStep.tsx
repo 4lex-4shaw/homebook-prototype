@@ -6,18 +6,19 @@ import {
   passkeySetupLabel,
   registerAccountPasskey,
 } from '../lib/passkeyAuth';
-import { loadAccountOnboarding } from '../lib/accountOnboarding';
+import { loadAccountOnboarding, skipPasskeySetup } from '../lib/accountOnboarding';
 import { sessionSignedIn } from '../lib/account';
 
 export function PasskeySetupStep({
   onDone,
+  onVisible,
   force = false,
 }: {
   onDone: () => void;
+  onVisible?: (visible: boolean) => void;
   /** When true, skip the new-account check and offer setup if this account has no passkey yet. */
   force?: boolean;
 }) {
-  const [ready, setReady] = useState(false);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,35 +26,41 @@ export function PasskeySetupStep({
 
   useEffect(() => {
     let stop = false;
+    const finishHidden = () => {
+      if (stop) return;
+      setShow(false);
+      onVisible?.(false);
+      onDone();
+    };
     void (async () => {
       const signedIn = await sessionSignedIn();
       if (!signedIn || stop) {
-        onDone();
+        finishHidden();
         return;
       }
       const offer = await canOfferPasskeyUi();
       if (!offer || stop) {
-        onDone();
+        finishHidden();
         return;
       }
-      if (!force) {
-        const status = await loadAccountOnboarding();
-        if (stop) return;
-        // Invite accept marks the account established immediately. First-run
-        // completion is the signal that this is no longer a new account.
-        if (status.completed) {
-          onDone();
-          return;
-        }
+      const status = await loadAccountOnboarding();
+      if (stop) return;
+      if (!force && (status.completed || status.passkeySetupSkipped || status.passkeyRegistered)) {
+        finishHidden();
+        return;
+      }
+      if (status.passkeySetupSkipped || status.passkeyRegistered) {
+        finishHidden();
+        return;
       }
       const hasPasskey = await accountHasPasskey();
       if (stop) return;
       if (hasPasskey) {
-        onDone();
+        finishHidden();
         return;
       }
       setShow(true);
-      setReady(true);
+      onVisible?.(true);
     })();
     return () => {
       stop = true;
@@ -62,7 +69,7 @@ export function PasskeySetupStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [force]);
 
-  if (!ready || !show) return null;
+  if (!show) return null;
 
   return (
     <section className="card stack" data-testid="passkey-setup-step">
@@ -80,6 +87,7 @@ export function PasskeySetupStep({
           void registerAccountPasskey()
             .then((result) => {
               if (result.ok) {
+                onVisible?.(false);
                 onDone();
                 return;
               }
@@ -96,21 +104,22 @@ export function PasskeySetupStep({
         type="button"
         data-testid="passkey-setup-skip"
         disabled={busy}
-        onClick={onDone}
+        onClick={() => {
+          setBusy(true);
+          setError('');
+          void skipPasskeySetup()
+            .then(() => {
+              onVisible?.(false);
+              onDone();
+            })
+            .catch((caught: unknown) => {
+              setError(caught instanceof Error ? caught.message : 'Could not save that choice.');
+            })
+            .finally(() => setBusy(false));
+        }}
       >
         Not now
       </button>
     </section>
   );
-}
-
-export function usePasskeySetupGate(active: boolean): { holding: boolean; finish: () => void } {
-  const [holding, setHolding] = useState(active);
-  useEffect(() => {
-    setHolding(active);
-  }, [active]);
-  return {
-    holding,
-    finish: () => setHolding(false),
-  };
 }

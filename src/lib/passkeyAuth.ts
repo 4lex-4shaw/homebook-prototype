@@ -4,7 +4,7 @@ export const PASSKEY_CHANGED_EVENT = 'homebook:passkeys-changed';
 export const PASSKEY_NOT_FOUND_COPY =
   'No Face ID or passkey is registered for this account. Sign in with your phone instead.';
 export const PASSKEY_LAST_DELETE_COPY =
-  'This is your last Face ID or passkey. After you delete it, sign-in will fall back to text codes.';
+  'This is your last Face ID or passkey. After you delete it, sign-in will fall back to text or email codes.';
 export const PASSKEY_SETUP_COPY =
   'Use Face ID, Touch ID, or your device passkey to sign in next time. Homebook never sees your biometric data.';
 export const PASSKEY_PROMPT_TITLE = 'Sign in faster with Face ID';
@@ -25,8 +25,30 @@ type AuthErrorLike = {
   status?: number;
 };
 
+const PASSKEY_PROBE_SESSION_KEY = 'homebook.passkeyEnabled';
+
 let projectPasskeyEnabled: boolean | null = null;
 let projectPasskeyProbe: Promise<boolean> | null = null;
+
+function readSessionPasskeyProbe(): boolean | null {
+  try {
+    const value = sessionStorage.getItem(PASSKEY_PROBE_SESSION_KEY);
+    if (value === '1') return true;
+    if (value === '0') return false;
+  } catch {
+    /* Private mode can refuse storage. Memory still covers this page lifetime. */
+  }
+  return null;
+}
+
+function writeSessionPasskeyProbe(enabled: boolean): void {
+  projectPasskeyEnabled = enabled;
+  try {
+    sessionStorage.setItem(PASSKEY_PROBE_SESSION_KEY, enabled ? '1' : '0');
+  } catch {
+    /* Private mode can refuse storage. */
+  }
+}
 
 function asError(value: unknown): AuthErrorLike {
   if (!value || typeof value !== 'object') return { message: String(value ?? '') };
@@ -117,42 +139,54 @@ function rememberPasskeysChanged(): void {
 export function resetPasskeyAuthMemory(): void {
   projectPasskeyEnabled = null;
   projectPasskeyProbe = null;
+  try {
+    sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
+  } catch {
+    /* Private mode can refuse storage. */
+  }
 }
 
 export function readCachedPasskeyAvailability(): boolean | null {
-  return projectPasskeyEnabled;
+  if (projectPasskeyEnabled != null) return projectPasskeyEnabled;
+  return readSessionPasskeyProbe();
 }
 
-/** Probe once per page load. A disabled project hides Face ID instead of failing later. */
-export async function passkeysEnabledOnProject(): Promise<boolean> {
-  if (projectPasskeyEnabled != null) return projectPasskeyEnabled;
+/** Cache the project probe for the session. Pass fresh on the sign-in screen. */
+export async function passkeysEnabledOnProject(options?: { fresh?: boolean }): Promise<boolean> {
+  if (!options?.fresh) {
+    const cached = readCachedPasskeyAvailability();
+    if (cached != null) {
+      projectPasskeyEnabled = cached;
+      return cached;
+    }
+  }
   if (projectPasskeyProbe) return projectPasskeyProbe;
   projectPasskeyProbe = (async () => {
     if (!webAuthnAvailable()) {
-      projectPasskeyEnabled = false;
+      writeSessionPasskeyProbe(false);
       return false;
     }
     const auth = supabase.auth as typeof supabase.auth & {
       passkey?: { startAuthentication?: () => Promise<{ error: AuthErrorLike | null }> };
     };
     if (!auth.passkey?.startAuthentication) {
-      projectPasskeyEnabled = false;
+      writeSessionPasskeyProbe(false);
       return false;
     }
     try {
       const result = await auth.passkey.startAuthentication();
       if (result.error && isPasskeyDisabled(result.error)) {
-        projectPasskeyEnabled = false;
+        writeSessionPasskeyProbe(false);
         return false;
       }
-      projectPasskeyEnabled = true;
+      writeSessionPasskeyProbe(true);
       return true;
     } catch (caught) {
       if (isPasskeyDisabled(caught)) {
-        projectPasskeyEnabled = false;
+        writeSessionPasskeyProbe(false);
         return false;
       }
-      projectPasskeyEnabled = true;
+      writeSessionPasskeyProbe(true);
       return true;
     }
   })().finally(() => {
@@ -161,9 +195,9 @@ export async function passkeysEnabledOnProject(): Promise<boolean> {
   return projectPasskeyProbe;
 }
 
-export async function canOfferPasskeyUi(): Promise<boolean> {
+export async function canOfferPasskeyUi(options?: { fresh?: boolean }): Promise<boolean> {
   if (!webAuthnAvailable()) return false;
-  return passkeysEnabledOnProject();
+  return passkeysEnabledOnProject(options);
 }
 
 function fromListItem(value: unknown): HomebookPasskey | null {
@@ -213,7 +247,7 @@ export async function signInWithAccountPasskey(): Promise<{ ok: true } | { ok: f
   const result = await auth.signInWithPasskey();
   if (!result.error && result.data?.session) return { ok: true };
   if (isPasskeyDisabled(result.error)) {
-    projectPasskeyEnabled = false;
+    writeSessionPasskeyProbe(false);
     return { ok: false, cancelled: false, disabled: true, message: null };
   }
   if (isPasskeyCancelled(result.error)) {
@@ -236,6 +270,12 @@ export async function registerAccountPasskey(): Promise<{ ok: true } | { ok: fal
   }
   const result = await auth.registerPasskey();
   if (!result.error) {
+    try {
+      const { markPasskeyRegistered } = await import('./accountOnboarding');
+      await markPasskeyRegistered();
+    } catch {
+      /* The passkey is saved with Auth. Other devices still hide the prompt after they list passkeys. */
+    }
     rememberPasskeysChanged();
     return { ok: true };
   }
@@ -263,6 +303,15 @@ export async function deleteAccountPasskey(passkeyId: string): Promise<void> {
   if (!auth.passkey?.delete) throw new Error('Face ID and passkeys are not available.');
   const result = await auth.passkey.delete({ passkeyId });
   if (result.error) throw new Error(result.error.message || 'Could not delete that passkey.');
+  try {
+    const remaining = await listAccountPasskeys();
+    if (remaining.length === 0) {
+      const { clearPasskeyRegistered } = await import('./accountOnboarding');
+      await clearPasskeyRegistered();
+    }
+  } catch {
+    /* The credential is already gone. The home prompt can use the live passkey list. */
+  }
   rememberPasskeysChanged();
 }
 

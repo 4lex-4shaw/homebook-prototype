@@ -24,6 +24,8 @@ export function QuickSetupCard({ demo }: { demo: boolean }) {
     hasProviderProfile: false,
     established: false,
     passkeyPromptDismissed: false,
+    passkeySetupSkipped: false,
+    passkeyRegistered: false,
     source: 'fallback',
   } : null);
   const [signedIn, setSignedIn] = useState(false);
@@ -49,6 +51,8 @@ export function QuickSetupCard({ demo }: { demo: boolean }) {
               hasProviderProfile: false,
               established: false,
               passkeyPromptDismissed: false,
+              passkeySetupSkipped: false,
+              passkeyRegistered: false,
               source: 'fallback',
             });
           }
@@ -64,6 +68,8 @@ export function QuickSetupCard({ demo }: { demo: boolean }) {
               hasProviderProfile: false,
               established: true,
               passkeyPromptDismissed: false,
+              passkeySetupSkipped: false,
+              passkeyRegistered: false,
               source: 'fallback',
             });
           }

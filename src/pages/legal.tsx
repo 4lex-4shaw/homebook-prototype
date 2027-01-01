@@ -50,7 +50,7 @@ export function PrivacyPage() {
       <p>Homebook stores the information you and the people you invite enter to run a home:</p>
       <ul>
         <li>Account email address and phone number, including numbers used for sign-in codes.</li>
-        <li>Passkey sign-in stores only a public key with Supabase Auth. Face ID, Touch ID, and other biometric data never leave the device.</li>
+        <li>Passkey sign-in: Supabase stores the passkey public key, credential id, name, and usage dates. Face ID, Touch ID, and other biometric data never leave the device.</li>
         <li>Home details such as the home name, address, contact phone, photos, notes, room guides, emergency shutoff notes, and vault items you choose to save (for example door, lockbox, Wi-Fi, or alarm details).</li>
         <li>Providers and other people connected to a home, including names, trades, phone numbers, emails, invite status, and membership role.</li>
         <li>Schedules, visits, appointment and event requests, tasks, messages, voice notes, receipts, invoices, and payment handles you enter.</li>

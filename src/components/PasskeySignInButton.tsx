@@ -17,7 +17,7 @@ export function PasskeySignInButton({
 
   useEffect(() => {
     let stop = false;
-    void canOfferPasskeyUi().then((ok) => {
+    void canOfferPasskeyUi({ fresh: true }).then((ok) => {
       if (!stop) setVisible(ok);
     });
     return () => {

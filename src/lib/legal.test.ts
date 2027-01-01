@@ -9,7 +9,7 @@ describe('public legal documents', () => {
     const terms = readFileSync(new URL('../../public/terms.html', import.meta.url), 'utf8');
     expect(privacy).toContain('<h1>Privacy Policy</h1>');
     expect(privacy).toContain('January 1, 2027');
-    expect(privacy).toContain('Passkey sign-in stores only a public key with Supabase Auth');
+    expect(privacy).toContain('Supabase stores the passkey public key, credential id, name, and usage dates');
     expect(privacy).toContain('biometric data never leave the device');
     expect(privacy).toContain('Supabase');
     expect(privacy).toContain('Pingram');

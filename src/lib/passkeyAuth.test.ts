@@ -33,7 +33,7 @@ describe('passkey sign-in copy and errors', () => {
     expect(passkeySignInErrorCopy({ code: 'passkey_disabled' })).toBeNull();
     expect(passkeyErrorCode({ code: 'webauthn_challenge_expired' })).toBe('webauthn_challenge_expired');
     expect(passkeyRegisterErrorCopy({ code: 'webauthn_credential_exists' })).toContain('already has');
-    expect(PASSKEY_LAST_DELETE_COPY).toContain('text codes');
+    expect(PASSKEY_LAST_DELETE_COPY).toContain('text or email codes');
   });
 
   it('wires Face ID into every sign-in, setup, home, and settings surface', () => {
@@ -47,7 +47,9 @@ describe('passkey sign-in copy and errors', () => {
     const work = readFileSync(new URL('../pages/work.tsx', import.meta.url), 'utf8');
     const house = readFileSync(new URL('../pages/houseHome.tsx', import.meta.url), 'utf8');
     const settings = readFileSync(new URL('../pages/settings.tsx', import.meta.url), 'utf8');
+    const messages = readFileSync(new URL('../pages/messages.tsx', import.meta.url), 'utf8');
     const privacy = readFileSync(new URL('../../public/privacy.html', import.meta.url), 'utf8');
+    const welcomeSource = welcome;
     expect(client).toContain('experimental: { passkey: true }');
     expect(signIn).toContain('PasskeySignInButton');
     expect(welcome).toContain('PasskeySetupStep');
@@ -59,7 +61,9 @@ describe('passkey sign-in copy and errors', () => {
     expect(work).toContain('PasskeyPromptCard');
     expect(house).toContain('PasskeyPromptCard');
     expect(settings).toContain('PasskeySettings');
-    expect(privacy).toContain('public key with Supabase Auth');
+    expect(messages).toContain('PasskeyPromptCard');
+    expect(welcomeSource).not.toContain('holdPasskeySetup');
+    expect(privacy).toContain('credential id, name, and usage dates');
     expect(privacy).toContain('never leave the device');
   });
 });

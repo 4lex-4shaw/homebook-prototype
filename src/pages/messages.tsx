@@ -13,6 +13,7 @@ import { useStore } from '../lib/store';
 import { MESSAGES_SEEN_EVENT, markMessagesSeen, markThreadReadRemote, threadUnreadCount } from '../lib/homeMessages';
 import { formatMessageTime } from '../lib/time';
 import { isDepartedProvider, isListedProvider } from '../lib/providers';
+import { PasskeyPromptCard } from '../components/PasskeyPromptCard';
 import { kindLabel } from '../lib/types';
 
 const DEMO_INBOX: Record<string, { emoji: string; bg: string; tag: string; preview: string; time: string; badge?: string; badgeTone?: 'warn' | 'forest' }> = {
@@ -104,6 +105,7 @@ export function MessagesPage() {
   return (
     <div className="stack-lg v3-inbox">
       <HomeTopBar />
+      <PasskeyPromptCard demo={demo} />
       <label className="v3-inbox-search">
         <span aria-hidden>🔍</span>
         <input
@@ -252,6 +254,7 @@ export function ThreadPage() {
         backTo="/messages"
         right={<span className={`hb-pill${statusClass}`}>{statusLabel}</span>}
       />
+      <PasskeyPromptCard demo={demo} />
       <ThreadView threadId={threadId} />
     </div>
   );

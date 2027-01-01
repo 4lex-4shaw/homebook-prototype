@@ -8,6 +8,8 @@ export interface AccountOnboardingStatus {
   hasProviderProfile: boolean;
   established: boolean;
   passkeyPromptDismissed: boolean;
+  passkeySetupSkipped: boolean;
+  passkeyRegistered: boolean;
   source: 'server' | 'fallback';
 }
 
@@ -17,6 +19,8 @@ const EMPTY_STATUS: AccountOnboardingStatus = {
   hasProviderProfile: false,
   established: false,
   passkeyPromptDismissed: false,
+  passkeySetupSkipped: false,
+  passkeyRegistered: false,
   source: 'fallback',
 };
 
@@ -42,6 +46,8 @@ function fromServer(value: unknown): AccountOnboardingStatus | null {
     hasProviderProfile,
     established: row.established === true || hasMembership || hasProviderProfile,
     passkeyPromptDismissed: Boolean(row.passkey_prompt_dismissed_at),
+    passkeySetupSkipped: Boolean(row.passkey_setup_skipped_at),
+    passkeyRegistered: Boolean(row.passkey_registered_at),
     source: 'server',
   };
 }
@@ -94,6 +100,8 @@ async function fallbackStatus(): Promise<AccountOnboardingStatus> {
       hasProviderProfile: false,
       established,
       passkeyPromptDismissed: false,
+      passkeySetupSkipped: false,
+      passkeyRegistered: false,
       source: 'fallback',
     };
   } catch {
@@ -144,26 +152,32 @@ export async function completeAccountOnboarding(): Promise<AccountOnboardingStat
   return status;
 }
 
-export async function dismissPasskeyPrompt(): Promise<AccountOnboardingStatus> {
+async function writeOnboardingRpc(name: 'dismiss_passkey_prompt' | 'skip_passkey_setup' | 'mark_passkey_registered' | 'clear_passkey_registered'): Promise<AccountOnboardingStatus> {
   const signedIn = await sessionSignedIn();
-  if (!signedIn) {
-    const status = { ...(cached ?? EMPTY_STATUS), passkeyPromptDismissed: true };
-    emit(status);
-    return status;
-  }
-  const result = await supabase.rpc('dismiss_passkey_prompt');
+  if (!signedIn) throw new Error('Sign in first.');
+  const result = await supabase.rpc(name);
   const parsed = !result.error ? fromServer(result.data) : null;
-  if (parsed) {
-    emit(parsed);
-    return parsed;
+  if (!parsed) {
+    throw new Error(result.error?.message || 'Could not save that choice.');
   }
-  const status = {
-    ...(cached ?? await fallbackStatus()),
-    passkeyPromptDismissed: true,
-    source: cached?.source ?? 'fallback',
-  };
-  emit(status);
-  return status;
+  emit(parsed);
+  return parsed;
+}
+
+export async function dismissPasskeyPrompt(): Promise<AccountOnboardingStatus> {
+  return writeOnboardingRpc('dismiss_passkey_prompt');
+}
+
+export async function skipPasskeySetup(): Promise<AccountOnboardingStatus> {
+  return writeOnboardingRpc('skip_passkey_setup');
+}
+
+export async function markPasskeyRegistered(): Promise<AccountOnboardingStatus> {
+  return writeOnboardingRpc('mark_passkey_registered');
+}
+
+export async function clearPasskeyRegistered(): Promise<AccountOnboardingStatus> {
+  return writeOnboardingRpc('clear_passkey_registered');
 }
 
 export function subscribeAccountOnboarding(listener: (status: AccountOnboardingStatus) => void): () => void {

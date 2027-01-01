@@ -9,6 +9,8 @@ const fresh: AccountOnboardingStatus = {
   hasProviderProfile: false,
   established: false,
   passkeyPromptDismissed: false,
+  passkeySetupSkipped: false,
+  passkeyRegistered: false,
   source: 'server',
 };
 
@@ -45,6 +47,8 @@ describe('returning users skip first-run setup', () => {
         hasProviderProfile: false,
         established: true,
         passkeyPromptDismissed: false,
+        passkeySetupSkipped: false,
+        passkeyRegistered: false,
         source: 'fallback',
       },
     })).toBe(false);
@@ -72,6 +76,8 @@ describe('returning users skip first-run setup', () => {
         hasProviderProfile: false,
         established: true,
         passkeyPromptDismissed: false,
+        passkeySetupSkipped: false,
+        passkeyRegistered: false,
         source: 'fallback',
       },
     })).toBe(true);
@@ -133,7 +139,14 @@ describe('returning users skip first-run setup', () => {
     expect(sql).toContain('account_onboarding_self_insert');
     expect(sql).toContain('account_onboarding_self_update');
     expect(sql).toContain('public.dismiss_passkey_prompt');
+    expect(sql).toContain('passkey_setup_skipped_at');
+    expect(sql).toContain('passkey_registered_at');
+    expect(sql).toContain('public.skip_passkey_setup');
+    expect(sql).toContain('public.mark_passkey_registered');
     expect(sql).toContain('grant execute on function public.dismiss_passkey_prompt() to authenticated, service_role');
     expect(sql).toContain('user_id = (select auth.uid())');
+    const onboarding = readFileSync(new URL('./accountOnboarding.ts', import.meta.url), 'utf8');
+    expect(onboarding).toContain("throw new Error(result.error?.message || 'Could not save that choice.')");
+    expect(onboarding).not.toContain('passkeyPromptDismissed: true');
   });
 });
