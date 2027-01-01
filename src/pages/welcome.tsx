@@ -61,6 +61,7 @@ import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib
 import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 import { loadAccountOnboarding } from '../lib/accountOnboarding';
 import { PasskeySetupStep } from '../components/PasskeySetupStep';
+import { PasskeySignInButton } from '../components/PasskeySignInButton';
 
 function wantsSignInScreen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -953,6 +954,7 @@ function OnboardingScreen() {
             </label>
             <PasswordField label="Password" value={password} onChange={setPassword} required {...passwordEntry('sign-in')} />
             {error ? <p className="notice">{error}</p> : null}
+            <PasskeySignInButton />
             <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             <button className="btn btn-ghost" type="button" onClick={() => { setError(''); setNotice(''); setPasswordMode(false); }}>Use a code instead</button>
             <button

@@ -129,6 +129,7 @@ export function AccountSignIn({
         }}
       >
         {heading ? <h1 className="v3-title">Sign in</h1> : null}
+        <PasskeySignInButton />
         <p className="v3-sub">Use the email and password for this account.</p>
         <label className="field">
           <span className="field-label">Email</span>

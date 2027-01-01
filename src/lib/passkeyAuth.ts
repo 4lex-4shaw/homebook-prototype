@@ -56,9 +56,11 @@ function asError(value: unknown): AuthErrorLike {
 }
 
 export function webAuthnAvailable(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.PublicKeyCredential !== 'undefined'
-    && Boolean(navigator.credentials);
+  if (typeof window === 'undefined') return false;
+  const credentials = navigator.credentials;
+  return Boolean(window.PublicKeyCredential)
+    && typeof credentials?.get === 'function'
+    && typeof credentials?.create === 'function';
 }
 
 export function passkeySignInLabel(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): string {
@@ -129,6 +131,7 @@ export function passkeyRegisterErrorCopy(error: unknown): string | null {
 }
 
 function rememberPasskeysChanged(): void {
+  invalidateAccountPasskeyCache();
   try {
     window.dispatchEvent(new Event(PASSKEY_CHANGED_EVENT));
   } catch {
@@ -139,6 +142,8 @@ function rememberPasskeysChanged(): void {
 export function resetPasskeyAuthMemory(): void {
   projectPasskeyEnabled = null;
   projectPasskeyProbe = null;
+  passkeyListCache = null;
+  passkeyListInflight = null;
   try {
     sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
   } catch {
@@ -151,13 +156,23 @@ export function readCachedPasskeyAvailability(): boolean | null {
   return readSessionPasskeyProbe();
 }
 
-/** Cache the project probe for the session. Pass fresh on the sign-in screen. */
+/** Cache a positive probe for the session. A cached "off" is never final, and sign-in always re-probes. */
 export async function passkeysEnabledOnProject(options?: { fresh?: boolean }): Promise<boolean> {
   if (!options?.fresh) {
     const cached = readCachedPasskeyAvailability();
-    if (cached != null) {
-      projectPasskeyEnabled = cached;
-      return cached;
+    if (cached === true) {
+      projectPasskeyEnabled = true;
+      return true;
+    }
+  } else {
+    // Drop a stale "passkeys off" result from before the project setting flipped.
+    if (readCachedPasskeyAvailability() === false) {
+      projectPasskeyEnabled = null;
+      try {
+        sessionStorage.removeItem(PASSKEY_PROBE_SESSION_KEY);
+      } catch {
+        /* Private mode can refuse storage. */
+      }
     }
   }
   if (projectPasskeyProbe) return projectPasskeyProbe;
@@ -214,18 +229,34 @@ function fromListItem(value: unknown): HomebookPasskey | null {
   };
 }
 
-export async function listAccountPasskeys(): Promise<HomebookPasskey[]> {
-  const auth = supabase.auth as typeof supabase.auth & {
-    passkey?: { list?: () => Promise<{ data: unknown; error: AuthErrorLike | null }> };
-  };
-  if (!auth.passkey?.list) return [];
-  const result = await auth.passkey.list();
-  if (result.error) {
-    if (isPasskeyDisabled(result.error)) return [];
-    throw new Error(result.error.message || 'Could not load Face ID and passkeys.');
-  }
-  const rows = Array.isArray(result.data) ? result.data : [];
-  return rows.map(fromListItem).filter((row): row is HomebookPasskey => Boolean(row));
+let passkeyListCache: HomebookPasskey[] | null = null;
+let passkeyListInflight: Promise<HomebookPasskey[]> | null = null;
+
+export function invalidateAccountPasskeyCache(): void {
+  passkeyListCache = null;
+}
+
+export async function listAccountPasskeys(options?: { fresh?: boolean }): Promise<HomebookPasskey[]> {
+  if (!options?.fresh && passkeyListCache) return passkeyListCache;
+  if (passkeyListInflight) return passkeyListInflight;
+  passkeyListInflight = (async () => {
+    const auth = supabase.auth as typeof supabase.auth & {
+      passkey?: { list?: () => Promise<{ data: unknown; error: AuthErrorLike | null }> };
+    };
+    if (!auth.passkey?.list) return [];
+    const result = await auth.passkey.list();
+    if (result.error) {
+      if (isPasskeyDisabled(result.error)) return [];
+      throw new Error(result.error.message || 'Could not load Face ID and passkeys.');
+    }
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const parsed = rows.map(fromListItem).filter((row): row is HomebookPasskey => Boolean(row));
+    passkeyListCache = parsed;
+    return parsed;
+  })().finally(() => {
+    passkeyListInflight = null;
+  });
+  return passkeyListInflight;
 }
 
 export async function accountHasPasskey(): Promise<boolean> {
@@ -303,8 +334,9 @@ export async function deleteAccountPasskey(passkeyId: string): Promise<void> {
   if (!auth.passkey?.delete) throw new Error('Face ID and passkeys are not available.');
   const result = await auth.passkey.delete({ passkeyId });
   if (result.error) throw new Error(result.error.message || 'Could not delete that passkey.');
+  invalidateAccountPasskeyCache();
   try {
-    const remaining = await listAccountPasskeys();
+    const remaining = await listAccountPasskeys({ fresh: true });
     if (remaining.length === 0) {
       const { clearPasskeyRegistered } = await import('./accountOnboarding');
       await clearPasskeyRegistered();

@@ -29,7 +29,7 @@ export function PasskeySettings() {
       setRows([]);
       return;
     }
-    setRows(await listAccountPasskeys());
+    setRows(await listAccountPasskeys({ fresh: true }));
   };
 
   useEffect(() => {
@@ -92,7 +92,6 @@ export function PasskeySettings() {
                         void renameAccountPasskey(row.id, draftName)
                           .then(() => {
                             setEditingId('');
-                            return reload();
                           })
                           .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not rename that passkey.'))
                           .finally(() => setBusy(false));
@@ -147,7 +146,6 @@ export function PasskeySettings() {
                 void deleteAccountPasskey(pendingDelete.id)
                   .then(() => {
                     setPendingDelete(null);
-                    return reload();
                   })
                   .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Could not delete that passkey.'))
                   .finally(() => setBusy(false));
@@ -170,7 +168,7 @@ export function PasskeySettings() {
           setError('');
           void registerAccountPasskey()
             .then((result) => {
-              if (result.ok) return reload();
+              if (result.ok) return;
               if (result.cancelled) return;
               if (result.message) setError(result.message);
             })

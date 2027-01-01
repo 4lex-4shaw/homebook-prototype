@@ -264,7 +264,7 @@ export function startAppFreshness(options: {
   window.addEventListener('online', () => void checkVersion(true));
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    const registerWorker = () => {
       const hadController = Boolean(navigator.serviceWorker.controller);
       void navigator.serviceWorker
         .register(`${options.baseUrl}sw.js`, {
@@ -299,7 +299,9 @@ export function startAppFreshness(options: {
         .catch(() => {
           window.setInterval(() => void checkVersion(false), APP_UPDATE_MS);
         });
-    });
+    };
+    if (document.readyState === 'complete') registerWorker();
+    else window.addEventListener('load', registerWorker);
   } else {
     window.setInterval(() => void checkVersion(false), APP_UPDATE_MS);
   }

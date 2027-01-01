@@ -3,6 +3,7 @@ import {
   canOfferPasskeyUi,
   passkeySignInLabel,
   signInWithAccountPasskey,
+  webAuthnAvailable,
 } from '../lib/passkeyAuth';
 
 export function PasskeySignInButton({
@@ -10,15 +11,23 @@ export function PasskeySignInButton({
 }: {
   onError?: (message: string) => void;
 }) {
-  const [visible, setVisible] = useState(false);
+  // Show the button as soon as the browser can do WebAuthn. Hide it only after
+  // the project probe confirms passkeys are disabled.
+  const [visible, setVisible] = useState(() => webAuthnAvailable());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [label] = useState(() => passkeySignInLabel());
 
   useEffect(() => {
     let stop = false;
+    if (!webAuthnAvailable()) {
+      setVisible(false);
+      return;
+    }
     void canOfferPasskeyUi({ fresh: true }).then((ok) => {
       if (!stop) setVisible(ok);
+    }).catch(() => {
+      if (!stop) setVisible(webAuthnAvailable());
     });
     return () => {
       stop = true;

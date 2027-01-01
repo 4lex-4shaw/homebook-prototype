@@ -9,6 +9,8 @@ describe('service worker updates', () => {
     expect(source).toContain('homebook-shell-abc123');
     expect(source).toContain("cache: 'reload'");
     expect(source).toContain("cache: 'no-store'");
+    expect(source).toContain('loadShell()');
+    expect(source).toContain('The cached shell is only the offline fallback.');
     expect(source).toContain('version.json');
     expect(source).toContain('CLEAR_CACHES');
     expect(source).toContain('self.skipWaiting()');
