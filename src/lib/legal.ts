@@ -1,4 +1,5 @@
 export const LEGAL_LAST_UPDATED = 'December 31, 2026';
+export const PRIVACY_LAST_UPDATED = 'January 1, 2027';
 export const LEGAL_CONTACT_EMAIL = 'alex.forshaw@gmail.com';
 export const LEGAL_OPERATOR = 'Joseph Forshaw (Alex Forshaw)';
 export const LEGAL_LOCATION = 'New York, NY';

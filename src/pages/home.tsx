@@ -15,6 +15,7 @@ import { useStore } from '../lib/store';
 import { greeting } from '../lib/time';
 import { PrivacyNote } from './onboarding';
 import { QuickSetupCard } from '../components/QuickSetup';
+import { PasskeyPromptCard } from '../components/PasskeyPromptCard';
 import { claimHome, forgetAccountHomesCache, listAccountHomes, nextHomeAfterLoss, sessionSignedIn } from '../lib/account';
 import { clearLostAccessIfRestored, droppedCachedHome, readSeenAccountHomes, rememberAccountHomes } from '../lib/homeNotice';
 import { ADDRESS_OWNED_COPY, HOME_CLAIMED_COPY, listJoinRequests, shouldListJoinRequests } from '../lib/joinHome';
@@ -107,6 +108,7 @@ function UnattachedOwnerHome() {
     <div className="stack-lg" data-testid="unattached-owner">
       <HomeTopBar />
       <RoleHomes side="owner" />
+      <PasskeyPromptCard />
       <section className="card stack">
         <h1 className="page-title">Add your home</h1>
         <p className="lede">Start a home on this account to use the Owner view. Your provider homes stay on this account.</p>
@@ -253,6 +255,7 @@ function OwnHome() {
         </div>
         {joinCount > 0 ? <Link to="/join-requests" className="btn btn-ghost">Requests ({joinCount})</Link> : null}
       </section>
+      <PasskeyPromptCard />
       <QuickSetupCard demo={false} />
       {visitsInProgress(state.visits).map((visit) => (
         <Link key={visit.id} to={`/visits/${visit.id}`} className="card card-link split" data-testid="live-visit-banner">

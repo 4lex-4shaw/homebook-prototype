@@ -22,6 +22,7 @@ import type { ProviderAccountProfile } from '../lib/providerIdentity';
 import { persistAccountContacts, sessionAccountEmail, signupContactsProblem, signupContactsReady } from '../lib/signupContacts';
 import { AccountSignIn } from '../components/AccountSignIn';
 import { OwnPhoneVerify } from '../components/OwnPhoneVerify';
+import { PasskeySetupStep } from '../components/PasskeySetupStep';
 import { sessionAccountPhone } from '../lib/signupPhone';
 import { clearStaleDeletedUserSession } from '../lib/staleSession';
 import { providerInviteAlreadyCaptured, rememberCapturedProviderInvite } from '../lib/pendingProviderInvite';
@@ -186,6 +187,9 @@ function ProviderInviteCaptureScreen() {
             }}
           />
         </div>
+      ) : null}
+      {signedIn && !done && !expired && !error && readMode() !== 'demo' ? (
+        <PasskeySetupStep onDone={() => undefined} />
       ) : null}
       {signedIn && !done && !expired && !error ? (
         <form

@@ -26,6 +26,7 @@ import { readMeta } from '../lib/householdCache';
 import { useProviderSchedule } from '../lib/useProviderSchedule';
 import { listAccountHomes } from '../lib/account';
 import { formatRange } from '../lib/time';
+import { PasskeyPromptCard } from '../components/PasskeyPromptCard';
 
 export function SpGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -39,6 +40,7 @@ function UnattachedProviderToday() {
   return (
     <div className="stack-lg" data-testid="unattached-provider">
       <HomeTopBar />
+      <PasskeyPromptCard />
       <section className="card stack">
         <h1 className="page-title">Today</h1>
         <p className="lede">Ask a homeowner to invite this account. Their home opens after you accept.</p>
@@ -80,6 +82,7 @@ export function SpToday() {
   return (
     <div className="stack-lg">
       <HomeTopBar />
+      <PasskeyPromptCard />
       <PageHeader
         kicker={kindLabel(provider.kind)}
         title={dayLabel(day)}

@@ -8,6 +8,7 @@ import { PhotoHotspotViewer } from '../components/PhotoHotspotViewer';
 import { TranslatedText } from '../components/TranslatedText';
 import { DEMO_PROVIDER_PHOTOS, HomeTopBar, PhotoAvatar, ScreenHeader } from '../components/V3Header';
 import { WifiQrCard } from '../components/WifiQrCard';
+import { PasskeyPromptCard } from '../components/PasskeyPromptCard';
 import { ALEX_ID, alex, providerById } from '../data/load';
 import { helperLanguageFor } from '../lib/translate';
 import { useHousehold } from '../lib/householdContext';
@@ -432,6 +433,7 @@ export function HouseHome({ embedded = false }: { embedded?: boolean }) {
     <div className="stack-lg" data-testid="house-home" data-home-repo={fingerprint} data-photo-count={String(photos.length)} data-note-count={String(state.items.length)}>
       <span data-testid="my-home" hidden>{MY_HOME_LABEL}</span>
       {!embedded ? <HomeTopBar /> : null}
+      {!embedded && helper ? <PasskeyPromptCard demo={demo} /> : null}
 
       {/* Condensed home hero */}
       {!helper && !embedded ? (

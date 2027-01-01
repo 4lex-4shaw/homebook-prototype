@@ -15,6 +15,7 @@ import { clearProviderInviteMemory } from './providerInviteSession';
 import { waitForPendingSaves } from './pendingSaves';
 import { beginSignOut, isSigningOut } from './signOutFlag';
 import { pkceExchangeInFlight } from './pkceExchange';
+import { resetPasskeyAuthMemory } from './passkeyAuth';
 import { resetAuthClientMemory, supabase } from './supabaseClient';
 
 export const SIGN_IN_AFTER_LOGOUT = '/?signin=1';
@@ -194,6 +195,7 @@ export function resetSignedOutMemory(): void {
   rememberOwnerSetupPending(false);
   setLiveProviders(null);
   resetAuthClientMemory();
+  resetPasskeyAuthMemory();
 }
 
 export async function clearSignedOutDevice(): Promise<void> {

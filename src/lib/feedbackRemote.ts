@@ -60,7 +60,9 @@ const client: InsertClient = {
   async insert(table, row) {
     // Do not chain .select(). Anonymous visitors can insert a ticket, and they cannot read one back.
     // Asking PostgREST to return the row fails the whole submit with permission denied.
-    const { error } = await supabase.from(table).insert(row);
+    const { error } = table === 'feedback_tickets'
+      ? await supabase.from('feedback_tickets').insert(row as TicketInsert)
+      : await supabase.from('ticket_events').insert(row as never);
     return { error: error ? { message: formatPostgrestError(error) } : null };
   },
 };

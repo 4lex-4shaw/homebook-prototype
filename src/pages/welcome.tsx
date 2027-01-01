@@ -60,6 +60,7 @@ import { trackPendingSave } from '../lib/pendingSaves';
 import { clearPendingInvite, pendingInvitePath, readPendingInvite } from '../lib/pendingInvite';
 import { providerOnboardingDone, readSignupRole, rememberProviderOnboardingDone, rememberSignupRole, signupRedirect, type SignupRole } from '../lib/signupRole';
 import { loadAccountOnboarding } from '../lib/accountOnboarding';
+import { PasskeySetupStep } from '../components/PasskeySetupStep';
 
 function wantsSignInScreen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -496,6 +497,7 @@ function OnboardingScreen() {
   );
   const showAccount = (signedIn && !showProviderSetup && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail) || (!signedIn && !splash && pickedRole && !accountReady);
   const showOwnerHomeForm = signedIn && (creatingAccount || needsOwnerHome) && !homesLoading && !homesUnknown && (homes.length === 0 || needsOwnerHome) && role !== 'sp' && !needsRoleChoice && !needsAccountPhone && !needsAccountEmail;
+  const showPasskeySetup = signedIn;
 
   return (
     <div className="onboard onboard-flow">
@@ -571,6 +573,8 @@ function OnboardingScreen() {
             </div>
           </div>
         ) : null}
+
+        {showPasskeySetup ? <PasskeySetupStep onDone={() => undefined} /> : null}
 
         {showProviderSetup ? (
           <div className="v3-flow-page" data-testid="provider-profile-setup">
